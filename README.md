@@ -93,15 +93,33 @@ transaction of those runs, with instruction counts, is listed in
 | A second warrant left silent past notice plus grace is recorded `LATE` by anyone | [edb1728a...](https://stellar.expert/explorer/testnet/tx/edb1728af83273a016ecc30468621356f6f55c101093d44429e4916a4b6ba695) |
 | Guardian 2 had labelled an item as the scoped transfer but computed it on another event's point: published, it became a `WrongPoint` violation on chain and guardian 2 was suspended | [7c1ef7e8...](https://stellar.expert/explorer/testnet/tx/7c1ef7e8578b58f2b2b158c188746b793444dacaaf921335d1cacf83acb5bc12) |
 
+The guardian command (`npm run guardian`) then ran the same cycle with each
+guardian as a separate process with its own state folder (`WARRANT_HOME`),
+against a fresh contract,
+`CA5DGMUEXROFKU52SPAPXDVHXDPEBXM6EJW27MWNCZGIHNLB6P5WNFFN` (`npm run test:e2e`,
+log in `gate/logs/8-guardian-e2e.log`, every hash in
+`gate/deployments/testnet-guardian-e2e.json`):
+
+| What | Evidence |
+|---|---|
+| Deployed by `npm run operator -- deploy` from three guardian cards | [361d050f...](https://stellar.expert/explorer/testnet/tx/361d050fdbef53f78af0095913c58dfdbca9c636dcf4979a98a94c7c61faa24d) |
+| Three guardian processes ran the DKG; the third confirmation wrote the group key into the registry (`get_key(5)` returns it) | [f491c153...](https://stellar.expert/explorer/testnet/tx/f491c153ebc2338b5ced823d7ff2769f42a55324d7c0d314022434d6848a1d26) |
+| Warrant 1 approved by two guardians, who then delivered; `npm run authority -- result 1` opened 77,000,000 stroops, equal to `auditTransfer`, matching `C_transfer` | deliver [c30e82fa...](https://stellar.expert/explorer/testnet/tx/c30e82fa3cf9bd8b68f212cf3d5e84c1bfd90e593b99e2749c4383d26e120a02), [9a9f7fea...](https://stellar.expert/explorer/testnet/tx/9a9f7fea100ddd4ae204baf6e0bd682570df9a1049bf2e6c0e8458a3168da7b5) |
+| Warrant 1 trail published at the notice date | [d37ad4f3...](https://stellar.expert/explorer/testnet/tx/d37ad4f3e324becdd451cd08857280d0c0cfc3874fe2c18ff563722408602cb8) |
+| Warrant 2 left silent and flagged `LATE` on chain; warrant 3 rejected by two guardians | [d41541a5...](https://stellar.expert/explorer/testnet/tx/d41541a55f1a55d30fe2fa60df4963da61e6a2459aff61e19359dc05e5ea6fdc) |
+| The interactive mode in Portuguese: two guardians answered `s` to "Aprovar esta ordem? (s/n)" for warrant 5 and delivered; later the same command, with no input, published the trail | [0c686db7...](https://stellar.expert/explorer/testnet/tx/0c686db77a13da7dbecce918831ecf711da3e8ad20baa89b58869c68617fb9e6) |
+
 What did **not** fit: checking one encrypted-delivery proof on chain asks for
 412,693,039 instructions, above the 400M per-transaction limit (measured in
 simulation, submission refused). Delivery proofs are checked off chain by the
 authority; the contract records commitments and catches `OutOfScope` and
 `WrongPoint` items when the trail is published.
 
-In those runs the three guardians were three accounts driven by one script on
-one machine. That shows the protocol, not separate operators. Separate people
-on separate computers is what the [Guardians](#guardians) section is for.
+In those runs the three guardians were three accounts on one machine: driven
+by one script in the gate runs, and three separate processes with separate
+state folders in the guardian command run. That shows the protocol, not
+separate operators. Separate people on separate computers is what the
+[Guardians](#guardians) section is for.
 
 ## Run it
 
@@ -113,14 +131,18 @@ Requirements: Node 22.12 or newer and npm. No Rust, no Docker, no secret.
 git clone https://github.com/otavioturatti/warrant.git
 cd warrant
 npm ci                    # about 5 s and 100 MB on our VM
-npm test                  # 25 tests of the threshold core, no network
+npm test                  # threshold core, chain client and guardian command, no network
 npm run typecheck
 npm run gate:mainnet      # read-only: our wasm files vs Remura's mainnet contracts
 ```
 
-The `gate:*` scripts in [examples/gate](examples/gate/README.md) rerun the
-Dec 15 testnet runs with fresh Friendbot accounts. The contract tests need
-Rust 1.100.1 and run with `cargo test` in `contracts/warrant`.
+`npm test` includes an offline run of three guardians (three state folders),
+an authority and three warrants against an in-memory contract that follows
+[contracts/warrant/INTERFACE.md](contracts/warrant/INTERFACE.md), with the
+opening compared field by field to the SDK's `auditTransfer`. The `gate:*`
+scripts in [examples/gate](examples/gate/README.md) rerun the Dec 15 testnet
+runs with fresh Friendbot accounts. The contract tests need Rust 1.100.1 and
+run with `cargo test` in `contracts/warrant`.
 
 **In construction** (planned for Dec 19 to 23, 2026; these commands do not exist yet):
 
@@ -177,9 +199,12 @@ with their own testnet account. Names are filled in as each guardian confirms.
 | Guardian 2 | _to be filled_ | _to be filled_ |
 | Guardian 3 | _to be filled_ | _to be filled_ |
 
-**In construction:** the guardian command (`packages/guardian`) is being built.
-The commands below are the ones in the guides already sent to the guardians,
-and the command will keep them as they are.
+The guardian command lives in [packages/guardian](packages/guardian/README.md),
+which lists what it reads, writes and contacts. The commands below are the
+ones in the guides already sent to the guardians. The reference instance is
+deployed once the three guardian cards arrive; until then
+[reference/testnet.json](reference/testnet.json) has no contract and
+`npm run guardian` says so.
 
 Set up once (Node 22.12 or newer and git):
 
@@ -271,9 +296,10 @@ cannot know whether someone else is building the same thing.
 1. **Testnet only.** Warrant is not deployed on mainnet. The read-only checks
    against Remura's public mainnet contracts imply no relationship with Remura
    or Remi.
-2. **Guardians in the recorded runs** were three accounts driven by one script
-   on one machine. The demo will run three local processes. Physical separation
-   comes from the reference instance and its three guardians.
+2. **Guardians in the recorded runs** were three accounts on one machine:
+   driven by one script in the gate runs, three separate processes in the
+   guardian command run. Physical separation comes from the reference instance
+   and its three guardians.
 3. **The authority is fictional.** Legal profiles will be illustrative, not
    legal advice.
 4. **Delivery proofs are verified off chain.** A single on-chain check costs
@@ -310,6 +336,10 @@ cannot know whether someone else is building the same thing.
     the comparison with the SDK. They protect nothing.
 14. **Nobody ever held the whole key** cannot be proven from outside.
 15. **No external review** of the cryptography yet.
+16. **The guardian command checks each scoped event through the testnet RPC**,
+    which keeps events for about 7 days, so a warrant must be reviewed within
+    a week of the transfer it opens. A warrant that asks for a sunset is
+    refused at review until the drand time lock exists.
 
 ## Repository
 
@@ -317,6 +347,10 @@ cannot know whether someone else is building the same thing.
 contracts/warrant/         Soroban contract, soroban-sdk 30.0.0 (interface: contracts/warrant/INTERFACE.md)
 contracts/grumpkin-bench/  cost bench of Grumpkin with OpenZeppelin v0.8.0 arithmetic
 packages/core/             DKG, proofs, threshold combination, encrypted delivery, sealed envelopes, opening
+packages/chain/            typed client of the Warrant contract, transaction sending, host allowlist, in-memory contract for tests
+packages/guardian/         npm run guardian: the command each guardian runs on their own computer
+packages/cli/              npm run authority and npm run operator
+reference/testnet.json     which contract the guardians of the reference instance use
 examples/gate/             the Dec 15 testnet runs, with every transaction
 vendor/confidential-sdk/   OpenZeppelin confidential-token SDK at aad1706, MIT, unchanged
 wasm/                      OpenZeppelin v0.8.0 wasm fetched from mainnet, with SHA256SUMS
@@ -336,8 +370,12 @@ the wasm hash, which is why deployments are pinned to commits.
 
 **Checks on every push** ([.github/workflows/ci.yml](.github/workflows/ci.yml)):
 `cargo fmt --check`, `cargo clippy -- -D warnings` and `cargo test` for both
-contracts; `npm ci`, `tsc`, the Node tests, the repository checks, and line
-coverage of at least 85% on `packages/core`; the rebuild of every pinned wasm.
+contracts; `npm ci`, `tsc`, the Node tests of the core, the chain client and
+the guardian command (including its safety checks: allowed hosts only, no
+install scripts, no secret printed), the repository checks, and line coverage
+of at least 85% on `packages/core`; the rebuild of every pinned wasm. The
+testnet run of the guardian command (`npm run test:e2e`) needs funded testnet
+accounts and is run by hand, not in CI.
 
 ## License, reuse, security
 

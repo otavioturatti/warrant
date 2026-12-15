@@ -47,8 +47,8 @@
       "bytes": 53128,
       "stellarCli": "30.0.1",
       "network": "testnet",
-      "contracts": ["CAN3VAOH5HXDZZVJRDNJLRWC3G6THOFPAULBQTFYJYUKEGF75KP36TLF"],
-      "note": "Second full cycle (npm run gate:cycle); gate/deployments/testnet-cycle.json."
+      "contracts": ["CAN3VAOH5HXDZZVJRDNJLRWC3G6THOFPAULBQTFYJYUKEGF75KP36TLF", "CA5DGMUEXROFKU52SPAPXDVHXDPEBXM6EJW27MWNCZGIHNLB6P5WNFFN"],
+      "note": "Second full cycle (npm run gate:cycle); gate/deployments/testnet-cycle.json. The contract source is unchanged since this commit; the same wasm was deployed by npm run operator in the guardian command run (npm run test:e2e), gate/deployments/testnet-guardian-e2e.json."
     },
     {
       "name": "grumpkin-bench",
