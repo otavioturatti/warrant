@@ -5,6 +5,7 @@
  */
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,18 +19,25 @@ const SRC_DIRS = ["packages/guardian/src", "packages/chain/src", "packages/cli/s
 function files(dir: string): string[] {
   const out: string[] = [];
   for (const f of readdirSync(join(ROOT, dir))) {
-    const p = join(dir, f);
+    const p = `${dir}/${f}`;
     if (statSync(join(ROOT, p)).isDirectory()) out.push(...files(p));
     else if (p.endsWith(".ts")) out.push(p);
   }
   return out;
 }
 
-test("safety: no package.json has an install-time script", () => {
-  const pkgs = ["package.json", ...readdirSync(join(ROOT, "packages")).map((p) => `packages/${p}/package.json`)];
+test("safety: no package.json of the repository (vendored SDK included) has an install-time script", () => {
+  const pkgs = ["package.json", "vendor/confidential-sdk/package.json", ...readdirSync(join(ROOT, "packages")).map((p) => `packages/${p}/package.json`)];
   for (const p of pkgs) {
     const scripts = (JSON.parse(readFileSync(join(ROOT, p), "utf8")) as { scripts?: Record<string, string> }).scripts ?? {};
     for (const k of ["preinstall", "install", "postinstall", "prepare", "prepublish", "preprepare", "postprepare"]) assert.equal(scripts[k], undefined, `${p} has a "${k}" script`);
+  }
+});
+
+test("safety: the vendored SDK is usable without running any script (its build output is versioned)", () => {
+  const tracked = execFileSync("git", ["ls-files", "vendor/confidential-sdk/dist"], { cwd: ROOT, encoding: "utf8" });
+  for (const f of ["vendor/confidential-sdk/dist/index.js", "vendor/confidential-sdk/dist/index.d.ts", "vendor/confidential-sdk/dist/proving/artifacts.js", "vendor/confidential-sdk/dist/state/json-store.js"]) {
+    assert.ok(tracked.split("\n").includes(f), `${f} is not in git`);
   }
 });
 
@@ -67,7 +75,7 @@ test("safety: no command source prints a secret field or interpolates scalar sha
 test("safety: the writes stay in the home folder or the instance file", () => {
   for (const f of files("packages/guardian/src")) {
     const text = readFileSync(join(ROOT, f), "utf8");
-    if (/writeFileSync|renameSync|mkdirSync|rmSync|unlinkSync/.test(text)) assert.ok(["packages/guardian/src/home.ts"].includes(f.replaceAll("\\", "/")), `${f} writes files directly`);
+    if (/writeFileSync|renameSync|mkdirSync|rmSync|unlinkSync/.test(text)) assert.ok(["packages/guardian/src/home.ts"].includes(f), `${f} writes files directly`);
   }
 });
 

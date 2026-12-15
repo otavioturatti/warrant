@@ -1178,5 +1178,55 @@
     "writeBytes": 3068,
     "latencyMs": 5110,
     "at": "2026-12-15T20:46:04.917Z"
+  },
+  {
+    "label": "e2e-frank register (auditor id 5)",
+    "hash": "d4d9eeccc2eada86cdf8c56a3052d510e83556f8ba18700ff5c7a51d54541c38",
+    "ledger": 6269337,
+    "feeCharged": "305284",
+    "instructions": 86595062,
+    "writeBytes": 568,
+    "latencyMs": 7557,
+    "at": "2026-12-15T21:32:21.029Z"
+  },
+  {
+    "label": "e2e-grace register (auditor id 5)",
+    "hash": "5c059c4159a320c5fe0418651a8e40fc9e26d58c8985c7d54f47ba8a2b5ab570",
+    "ledger": 6269339,
+    "feeCharged": "305266",
+    "instructions": 86534342,
+    "writeBytes": 568,
+    "latencyMs": 5346,
+    "at": "2026-12-15T21:32:31.585Z"
+  },
+  {
+    "label": "e2e-frank deposit 1000000000 stroops (public)",
+    "hash": "b45e0c8d59ec7b1050dc2b525a2b8a0103194554f8e271c16f2b6716daa98148",
+    "ledger": 6269341,
+    "feeCharged": "700872",
+    "instructions": 13012140,
+    "writeBytes": 936,
+    "latencyMs": 9131,
+    "at": "2026-12-15T21:32:41.302Z"
+  },
+  {
+    "label": "e2e-frank merge (no proof)",
+    "hash": "46b2cf78425f974c9e2500659c76daeff02e91f410331facb0ba48cba4fad46d",
+    "ledger": 6269342,
+    "feeCharged": "4425",
+    "instructions": 1121624,
+    "writeBytes": 568,
+    "latencyMs": 4850,
+    "at": "2026-12-15T21:32:46.153Z"
+  },
+  {
+    "label": "e2e-frank confidential transfer 77000000 stroops to e2e-grace (e2e transfer under the guardians' key)",
+    "hash": "e25116124e0b2cd3fb427ee0d00451d22bc0311a91e2428ee4b88d7c0b3b8899",
+    "ledger": 6269344,
+    "feeCharged": "790216",
+    "instructions": 89569781,
+    "writeBytes": 1136,
+    "latencyMs": 5619,
+    "at": "2026-12-15T21:32:56.652Z"
   }
 ]

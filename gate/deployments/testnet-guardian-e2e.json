@@ -1,0 +1,255 @@
+{
+  "run": "2026-12-15T2130",
+  "contract": "CA5DGMUEXROFKU52SPAPXDVHXDPEBXM6EJW27MWNCZGIHNLB6P5WNFFN",
+  "deployTx": "361d050fdbef53f78af0095913c58dfdbca9c636dcf4979a98a94c7c61faa24d",
+  "wasmSha256": "7b53113901c88d7514cd7c92a3801deb8e81164e1bbe68bc0f277072d95eabc2",
+  "registry": "CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU",
+  "auditorId": 5,
+  "guardians": [
+    {
+      "index": 1,
+      "address": "GAGMUBDUTR26OZJOHXHMAUPA4LD2JLN33N57QJIUEFDKRQO5GLIBOWUL"
+    },
+    {
+      "index": 2,
+      "address": "GB4KM6J7HSBLXGHHUFF3NDAKNEC7S47MANDTGNTML7OGMQ7JGQXYVD6M"
+    },
+    {
+      "index": 3,
+      "address": "GCRFLX5AB3CXCIQSVANEFWOQYXD6IJJ7SX246ZB3NF7WLJMQVO6EXX75"
+    }
+  ],
+  "groupKey": "0721097501e927804aa65e2d3a8174cc7ad5de1f27ce142ce52151903072b9e20ebeeab5fce8f6e8187a151e20bc264c56242d1f5c760720f0384fba528ae3b8",
+  "transfer": {
+    "tx": "e25116124e0b2cd3fb427ee0d00451d22bc0311a91e2428ee4b88d7c0b3b8899",
+    "amount": "77000000"
+  },
+  "warrants": {
+    "1": "Published",
+    "2": "Published (flagged LATE first)",
+    "3": "Rejected"
+  },
+  "opened": {
+    "amount": "77000000",
+    "channelsAgree": true,
+    "equalsAuditTransfer": true,
+    "cTransferCheck": true
+  },
+  "transactions": [
+    {
+      "who": "operator",
+      "what": "deployed CA5DGMUEXROFKU52SPAPXDVHXDPEBXM6EJW27MWNCZGIHNLB6P5WNFFN",
+      "hash": "361d050fdbef53f78af0095913c58dfdbca9c636dcf4979a98a94c7c61faa24d"
+    },
+    {
+      "who": "operator",
+      "what": "registry manager role granted to the contract",
+      "hash": "5e591c40ec7c183fb322ec1fc829e71d1a810a0f17f12cf029506ad6d95541a5"
+    },
+    {
+      "who": "g3",
+      "what": "DKG round 1 posted: commitments and proof of knowledge.",
+      "hash": "40ff5a581072bfa0d2756b7e4f22f64d9f76a2de0839deaee1f44308902d338f"
+    },
+    {
+      "who": "g2",
+      "what": "DKG round 1 posted: commitments and proof of knowledge.",
+      "hash": "c6334f29038cf58dbbfbd5d3a2bb716d70b1b85b1d85d91a9c17192d35bb7206"
+    },
+    {
+      "who": "g1",
+      "what": "DKG round 1 posted: commitments and proof of knowledge.",
+      "hash": "674421b5d9fcb05e83759ebe80ba0ef07e82be9dcc1f90a18edf080df56143f1"
+    },
+    {
+      "who": "g3",
+      "what": "DKG round 2 posted: sealed shares for the other two guardians.",
+      "hash": "76a5f438aec90e381ed0d8b0eca9716a9d2f45bc76e2ada3aa70bef69947b860"
+    },
+    {
+      "who": "g2",
+      "what": "DKG round 2 posted: sealed shares for the other two guardians.",
+      "hash": "7a4db57e42a50165eb6e5041af53b85d7113204feece88dd57af255b0dcab0e8"
+    },
+    {
+      "who": "g1",
+      "what": "DKG round 2 posted: sealed shares for the other two guardians.",
+      "hash": "1a42464d2d978fd3809e4491fa897a568d77897d35f7e592d87afcef52656a3f"
+    },
+    {
+      "who": "g3",
+      "what": "Shares received, checked against the commitments, and confirmed.",
+      "hash": "2d1c4d82226be2fbfce948ff8b7e2a47f4933c7e64a2c11dc2547e3d2f2cc52c"
+    },
+    {
+      "who": "g2",
+      "what": "Shares received, checked against the commitments, and confirmed.",
+      "hash": "c558b09e7f9fc17ead1f9b61bf619b637e866f2ab509aa0a8aec87f072fdc657"
+    },
+    {
+      "who": "g1",
+      "what": "Shares received, checked against the commitments, and confirmed.",
+      "hash": "f491c153ebc2338b5ced823d7ff2769f42a55324d7c0d314022434d6848a1d26"
+    },
+    {
+      "who": "g1",
+      "what": "group key created: 07210975...528ae3b8",
+      "hash": "f491c153ebc2338b5ced823d7ff2769f42a55324d7c0d314022434d6848a1d26"
+    },
+    {
+      "who": "g2",
+      "what": "group key created: 07210975...528ae3b8",
+      "hash": "f491c153ebc2338b5ced823d7ff2769f42a55324d7c0d314022434d6848a1d26"
+    },
+    {
+      "who": "g3",
+      "what": "group key created: 07210975...528ae3b8",
+      "hash": "f491c153ebc2338b5ced823d7ff2769f42a55324d7c0d314022434d6848a1d26"
+    },
+    {
+      "who": "frank",
+      "what": "confidential transfer 77000000 stroops",
+      "hash": "e25116124e0b2cd3fb427ee0d00451d22bc0311a91e2428ee4b88d7c0b3b8899"
+    },
+    {
+      "who": "authority",
+      "what": "propose_authority: proof of possession checked on chain",
+      "hash": "d90c0befd3d8b1a600dd65b89eae055b7000eb2dd323a002dceb92e4df06c5f3"
+    },
+    {
+      "who": "authority",
+      "what": "notice at 2026-12-15T21:38:43.000Z, request expires 2026-12-15T21:38:13.000Z",
+      "hash": "e08cfe7724c6263492a43785bb1f23c25a0106201708053b2d72e055aa483a22"
+    },
+    {
+      "who": "authority",
+      "what": "notice at 2026-12-15T21:40:53.000Z, request expires 2026-12-15T21:40:23.000Z",
+      "hash": "12b661b026d364a44a08cf7f9e78319a6b9765fa087bf7600579f9c41456724f"
+    },
+    {
+      "who": "authority",
+      "what": "notice at 2026-12-15T21:41:33.000Z, request expires 2026-12-15T21:41:03.000Z",
+      "hash": "2627f6d47c4c113cb76c3b5538ab7da1f69d76cf36b3d5437f58202808494216"
+    },
+    {
+      "who": "g2",
+      "what": "Authority of warrant 1 endorsed (its first warrant).",
+      "hash": "09c806aa16ab0858e6c1914bdc403daf180f7be04909367275ab3c9e22b30085"
+    },
+    {
+      "who": "g1",
+      "what": "Authority of warrant 1 endorsed (its first warrant).",
+      "hash": "38ac4c68f9ba38003e19b3dbfa76e2f4f8b42378920d04980060ccad4943c662"
+    },
+    {
+      "who": "g2",
+      "what": "Approval of warrant 1 recorded.",
+      "hash": "99f6f745471ec956e0f854fd3ec46a9f96de815e8d96196642710c3b7e66c9b2"
+    },
+    {
+      "who": "g1",
+      "what": "Approval of warrant 1 recorded.",
+      "hash": "46e15dc5dd3ae3f7bada102215109493392144991cdca79196df68ce7381d776"
+    },
+    {
+      "who": "g1",
+      "what": "delivery recorded: warrant 1",
+      "hash": "c30e82fa3cf9bd8b68f212cf3d5e84c1bfd90e593b99e2749c4383d26e120a02"
+    },
+    {
+      "who": "g2",
+      "what": "delivery recorded: warrant 1",
+      "hash": "9a9f7fea100ddd4ae204baf6e0bd682570df9a1049bf2e6c0e8458a3168da7b5"
+    },
+    {
+      "who": "g1",
+      "what": "Approval of warrant 2 recorded.",
+      "hash": "1c6d76b86245d72e9ba61e5c9277d0161a08c4ad98ee431bfc3d5aa2b9f0456b"
+    },
+    {
+      "who": "g3",
+      "what": "Approval of warrant 2 recorded.",
+      "hash": "19a4844fda612b9f223433060ddbd2e44dd45e285d7c92cfc5b110293918578f"
+    },
+    {
+      "who": "g1",
+      "what": "delivery recorded: warrant 2",
+      "hash": "d81c74b0d33ee9bdf083d32009f56519ba6502bb507a8e5174ce6b1a4aa9343d"
+    },
+    {
+      "who": "g3",
+      "what": "delivery recorded: warrant 2",
+      "hash": "782f285e52f19c98ca3655261a413076d20531c3c09c2dae52a85275e0b9685e"
+    },
+    {
+      "who": "g2",
+      "what": "Rejection of warrant 3 recorded.",
+      "hash": "917541fc1dc83ab988e73ac5ab478a7fa8dc1d51b2475e72ecbd845837d5c1bd"
+    },
+    {
+      "who": "g3",
+      "what": "Rejection of warrant 3 recorded.",
+      "hash": "a141e767d8c7f44387733e1fdf03d83a737328ccf7efab5cfa674117326e4c8b"
+    },
+    {
+      "who": "authority",
+      "what": "C_transfer check OK, channels agree true",
+      "hash": "e25116124e0b2cd3fb427ee0d00451d22bc0311a91e2428ee4b88d7c0b3b8899"
+    },
+    {
+      "who": "g2",
+      "what": "group key created: 07210975...528ae3b8",
+      "hash": "f491c153ebc2338b5ced823d7ff2769f42a55324d7c0d314022434d6848a1d26"
+    },
+    {
+      "who": "g2",
+      "what": "Scope of warrant 1 revealed on chain.",
+      "hash": "dadf547c315107e3296ad0e3e6139c9cbea94aa858a9d799f22e55c234626713"
+    },
+    {
+      "who": "g2",
+      "what": "Bundle of guardian 1 published (warrant 1).",
+      "hash": "07b06000fe4e753cd396bb4cb3c9fe194d4a34d0cd78719df9ebf2e55f10aa35"
+    },
+    {
+      "who": "g2",
+      "what": "Bundle of guardian 2 published (warrant 1).",
+      "hash": "d37ad4f3e324becdd451cd08857280d0c0cfc3874fe2c18ff563722408602cb8"
+    },
+    {
+      "who": "g2",
+      "what": "trail published: warrant 1",
+      "hash": "d37ad4f3e324becdd451cd08857280d0c0cfc3874fe2c18ff563722408602cb8"
+    },
+    {
+      "who": "operator",
+      "what": "warrant 2 flagged LATE on chain",
+      "hash": "d41541a55f1a55d30fe2fa60df4963da61e6a2459aff61e19359dc05e5ea6fdc"
+    },
+    {
+      "who": "g3",
+      "what": "group key created: 07210975...528ae3b8",
+      "hash": "f491c153ebc2338b5ced823d7ff2769f42a55324d7c0d314022434d6848a1d26"
+    },
+    {
+      "who": "g3",
+      "what": "Scope of warrant 2 revealed on chain.",
+      "hash": "e715437b6f8ecdd127add13e3c2547b5aeb037b20ef53e39088652b19c0e25d8"
+    },
+    {
+      "who": "g3",
+      "what": "Bundle of guardian 1 published (warrant 2).",
+      "hash": "283fba4b49f53558bae56cb26fd79c132f707a840d83d6931040c9947a5b72e2"
+    },
+    {
+      "who": "g3",
+      "what": "Bundle of guardian 3 published (warrant 2).",
+      "hash": "ba07234f68761f46eaaf79065a7a7a040f66d3b3bd0271b707d7b05780f924a0"
+    },
+    {
+      "who": "g3",
+      "what": "trail published: warrant 2",
+      "hash": "ba07234f68761f46eaaf79065a7a7a040f66d3b3bd0271b707d7b05780f924a0"
+    }
+  ]
+}

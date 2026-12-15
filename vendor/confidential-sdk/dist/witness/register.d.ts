@@ -1,0 +1,33 @@
+/**
+ * Register-circuit witness. Proves knowledge of `sk` such that
+ * `Y = sk·H` and `PVK = vk·H` with `vk = Poseidon2(VIEWING_KEY, sk, addr_f)`.
+ *
+ * Public inputs (contract PI order): Y, PVK, addr_f, acct_f.
+ *
+ * `acct_f = address_to_field(account)` is referenced by no gate — its presence
+ * in the public-input set IS the binding. UltraHonk absorbs every public input
+ * into the transcript, and `storage::register` recomputes `acct_f` from the
+ * `account` argument rather than trusting the caller's bytes, so a proof
+ * produced for one address fails verification for any other. Without it the
+ * proof and payload — both public after a legitimate registration — could be
+ * replayed by any caller to mint duplicate-key accounts (audit L-06).
+ */
+import type { KeyPair } from "../crypto/keys.js";
+import type { Point } from "../crypto/grumpkin.js";
+import { type NoirInputs } from "./common.js";
+export interface RegisterWitness {
+    inputs: NoirInputs;
+    /** On-chain `RegisterPayload` { y, pvk }. */
+    payload: {
+        y: Point;
+        pvk: Point;
+    };
+}
+/**
+ * @param keys - The registering account's contract-bound key set.
+ * @param account - The Stellar address being registered (the `account` argument
+ *   of `register`). Bound into the proof as `acct_f`; a mismatch surfaces
+ *   on-chain as a proof-verification failure, not a readable error.
+ */
+export declare function buildRegisterWitness(keys: KeyPair, account: string): RegisterWitness;
+//# sourceMappingURL=register.d.ts.map

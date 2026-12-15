@@ -6,3 +6,9 @@
 - Same commit that the Stellar Field Note runbook (kaankacar/stellar-confidential-token-runbook) pins for OpenZeppelin stellar-confidential 0.8.0.
 - Copied with `git archive aad1706`. Removed: pnpm-lock.yaml, CLAUDE.md and .github/ (tooling files, not part of the package). No source file changed.
 - The verification keys in circuits/vks are byte-identical to OpenZeppelin stellar-contracts v0.8.0 packages/confidential/circuits/vks (sha256 checked in gate/logs).
+
+## Changes for installation without scripts (15/12/2026)
+
+- package.json: the `prepare` script (`tsc -p tsconfig.json`) was removed, so `npm ci` runs no build step for this package. `npm run build -w stellar-confidential-token-sdk` still rebuilds it.
+- dist/ is now versioned (it was ignored upstream). It is the output of `tsc -p tsconfig.json` on the unchanged src/ of commit aad1706 (TypeScript from this repository's lockfile). A fresh build into another folder gives byte-identical .js and .d.ts files; only the source maps differ, by their relative paths.
+- No file in src/ or circuits/ changed.

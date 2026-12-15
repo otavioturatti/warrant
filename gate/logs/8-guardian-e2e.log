@@ -1,0 +1,505 @@
+
+# guardian e2e 2026-12-15T2123, started 2026-12-15T21:23:03.886Z
+2026-12-15T21:23:03Z  [g1] npm run guardian -- init --label e2e guardian 1
+2026-12-15T21:23:03Z  [g2] npm run guardian -- init --label e2e guardian 2
+2026-12-15T21:23:03Z  [g3] npm run guardian -- init --label e2e guardian 3
+    [g3] guardian identity created in ~/warrant/.state/e2e/2026-12-15T2123/g3
+    [g3] testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GDXRI6WBOTAXMI2FSDJD3UY3AAOEXBMUSWG5L5LCICUTFRROK2OA5BE5
+    [g3] 
+    [g3] guardian card
+    [g3]   stellar: GDXRI6WBOTAXMI2FSDJD3UY3AAOEXBMUSWG5L5LCICUTFRROK2OA5BE5
+    [g3]   x25519:  x25519:2c9e85863b3844c0038a95e2d0ee0283401278c00989e29b32de25a615b7ac01
+    [g3]   label:   e2e guardian 3
+    [g3] 
+    [g3] This card is public: send it to Otavio. Never send anything from ~/.warrant.
+    [g2] guardian identity created in ~/warrant/.state/e2e/2026-12-15T2123/g2
+    [g2] testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GAKXJNJ5EDWYFZCNDNCNINVMMQW2DDP6Y36LWYEUIKQ225MDR3MDOQBZ
+    [g2] 
+    [g2] guardian card
+    [g2]   stellar: GAKXJNJ5EDWYFZCNDNCNINVMMQW2DDP6Y36LWYEUIKQ225MDR3MDOQBZ
+    [g2]   x25519:  x25519:230c1b3c8b02f52d9fff5af6ca1d9d6bb41d3e6362d0d504330cd049bb0fec15
+    [g2]   label:   e2e guardian 2
+    [g2] 
+    [g2] This card is public: send it to Otavio. Never send anything from ~/.warrant.
+    [g1] guardian identity created in ~/warrant/.state/e2e/2026-12-15T2123/g1
+    [g1] testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GDKR64O7ZDTU2SSV3AQCLF5XCEM6A34HMZE7FDIKV2VMM5DBGIWTUGM7
+    [g1] 
+    [g1] guardian card
+    [g1]   stellar: GDKR64O7ZDTU2SSV3AQCLF5XCEM6A34HMZE7FDIKV2VMM5DBGIWTUGM7
+    [g1]   x25519:  x25519:e4661157c574359ab20589962d034e65f78da6b17b966915b0ed826f2d64bd3d
+    [g1]   label:   e2e guardian 1
+    [g1] 
+    [g1] This card is public: send it to Otavio. Never send anything from ~/.warrant.
+2026-12-15T21:23:11Z  [g1] npm run guardian -- init
+    [g1] identity already in ~/warrant/.state/e2e/2026-12-15T2123/g1; reusing it (never a second identity)
+    [g1] testnet account already exists: https://stellar.expert/explorer/testnet/account/GDKR64O7ZDTU2SSV3AQCLF5XCEM6A34HMZE7FDIKV2VMM5DBGIWTUGM7
+    [g1] 
+    [g1] guardian card
+    [g1]   stellar: GDKR64O7ZDTU2SSV3AQCLF5XCEM6A34HMZE7FDIKV2VMM5DBGIWTUGM7
+    [g1]   x25519:  x25519:e4661157c574359ab20589962d034e65f78da6b17b966915b0ed826f2d64bd3d
+    [g1]   label:   e2e guardian 1
+    [g1] 
+    [g1] This card is public: send it to Otavio. Never send anything from ~/.warrant.
+2026-12-15T21:23:12Z  [operator] npm run operator -- init --import-secret-env WARRANT_E2E_ADMIN
+    [operator] operator GC7NPP34FI2URIZEIIBSIAC4C3FTKDE32VFWM2ZBJTQLSYNUEBDGR7Q5: testnet account existed
+2026-12-15T21:23:14Z  [operator] npm run operator -- deploy --cards ~/warrant/.state/e2e/2026-12-15T2123/g1/card.txt --cards ~/warrant/.state/e2e/2026-12-15T2123/g2/card.txt --cards ~/warrant/.state/e2e/2026-12-15T2123/g3/card.txt --registry CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU --auditor-id 5 --token CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO --out ~/warrant/.state/e2e/2026-12-15T2123/instance.json --min-notice 60 --grace 60
+    [operator] warrant wasm 53128 bytes, sha256 7b53113901c88d7514cd7c92a3801deb8e81164e1bbe68bc0f277072d95eabc2
+    [operator]   already installed on testnet
+    [operator] deployed CDIHT3EWGS3M2MQBHK4P2DOPKQBUTIB3Q4TYN5QMJPPEELPBTWX3OMVQ
+    [operator]   https://stellar.expert/explorer/testnet/tx/686c4a83684f1e5087bdb8bda98dd36548572eabc556d6781d46cce9c6ed5cb4
+    [operator]   https://stellar.expert/explorer/testnet/contract/CDIHT3EWGS3M2MQBHK4P2DOPKQBUTIB3Q4TYN5QMJPPEELPBTWX3OMVQ
+    [operator] registry manager role granted to the contract
+    [operator]   https://stellar.expert/explorer/testnet/tx/3befd0392d15e0ac9bf776777e225cfbafcccde74737e2315ce21d0cef41b019
+    [operator] instance file written: ~/warrant/.state/e2e/2026-12-15T2123/instance.json
+2026-12-15T21:23:24Z  instance CDIHT3EWGS3M2MQBHK4P2DOPKQBUTIB3Q4TYN5QMJPPEELPBTWX3OMVQ
+2026-12-15T21:23:24Z  [g1] npm run guardian -- status
+    [g1] Warrant guardian (testnet)
+    [g1]   home:      ~/warrant/.state/e2e/2026-12-15T2123/g1
+    [g1]   address:   GDKR64O7ZDTU2SSV3AQCLF5XCEM6A34HMZE7FDIKV2VMM5DBGIWTUGM7 (e2e guardian 1)
+    [g1]   instance:  CDIHT3EWGS3M2MQBHK4P2DOPKQBUTIB3Q4TYN5QMJPPEELPBTWX3OMVQ (~/warrant/.state/e2e/2026-12-15T2123/instance.json)
+    [g1]               https://stellar.expert/explorer/testnet/contract/CDIHT3EWGS3M2MQBHK4P2DOPKQBUTIB3Q4TYN5QMJPPEELPBTWX3OMVQ
+    [g1]   you are:    guardian 1 of 3, auditor id 5
+    [g1]   stage:      dkg
+    [g1]   dkg:        epoch 1, Collecting; round 1 [], round 2 [], confirmed []
+    [g1]   warrants:   none yet
+    [g1]   next step: npm run guardian -- next --wait 15m
+2026-12-15T21:23:26Z  [outsider] npm run guardian -- init --label not a guardian
+    [outsider] guardian identity created in ~/warrant/.state/e2e/2026-12-15T2123/outsider
+    [outsider] testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GBOS656ZGRJQGVR4PSM33NDCN5XJ5IH7YGDAKVBEIIKZ7WMJIWF47UNC
+    [outsider] 
+    [outsider] guardian card
+    [outsider]   stellar: GBOS656ZGRJQGVR4PSM33NDCN5XJ5IH7YGDAKVBEIIKZ7WMJIWF47UNC
+    [outsider]   x25519:  x25519:78d2222ba99dd084cae66604eb3d63c7a7e742ff75be9b8f347d4c261c0a6d2a
+    [outsider]   label:   not a guardian
+    [outsider] 
+    [outsider] This card is public: send it to Otavio. Never send anything from ~/.warrant.
+2026-12-15T21:23:37Z  [outsider] npm run guardian -- status
+    [outsider] your address GBOS656ZGRJQGVR4PSM33NDCN5XJ5IH7YGDAKVBEIIKZ7WMJIWF47UNC is NOT one of the 3 guardians of the instance CDIHT3EWGS3M2MQBHK4P2DOPKQBUTIB3Q4TYN5QMJPPEELPBTWX3OMVQ.
+    [outsider] Stop here and tell Otavio (send this output). Check that you ran git pull.
+    [outsider] 
+    [outsider] guardian card
+    [outsider]   stellar: GBOS656ZGRJQGVR4PSM33NDCN5XJ5IH7YGDAKVBEIIKZ7WMJIWF47UNC
+    [outsider]   x25519:  x25519:78d2222ba99dd084cae66604eb3d63c7a7e742ff75be9b8f347d4c261c0a6d2a
+    [outsider]   label:   not a guardian
+2026-12-15T21:23:38Z  [g1] npm run guardian -- next --wait 10m
+2026-12-15T21:23:38Z  [g2] npm run guardian -- next --wait 10m
+2026-12-15T21:23:38Z  [g3] npm run guardian -- next --wait 10m
+    [g1] DKG round 1 posted: commitments and proof of knowledge.
+    [g1]   https://stellar.expert/explorer/testnet/tx/1083f39368435109344da6fd9a7cc43941797ded312f560a13dd872a34ed5a63
+    [g3] error: transaction 78f3a06e3549282913a91f103138b63d74671696136ea6c8186d35fcb5e0f851 failed on chain (result txFailed)
+    [g3] Send this output to Otavio (nothing from ~/.warrant). Running the command again is safe: it resumes.
+    [g2] error: transaction 0fc370c1bb15a78fdab102525cab48b318d8da639505c0f873e1e2927db4b465 failed on chain (result txFailed)
+    [g2] Send this output to Otavio (nothing from ~/.warrant). Running the command again is safe: it resumes.
+    [g1] waiting for other guardians (DKG round 1, commitments)
+# e2e run 2
+
+# guardian e2e 2026-12-15T2126, started 2026-12-15T21:26:54.025Z
+2026-12-15T21:26:54Z  [g1] npm run guardian -- init --label e2e guardian 1
+2026-12-15T21:26:54Z  [g2] npm run guardian -- init --label e2e guardian 2
+2026-12-15T21:26:54Z  [g3] npm run guardian -- init --label e2e guardian 3
+    [g3] guardian identity created in ~/warrant/.state/e2e/2026-12-15T2126/g3
+    [g3] testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GDAPIR6Y5OQ57AMFZGIYE6LCDPCJRYBB5ECGUJ4CEP2623CXK6LFXNR3
+    [g3] 
+    [g3] guardian card
+    [g3]   stellar: GDAPIR6Y5OQ57AMFZGIYE6LCDPCJRYBB5ECGUJ4CEP2623CXK6LFXNR3
+    [g3]   x25519:  x25519:23996f7c78ab58eab166085d469512a03cf6a98a3bc4a1a172c47c02088b055c
+    [g3]   label:   e2e guardian 3
+    [g3] 
+    [g3] This card is public: send it to Otavio. Never send anything from ~/.warrant.
+    [g1] guardian identity created in ~/warrant/.state/e2e/2026-12-15T2126/g1
+    [g1] testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GDGY26OJWPRJIS3MHWJSAAG3DQYU5GTHPZT7VMPQTL4QTQUMNJYQUQ3W
+    [g1] 
+    [g1] guardian card
+    [g1]   stellar: GDGY26OJWPRJIS3MHWJSAAG3DQYU5GTHPZT7VMPQTL4QTQUMNJYQUQ3W
+    [g1]   x25519:  x25519:bec7bbd008275daa4b8b62b6d953fae05d94e95bf2d4d04c23c8c6ad0059f17e
+    [g1]   label:   e2e guardian 1
+    [g1] 
+    [g1] This card is public: send it to Otavio. Never send anything from ~/.warrant.
+    [g2] guardian identity created in ~/warrant/.state/e2e/2026-12-15T2126/g2
+    [g2] testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GBWQM4RB5JAIFGPR3XZ2YTAUACPGGWSRXS2JZFL7LUB2D3PE3QDMK5LL
+    [g2] 
+    [g2] guardian card
+    [g2]   stellar: GBWQM4RB5JAIFGPR3XZ2YTAUACPGGWSRXS2JZFL7LUB2D3PE3QDMK5LL
+    [g2]   x25519:  x25519:f5b298da3478fcb3cfb88c0755c01d603296ab763f7aa0f33806bd450aaf753c
+    [g2]   label:   e2e guardian 2
+    [g2] 
+    [g2] This card is public: send it to Otavio. Never send anything from ~/.warrant.
+2026-12-15T21:27:01Z  [g1] npm run guardian -- init
+    [g1] identity already in ~/warrant/.state/e2e/2026-12-15T2126/g1; reusing it (never a second identity)
+    [g1] testnet account already exists: https://stellar.expert/explorer/testnet/account/GDGY26OJWPRJIS3MHWJSAAG3DQYU5GTHPZT7VMPQTL4QTQUMNJYQUQ3W
+    [g1] 
+    [g1] guardian card
+    [g1]   stellar: GDGY26OJWPRJIS3MHWJSAAG3DQYU5GTHPZT7VMPQTL4QTQUMNJYQUQ3W
+    [g1]   x25519:  x25519:bec7bbd008275daa4b8b62b6d953fae05d94e95bf2d4d04c23c8c6ad0059f17e
+    [g1]   label:   e2e guardian 1
+    [g1] 
+    [g1] This card is public: send it to Otavio. Never send anything from ~/.warrant.
+2026-12-15T21:27:02Z  [operator] npm run operator -- init --import-secret-env WARRANT_E2E_ADMIN
+    [operator] operator GC7NPP34FI2URIZEIIBSIAC4C3FTKDE32VFWM2ZBJTQLSYNUEBDGR7Q5: testnet account existed
+2026-12-15T21:27:03Z  [operator] npm run operator -- deploy --cards ~/warrant/.state/e2e/2026-12-15T2126/g1/card.txt --cards ~/warrant/.state/e2e/2026-12-15T2126/g2/card.txt --cards ~/warrant/.state/e2e/2026-12-15T2126/g3/card.txt --registry CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU --auditor-id 5 --token CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO --out ~/warrant/.state/e2e/2026-12-15T2126/instance.json --min-notice 60 --grace 60
+    [operator] warrant wasm 53128 bytes, sha256 7b53113901c88d7514cd7c92a3801deb8e81164e1bbe68bc0f277072d95eabc2
+    [operator]   already installed on testnet
+    [operator] deployed CADYDU37AT3F5TPNMNWX7BC75K7KISIZJTLDZ2BDGAPHMS43WRUE2OBZ
+    [operator]   https://stellar.expert/explorer/testnet/tx/6c47ee28aa97baca3a2e3d28ac08cc8a24299d8a3dbfc2bb545589e8abaa3bf1
+    [operator]   https://stellar.expert/explorer/testnet/contract/CADYDU37AT3F5TPNMNWX7BC75K7KISIZJTLDZ2BDGAPHMS43WRUE2OBZ
+    [operator] registry manager role granted to the contract
+    [operator]   https://stellar.expert/explorer/testnet/tx/20cf5f99760ed41668cc124564e428a7e91fb115f8b73c16a28ab3889324d31c
+    [operator] instance file written: ~/warrant/.state/e2e/2026-12-15T2126/instance.json
+2026-12-15T21:27:14Z  instance CADYDU37AT3F5TPNMNWX7BC75K7KISIZJTLDZ2BDGAPHMS43WRUE2OBZ
+2026-12-15T21:27:14Z  [g1] npm run guardian -- status
+    [g1] Warrant guardian (testnet)
+    [g1]   home:      ~/warrant/.state/e2e/2026-12-15T2126/g1
+    [g1]   address:   GDGY26OJWPRJIS3MHWJSAAG3DQYU5GTHPZT7VMPQTL4QTQUMNJYQUQ3W (e2e guardian 1)
+    [g1]   instance:  CADYDU37AT3F5TPNMNWX7BC75K7KISIZJTLDZ2BDGAPHMS43WRUE2OBZ (~/warrant/.state/e2e/2026-12-15T2126/instance.json)
+    [g1]               https://stellar.expert/explorer/testnet/contract/CADYDU37AT3F5TPNMNWX7BC75K7KISIZJTLDZ2BDGAPHMS43WRUE2OBZ
+    [g1]   you are:    guardian 1 of 3, auditor id 5
+    [g1]   stage:      dkg
+    [g1]   dkg:        epoch 1, Collecting; round 1 [], round 2 [], confirmed []
+    [g1]   warrants:   none yet
+    [g1]   next step: npm run guardian -- next --wait 15m
+2026-12-15T21:27:16Z  [outsider] npm run guardian -- init --label not a guardian
+    [outsider] guardian identity created in ~/warrant/.state/e2e/2026-12-15T2126/outsider
+    [outsider] testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GBKIYSVUPEIXIAJHUPLGLXUJA5X4JGQ5XNOOCLWIAPDDSCLMDIJL2DNA
+    [outsider] 
+    [outsider] guardian card
+    [outsider]   stellar: GBKIYSVUPEIXIAJHUPLGLXUJA5X4JGQ5XNOOCLWIAPDDSCLMDIJL2DNA
+    [outsider]   x25519:  x25519:b1d83832c862db18f2d0367f1d2b0b51f7e0f96b0426ae2a2b50084cbe26393f
+    [outsider]   label:   not a guardian
+    [outsider] 
+    [outsider] This card is public: send it to Otavio. Never send anything from ~/.warrant.
+2026-12-15T21:27:24Z  [outsider] npm run guardian -- status
+    [outsider] your address GBKIYSVUPEIXIAJHUPLGLXUJA5X4JGQ5XNOOCLWIAPDDSCLMDIJL2DNA is NOT one of the 3 guardians of the instance CADYDU37AT3F5TPNMNWX7BC75K7KISIZJTLDZ2BDGAPHMS43WRUE2OBZ.
+    [outsider] Stop here and tell Otavio (send this output). Check that you ran git pull.
+    [outsider] 
+    [outsider] guardian card
+    [outsider]   stellar: GBKIYSVUPEIXIAJHUPLGLXUJA5X4JGQ5XNOOCLWIAPDDSCLMDIJL2DNA
+    [outsider]   x25519:  x25519:b1d83832c862db18f2d0367f1d2b0b51f7e0f96b0426ae2a2b50084cbe26393f
+    [outsider]   label:   not a guardian
+2026-12-15T21:27:25Z  [g1] npm run guardian -- next --wait 10m
+2026-12-15T21:27:25Z  [g2] npm run guardian -- next --wait 10m
+2026-12-15T21:27:25Z  [g3] npm run guardian -- next --wait 10m
+    [g1] DKG round 1 posted: commitments and proof of knowledge.
+    [g1]   https://stellar.expert/explorer/testnet/tx/2c3a825d73f172105c341002b06bbe13372a3bc88ff411faba5d55c3b4692671
+    [g1] waiting for other guardians (DKG round 1, commitments)
+    [g2] DKG round 1 posted: commitments and proof of knowledge.
+    [g2]   https://stellar.expert/explorer/testnet/tx/ea836006ab98bdb5274ba10028dece8cd4e30e743636803863777710d9d26b36
+    [g2] waiting for other guardians (DKG round 1, commitments)
+    [g3] DKG round 1 posted: commitments and proof of knowledge.
+    [g3]   https://stellar.expert/explorer/testnet/tx/6aaf54d9ad01613ce56f2abc701026700dd292ba006ee7398b41ef53ea5da8ac
+    [g1] DKG round 2 posted: sealed shares for the other two guardians.
+    [g1]   https://stellar.expert/explorer/testnet/tx/1e6c3e297c568eeb28da2aa5fd7b54837751da6e4d95b81d56d3f028d6eb287a
+    [g1] waiting for other guardians (DKG round 2, sealed shares)
+    [g2] DKG round 2 posted: sealed shares for the other two guardians.
+    [g2]   https://stellar.expert/explorer/testnet/tx/dbacd675cbe5ac27038c4978f62aaa14c2cb6c1ddfc3eab9f368f6a3e5e8b669
+    [g2] waiting for other guardians (DKG round 2, sealed shares)
+    [g3] DKG round 2 posted: sealed shares for the other two guardians.
+    [g3]   https://stellar.expert/explorer/testnet/tx/39d7c79aaf131bd380377f57dde9979ea093a1aa388b1f7812b9d71f048ef7c4
+    [g3] Shares received, checked against the commitments, and confirmed.
+    [g3]   https://stellar.expert/explorer/testnet/tx/6c56738c1649669b49e24cd201575249f4a132650efd4ad84dca30e24bccb292
+    [g3] waiting for other guardians (DKG confirmations)
+    [g2] Shares received, checked against the commitments, and confirmed.
+    [g2]   https://stellar.expert/explorer/testnet/tx/233402c4abf805b01a0dc59f5de7baddff61efeaaf59f7e8c2fcbb609f21c57f
+    [g2] waiting for other guardians (DKG confirmations)
+    [g1] Shares received, checked against the commitments, and confirmed.
+    [g1]   https://stellar.expert/explorer/testnet/tx/d39fbb9029a33485d715717b265e367b320d075e266b9d97ea075821c9bef536
+    [g1] group key created: 15bab10a...5135235f
+    [g1]   https://stellar.expert/explorer/testnet/tx/d39fbb9029a33485d715717b265e367b320d075e266b9d97ea075821c9bef536
+    [g3] group key created: 15bab10a...5135235f
+    [g3]   https://stellar.expert/explorer/testnet/tx/d39fbb9029a33485d715717b265e367b320d075e266b9d97ea075821c9bef536
+    [g1] error: XDR Read Error: unknown StellarValueType member for value 3
+    [g1] Send this output to Otavio (nothing from ~/.warrant). Running the command again is safe: it resumes.
+    [g3] error: XDR Read Error: unknown StellarValueType member for value 3
+    [g3] Send this output to Otavio (nothing from ~/.warrant). Running the command again is safe: it resumes.
+    [g2] group key created: 15bab10a...5135235f
+    [g2]   https://stellar.expert/explorer/testnet/tx/d39fbb9029a33485d715717b265e367b320d075e266b9d97ea075821c9bef536
+    [g2] error: XDR Read Error: unknown StellarValueType member for value 3
+    [g2] Send this output to Otavio (nothing from ~/.warrant). Running the command again is safe: it resumes.
+# e2e run 3 (ledger time from JSON)
+
+# guardian e2e 2026-12-15T2130, started 2026-12-15T21:30:09.399Z
+2026-12-15T21:30:09Z  [g1] npm run guardian -- init --label e2e guardian 1
+2026-12-15T21:30:09Z  [g2] npm run guardian -- init --label e2e guardian 2
+2026-12-15T21:30:09Z  [g3] npm run guardian -- init --label e2e guardian 3
+    [g1] guardian identity created in ~/warrant/.state/e2e/2026-12-15T2130/g1
+    [g1] testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GAGMUBDUTR26OZJOHXHMAUPA4LD2JLN33N57QJIUEFDKRQO5GLIBOWUL
+    [g1] 
+    [g1] guardian card
+    [g1]   stellar: GAGMUBDUTR26OZJOHXHMAUPA4LD2JLN33N57QJIUEFDKRQO5GLIBOWUL
+    [g1]   x25519:  x25519:678fab7bf8b3dd113fb79fea0964069cfe06e296d65d04087cc25b0a620f2604
+    [g1]   label:   e2e guardian 1
+    [g1] 
+    [g1] This card is public: send it to Otavio. Never send anything from ~/.warrant.
+    [g3] guardian identity created in ~/warrant/.state/e2e/2026-12-15T2130/g3
+    [g3] testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GCRFLX5AB3CXCIQSVANEFWOQYXD6IJJ7SX246ZB3NF7WLJMQVO6EXX75
+    [g3] 
+    [g3] guardian card
+    [g3]   stellar: GCRFLX5AB3CXCIQSVANEFWOQYXD6IJJ7SX246ZB3NF7WLJMQVO6EXX75
+    [g3]   x25519:  x25519:f18497d82ad52a9598d1c9f3003af2ad3a77285245d788636802476133e6f502
+    [g3]   label:   e2e guardian 3
+    [g3] 
+    [g3] This card is public: send it to Otavio. Never send anything from ~/.warrant.
+    [g2] guardian identity created in ~/warrant/.state/e2e/2026-12-15T2130/g2
+    [g2] testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GB4KM6J7HSBLXGHHUFF3NDAKNEC7S47MANDTGNTML7OGMQ7JGQXYVD6M
+    [g2] 
+    [g2] guardian card
+    [g2]   stellar: GB4KM6J7HSBLXGHHUFF3NDAKNEC7S47MANDTGNTML7OGMQ7JGQXYVD6M
+    [g2]   x25519:  x25519:6bd0cb5e1b84bf49985842b28b691f9117e524e87a1dacd646c7bb85bb00945d
+    [g2]   label:   e2e guardian 2
+    [g2] 
+    [g2] This card is public: send it to Otavio. Never send anything from ~/.warrant.
+2026-12-15T21:30:15Z  [g1] npm run guardian -- init
+    [g1] identity already in ~/warrant/.state/e2e/2026-12-15T2130/g1; reusing it (never a second identity)
+    [g1] testnet account already exists: https://stellar.expert/explorer/testnet/account/GAGMUBDUTR26OZJOHXHMAUPA4LD2JLN33N57QJIUEFDKRQO5GLIBOWUL
+    [g1] 
+    [g1] guardian card
+    [g1]   stellar: GAGMUBDUTR26OZJOHXHMAUPA4LD2JLN33N57QJIUEFDKRQO5GLIBOWUL
+    [g1]   x25519:  x25519:678fab7bf8b3dd113fb79fea0964069cfe06e296d65d04087cc25b0a620f2604
+    [g1]   label:   e2e guardian 1
+    [g1] 
+    [g1] This card is public: send it to Otavio. Never send anything from ~/.warrant.
+2026-12-15T21:30:17Z  [operator] npm run operator -- init --import-secret-env WARRANT_E2E_ADMIN
+    [operator] operator GC7NPP34FI2URIZEIIBSIAC4C3FTKDE32VFWM2ZBJTQLSYNUEBDGR7Q5: testnet account existed
+2026-12-15T21:30:18Z  [operator] npm run operator -- deploy --cards ~/warrant/.state/e2e/2026-12-15T2130/g1/card.txt --cards ~/warrant/.state/e2e/2026-12-15T2130/g2/card.txt --cards ~/warrant/.state/e2e/2026-12-15T2130/g3/card.txt --registry CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU --auditor-id 5 --token CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO --out ~/warrant/.state/e2e/2026-12-15T2130/instance.json --min-notice 60 --grace 60
+    [operator] warrant wasm 53128 bytes, sha256 7b53113901c88d7514cd7c92a3801deb8e81164e1bbe68bc0f277072d95eabc2
+    [operator]   already installed on testnet
+    [operator] deployed CA5DGMUEXROFKU52SPAPXDVHXDPEBXM6EJW27MWNCZGIHNLB6P5WNFFN
+    [operator]   https://stellar.expert/explorer/testnet/tx/361d050fdbef53f78af0095913c58dfdbca9c636dcf4979a98a94c7c61faa24d
+    [operator]   https://stellar.expert/explorer/testnet/contract/CA5DGMUEXROFKU52SPAPXDVHXDPEBXM6EJW27MWNCZGIHNLB6P5WNFFN
+    [operator] registry manager role granted to the contract
+    [operator]   https://stellar.expert/explorer/testnet/tx/5e591c40ec7c183fb322ec1fc829e71d1a810a0f17f12cf029506ad6d95541a5
+    [operator] instance file written: ~/warrant/.state/e2e/2026-12-15T2130/instance.json
+2026-12-15T21:30:30Z  instance CA5DGMUEXROFKU52SPAPXDVHXDPEBXM6EJW27MWNCZGIHNLB6P5WNFFN
+2026-12-15T21:30:30Z  [g1] npm run guardian -- status
+    [g1] Warrant guardian (testnet)
+    [g1]   home:      ~/warrant/.state/e2e/2026-12-15T2130/g1
+    [g1]   address:   GAGMUBDUTR26OZJOHXHMAUPA4LD2JLN33N57QJIUEFDKRQO5GLIBOWUL (e2e guardian 1)
+    [g1]   instance:  CA5DGMUEXROFKU52SPAPXDVHXDPEBXM6EJW27MWNCZGIHNLB6P5WNFFN (~/warrant/.state/e2e/2026-12-15T2130/instance.json)
+    [g1]               https://stellar.expert/explorer/testnet/contract/CA5DGMUEXROFKU52SPAPXDVHXDPEBXM6EJW27MWNCZGIHNLB6P5WNFFN
+    [g1]   you are:    guardian 1 of 3, auditor id 5
+    [g1]   stage:      dkg
+    [g1]   dkg:        epoch 1, Collecting; round 1 [], round 2 [], confirmed []
+    [g1]   warrants:   none yet
+    [g1]   next step: npm run guardian -- next --wait 15m
+2026-12-15T21:30:32Z  [outsider] npm run guardian -- init --label not a guardian
+    [outsider] guardian identity created in ~/warrant/.state/e2e/2026-12-15T2130/outsider
+    [outsider] testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GBHLIVKD7ZVUQPRD7OUY4QR76GQZBW5LFXHSCPUCCVMMES3QDKBIV6XE
+    [outsider] 
+    [outsider] guardian card
+    [outsider]   stellar: GBHLIVKD7ZVUQPRD7OUY4QR76GQZBW5LFXHSCPUCCVMMES3QDKBIV6XE
+    [outsider]   x25519:  x25519:175385274a0a0196a5a595e3ad435f876de68a13c9e0cfc80fa51d1eee3eee22
+    [outsider]   label:   not a guardian
+    [outsider] 
+    [outsider] This card is public: send it to Otavio. Never send anything from ~/.warrant.
+2026-12-15T21:30:40Z  [outsider] npm run guardian -- status
+    [outsider] your address GBHLIVKD7ZVUQPRD7OUY4QR76GQZBW5LFXHSCPUCCVMMES3QDKBIV6XE is NOT one of the 3 guardians of the instance CA5DGMUEXROFKU52SPAPXDVHXDPEBXM6EJW27MWNCZGIHNLB6P5WNFFN.
+    [outsider] Stop here and tell Otavio (send this output). Check that you ran git pull.
+    [outsider] 
+    [outsider] guardian card
+    [outsider]   stellar: GBHLIVKD7ZVUQPRD7OUY4QR76GQZBW5LFXHSCPUCCVMMES3QDKBIV6XE
+    [outsider]   x25519:  x25519:175385274a0a0196a5a595e3ad435f876de68a13c9e0cfc80fa51d1eee3eee22
+    [outsider]   label:   not a guardian
+2026-12-15T21:30:43Z  [g1] npm run guardian -- next --wait 10m
+2026-12-15T21:30:43Z  [g2] npm run guardian -- next --wait 10m
+2026-12-15T21:30:43Z  [g3] npm run guardian -- next --wait 10m
+    [g3] DKG round 1 posted: commitments and proof of knowledge.
+    [g3]   https://stellar.expert/explorer/testnet/tx/40ff5a581072bfa0d2756b7e4f22f64d9f76a2de0839deaee1f44308902d338f
+    [g3] waiting for other guardians (DKG round 1, commitments)
+    [g2] DKG round 1 posted: commitments and proof of knowledge.
+    [g2]   https://stellar.expert/explorer/testnet/tx/c6334f29038cf58dbbfbd5d3a2bb716d70b1b85b1d85d91a9c17192d35bb7206
+    [g2] waiting for other guardians (DKG round 1, commitments)
+    [g1] DKG round 1 posted: commitments and proof of knowledge.
+    [g1]   https://stellar.expert/explorer/testnet/tx/674421b5d9fcb05e83759ebe80ba0ef07e82be9dcc1f90a18edf080df56143f1
+    [g3] DKG round 2 posted: sealed shares for the other two guardians.
+    [g3]   https://stellar.expert/explorer/testnet/tx/76a5f438aec90e381ed0d8b0eca9716a9d2f45bc76e2ada3aa70bef69947b860
+    [g3] waiting for other guardians (DKG round 2, sealed shares)
+    [g2] DKG round 2 posted: sealed shares for the other two guardians.
+    [g2]   https://stellar.expert/explorer/testnet/tx/7a4db57e42a50165eb6e5041af53b85d7113204feece88dd57af255b0dcab0e8
+    [g2] waiting for other guardians (DKG round 2, sealed shares)
+    [g1] DKG round 2 posted: sealed shares for the other two guardians.
+    [g1]   https://stellar.expert/explorer/testnet/tx/1a42464d2d978fd3809e4491fa897a568d77897d35f7e592d87afcef52656a3f
+    [g3] Shares received, checked against the commitments, and confirmed.
+    [g3]   https://stellar.expert/explorer/testnet/tx/2d1c4d82226be2fbfce948ff8b7e2a47f4933c7e64a2c11dc2547e3d2f2cc52c
+    [g3] waiting for other guardians (DKG confirmations)
+    [g2] Shares received, checked against the commitments, and confirmed.
+    [g2]   https://stellar.expert/explorer/testnet/tx/c558b09e7f9fc17ead1f9b61bf619b637e866f2ab509aa0a8aec87f072fdc657
+    [g2] waiting for other guardians (DKG confirmations)
+    [g1] Shares received, checked against the commitments, and confirmed.
+    [g1]   https://stellar.expert/explorer/testnet/tx/f491c153ebc2338b5ced823d7ff2769f42a55324d7c0d314022434d6848a1d26
+    [g1] group key created: 07210975...528ae3b8
+    [g1]   https://stellar.expert/explorer/testnet/tx/f491c153ebc2338b5ced823d7ff2769f42a55324d7c0d314022434d6848a1d26
+    [g2] group key created: 07210975...528ae3b8
+    [g2]   https://stellar.expert/explorer/testnet/tx/f491c153ebc2338b5ced823d7ff2769f42a55324d7c0d314022434d6848a1d26
+    [g2] nothing to do now.
+    [g1] nothing to do now.
+    [g3] group key created: 07210975...528ae3b8
+    [g3]   https://stellar.expert/explorer/testnet/tx/f491c153ebc2338b5ced823d7ff2769f42a55324d7c0d314022434d6848a1d26
+    [g3] nothing to do now.
+2026-12-15T21:32:03Z  group key 0721097501e927804aa65e2d3a8174cc7ad5de1f27ce142ce52151903072b9e20ebeeab5fce8f6e8187a151e20bc264c56242d1f5c760720f0384fba528ae3b8 is get_key(5) in the registry
+2026-12-15T21:32:56Z  transfer e25116124e0b2cd3fb427ee0d00451d22bc0311a91e2428ee4b88d7c0b3b8899
+2026-12-15T21:32:56Z  [authority] npm run authority -- init --label Example Court, testnet fiction
+    [authority] authority GATFV2ZJBXLJEMBARFGN2LXM7NTTFY3YD3VR3GP2GPKCX53IXBZGT3GM (Example Court, testnet fiction), testnet account funded
+    [authority]   Grumpkin key A (public): 2b302f6a3a2fa5d7a9d5d22712534904a7e386ce9db5213fd841d108357a4e681d0c2a3608438fa7ea2426e239d45832cc53d935df7aebe4deddd0a9964e4860
+    [authority]   X25519 key (public): 113968528aced47cbee2d1e0e7bc2595ccbc3f2897a519bc46a6aa0af555d93f
+2026-12-15T21:33:06Z  [authority] npm run authority -- register --record
+    [authority] propose_authority: proof of possession checked on chain
+    [authority]   https://stellar.expert/explorer/testnet/tx/d90c0befd3d8b1a600dd65b89eae055b7000eb2dd323a002dceb92e4df06c5f3
+    [authority] label recorded in ~/warrant/.state/e2e/2026-12-15T2130/instance.json
+2026-12-15T21:33:15Z  [authority] npm run authority -- open --tx e25116124e0b2cd3fb427ee0d00451d22bc0311a91e2428ee4b88d7c0b3b8899 --legal Example Court, testnet fiction: order 2026-12-15/e2e-1 --notice 330s --expires 300s --record
+    [authority] warrant 1 opened: 1 event(s), scope_hash b0e2bd4eae1161768db8991086fed069fb464023156ae23cebab869764c7aaf6, legal basis sha256 199262eb25dec0e96b136b11370b442533dd0ac96aa7209a5fac2287660b7dd9
+    [authority]   notice at 2026-12-15T21:38:43.000Z, request expires 2026-12-15T21:38:13.000Z
+    [authority]   https://stellar.expert/explorer/testnet/tx/e08cfe7724c6263492a43785bb1f23c25a0106201708053b2d72e055aa483a22
+    [authority] legal basis text recorded in ~/warrant/.state/e2e/2026-12-15T2130/instance.json
+2026-12-15T21:33:24Z  [authority] npm run authority -- open --tx e25116124e0b2cd3fb427ee0d00451d22bc0311a91e2428ee4b88d7c0b3b8899 --legal Example Court, testnet fiction: order 2026-12-15/e2e-2 --notice 450s --expires 420s --record
+    [authority] warrant 2 opened: 1 event(s), scope_hash a11e9100252845d75bdba8dd85196d5cc085319a1b80e666cec5849fa6ba731f, legal basis sha256 fcbe938994d479c18c6dc056f3a7875e6185a0dcf5ffce4f4167f76296946a6a
+    [authority]   notice at 2026-12-15T21:40:53.000Z, request expires 2026-12-15T21:40:23.000Z
+    [authority]   https://stellar.expert/explorer/testnet/tx/12b661b026d364a44a08cf7f9e78319a6b9765fa087bf7600579f9c41456724f
+    [authority] legal basis text recorded in ~/warrant/.state/e2e/2026-12-15T2130/instance.json
+2026-12-15T21:33:35Z  [authority] npm run authority -- open --tx e25116124e0b2cd3fb427ee0d00451d22bc0311a91e2428ee4b88d7c0b3b8899 --legal Example Court, testnet fiction: order 2026-12-15/e2e-3 --notice 480s --expires 450s --record
+    [authority] warrant 3 opened: 1 event(s), scope_hash 9effe7d3e8d1812abd631010ba2d3906a6dc214be5f0b178b2cfa88630d4b452, legal basis sha256 5ddf8d2346a38f50b665fdd5a00e903db8ff4c328cf8da8cc48a11855b8c491a
+    [authority]   notice at 2026-12-15T21:41:33.000Z, request expires 2026-12-15T21:41:03.000Z
+    [authority]   https://stellar.expert/explorer/testnet/tx/2627f6d47c4c113cb76c3b5538ab7da1f69d76cf36b3d5437f58202808494216
+    [authority] legal basis text recorded in ~/warrant/.state/e2e/2026-12-15T2130/instance.json
+2026-12-15T21:33:45Z  warrants 1, 2, 3 opened
+2026-12-15T21:33:45Z  [g1] npm run guardian -- review 1
+    [g1] Warrant 1 (state Open)
+    [g1]   authority:    Example Court, testnet fiction GATFV2ZJBXLJEMBARFGN2LXM7NTTFY3YD3VR3GP2GPKCX53IXBZGT3GM
+    [g1]   legal basis:   sha256 199262eb25dec0e96b136b11370b442533dd0ac96aa7209a5fac2287660b7dd9
+    [g1]                  "Example Court, testnet fiction: order 2026-12-15/e2e-1"
+    [g1]   scope:         1 transfer(s)
+    [g1]   expires:       2026-12-15 21:38:13 UTC (5 min)
+    [g1]   notice date:   2026-12-15 21:38:43 UTC (5 min)
+    [g1]   sunset:         none
+    [g1]   votes:          approvals [], rejections []
+    [g1]   Automatic checks:
+    [g1]     ok     sealed scope opens with your key and matches scope_hash b0e2bd4e...c7aaf6
+    [g1]     ok     event e25116124e0b...#0: R_e matches the transfer on chain (ledger 6269344, from GC5ZBM... to GDEPPZ...)
+    [g1]     ok     seal: no sunset requested; scope and bundles are sealed to the 3 guardians and the authority
+    [g1]     ok     authority registered with a proof of possession of its key 2b302f6a...4e4860, checked on chain; state Pending
+    [g1]     ok     authority name "Example Court, testnet fiction" matches its hash on chain
+    [g1]     ok     dates: the request is still open and expires before the notice date
+    [g1]     ok     your share for key epoch 1 is on this computer
+2026-12-15T21:33:48Z  [g1] npm run guardian -- approve 1 --wait 5m
+2026-12-15T21:33:48Z  [g2] npm run guardian -- approve 1 --wait 5m
+    [g2] Authority of warrant 1 endorsed (its first warrant).
+    [g2]   https://stellar.expert/explorer/testnet/tx/09c806aa16ab0858e6c1914bdc403daf180f7be04909367275ab3c9e22b30085
+    [g1] Authority of warrant 1 endorsed (its first warrant).
+    [g1]   https://stellar.expert/explorer/testnet/tx/38ac4c68f9ba38003e19b3dbfa76e2f4f8b42378920d04980060ccad4943c662
+    [g2] Approval of warrant 1 recorded.
+    [g2]   https://stellar.expert/explorer/testnet/tx/99f6f745471ec956e0f854fd3ec46a9f96de815e8d96196642710c3b7e66c9b2
+    [g2] warrant 1: waiting for other guardians (a second approval) before delivering. Run npm run guardian -- next later to deliver.
+    [g1] Approval of warrant 1 recorded.
+    [g1]   https://stellar.expert/explorer/testnet/tx/46e15dc5dd3ae3f7bada102215109493392144991cdca79196df68ce7381d776
+    [g1] delivery recorded: warrant 1
+    [g1]   https://stellar.expert/explorer/testnet/tx/c30e82fa3cf9bd8b68f212cf3d5e84c1bfd90e593b99e2749c4383d26e120a02
+    [g2] delivery recorded: warrant 1
+    [g2]   https://stellar.expert/explorer/testnet/tx/9a9f7fea100ddd4ae204baf6e0bd682570df9a1049bf2e6c0e8458a3168da7b5
+2026-12-15T21:34:14Z  [g1] npm run guardian -- approve 2 --wait 5m
+2026-12-15T21:34:14Z  [g3] npm run guardian -- approve 2 --wait 5m
+    [g1] Approval of warrant 2 recorded.
+    [g1]   https://stellar.expert/explorer/testnet/tx/1c6d76b86245d72e9ba61e5c9277d0161a08c4ad98ee431bfc3d5aa2b9f0456b
+    [g1] warrant 2: waiting for other guardians (a second approval) before delivering. Run npm run guardian -- next later to deliver.
+    [g3] Approval of warrant 2 recorded.
+    [g3]   https://stellar.expert/explorer/testnet/tx/19a4844fda612b9f223433060ddbd2e44dd45e285d7c92cfc5b110293918578f
+    [g1] delivery recorded: warrant 2
+    [g1]   https://stellar.expert/explorer/testnet/tx/d81c74b0d33ee9bdf083d32009f56519ba6502bb507a8e5174ce6b1a4aa9343d
+    [g3] delivery recorded: warrant 2
+    [g3]   https://stellar.expert/explorer/testnet/tx/782f285e52f19c98ca3655261a413076d20531c3c09c2dae52a85275e0b9685e
+2026-12-15T21:34:44Z  [g2] npm run guardian -- reject 3
+2026-12-15T21:34:44Z  [g3] npm run guardian -- reject 3
+    [g2] Rejection of warrant 3 recorded.
+    [g2]   https://stellar.expert/explorer/testnet/tx/917541fc1dc83ab988e73ac5ab478a7fa8dc1d51b2475e72ecbd845837d5c1bd
+    [g3] Rejection of warrant 3 recorded.
+    [g3]   https://stellar.expert/explorer/testnet/tx/a141e767d8c7f44387733e1fdf03d83a737328ccf7efab5cfa674117326e4c8b
+2026-12-15T21:34:54Z  [authority] npm run authority -- result 1
+    [authority] guardian 1: 1 item(s), proofs valid
+    [authority] guardian 2: 1 item(s), proofs valid
+    [authority] OPENED transfer e25116124e0b2cd3fb427ee0d00451d22bc0311a91e2428ee4b88d7c0b3b8899 event 0: amount 77000000 stroops (7.7 XLM), guardians 1 and 2
+    [authority]   C_transfer check OK, channels agree true
+    [authority]   https://stellar.expert/explorer/testnet/tx/e25116124e0b2cd3fb427ee0d00451d22bc0311a91e2428ee4b88d7c0b3b8899
+    [authority] result saved to ~/warrant/.state/e2e/2026-12-15T2130/authority/results/CA5DGMUEXROFKU52SPAPXDVHXDPEBXM6EJW27MWNCZGIHNLB6P5WNFFN-1.json (mode 600)
+2026-12-15T21:34:57Z  authority opening equals auditTransfer field by field: amount 77000000, channels agree true
+2026-12-15T21:34:58Z  waiting 230 s for the notice date of warrant 1
+2026-12-15T21:35:29Z  waiting 200 s for the notice date of warrant 1
+2026-12-15T21:35:59Z  waiting 165 s for the notice date of warrant 1
+2026-12-15T21:36:30Z  waiting 135 s for the notice date of warrant 1
+2026-12-15T21:37:01Z  waiting 105 s for the notice date of warrant 1
+2026-12-15T21:37:32Z  waiting 75 s for the notice date of warrant 1
+2026-12-15T21:38:02Z  waiting 45 s for the notice date of warrant 1
+2026-12-15T21:38:33Z  waiting 15 s for the notice date of warrant 1
+2026-12-15T21:38:51Z  [g2] npm run guardian -- next
+    [g2] group key created: 07210975...528ae3b8
+    [g2]   https://stellar.expert/explorer/testnet/tx/f491c153ebc2338b5ced823d7ff2769f42a55324d7c0d314022434d6848a1d26
+    [g2] Scope of warrant 1 revealed on chain.
+    [g2]   https://stellar.expert/explorer/testnet/tx/dadf547c315107e3296ad0e3e6139c9cbea94aa858a9d799f22e55c234626713
+    [g2] Bundle of guardian 1 published (warrant 1).
+    [g2]   https://stellar.expert/explorer/testnet/tx/07b06000fe4e753cd396bb4cb3c9fe194d4a34d0cd78719df9ebf2e55f10aa35
+    [g2] Bundle of guardian 2 published (warrant 1).
+    [g2]   https://stellar.expert/explorer/testnet/tx/d37ad4f3e324becdd451cd08857280d0c0cfc3874fe2c18ff563722408602cb8
+    [g2] trail published: warrant 1
+    [g2]   https://stellar.expert/explorer/testnet/tx/d37ad4f3e324becdd451cd08857280d0c0cfc3874fe2c18ff563722408602cb8
+    [g2] nothing to do now.
+2026-12-15T21:39:14Z  waiting 168 s for notice + grace of warrant 2
+2026-12-15T21:39:45Z  waiting 133 s for notice + grace of warrant 2
+2026-12-15T21:40:15Z  waiting 103 s for notice + grace of warrant 2
+2026-12-15T21:40:46Z  waiting 73 s for notice + grace of warrant 2
+2026-12-15T21:41:17Z  waiting 43 s for notice + grace of warrant 2
+2026-12-15T21:41:47Z  waiting 13 s for notice + grace of warrant 2
+2026-12-15T21:42:03Z  [g3] npm run guardian -- status
+    [g3] Warrant guardian (testnet)
+    [g3]   home:      ~/warrant/.state/e2e/2026-12-15T2130/g3
+    [g3]   address:   GCRFLX5AB3CXCIQSVANEFWOQYXD6IJJ7SX246ZB3NF7WLJMQVO6EXX75 (e2e guardian 3)
+    [g3]   instance:  CA5DGMUEXROFKU52SPAPXDVHXDPEBXM6EJW27MWNCZGIHNLB6P5WNFFN (~/warrant/.state/e2e/2026-12-15T2130/instance.json)
+    [g3]               https://stellar.expert/explorer/testnet/contract/CA5DGMUEXROFKU52SPAPXDVHXDPEBXM6EJW27MWNCZGIHNLB6P5WNFFN
+    [g3]   you are:    guardian 3 of 3, auditor id 5
+    [g3]   stage:      done
+    [g3]   dkg:        epoch 1, Confirmed; round 1 [3,2,1], round 2 [3,2,1], confirmed [3,2,1]
+    [g3]   group key:  0721097501e92780...528ae3b8, in registry: yes
+    [g3]   your share: stored, matches K_i
+    [g3]   #1 Published approvals [2,1] rejections [] delivered [1,2] published [1,2] violations 0
+    [g3]   #2 Late      approvals [1,3] rejections [] delivered [1,3] published [] violations 0 (you approved)
+    [g3]      LATE: notice was 2026-12-15 21:40:53 UTC; unpublished deliveries of guardians 1 and 3
+    [g3]   #3 Rejected  approvals [] rejections [2,3] delivered [] published [] violations 0 (you rejected)
+    [g3]   next step: npm run guardian -- next
+2026-12-15T21:42:07Z  [operator] npm run operator -- flag-late 2
+    [operator] warrant 2 flagged LATE on chain
+    [operator]   https://stellar.expert/explorer/testnet/tx/d41541a55f1a55d30fe2fa60df4963da61e6a2459aff61e19359dc05e5ea6fdc
+2026-12-15T21:42:14Z  [g3] npm run guardian -- next
+    [g3] group key created: 07210975...528ae3b8
+    [g3]   https://stellar.expert/explorer/testnet/tx/f491c153ebc2338b5ced823d7ff2769f42a55324d7c0d314022434d6848a1d26
+    [g3] Scope of warrant 2 revealed on chain.
+    [g3]   https://stellar.expert/explorer/testnet/tx/e715437b6f8ecdd127add13e3c2547b5aeb037b20ef53e39088652b19c0e25d8
+    [g3] Bundle of guardian 1 published (warrant 2).
+    [g3]   https://stellar.expert/explorer/testnet/tx/283fba4b49f53558bae56cb26fd79c132f707a840d83d6931040c9947a5b72e2
+    [g3] Bundle of guardian 3 published (warrant 2).
+    [g3]   https://stellar.expert/explorer/testnet/tx/ba07234f68761f46eaaf79065a7a7a040f66d3b3bd0271b707d7b05780f924a0
+    [g3] trail published: warrant 2
+    [g3]   https://stellar.expert/explorer/testnet/tx/ba07234f68761f46eaaf79065a7a7a040f66d3b3bd0271b707d7b05780f924a0
+    [g3] nothing to do now.
+2026-12-15T21:42:37Z  [g1] npm run guardian -- status
+    [g1] Warrant guardian (testnet)
+    [g1]   home:      ~/warrant/.state/e2e/2026-12-15T2130/g1
+    [g1]   address:   GAGMUBDUTR26OZJOHXHMAUPA4LD2JLN33N57QJIUEFDKRQO5GLIBOWUL (e2e guardian 1)
+    [g1]   instance:  CA5DGMUEXROFKU52SPAPXDVHXDPEBXM6EJW27MWNCZGIHNLB6P5WNFFN (~/warrant/.state/e2e/2026-12-15T2130/instance.json)
+    [g1]               https://stellar.expert/explorer/testnet/contract/CA5DGMUEXROFKU52SPAPXDVHXDPEBXM6EJW27MWNCZGIHNLB6P5WNFFN
+    [g1]   you are:    guardian 1 of 3, auditor id 5
+    [g1]   stage:      done
+    [g1]   dkg:        epoch 1, Confirmed; round 1 [3,2,1], round 2 [3,2,1], confirmed [3,2,1]
+    [g1]   group key:  0721097501e92780...528ae3b8, in registry: yes
+    [g1]   your share: stored, matches K_i
+    [g1]   #1 Published approvals [2,1] rejections [] delivered [1,2] published [1,2] violations 0 (you approved)
+    [g1]   #2 Published approvals [1,3] rejections [] delivered [1,3] published [1,3] violations 0 (you approved)
+    [g1]   #3 Rejected  approvals [] rejections [2,3] delivered [] published [] violations 0
+2026-12-15T21:42:42Z  Warrant guardian (testnet)
+  home:      ~/warrant/.state/e2e/2026-12-15T2130/g1
+  address:   GAGMUBDUTR26OZJOHXHMAUPA4LD2JLN33N57QJIUEFDKRQO5GLIBOWUL (e2e guardian 1)
+  instance:  CA5DGMUEXROFKU52SPAPXDVHXDPEBXM6EJW27MWNCZGIHNLB6P5WNFFN (~/warrant/.state/e2e/2026-12-15T2130/instance.json)
+              https://stellar.expert/explorer/testnet/contract/CA5DGMUEXROFKU52SPAPXDVHXDPEBXM6EJW27MWNCZGIHNLB6P5WNFFN
+  you are:    guardian 1 of 3, auditor id 5
+  stage:      done
+  dkg:        epoch 1, Confirmed; round 1 [3,2,1], round 2 [3,2,1], confirmed [3,2,1]
+  group key:  0721097501e92780...528ae3b8, in registry: yes
+  your share: stored, matches K_i
+  #1 Published approvals [2,1] rejections [] delivered [1,2] published [1,2] violations 0 (you approved)
+  #2 Published approvals [1,3] rejections [] delivered [1,3] published [1,3] violations 0 (you approved)
+  #3 Rejected  approvals [] rejections [2,3] delivered [] published [] violations 0
+2026-12-15T21:42:42Z  summary written to ~/warrant/gate/deployments/testnet-guardian-e2e.json

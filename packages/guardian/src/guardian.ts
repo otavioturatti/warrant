@@ -433,8 +433,9 @@ export async function approveAndDeliver(ctx: GuardianContext, id: number, o: Run
     if (w.decision === "Approved") throw new Error(`warrant ${id} is already approved by two other guardians; there is nothing for you to deliver`);
     const auth = rv.authority.record!;
     if (auth.state === "Pending" && !auth.approvals.includes(ctx.index)) {
-      const tx = await ctx.chain.approveAuthority(signer(ctx), w.authority);
-      o.emit({ kind: "authority-endorsed", id, link: link(tx) });
+      // Another guardian may have endorsed it in the meantime: that is fine.
+      const tx = await tolerate(ctx.chain.approveAuthority(signer(ctx), w.authority), ["AuthorityActive", "AlreadyVoted"]);
+      if (tx) o.emit({ kind: "authority-endorsed", id, link: link(tx) });
     }
     const tx = await ctx.chain.approve(signer(ctx), id);
     o.emit({ kind: "voted", id, approve: true, link: link(tx) });

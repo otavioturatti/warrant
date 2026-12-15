@@ -36,14 +36,47 @@ export interface SentTx extends TxResult {
   envelope: xdr.TransactionEnvelope;
 }
 
-/** Waits for a sent transaction; throws if it failed on chain. */
-export async function waitForTx(hash: string, timeoutMs = 120_000): Promise<SentTx> {
-  const server = rpcServer();
+/** The part of the RPC server that sending a transaction needs (a fake one in tests). */
+export interface TxPort {
+  getAccount(address: string): Promise<Account>;
+  prepareTransaction(tx: Transaction): Promise<Transaction | FeeBumpLike>;
+  sendTransaction(tx: Transaction): Promise<rpc.Api.SendTransactionResponse>;
+  getTransaction(hash: string): Promise<rpc.Api.GetTransactionResponse>;
+}
+type FeeBumpLike = { sign(...k: Keypair[]): void };
+
+/** A transaction that was included in a ledger but failed there. */
+export class TxFailedError extends Error {
+  constructor(
+    readonly hash: string,
+    readonly code: string,
+  ) {
+    super(`transaction ${hash} failed on chain (${code})`);
+    this.name = "TxFailedError";
+  }
+}
+
+function failureCode(r: rpc.Api.GetTransactionResponse): string {
+  try {
+    const res = (r as rpc.Api.GetFailedTransactionResponse).resultXdr.result();
+    const outer = res.switch().name;
+    try {
+      return `${outer}: ${res.results()[0]!.tr().value().switch().name}`;
+    } catch {
+      return outer;
+    }
+  } catch {
+    return "unknown";
+  }
+}
+
+/** Waits for a sent transaction; throws TxFailedError if it failed on chain. */
+export async function waitForTx(hash: string, port: TxPort = rpcServer(), timeoutMs = 120_000): Promise<SentTx> {
   const until = Date.now() + timeoutMs;
   for (;;) {
     let r: rpc.Api.GetTransactionResponse;
     try {
-      r = await server.getTransaction(hash);
+      r = await port.getTransaction(hash);
     } catch (err) {
       if (Date.now() > until) throw err;
       await sleep(2000);
@@ -61,56 +94,60 @@ export async function waitForTx(hash: string, timeoutMs = 120_000): Promise<Sent
         envelope: r.envelopeXdr,
       };
     }
-    if (r.status === rpc.Api.GetTransactionStatus.FAILED) {
-      throw new Error(`transaction ${hash} failed on chain (result ${r.resultXdr.result().switch().name})`);
-    }
+    if (r.status === rpc.Api.GetTransactionStatus.FAILED) throw new TxFailedError(hash, failureCode(r));
     if (Date.now() > until) throw new Error(`transaction ${hash} not confirmed after ${Math.round(timeoutMs / 1000)} s`);
     await sleep(1500);
   }
 }
 
-/** Simulate, assemble, sign, send and wait for one operation, retrying transient failures. */
-export async function submitOp(signer: Keypair, op: xdr.Operation, method: string): Promise<SentTx> {
-  const server = rpcServer();
+/**
+ * Simulate, assemble, sign, send and wait for one operation. Transient RPC
+ * answers are retried; so is a failure on chain (for example
+ * ResourceLimitExceeded when another guardian's transaction in the same
+ * ledger changed the state the simulation measured): the operation is
+ * simulated again, and a contract error found by that simulation is thrown.
+ */
+export async function submitOp(signer: Keypair, op: xdr.Operation, method: string, port: TxPort = rpcServer(), backoffMs = 1000): Promise<SentTx> {
   let lastErr: unknown;
-  for (let attempt = 1; attempt <= 6; attempt += 1) {
+  for (let attempt = 1; attempt <= 5; attempt += 1) {
+    if (attempt > 1) await sleep(backoffMs * attempt + Math.floor(Math.random() * backoffMs));
     let tx: Transaction;
     try {
-      const account = await server.getAccount(signer.publicKey());
+      const account = await port.getAccount(signer.publicKey());
       const raw = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: TESTNET.passphrase }).addOperation(op).setTimeout(120).build();
-      tx = (await server.prepareTransaction(raw)) as Transaction;
+      tx = (await port.prepareTransaction(raw)) as Transaction;
     } catch (err) {
       const mapped = asContractError(err, method);
       if (mapped !== err) throw mapped;
       lastErr = err;
       if (!isTransient(err)) throw err;
-      await sleep(2000 * attempt);
       continue;
     }
     tx.sign(signer);
     let sent: rpc.Api.SendTransactionResponse;
     try {
-      sent = await server.sendTransaction(tx);
+      sent = await port.sendTransaction(tx);
     } catch (err) {
       lastErr = err;
-      await sleep(2000 * attempt);
       continue;
     }
     if (sent.status === "TRY_AGAIN_LATER") {
-      lastErr = new Error(`${method}: RPC said TRY_AGAIN_LATER`);
-      await sleep(3000 * attempt);
+      lastErr = new Error(`${method}: the RPC said TRY_AGAIN_LATER`);
       continue;
     }
     if (sent.status === "ERROR") {
       const code = sent.errorResult?.result().switch().name ?? "unknown";
       lastErr = new Error(`${method}: transaction refused (${code})`);
-      if (code === "txBadSeq" || code === "txInsufficientFee") {
-        await sleep(2000 * attempt);
-        continue;
-      }
+      if (code === "txBadSeq" || code === "txInsufficientFee" || code === "txTooLate") continue;
       throw lastErr;
     }
-    return waitForTx(sent.hash);
+    try {
+      return await waitForTx(sent.hash, port);
+    } catch (err) {
+      lastErr = err;
+      if (err instanceof TxFailedError) continue;
+      throw err;
+    }
   }
   throw lastErr instanceof Error ? lastErr : new Error(`${method}: gave up after retries`);
 }
@@ -148,12 +185,30 @@ export async function simulateRead(contractId: string, method: string, args: xdr
   throw lastErr;
 }
 
-/** Close time of the latest ledger, the contract's clock. */
-export async function ledgerTime(): Promise<number> {
-  const server = rpcServer();
-  const latest = await server.getLatestLedger();
-  const res = await server.getLedgers({ startLedger: latest.sequence, pagination: { limit: 1 } });
-  const l = res.ledgers[0];
+/** A JSON-RPC call to the testnet RPC that returns the raw JSON result (no XDR decoding). */
+export type RawRpc = (method: string, params?: Record<string, unknown>) => Promise<any>;
+
+export const rawRpc: RawRpc = async (method, params) => {
+  const res = await fetch(TESTNET.rpcUrl, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, ...(params ? { params } : {}) }),
+  });
+  if (!res.ok) throw new Error(`${method}: the RPC answered HTTP ${res.status}`);
+  const body = (await res.json()) as { result?: unknown; error?: { message?: string } };
+  if (body.error) throw new Error(`${method}: ${body.error.message ?? "RPC error"}`);
+  return body.result;
+};
+
+/**
+ * Close time of the latest ledger, the contract's clock. Read from the JSON
+ * field ledgerCloseTime: the SDK's getLedgers also decodes the ledger header,
+ * which fails on headers newer than the SDK (seen on testnet on 15/12/2026).
+ */
+export async function ledgerTime(call: RawRpc = rawRpc): Promise<number> {
+  const latest = (await call("getLatestLedger")) as { sequence: number };
+  const res = (await call("getLedgers", { startLedger: latest.sequence, pagination: { limit: 1 } })) as { ledgers?: { ledgerCloseTime: string }[] };
+  const l = res.ledgers?.[0];
   if (!l) throw new Error("the RPC returned no ledger");
   return Number(l.ledgerCloseTime);
 }
