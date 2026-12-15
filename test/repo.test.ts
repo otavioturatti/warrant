@@ -141,3 +141,33 @@ test("oz_wasm_files_match_their_sha256sums", () => {
   }
 });
 
+test("license_reuse_and_security_policy", () => {
+  const license = read("LICENSE");
+  assert.match(license, /^MIT License/);
+  assert.match(license, /Permission is hereby granted, free of charge/);
+  const reuse = read("REUSE.md");
+  for (const s of ["v0.8.0", "stellar contract fetch", "mainnet", "aad1706", "MIT", "Mandacaru", "Drand-Relay"]) {
+    assert.ok(reuse.includes(s), `REUSE.md must mention ${s}`);
+  }
+  const security = read("SECURITY.md");
+  assert.match(security, /Report a vulnerability/);
+  assert.match(security, /testnet \*\*only\*\*|testnet only/i);
+  assert.match(security, /INSECURE/);
+  const editorconfig = read(".editorconfig");
+  assert.match(editorconfig, /^root = true$/m);
+  assert.match(editorconfig, /^end_of_line = lf$/m);
+});
+
+test("gitignore_keeps_state_and_secrets_out", () => {
+  const ignored = read(".gitignore").split("\n").map((l) => l.trim());
+  for (const p of [".state/", "node_modules/", "target/", ".env", ".env.*", ".warrant/", ".warrant-demo/", "warrant-report.html"]) {
+    assert.ok(ignored.includes(p), `.gitignore must list ${p}`);
+  }
+  const leaked = projectFiles().filter((f) => /(^|\/)\.state\//.test(f) || /(^|\/)\.env(\.|$)/.test(f));
+  assert.deepEqual(leaked, []);
+});
+
+test("no_stellar_secret_seed_in_project_files", () => {
+  const offenders = ownTextFiles().filter((p) => /\bS[A-Z2-7]{55}\b/.test(read(p)));
+  assert.deepEqual(offenders, []);
+});

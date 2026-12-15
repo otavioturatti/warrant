@@ -1,6 +1,29 @@
+# Dependencies and build output
 node_modules/
 dist/
 target/
-.state/
+coverage/
 *.tsbuildinfo
 test_snapshots/
+
+# Test keys of the testnet runs (mode 600, never committed)
+.state/
+
+# Local state of the demo and the guardian command, if kept inside the repo
+.warrant/
+.warrant-demo/
+warrant-report.html
+
+# Secrets and local configuration
+.env
+.env.*
+*.pem
+*.key
+
+# Editors and operating systems
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+npm-debug.log*
