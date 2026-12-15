@@ -6,6 +6,10 @@
  *     80-byte proof (the form the design needs, since two clear partials
  *     would let anyone open the event).
  * Vectors: packages/core/test/vectors/{dleq-v1,delivery-v1}.json.
+ *
+ * Historical: this script drives the gate skeleton built from commit 2658744
+ * (check_dleq, deliver with a clear partial). The contract at HEAD has the
+ * full interface in contracts/warrant/INTERFACE.md and does not expose it.
  */
 
 import { readFileSync } from "node:fs";

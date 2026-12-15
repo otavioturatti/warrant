@@ -12,6 +12,10 @@
  *     partial decryptions of the quorum-key transfer, each DLEQ-checked on chain;
  *   - a misattributed partial is refused by simulation (BadProof).
  * The instruction count of every call comes from the transaction itself.
+ *
+ * Historical: this script drives the gate skeleton built from commit 60c8019
+ * (check_dleq, deliver with a clear partial). The contract at HEAD has the
+ * full interface in contracts/warrant/INTERFACE.md and does not expose it.
  */
 
 import { readFileSync } from "node:fs";
