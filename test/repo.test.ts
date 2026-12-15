@@ -158,6 +158,13 @@ test("license_reuse_and_security_policy", () => {
   assert.match(editorconfig, /^end_of_line = lf$/m);
 });
 
+test("gitattributes_checks_text_out_with_lf_everywhere", () => {
+  // .editorconfig says lf; without this, Git for Windows checks text out with CRLF
+  // and the checks that read files line by line see a different text.
+  assert.match(read(".gitattributes"), /^\* text=auto eol=lf$/m);
+  assert.match(read(".gitattributes"), /^\*\.wasm binary$/m);
+});
+
 test("gitignore_keeps_state_and_secrets_out", () => {
   const ignored = read(".gitignore").split("\n").map((l) => l.trim());
   for (const p of [".state/", "node_modules/", "target/", ".env", ".env.*", ".warrant/", ".warrant-demo/", "warrant-report.html"]) {
