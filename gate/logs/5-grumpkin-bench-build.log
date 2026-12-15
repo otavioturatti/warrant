@@ -1,0 +1,49 @@
+ℹ️  CARGO_BUILD_RUSTFLAGS=--remap-path-prefix=~/.cargo/registry/src= SOROBAN_SDK_BUILD_SYSTEM_SUPPORTS_SPEC_SHAKING_V2=1 STELLAR_CLI_VERSION=30.0.1 cargo rustc --manifest-path=Cargo.toml --crate-type=cdylib --target=wasm32v1-none --release
+ Downloading crates ...
+  Downloaded soroban-env-guest v28.0.2
+   Compiling syn v2.0.119
+   Compiling stellar-xdr v28.0.0
+   Compiling num-traits v0.2.19
+   Compiling byteorder v1.5.1
+   Compiling escape-bytes v0.1.1
+   Compiling heapless v0.8.0
+   Compiling soroban-env-common v28.0.2
+   Compiling ethnum v1.5.3
+   Compiling stable_deref_trait v1.2.1
+   Compiling static_assertions v1.1.0
+   Compiling stellar-strkey v0.0.16
+   Compiling soroban-sdk v28.0.0
+   Compiling data-encoding v2.11.1
+   Compiling hash32 v0.3.1
+   Compiling darling_core v0.20.11
+   Compiling prettyplease v0.2.37
+   Compiling macro-string v0.1.4
+   Compiling cfg_eval v0.1.2
+   Compiling num-derive v0.4.2
+   Compiling thiserror-impl v1.0.69
+   Compiling visibility v0.1.1
+   Compiling bytes-lit v0.0.6
+   Compiling thiserror v1.0.69
+   Compiling darling_macro v0.20.11
+   Compiling darling v0.20.11
+   Compiling soroban-spec v28.0.0
+   Compiling soroban-spec-rust v28.0.0
+   Compiling soroban-env-macros v28.0.2
+   Compiling soroban-env-guest v28.0.2
+   Compiling soroban-sdk-macros v28.0.0
+   Compiling stellar-contract-utils v0.8.0
+   Compiling grumpkin-bench v0.0.1 (~/warrant/contracts/grumpkin-bench)
+    Finished `release` profile [optimized] target(s) in 29.32s
+ℹ️  Build Summary:
+    Wasm File: target/wasm32v1-none/release/grumpkin_bench.wasm (6625 bytes optimized (original size was 7901 bytes))
+    Wasm Hash: b9c4f0fd26f989527c2a30dd63073791d7e674682bb49aeade9c31c1f15c9b51
+    Wasm Size: 6625 bytes optimized (original size was 7901 bytes)
+    Exported Functions: 5 found
+      • add_n
+      • mul_256_double_add
+      • mul_256_via_mul
+      • mul_u128
+      • verify_dleq
+✅ Build Complete
+
+EXIT=0

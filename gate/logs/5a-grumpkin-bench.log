@@ -1,0 +1,21 @@
+
+# 5a-grumpkin-bench, started 2026-12-15T17:37:17.780Z
+2026-12-15T17:37:24Z  upload grumpkin-bench (soroban-sdk 28 + stellar-contract-utils 0.8.0): tx fc577630c5a695f3f7a48fa28a0fc462919807bfdb14ad6549d4c86387e8e2be ledger 6266518, 6,676,842 instructions, fee 22569679 stroops, 6277 ms
+2026-12-15T17:37:24Z    https://stellar.expert/explorer/testnet/tx/fc577630c5a695f3f7a48fa28a0fc462919807bfdb14ad6549d4c86387e8e2be
+2026-12-15T17:37:29Z  deploy grumpkin-bench: tx f052fc4aeb71f3be0ef0ed0d6f61217c48c46ac4870b110d8dfa91fa304b312f ledger 6266519, 797,888 instructions, fee 42109 stroops, 5119 ms
+2026-12-15T17:37:29Z    https://stellar.expert/explorer/testnet/tx/f052fc4aeb71f3be0ef0ed0d6f61217c48c46ac4870b110d8dfa91fa304b312f
+2026-12-15T17:37:29Z  bench CDNZA6TCYLWPUV72MAKCQNBUM6ZX3WW6SVZOJGGQCR5NPH65U4CXVHBW https://stellar.expert/explorer/testnet/contract/CDNZA6TCYLWPUV72MAKCQNBUM6ZX3WW6SVZOJGGQCR5NPH65U4CXVHBW
+2026-12-15T17:37:34Z  OZ Grumpkin::mul(P, u128::MAX): tx 9b1000b4dd5f5ed844c260d8ebc182665f09ab2ee024e3f21c9f4bf59ee3b4df ledger 6266520, 69,030,196 instructions, fee 22532 stroops, 5113 ms
+2026-12-15T17:37:34Z    https://stellar.expert/explorer/testnet/tx/9b1000b4dd5f5ed844c260d8ebc182665f09ab2ee024e3f21c9f4bf59ee3b4df
+2026-12-15T17:37:39Z  256-bit P·k from 4x OZ Grumpkin::mul(u128): tx 3d4f8eece8414752cb34e82a50303c732ba3e9ea1e9500450aeee63c7121da75 ledger 6266521, 144,353,003 instructions, fee 45188 stroops, 5116 ms
+2026-12-15T17:37:39Z    https://stellar.expert/explorer/testnet/tx/3d4f8eece8414752cb34e82a50303c732ba3e9ea1e9500450aeee63c7121da75
+2026-12-15T17:37:39Z    result equals the TypeScript vector: true
+2026-12-15T17:37:44Z  256-bit P·k by double-and-add over OZ Grumpkin::add: tx 894d5d3d440f7f9e365dc62d49ef26702e29950166c0b67bc88865d2380a09bd ledger 6266522, 183,840,034 instructions, fee 57044 stroops, 5161 ms
+2026-12-15T17:37:44Z    https://stellar.expert/explorer/testnet/tx/894d5d3d440f7f9e365dc62d49ef26702e29950166c0b67bc88865d2380a09bd
+2026-12-15T17:37:44Z    result equals the TypeScript vector: true
+2026-12-15T17:37:50Z  verify_dleq (valid partial) with OZ Grumpkin: tx 1ac743137f7a970e9043039b2a387347d5a0f4b747592ea36cae821f4d5032ef ledger 6266523, 396,584,570 instructions, fee 121139 stroops, 5263 ms
+2026-12-15T17:37:50Z    https://stellar.expert/explorer/testnet/tx/1ac743137f7a970e9043039b2a387347d5a0f4b747592ea36cae821f4d5032ef
+2026-12-15T17:37:50Z    returned true
+2026-12-15T17:37:54Z  verify_dleq (forged partial D + H) with OZ Grumpkin: tx b79bca9c043ee646e69b06781e6dac5510f5bf90c5c5fc0ff4a1a8d1e291075f ledger 6266524, 396,583,534 instructions, fee 121139 stroops, 4060 ms
+2026-12-15T17:37:54Z    https://stellar.expert/explorer/testnet/tx/b79bca9c043ee646e69b06781e6dac5510f5bf90c5c5fc0ff4a1a8d1e291075f
+2026-12-15T17:37:54Z    returned false

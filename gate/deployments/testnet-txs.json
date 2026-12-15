@@ -1,0 +1,332 @@
+[
+  {
+    "label": "upload oz-0.8.0-verifier.wasm",
+    "hash": "b9025b1159843734c4638a392a5657fcfb0c72a9b335794092e7262c875c4d07",
+    "ledger": 6266430,
+    "feeCharged": "96926",
+    "instructions": 35277936,
+    "writeBytes": 0,
+    "latencyMs": 5341,
+    "at": "2026-12-15T17:30:04.357Z"
+  },
+  {
+    "label": "upload oz-0.8.0-auditor-registry.wasm",
+    "hash": "5b15b6b121fb71fa7f1e1a794e9b8db9fb982587ad4533189e0fe46fcc0dfbb6",
+    "ledger": 6266431,
+    "feeCharged": "49041",
+    "instructions": 18099681,
+    "writeBytes": 0,
+    "latencyMs": 5124,
+    "at": "2026-12-15T17:30:09.588Z"
+  },
+  {
+    "label": "upload oz-0.8.0-compliant-token.wasm",
+    "hash": "9897bc239915312d2f9d10c1c0e7df1b0cbd7f4ff96290ca2ead98175eff6efc",
+    "ledger": 6266432,
+    "feeCharged": "162845",
+    "instructions": 58924324,
+    "writeBytes": 0,
+    "latencyMs": 5513,
+    "at": "2026-12-15T17:30:15.103Z"
+  },
+  {
+    "label": "deploy verifier",
+    "hash": "49cdefe86d421568e41ea503f672132f231f791c38aabf8526f427875db6ec92",
+    "ledger": 6266433,
+    "feeCharged": "292812",
+    "instructions": 1517765,
+    "writeBytes": 768,
+    "latencyMs": 3970,
+    "at": "2026-12-15T17:30:19.077Z"
+  },
+  {
+    "label": "register VK register (type 0, 1760 B)",
+    "hash": "0c55fde311529d9872af56c9db1c45f9a6134d745ae6b37346d175813b20fb55",
+    "ledger": 6266434,
+    "feeCharged": "1315161",
+    "instructions": 907805,
+    "writeBytes": 1992,
+    "latencyMs": 5123,
+    "at": "2026-12-15T17:30:24.203Z"
+  },
+  {
+    "label": "register VK withdraw (type 1, 1760 B)",
+    "hash": "d33a1f9bf746cc5c2a379d7753790d6282e90f112ca030887619e3e707b47730",
+    "ledger": 6266435,
+    "feeCharged": "667933",
+    "instructions": 982887,
+    "writeBytes": 3804,
+    "latencyMs": 5084,
+    "at": "2026-12-15T17:30:29.570Z"
+  },
+  {
+    "label": "register VK transfer (type 2, 1760 B)",
+    "hash": "c68e391d0994a5d369978ba4adb256fed86a43bf702e6c4e5259b7b499adf777",
+    "ledger": 6266436,
+    "feeCharged": "668725",
+    "instructions": 1060233,
+    "writeBytes": 5616,
+    "latencyMs": 5223,
+    "at": "2026-12-15T17:30:35.080Z"
+  },
+  {
+    "label": "register VK spender_transfer (type 3, 1760 B)",
+    "hash": "5ede307ee8fc060e7cbf45f3fcdf21e9bbe6b5e329b66cfbdd295942556b918d",
+    "ledger": 6266437,
+    "feeCharged": "669514",
+    "instructions": 1136356,
+    "writeBytes": 7428,
+    "latencyMs": 4071,
+    "at": "2026-12-15T17:30:39.428Z"
+  },
+  {
+    "label": "register VK set_spender (type 4, 1760 B)",
+    "hash": "7e424be5a7639384be48e52009cb448ba2b3bcff12ebbb4ce3b3928571b4df46",
+    "ledger": 6266438,
+    "feeCharged": "670306",
+    "instructions": 1212472,
+    "writeBytes": 9240,
+    "latencyMs": 5205,
+    "at": "2026-12-15T17:30:44.916Z"
+  },
+  {
+    "label": "verifier: renounce manager role",
+    "hash": "af3f940e68e7f0bff94d2c72920670f9ebc282b178ef01c9f5c414f45e7bdadf",
+    "ledger": 6266439,
+    "feeCharged": "452666",
+    "instructions": 1371942,
+    "writeBytes": 224,
+    "latencyMs": 3949,
+    "at": "2026-12-15T17:30:49.156Z"
+  },
+  {
+    "label": "verifier: renounce admin",
+    "hash": "c996dcdacc2475782af6b7aa142d4b1da4d8c54af3e770bf9efbf07835d0ba25",
+    "ledger": 6266440,
+    "feeCharged": "7617",
+    "instructions": 1114453,
+    "writeBytes": 9168,
+    "latencyMs": 5188,
+    "at": "2026-12-15T17:30:54.345Z"
+  },
+  {
+    "label": "deploy auditor registry",
+    "hash": "080cc72c11a69d7a81bdb3cd7c09ca7a81d3c62543aab261619e0d12f544a5ba",
+    "ledger": 6266441,
+    "feeCharged": "292754",
+    "instructions": 1325107,
+    "writeBytes": 768,
+    "latencyMs": 5078,
+    "at": "2026-12-15T17:30:59.424Z"
+  },
+  {
+    "label": "registry: register_key(0, single compliance key)",
+    "hash": "b7cdf9a151b6f9608b004feda9e5d8f248e6663c2d2a47452c189b3a8b2a2b1e",
+    "ledger": 6266442,
+    "feeCharged": "711329",
+    "instructions": 801315,
+    "writeBytes": 160,
+    "latencyMs": 5060,
+    "at": "2026-12-15T17:31:04.495Z"
+  },
+  {
+    "label": "deploy compliant token",
+    "hash": "af4914d47d98c0a0276a8024aed11b6c8140714448f7ec1e1b5920f4fc14378b",
+    "ledger": 6266443,
+    "feeCharged": "209604",
+    "instructions": 3881304,
+    "writeBytes": 560,
+    "latencyMs": 5082,
+    "at": "2026-12-15T17:31:09.946Z"
+  },
+  {
+    "label": "alice register (auditor id 0)",
+    "hash": "0a50916786fcd2f02103189995d8dbb934edb314f7b8b9929aec1e05d2ac26bf",
+    "ledger": 6266457,
+    "feeCharged": "490122",
+    "instructions": 86558665,
+    "writeBytes": 568,
+    "latencyMs": 7363,
+    "at": "2026-12-15T17:32:21.195Z"
+  },
+  {
+    "label": "bob register (auditor id 0)",
+    "hash": "acd478263d36f8dfd67d6d95a4360c3a6a309cdff6be5ced430cd300cb8c0db7",
+    "ledger": 6266459,
+    "feeCharged": "300172",
+    "instructions": 86488316,
+    "writeBytes": 568,
+    "latencyMs": 7335,
+    "at": "2026-12-15T17:32:30.000Z"
+  },
+  {
+    "label": "alice deposit 1000000000 stroops (public)",
+    "hash": "6df4d6c82fe876253e7488bd528dd6dca75ad56ed01c141bb3f1c34015646fe8",
+    "ledger": 6266460,
+    "feeCharged": "1029935",
+    "instructions": 12988105,
+    "writeBytes": 936,
+    "latencyMs": 4875,
+    "at": "2026-12-15T17:32:35.748Z"
+  },
+  {
+    "label": "alice merge (no proof)",
+    "hash": "f020e639ef6adce22c934fb811f36fd069620b6ef3176d9f5bdcdf4eb4a4286e",
+    "ledger": 6266461,
+    "feeCharged": "4425",
+    "instructions": 1121624,
+    "writeBytes": 568,
+    "latencyMs": 4849,
+    "at": "2026-12-15T17:32:40.598Z"
+  },
+  {
+    "label": "alice confidential transfer 250000000 stroops to bob (pre-rotation)",
+    "hash": "807172ffc7bf755e09c43a9dfa398e5f71ddc06ba5cee1bb44deac2822996689",
+    "ledger": 6266481,
+    "feeCharged": "773543",
+    "instructions": 89539205,
+    "writeBytes": 1136,
+    "latencyMs": 5479,
+    "at": "2026-12-15T17:34:20.352Z"
+  },
+  {
+    "label": "registry: rotate_key(0, quorum key) by the manager",
+    "hash": "4588c259098ae0f084147d092f4fb3ba0592d5da0f94d912d7eae186c281def0",
+    "ledger": 6266502,
+    "feeCharged": "4856",
+    "instructions": 820653,
+    "writeBytes": 160,
+    "latencyMs": 4085,
+    "at": "2026-12-15T17:36:05.080Z"
+  },
+  {
+    "label": "alice confidential transfer 175000000 stroops to bob (quorum key)",
+    "hash": "c59f4d0a38052b5ba6979608ec4ae25c9d5d21bde565aa2cc0228efc35142e74",
+    "ledger": 6266505,
+    "feeCharged": "102610",
+    "instructions": 89833886,
+    "writeBytes": 1136,
+    "latencyMs": 7591,
+    "at": "2026-12-15T17:36:20.297Z"
+  },
+  {
+    "label": "upload grumpkin-bench (soroban-sdk 28 + stellar-contract-utils 0.8.0)",
+    "hash": "fc577630c5a695f3f7a48fa28a0fc462919807bfdb14ad6549d4c86387e8e2be",
+    "ledger": 6266518,
+    "feeCharged": "22569679",
+    "instructions": 6676842,
+    "writeBytes": 6728,
+    "latencyMs": 6277,
+    "at": "2026-12-15T17:37:24.304Z"
+  },
+  {
+    "label": "deploy grumpkin-bench",
+    "hash": "f052fc4aeb71f3be0ef0ed0d6f61217c48c46ac4870b110d8dfa91fa304b312f",
+    "ledger": 6266519,
+    "feeCharged": "42109",
+    "instructions": 797888,
+    "writeBytes": 104,
+    "latencyMs": 5119,
+    "at": "2026-12-15T17:37:29.443Z"
+  },
+  {
+    "label": "OZ Grumpkin::mul(P, u128::MAX)",
+    "hash": "9b1000b4dd5f5ed844c260d8ebc182665f09ab2ee024e3f21c9f4bf59ee3b4df",
+    "ledger": 6266520,
+    "feeCharged": "22532",
+    "instructions": 69030196,
+    "writeBytes": 0,
+    "latencyMs": 5113,
+    "at": "2026-12-15T17:37:34.560Z"
+  },
+  {
+    "label": "256-bit P·k from 4x OZ Grumpkin::mul(u128)",
+    "hash": "3d4f8eece8414752cb34e82a50303c732ba3e9ea1e9500450aeee63c7121da75",
+    "ledger": 6266521,
+    "feeCharged": "45188",
+    "instructions": 144353003,
+    "writeBytes": 0,
+    "latencyMs": 5116,
+    "at": "2026-12-15T17:37:39.677Z"
+  },
+  {
+    "label": "256-bit P·k by double-and-add over OZ Grumpkin::add",
+    "hash": "894d5d3d440f7f9e365dc62d49ef26702e29950166c0b67bc88865d2380a09bd",
+    "ledger": 6266522,
+    "feeCharged": "57044",
+    "instructions": 183840034,
+    "writeBytes": 0,
+    "latencyMs": 5161,
+    "at": "2026-12-15T17:37:44.842Z"
+  },
+  {
+    "label": "verify_dleq (valid partial) with OZ Grumpkin",
+    "hash": "1ac743137f7a970e9043039b2a387347d5a0f4b747592ea36cae821f4d5032ef",
+    "ledger": 6266523,
+    "feeCharged": "121139",
+    "instructions": 396584570,
+    "writeBytes": 0,
+    "latencyMs": 5263,
+    "at": "2026-12-15T17:37:50.107Z"
+  },
+  {
+    "label": "verify_dleq (forged partial D + H) with OZ Grumpkin",
+    "hash": "b79bca9c043ee646e69b06781e6dac5510f5bf90c5c5fc0ff4a1a8d1e291075f",
+    "ledger": 6266524,
+    "feeCharged": "121139",
+    "instructions": 396583534,
+    "writeBytes": 0,
+    "latencyMs": 4060,
+    "at": "2026-12-15T17:37:54.169Z"
+  },
+  {
+    "label": "registry: register_key(1, single compliance key)",
+    "hash": "cbf0df6f4d794cf5ce7c179ee2c69fb410576c7a81efb173bb5dad5528f4aa97",
+    "ledger": 6266542,
+    "feeCharged": "63343",
+    "instructions": 800150,
+    "writeBytes": 160,
+    "latencyMs": 4070,
+    "at": "2026-12-15T17:39:24.927Z"
+  },
+  {
+    "label": "carol register (auditor id 1)",
+    "hash": "7dfa4102207100a145bf0d236656dff06fe556756521c55a23fab4057fd3cbd0",
+    "ledger": 6266544,
+    "feeCharged": "490326",
+    "instructions": 86550615,
+    "writeBytes": 568,
+    "latencyMs": 3134,
+    "at": "2026-12-15T17:39:34.671Z"
+  },
+  {
+    "label": "carol deposit 1000000000 stroops (public)",
+    "hash": "48f070ad3b8b3557ccbe74501e59eef3e2230c7f501f0cdf0ff9f8587debc944",
+    "ledger": 6266545,
+    "feeCharged": "684537",
+    "instructions": 13012140,
+    "writeBytes": 936,
+    "latencyMs": 4899,
+    "at": "2026-12-15T17:39:41.317Z"
+  },
+  {
+    "label": "carol merge (no proof)",
+    "hash": "210a4ae82363b8a5b2cd945a988191aca28d8a26ef99c320809060565ee7c053",
+    "ledger": 6266546,
+    "feeCharged": "4425",
+    "instructions": 1121624,
+    "writeBytes": 568,
+    "latencyMs": 4885,
+    "at": "2026-12-15T17:39:46.203Z"
+  },
+  {
+    "label": "carol confidential transfer 99000000 stroops to bob (mixed: institutional sender, retail recipient)",
+    "hash": "74d0e4aecb9af0ffe3360536191889bebaacb8977de19aac962473426cb3d059",
+    "ledger": 6266548,
+    "feeCharged": "102802",
+    "instructions": 89925843,
+    "writeBytes": 1136,
+    "latencyMs": 5623,
+    "at": "2026-12-15T17:39:56.755Z"
+  }
+]

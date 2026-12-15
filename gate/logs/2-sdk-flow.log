@@ -1,0 +1,27 @@
+
+# 2-sdk-flow, started 2026-12-15T17:32:01.447Z
+2026-12-15T17:32:03Z  friendbot funded GAJ45SPJNDTB34O3J5CYOR2UL3OR5IY5ZYZF2GLAXRFJJGHMD6SCVJ67
+2026-12-15T17:32:10Z  friendbot funded GDRAKATCKSP2DQOS3YZYWS6MT6GTLWGWWVRYHZMZ4H72SDKQLKI62FKT
+2026-12-15T17:32:13Z  register proof: 14592 bytes in 3468 ms
+2026-12-15T17:32:21Z  alice register (auditor id 0): tx 0a50916786fcd2f02103189995d8dbb934edb314f7b8b9929aec1e05d2ac26bf ledger 6266457, 86,558,665 instructions, fee 490122 stroops, 7363 ms
+2026-12-15T17:32:21Z    https://stellar.expert/explorer/testnet/tx/0a50916786fcd2f02103189995d8dbb934edb314f7b8b9929aec1e05d2ac26bf
+2026-12-15T17:32:22Z  register proof: 14592 bytes in 1152 ms
+2026-12-15T17:32:30Z  bob register (auditor id 0): tx acd478263d36f8dfd67d6d95a4360c3a6a309cdff6be5ced430cd300cb8c0db7 ledger 6266459, 86,488,316 instructions, fee 300172 stroops, 7335 ms
+2026-12-15T17:32:30Z    https://stellar.expert/explorer/testnet/tx/acd478263d36f8dfd67d6d95a4360c3a6a309cdff6be5ced430cd300cb8c0db7
+2026-12-15T17:32:30Z  alice on chain: auditor_id 0
+2026-12-15T17:32:35Z  alice deposit 1000000000 stroops (public): tx 6df4d6c82fe876253e7488bd528dd6dca75ad56ed01c141bb3f1c34015646fe8 ledger 6266460, 12,988,105 instructions, fee 1029935 stroops, 4875 ms
+2026-12-15T17:32:35Z    https://stellar.expert/explorer/testnet/tx/6df4d6c82fe876253e7488bd528dd6dca75ad56ed01c141bb3f1c34015646fe8
+2026-12-15T17:32:40Z  alice merge (no proof): tx f020e639ef6adce22c934fb811f36fd069620b6ef3176d9f5bdcdf4eb4a4286e ledger 6266461, 1,121,624 instructions, fee 4425 stroops, 4849 ms
+2026-12-15T17:32:40Z    https://stellar.expert/explorer/testnet/tx/f020e639ef6adce22c934fb811f36fd069620b6ef3176d9f5bdcdf4eb4a4286e
+
+# 2-sdk-flow, started 2026-12-15T17:34:05.010Z
+2026-12-15T17:34:05Z  alice GAJ45SPJNDTB34O3J5CYOR2UL3OR5IY5ZYZF2GLAXRFJJGHMD6SCVJ67: already registered
+2026-12-15T17:34:06Z  bob GDRAKATCKSP2DQOS3YZYWS6MT6GTLWGWWVRYHZMZ4H72SDKQLKI62FKT: already registered
+2026-12-15T17:34:06Z  alice on chain: auditor_id 0
+2026-12-15T17:34:07Z  alice spendable before transfer: 1000000000 stroops (opening re-checked against the chain)
+2026-12-15T17:34:07Z  registry key for auditor id 0: 07f7b932b88c8d47b868ea8250c670ba4668a541407365b9c174fc1cbfd60e7d2ea428918492fa213ee0a5b574555177778d4423465da06024177e807050ce90
+2026-12-15T17:34:14Z  transfer proof: 14592 bytes in 6850 ms
+2026-12-15T17:34:20Z  alice confidential transfer 250000000 stroops to bob (pre-rotation): tx 807172ffc7bf755e09c43a9dfa398e5f71ddc06ba5cee1bb44deac2822996689 ledger 6266481, 89,539,205 instructions, fee 773543 stroops, 5479 ms
+2026-12-15T17:34:20Z    https://stellar.expert/explorer/testnet/tx/807172ffc7bf755e09c43a9dfa398e5f71ddc06ba5cee1bb44deac2822996689
+2026-12-15T17:34:21Z  bob's own view (his viewing key): receiving 250000000 stroops
+2026-12-15T17:34:21Z  SDK auditTransfer with the single key: amount 250000000, sender balance after 750000000, channelsAgree true, opens C_transfer true

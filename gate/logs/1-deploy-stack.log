@@ -1,0 +1,59 @@
+
+# 1-deploy-stack, started 2026-12-15T17:29:56.053Z
+2026-12-15T17:29:59Z  friendbot funded GC7NPP34FI2URIZEIIBSIAC4C3FTKDE32VFWM2ZBJTQLSYNUEBDGR7Q5
+2026-12-15T17:29:59Z  deployer GC7NPP34FI2URIZEIIBSIAC4C3FTKDE32VFWM2ZBJTQLSYNUEBDGR7Q5
+2026-12-15T17:29:59Z  wasm oz-0.8.0-verifier.wasm: sha256 f6ca9bcf48d84f421bb487f0b521e3b091c608a1077662423ec951eff239f628 (matches SHA256SUMS, fetched from mainnet)
+2026-12-15T17:29:59Z  wasm oz-0.8.0-auditor-registry.wasm: sha256 b8b247677b7d8148a4f82fabebf787eb0a43f995373adb6cc6e9d3564952c137 (matches SHA256SUMS, fetched from mainnet)
+2026-12-15T17:29:59Z  wasm oz-0.8.0-compliant-token.wasm: sha256 c8464491d0a9e1d3f0b26ec2d1a7d1fa8aae4601cacad8b732c935711a136cd3 (matches SHA256SUMS, fetched from mainnet)
+2026-12-15T17:30:04Z  upload oz-0.8.0-verifier.wasm: tx b9025b1159843734c4638a392a5657fcfb0c72a9b335794092e7262c875c4d07 ledger 6266430, 35,277,936 instructions, fee 96926 stroops, 5341 ms
+2026-12-15T17:30:04Z    https://stellar.expert/explorer/testnet/tx/b9025b1159843734c4638a392a5657fcfb0c72a9b335794092e7262c875c4d07
+2026-12-15T17:30:09Z  upload oz-0.8.0-auditor-registry.wasm: tx 5b15b6b121fb71fa7f1e1a794e9b8db9fb982587ad4533189e0fe46fcc0dfbb6 ledger 6266431, 18,099,681 instructions, fee 49041 stroops, 5124 ms
+2026-12-15T17:30:09Z    https://stellar.expert/explorer/testnet/tx/5b15b6b121fb71fa7f1e1a794e9b8db9fb982587ad4533189e0fe46fcc0dfbb6
+2026-12-15T17:30:15Z  upload oz-0.8.0-compliant-token.wasm: tx 9897bc239915312d2f9d10c1c0e7df1b0cbd7f4ff96290ca2ead98175eff6efc ledger 6266432, 58,924,324 instructions, fee 162845 stroops, 5513 ms
+2026-12-15T17:30:15Z    https://stellar.expert/explorer/testnet/tx/9897bc239915312d2f9d10c1c0e7df1b0cbd7f4ff96290ca2ead98175eff6efc
+2026-12-15T17:30:19Z  deploy verifier: tx 49cdefe86d421568e41ea503f672132f231f791c38aabf8526f427875db6ec92 ledger 6266433, 1,517,765 instructions, fee 292812 stroops, 3970 ms
+2026-12-15T17:30:19Z    https://stellar.expert/explorer/testnet/tx/49cdefe86d421568e41ea503f672132f231f791c38aabf8526f427875db6ec92
+2026-12-15T17:30:19Z  verifier CAEYQ5TWWCWHX74KDVMBLUVQY3ZHT7SYXKYVGXWKUQ6VI2FDDAS5HZXS https://stellar.expert/explorer/testnet/contract/CAEYQ5TWWCWHX74KDVMBLUVQY3ZHT7SYXKYVGXWKUQ6VI2FDDAS5HZXS
+2026-12-15T17:30:24Z  register VK register (type 0, 1760 B): tx 0c55fde311529d9872af56c9db1c45f9a6134d745ae6b37346d175813b20fb55 ledger 6266434, 907,805 instructions, fee 1315161 stroops, 5123 ms
+2026-12-15T17:30:24Z    https://stellar.expert/explorer/testnet/tx/0c55fde311529d9872af56c9db1c45f9a6134d745ae6b37346d175813b20fb55
+2026-12-15T17:30:24Z  VK register: read back, sha256 f994f89b761fac6905926971ab43a60928e39449dbabe934c32d3e13540c3f51 equals the SDK bundle and OpenZeppelin v0.8.0
+2026-12-15T17:30:29Z  register VK withdraw (type 1, 1760 B): tx d33a1f9bf746cc5c2a379d7753790d6282e90f112ca030887619e3e707b47730 ledger 6266435, 982,887 instructions, fee 667933 stroops, 5084 ms
+2026-12-15T17:30:29Z    https://stellar.expert/explorer/testnet/tx/d33a1f9bf746cc5c2a379d7753790d6282e90f112ca030887619e3e707b47730
+2026-12-15T17:30:29Z  VK withdraw: read back, sha256 9af904154ad8a92861cb2064e499d777ef571a3144636f549263fe8f5a28af74 equals the SDK bundle and OpenZeppelin v0.8.0
+2026-12-15T17:30:35Z  register VK transfer (type 2, 1760 B): tx c68e391d0994a5d369978ba4adb256fed86a43bf702e6c4e5259b7b499adf777 ledger 6266436, 1,060,233 instructions, fee 668725 stroops, 5223 ms
+2026-12-15T17:30:35Z    https://stellar.expert/explorer/testnet/tx/c68e391d0994a5d369978ba4adb256fed86a43bf702e6c4e5259b7b499adf777
+2026-12-15T17:30:35Z  VK transfer: read back, sha256 cd77164631a37072d9ef85413b63f12dbaf7720a7c9069afc07277b02932b963 equals the SDK bundle and OpenZeppelin v0.8.0
+2026-12-15T17:30:39Z  register VK spender_transfer (type 3, 1760 B): tx 5ede307ee8fc060e7cbf45f3fcdf21e9bbe6b5e329b66cfbdd295942556b918d ledger 6266437, 1,136,356 instructions, fee 669514 stroops, 4071 ms
+2026-12-15T17:30:39Z    https://stellar.expert/explorer/testnet/tx/5ede307ee8fc060e7cbf45f3fcdf21e9bbe6b5e329b66cfbdd295942556b918d
+2026-12-15T17:30:39Z  VK spender_transfer: read back, sha256 c979e925ba265e207dd0de919dc29577e270bf7f75340a487e0d1b6396394ddc equals the SDK bundle and OpenZeppelin v0.8.0
+2026-12-15T17:30:44Z  register VK set_spender (type 4, 1760 B): tx 7e424be5a7639384be48e52009cb448ba2b3bcff12ebbb4ce3b3928571b4df46 ledger 6266438, 1,212,472 instructions, fee 670306 stroops, 5205 ms
+2026-12-15T17:30:44Z    https://stellar.expert/explorer/testnet/tx/7e424be5a7639384be48e52009cb448ba2b3bcff12ebbb4ce3b3928571b4df46
+2026-12-15T17:30:45Z  VK set_spender: read back, sha256 8e5fc7db817e6ba1a536f9b1f98bc75e64ce14e35f636d7f05ca22ed7a8fd656 equals the SDK bundle and OpenZeppelin v0.8.0
+2026-12-15T17:30:49Z  verifier: renounce manager role: tx af3f940e68e7f0bff94d2c72920670f9ebc282b178ef01c9f5c414f45e7bdadf ledger 6266439, 1,371,942 instructions, fee 452666 stroops, 3949 ms
+2026-12-15T17:30:49Z    https://stellar.expert/explorer/testnet/tx/af3f940e68e7f0bff94d2c72920670f9ebc282b178ef01c9f5c414f45e7bdadf
+2026-12-15T17:30:54Z  verifier: renounce admin: tx c996dcdacc2475782af6b7aa142d4b1da4d8c54af3e770bf9efbf07835d0ba25 ledger 6266440, 1,114,453 instructions, fee 7617 stroops, 5188 ms
+2026-12-15T17:30:54Z    https://stellar.expert/explorer/testnet/tx/c996dcdacc2475782af6b7aa142d4b1da4d8c54af3e770bf9efbf07835d0ba25
+2026-12-15T17:30:59Z  deploy auditor registry: tx 080cc72c11a69d7a81bdb3cd7c09ca7a81d3c62543aab261619e0d12f544a5ba ledger 6266441, 1,325,107 instructions, fee 292754 stroops, 5078 ms
+2026-12-15T17:30:59Z    https://stellar.expert/explorer/testnet/tx/080cc72c11a69d7a81bdb3cd7c09ca7a81d3c62543aab261619e0d12f544a5ba
+2026-12-15T17:30:59Z  auditor registry CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU https://stellar.expert/explorer/testnet/contract/CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU
+2026-12-15T17:31:04Z  registry: register_key(0, single compliance key): tx b7cdf9a151b6f9608b004feda9e5d8f248e6663c2d2a47452c189b3a8b2a2b1e ledger 6266442, 801,315 instructions, fee 711329 stroops, 5060 ms
+2026-12-15T17:31:04Z    https://stellar.expert/explorer/testnet/tx/b7cdf9a151b6f9608b004feda9e5d8f248e6663c2d2a47452c189b3a8b2a2b1e
+2026-12-15T17:31:09Z  deploy compliant token: tx af4914d47d98c0a0276a8024aed11b6c8140714448f7ec1e1b5920f4fc14378b ledger 6266443, 3,881,304 instructions, fee 209604 stroops, 5082 ms
+2026-12-15T17:31:09Z    https://stellar.expert/explorer/testnet/tx/af4914d47d98c0a0276a8024aed11b6c8140714448f7ec1e1b5920f4fc14378b
+2026-12-15T17:31:09Z  token CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO https://stellar.expert/explorer/testnet/contract/CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO
+2026-12-15T17:31:10Z  addr_f parity OK: 0x2b1f85ceeb8a6356bb9b7f07bf54cff92487d36b060c5f5610468fa7fa845c43
+2026-12-15T17:31:10Z  stack ready: verifier CAEYQ5TWWCWHX74KDVMBLUVQY3ZHT7SYXKYVGXWKUQ6VI2FDDAS5HZXS, registry CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU, token CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO, underlying CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC
+
+# 1-deploy-stack, started 2026-12-15T17:32:01.206Z
+2026-12-15T17:32:01Z  deployer GC7NPP34FI2URIZEIIBSIAC4C3FTKDE32VFWM2ZBJTQLSYNUEBDGR7Q5
+2026-12-15T17:32:01Z  wasm oz-0.8.0-verifier.wasm: sha256 f6ca9bcf48d84f421bb487f0b521e3b091c608a1077662423ec951eff239f628 (matches SHA256SUMS, fetched from mainnet)
+2026-12-15T17:32:01Z  wasm oz-0.8.0-auditor-registry.wasm: sha256 b8b247677b7d8148a4f82fabebf787eb0a43f995373adb6cc6e9d3564952c137 (matches SHA256SUMS, fetched from mainnet)
+2026-12-15T17:32:01Z  wasm oz-0.8.0-compliant-token.wasm: sha256 c8464491d0a9e1d3f0b26ec2d1a7d1fa8aae4601cacad8b732c935711a136cd3 (matches SHA256SUMS, fetched from mainnet)
+2026-12-15T17:32:01Z  stack ready: verifier CAEYQ5TWWCWHX74KDVMBLUVQY3ZHT7SYXKYVGXWKUQ6VI2FDDAS5HZXS, registry CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU, token CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO, underlying CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC
+
+# 1-deploy-stack, started 2026-12-15T17:34:04.694Z
+2026-12-15T17:34:05Z  deployer GC7NPP34FI2URIZEIIBSIAC4C3FTKDE32VFWM2ZBJTQLSYNUEBDGR7Q5
+2026-12-15T17:34:05Z  wasm oz-0.8.0-verifier.wasm: sha256 f6ca9bcf48d84f421bb487f0b521e3b091c608a1077662423ec951eff239f628 (matches SHA256SUMS, fetched from mainnet)
+2026-12-15T17:34:05Z  wasm oz-0.8.0-auditor-registry.wasm: sha256 b8b247677b7d8148a4f82fabebf787eb0a43f995373adb6cc6e9d3564952c137 (matches SHA256SUMS, fetched from mainnet)
+2026-12-15T17:34:05Z  wasm oz-0.8.0-compliant-token.wasm: sha256 c8464491d0a9e1d3f0b26ec2d1a7d1fa8aae4601cacad8b732c935711a136cd3 (matches SHA256SUMS, fetched from mainnet)
+2026-12-15T17:34:05Z  stack ready: verifier CAEYQ5TWWCWHX74KDVMBLUVQY3ZHT7SYXKYVGXWKUQ6VI2FDDAS5HZXS, registry CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU, token CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO, underlying CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC

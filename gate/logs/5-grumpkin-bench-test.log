@@ -1,0 +1,218 @@
+    Updating crates.io index
+     Locking 216 packages to highest compatible versions
+      Adding arbitrary v1.3.2 (available: v1.5.0)
+      Adding crypto-common v0.1.6 (available: v0.1.7)
+      Adding derive_arbitrary v1.3.2 (available: v1.5.0)
+      Adding soroban-sdk v28.0.0 (available: v30.0.0)
+      Adding soroban-wasmi v0.31.1-soroban.20.0.1 (available: v0.31.1-soroban.29.0.0)
+      Adding stellar-xdr v28.0.0 (available: v28.0.1)
+ Downloading crates ...
+  Downloaded autocfg v1.5.2
+  Downloaded ahash v0.8.17
+  Downloaded chrono v0.4.46
+  Downloaded indexmap v2.15.0
+  Downloaded jiff-core v1.1.1
+  Downloaded jiff v1.1.1
+  Downloaded serde_derive v1.0.230
+  Downloaded serde v1.0.230
+  Downloaded serde_core v1.0.230
+  Downloaded soroban-spec-rust v28.0.0
+  Downloaded soroban-env-common v28.0.2
+  Downloaded soroban-spec v28.0.0
+  Downloaded soroban-env-macros v28.0.2
+  Downloaded soroban-ledger-snapshot v28.0.0
+  Downloaded soroban-sdk-macros v28.0.0
+  Downloaded soroban-builtin-sdk-macros v28.0.2
+  Downloaded soroban-sdk v28.0.0
+  Downloaded soroban-env-host v28.0.2
+  Downloaded stellar-xdr v28.0.0
+  Downloaded stellar-contract-utils v0.8.0
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling version_check v0.9.5
+   Compiling serde_core v1.0.230
+   Compiling zmij v1.0.23
+   Compiling serde v1.0.230
+   Compiling serde_json v1.0.157
+   Compiling typenum v1.20.1
+   Compiling itoa v1.0.19
+   Compiling memchr v2.8.4
+   Compiling generic-array v0.14.9
+   Compiling cfg-if v1.0.5
+   Compiling subtle v2.6.1
+   Compiling const-oid v0.9.6
+   Compiling autocfg v1.5.2
+   Compiling libc v0.2.191
+   Compiling strsim v0.11.1
+   Compiling ident_case v1.0.1
+   Compiling schemars v0.8.22
+   Compiling num-traits v0.2.19
+   Compiling semver v1.0.28
+   Compiling syn v2.0.119
+   Compiling syn v3.0.10
+   Compiling zerocopy v0.8.66
+   Compiling paste v1.0.15
+   Compiling rustc_version v0.4.1
+   Compiling getrandom v0.2.17
+   Compiling dyn-clone v1.0.20
+   Compiling rand_core v0.6.4
+   Compiling num-integer v0.1.47
+   Compiling data-encoding v2.11.1
+   Compiling crypto-common v0.1.6
+   Compiling block-buffer v0.10.4
+   Compiling cpufeatures v0.2.17
+   Compiling num-bigint v0.4.8
+   Compiling digest v0.10.7
+   Compiling sha2 v0.10.9
+   Compiling ethnum v1.5.3
+   Compiling escape-bytes v0.1.1
+   Compiling ff v0.13.1
+   Compiling ahash v0.8.17
+   Compiling either v1.19.0
+   Compiling arrayvec v0.7.9
+   Compiling base16ct v0.2.0
+   Compiling thiserror v1.0.69
+   Compiling darling_core v0.24.1
+   Compiling itertools v0.13.0
+   Compiling ppv-lite86 v0.2.21
+   Compiling group v0.13.0
+   Compiling once_cell v1.21.4
+   Compiling allocator-api2 v0.2.22
+   Compiling libm v0.2.16
+   Compiling serde_derive v1.0.230
+   Compiling rand_chacha v0.3.1
+   Compiling enum-ordinalize-derive v4.4.2
+   Compiling hashbrown v0.15.5
+   Compiling zeroize_derive v1.5.0
+   Compiling cfg_eval v0.1.2
+   Compiling rand v0.8.8
+   Compiling enum-ordinalize v4.4.2
+   Compiling ark-serialize-derive v0.5.0
+   Compiling educe v0.6.0
+   Compiling zeroize v1.9.2
+   Compiling ark-ff-macros v0.5.0
+   Compiling der v0.7.10
+   Compiling ark-ff-asm v0.5.0
+   Compiling ark-std v0.5.0
+   Compiling crypto-bigint v0.5.5
+   Compiling thiserror-impl v1.0.69
+   Compiling ark-serialize v0.5.0
+   Compiling darling_macro v0.24.1
+   Compiling sec1 v0.7.3
+   Compiling darling v0.24.1
+   Compiling serde_with_macros v3.25.0
+   Compiling signature v2.2.0
+   Compiling hmac v0.12.1
+   Compiling hybrid-array v0.4.16
+   Compiling elliptic-curve v0.13.8
+   Compiling ark-ff v0.5.0
+   Compiling rfc6979 v0.4.0
+   Compiling curve25519-dalek-derive v0.1.1
+   Compiling num-derive v0.4.2
+   Compiling derive_arbitrary v1.3.2
+   Compiling curve25519-dalek v4.1.3
+   Compiling crate-git-revision v0.0.9
+   Compiling crate-git-revision v0.0.6
+   Compiling stellar-xdr v28.0.0
+   Compiling stellar-strkey v0.0.13
+   Compiling hex v0.4.3
+   Compiling equivalent v1.0.3
+   Compiling hashbrown v0.17.2
+   Compiling indexmap-nostd v0.4.0
+   Compiling downcast-rs v1.2.1
+   Compiling cpufeatures v0.3.2
+   Compiling wasmi_core v0.13.0
+   Compiling wasmparser-nostd v0.100.2
+   Compiling serde_with v3.25.0
+   Compiling indexmap v2.15.0
+   Compiling soroban-env-common v28.0.2
+   Compiling arbitrary v1.3.2
+   Compiling ecdsa v0.16.9
+   Compiling crypto-common v0.2.2
+   Compiling block-buffer v0.12.2
+   Compiling curve25519-dalek v5.1.0
+   Compiling spin v0.9.9
+   Compiling base64 v0.22.1
+   Compiling wasmi_arena v0.4.1
+   Compiling prettyplease v0.2.37
+   Compiling smallvec v1.16.6
+   Compiling fnv v1.0.7
+   Compiling darling_core v0.20.11
+   Compiling wasmparser v0.116.1
+   Compiling digest v0.11.3
+   Compiling soroban-wasmi v0.31.1-soroban.20.0.1
+   Compiling ark-poly v0.5.0
+   Compiling ark-ec v0.5.0
+   Compiling primeorder v0.13.6
+   Compiling ed25519 v2.2.3
+   Compiling keccak v0.1.6
+   Compiling byteorder v1.5.1
+   Compiling static_assertions v1.1.0
+   Compiling soroban-env-host v28.0.2
+   Compiling heapless v0.8.0
+   Compiling ark-bls12-381 v0.5.0
+   Compiling ark-bn254 v0.5.0
+   Compiling hash32 v0.3.1
+   Compiling sha3 v0.10.9
+   Compiling ed25519-dalek v2.2.0
+   Compiling p256 v0.13.2
+   Compiling darling_macro v0.20.11
+   Compiling k256 v0.13.4
+   Compiling stellar-strkey v0.0.16
+   Compiling soroban-builtin-sdk-macros v28.0.2
+   Compiling hex-literal v0.4.1
+   Compiling stable_deref_trait v1.2.1
+   Compiling dtor-proc-macro v0.0.6
+   Compiling dtor v0.1.1
+   Compiling darling v0.20.11
+   Compiling soroban-sdk v28.0.0
+   Compiling macro-string v0.1.4
+   Compiling heck v0.5.0
+   Compiling ctor-proc-macro v0.0.6
+   Compiling bytes-lit v0.0.6
+   Compiling visibility v0.1.1
+   Compiling ctor v0.5.0
+   Compiling soroban-spec v28.0.0
+   Compiling soroban-spec-rust v28.0.0
+   Compiling soroban-env-macros v28.0.2
+   Compiling soroban-sdk-macros v28.0.0
+   Compiling soroban-ledger-snapshot v28.0.0
+   Compiling stellar-contract-utils v0.8.0
+   Compiling grumpkin-bench v0.0.1 (~/warrant/contracts/grumpkin-bench)
+    Finished `release` profile [optimized] target(s) in 2m 07s
+     Running unittests src/lib.rs (target/release/build/grumpkin-bench/7783b9457bb4f100/out/grumpkin_bench-7783b9457bb4f100)
+
+running 3 tests
+mul(u128::MAX): 36411663 instructions
+add of 3 points: 513946 instructions
+Writing test snapshot file for test "test::mul_u128_and_add_costs" to "test_snapshots/test/mul_u128_and_add_costs.1.json".
+test test::mul_u128_and_add_costs ... ok
+mul256 via 4x mul(u128): 76086102 instructions; via double-and-add: 89131619
+Writing test snapshot file for test "test::mul_256_matches_the_typescript_vectors" to "test_snapshots/test/mul_256_matches_the_typescript_vectors.1.json".
+Writing test snapshot file for test "test::verify_dleq_accepts_the_typescript_proofs_and_refuses_tampering" to "test_snapshots/test/verify_dleq_accepts_the_typescript_proofs_and_refuses_tampering.1.json".
+mul256 via 4x mul(u128): 73316538 instructions; via double-and-add: 84559793
+Writing test snapshot file for test "test::mul_256_matches_the_typescript_vectors" to "test_snapshots/test/mul_256_matches_the_typescript_vectors.2.json".
+Writing test snapshot file for test "test::verify_dleq_accepts_the_typescript_proofs_and_refuses_tampering" to "test_snapshots/test/verify_dleq_accepts_the_typescript_proofs_and_refuses_tampering.2.json".
+mul256 via 4x mul(u128): 31108721 instructions; via double-and-add: 48116252
+Writing test snapshot file for test "test::mul_256_matches_the_typescript_vectors" to "test_snapshots/test/mul_256_matches_the_typescript_vectors.3.json".
+Writing test snapshot file for test "test::verify_dleq_accepts_the_typescript_proofs_and_refuses_tampering" to "test_snapshots/test/verify_dleq_accepts_the_typescript_proofs_and_refuses_tampering.3.json".
+mul256 via 4x mul(u128): 76086102 instructions; via double-and-add: 89131619
+Writing test snapshot file for test "test::mul_256_matches_the_typescript_vectors" to "test_snapshots/test/mul_256_matches_the_typescript_vectors.4.json".
+test test::mul_256_matches_the_typescript_vectors ... ok
+Writing test snapshot file for test "test::verify_dleq_accepts_the_typescript_proofs_and_refuses_tampering" to "test_snapshots/test/verify_dleq_accepts_the_typescript_proofs_and_refuses_tampering.4.json".
+Writing test snapshot file for test "test::verify_dleq_accepts_the_typescript_proofs_and_refuses_tampering" to "test_snapshots/test/verify_dleq_accepts_the_typescript_proofs_and_refuses_tampering.5.json".
+Writing test snapshot file for test "test::verify_dleq_accepts_the_typescript_proofs_and_refuses_tampering" to "test_snapshots/test/verify_dleq_accepts_the_typescript_proofs_and_refuses_tampering.6.json".
+Writing test snapshot file for test "test::verify_dleq_accepts_the_typescript_proofs_and_refuses_tampering" to "test_snapshots/test/verify_dleq_accepts_the_typescript_proofs_and_refuses_tampering.7.json".
+verify_dleq [valid]: 209391685 instructions
+verify_dleq [D + H]: 209391685 instructions
+verify_dleq [other K_i]: 209391685 instructions
+verify_dleq [other ctx (guardian 3)]: 209391685 instructions
+verify_dleq [flipped challenge bit]: 209655453 instructions
+verify_dleq [flipped response bit]: 209127917 instructions
+verify_dleq [z >= n]: 11642 instructions
+test test::verify_dleq_accepts_the_typescript_proofs_and_refuses_tampering ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.37s
+
+EXIT=0

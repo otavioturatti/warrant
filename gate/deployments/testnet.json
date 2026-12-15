@@ -1,0 +1,41 @@
+{
+  "network": "testnet",
+  "deployer": "GC7NPP34FI2URIZEIIBSIAC4C3FTKDE32VFWM2ZBJTQLSYNUEBDGR7Q5",
+  "wasmHashes": {
+    "verifier": "f6ca9bcf48d84f421bb487f0b521e3b091c608a1077662423ec951eff239f628",
+    "registry": "b8b247677b7d8148a4f82fabebf787eb0a43f995373adb6cc6e9d3564952c137",
+    "token": "c8464491d0a9e1d3f0b26ec2d1a7d1fa8aae4601cacad8b732c935711a136cd3"
+  },
+  "verifier": "CAEYQ5TWWCWHX74KDVMBLUVQY3ZHT7SYXKYVGXWKUQ6VI2FDDAS5HZXS",
+  "verifierVks": {
+    "register": "f994f89b761fac6905926971ab43a60928e39449dbabe934c32d3e13540c3f51",
+    "withdraw": "9af904154ad8a92861cb2064e499d777ef571a3144636f549263fe8f5a28af74",
+    "transfer": "cd77164631a37072d9ef85413b63f12dbaf7720a7c9069afc07277b02932b963",
+    "spender_transfer": "c979e925ba265e207dd0de919dc29577e270bf7f75340a487e0d1b6396394ddc",
+    "set_spender": "8e5fc7db817e6ba1a536f9b1f98bc75e64ce14e35f636d7f05ca22ed7a8fd656"
+  },
+  "verifierRenounced": true,
+  "registry": "CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU",
+  "auditorKeys": {
+    "0": {
+      "x": "0cba4afdb20302be25245dd7130932f9a3497bd57cfa22aa69879d13cd1e6145",
+      "y": "19a048281f9a1bd26cd1b2350d7d2cf2c53a1044720d70232488e1074b767c44",
+      "what": "2-of-3 quorum key from the DKG (sum of the dealers' A_j0)"
+    },
+    "1": {
+      "x": "1f99ac989fdcb6935faf86e33573343278744caa5bdd7138685dc7d90443cc96",
+      "y": "0c8b9f14177a74c76fd64c8e8ec1d1e1c9ba66fff53d16d33e523fb4e44171bd",
+      "what": "single compliance key for institutional accounts"
+    }
+  },
+  "underlying": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+  "token": "CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO",
+  "tokenDeployedAtLedger": 6266442,
+  "addrF": "0x2b1f85ceeb8a6356bb9b7f07bf54cff92487d36b060c5f5610468fa7fa845c43",
+  "registeredLedger": {
+    "alice": 6266457,
+    "bob": 6266459,
+    "carol": 6266544
+  },
+  "bench": "CDNZA6TCYLWPUV72MAKCQNBUM6ZX3WW6SVZOJGGQCR5NPH65U4CXVHBW"
+}

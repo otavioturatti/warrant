@@ -3,3 +3,4 @@ dist/
 target/
 .state/
 *.tsbuildinfo
+test_snapshots/

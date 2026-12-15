@@ -1,0 +1,23 @@
+
+# 6-mixed-mode, started 2026-12-15T17:39:20.403Z
+2026-12-15T17:39:24Z  registry: register_key(1, single compliance key): tx cbf0df6f4d794cf5ce7c179ee2c69fb410576c7a81efb173bb5dad5528f4aa97 ledger 6266542, 800,150 instructions, fee 63343 stroops, 4070 ms
+2026-12-15T17:39:24Z    https://stellar.expert/explorer/testnet/tx/cbf0df6f4d794cf5ce7c179ee2c69fb410576c7a81efb173bb5dad5528f4aa97
+2026-12-15T17:39:25Z  registry: id 0 key 0cba4afdb20302be... (quorum), id 1 key 1f99ac989fdcb693... (compliance)
+2026-12-15T17:39:29Z  friendbot funded GBLUB4STUZ3DYFZWXD2566ODMWLCM4TUC7JAFLAKJSGZVY7GQSU7PZ55
+2026-12-15T17:39:31Z  register proof: 14592 bytes in 1853 ms
+2026-12-15T17:39:34Z  carol register (auditor id 1): tx 7dfa4102207100a145bf0d236656dff06fe556756521c55a23fab4057fd3cbd0 ledger 6266544, 86,550,615 instructions, fee 490326 stroops, 3134 ms
+2026-12-15T17:39:34Z    https://stellar.expert/explorer/testnet/tx/7dfa4102207100a145bf0d236656dff06fe556756521c55a23fab4057fd3cbd0
+2026-12-15T17:39:35Z  bob GDRAKATCKSP2DQOS3YZYWS6MT6GTLWGWWVRYHZMZ4H72SDKQLKI62FKT: already registered under auditor id 0
+2026-12-15T17:39:35Z  on chain: confidential_balance(carol).auditor_id = 1
+2026-12-15T17:39:35Z  on chain: confidential_balance(bob).auditor_id = 0
+2026-12-15T17:39:41Z  carol deposit 1000000000 stroops (public): tx 48f070ad3b8b3557ccbe74501e59eef3e2230c7f501f0cdf0ff9f8587debc944 ledger 6266545, 13,012,140 instructions, fee 684537 stroops, 4899 ms
+2026-12-15T17:39:41Z    https://stellar.expert/explorer/testnet/tx/48f070ad3b8b3557ccbe74501e59eef3e2230c7f501f0cdf0ff9f8587debc944
+2026-12-15T17:39:46Z  carol merge (no proof): tx 210a4ae82363b8a5b2cd945a988191aca28d8a26ef99c320809060565ee7c053 ledger 6266546, 1,121,624 instructions, fee 4425 stroops, 4885 ms
+2026-12-15T17:39:46Z    https://stellar.expert/explorer/testnet/tx/210a4ae82363b8a5b2cd945a988191aca28d8a26ef99c320809060565ee7c053
+2026-12-15T17:39:48Z  mixed: institutional sender, retail recipient: sender auditor id 1, recipient auditor id 0
+2026-12-15T17:39:51Z  transfer proof: 14592 bytes in 2846 ms
+2026-12-15T17:39:56Z  carol confidential transfer 99000000 stroops to bob (mixed: institutional sender, retail recipient): tx 74d0e4aecb9af0ffe3360536191889bebaacb8977de19aac962473426cb3d059 ledger 6266548, 89,925,843 instructions, fee 102802 stroops, 5623 ms
+2026-12-15T17:39:56Z    https://stellar.expert/explorer/testnet/tx/74d0e4aecb9af0ffe3360536191889bebaacb8977de19aac962473426cb3d059
+2026-12-15T17:39:56Z  compliance key (id 1) opens the sender channel: amount 99000000, carol's balance after 901000000
+2026-12-15T17:39:57Z  quorum (guardians 2+3) opens the recipient channel: amount 99000000, opens C_transfer true
+2026-12-15T17:39:57Z  quorum point on the sender channel gives the amount: false; compliance key on the recipient channel gives the amount: false

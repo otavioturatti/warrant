@@ -1,0 +1,20 @@
+
+# 4-threshold-id0, started 2026-12-15T17:36:00.230Z
+2026-12-15T17:36:00Z  DKG done: 3 dealings with proofs of knowledge, every share checked against the commitments
+2026-12-15T17:36:00Z  group key K = Σ A_j0 = 0cba4afdb20302be25245dd7130932f9a3497bd57cfa22aa69879d13cd1e614519a048281f9a1bd26cd1b2350d7d2cf2c53a1044720d70232488e1074b767c44
+2026-12-15T17:36:05Z  registry: rotate_key(0, quorum key) by the manager: tx 4588c259098ae0f084147d092f4fb3ba0592d5da0f94d912d7eae186c281def0 ledger 6266502, 820,653 instructions, fee 4856 stroops, 4085 ms
+2026-12-15T17:36:05Z    https://stellar.expert/explorer/testnet/tx/4588c259098ae0f084147d092f4fb3ba0592d5da0f94d912d7eae186c281def0
+2026-12-15T17:36:05Z  registry get_key(0) == Σ A_j0 from the public dealings: true
+2026-12-15T17:36:05Z  alice GAJ45SPJNDTB34O3J5CYOR2UL3OR5IY5ZYZF2GLAXRFJJGHMD6SCVJ67: already registered under auditor id 0
+2026-12-15T17:36:06Z  bob GDRAKATCKSP2DQOS3YZYWS6MT6GTLWGWWVRYHZMZ4H72SDKQLKI62FKT: already registered under auditor id 0
+2026-12-15T17:36:09Z  quorum key: sender auditor id 0, recipient auditor id 0
+2026-12-15T17:36:12Z  transfer proof: 14592 bytes in 3273 ms
+2026-12-15T17:36:20Z  alice confidential transfer 175000000 stroops to bob (quorum key): tx c59f4d0a38052b5ba6979608ec4ae25c9d5d21bde565aa2cc0228efc35142e74 ledger 6266505, 89,833,886 instructions, fee 102610 stroops, 7591 ms
+2026-12-15T17:36:20Z    https://stellar.expert/explorer/testnet/tx/c59f4d0a38052b5ba6979608ec4ae25c9d5d21bde565aa2cc0228efc35142e74
+2026-12-15T17:36:20Z  bob's own view: receiving went from 250000000 to 425000000 stroops (+175000000)
+2026-12-15T17:36:21Z  guardians 1+2: amount 175000000, sender balance after 575000000, channelsAgree true, opens C_transfer true
+2026-12-15T17:36:21Z  guardians 1+3: amount 175000000, sender balance after 575000000, channelsAgree true, opens C_transfer true
+2026-12-15T17:36:21Z  guardians 2+3: amount 175000000, sender balance after 575000000, channelsAgree true, opens C_transfer true
+2026-12-15T17:36:21Z  guardian 1 alone: refused (need 2 valid partial decryptions, have 1 (rejected: none))
+2026-12-15T17:36:21Z  guardian 1 + forged partial from guardian 2: refused (need 2 valid partial decryptions, have 1 (rejected: 2))
+2026-12-15T17:36:21Z  guardian 1's partial used as if it were k·R_e: amount 2cacbc5a52ba7798..., channelsAgree false, opens C_transfer false
