@@ -176,7 +176,7 @@ async function main(): Promise<void> {
   const misuse = openTransfer(parts.get(1)!.D, ev);
   log(`guardian 1's partial used as if it were k·R_e: amount ${misuse.amount.toString(16).slice(0, 16)}..., channelsAgree ${misuse.channelsAgree}, opens C_transfer ${opensCommitment(misuse.amount, misuse.rTransfer, sent.cTransfer)}`);
 
-  writeJson(join(ROOT, `packages/core/test/vectors/testnet-quorum-key-id${AUDITOR_ID}.json`), {
+  writeJson(join(ROOT, `test-vectors/INSECURE/testnet-quorum-key-id${AUDITOR_ID}.json`), {
     what: "Real testnet transfer encrypted by the OpenZeppelin SDK to a 2-of-3 DKG key registered (rotate_key) in the OpenZeppelin v0.8.0 registry",
     network: NET.passphrase,
     token: dep.token,

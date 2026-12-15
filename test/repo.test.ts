@@ -1,0 +1,319 @@
+/**
+ * Repository hygiene. These tests read files, not the network:
+ *
+ *   - the testnet scripts of the Dec 15 gate live in examples/gate;
+ *   - JSON vectors that carry test secrets live only in test-vectors/INSECURE;
+ *   - no project text uses the em dash or the en dash;
+ *   - the OpenZeppelin wasm files still match their SHA256SUMS.
+ *
+ * Run: npm run test:repo
+ */
+
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const read = (path: string): string => readFileSync(join(ROOT, path), "utf8");
+const exists = (path: string): boolean => existsSync(join(ROOT, path));
+
+/** Tracked files plus new files git does not ignore, without deleted ones. */
+function projectFiles(): string[] {
+  const out = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], { cwd: ROOT });
+  return out
+    .toString("utf8")
+    .split("\0")
+    .filter((p) => p.length > 0 && exists(p));
+}
+
+const BINARY = /\.(wasm|png|jpe?g|gif|ico|gz|tgz|zip|pdf)$/i;
+/** Third-party code kept byte for byte; its text is not ours to edit. */
+const THIRD_PARTY = /^vendor\//;
+
+function ownTextFiles(): string[] {
+  return projectFiles().filter((p) => !BINARY.test(p) && !THIRD_PARTY.test(p));
+}
+
+const SECRET_KEYS = ["singleKeySecret", "sharesTestOnly", "complianceKeySecret"];
+const INSECURE = "test-vectors/INSECURE";
+const INSECURE_VECTORS = ["testnet-single-key.json", "testnet-quorum-key-id0.json", "testnet-mixed.json"];
+
+/** Everything the testnet runs wrote down: deployments, transaction lists, logs, wasm sums. */
+function recordedText(): string {
+  return projectFiles()
+    .filter((p) => /^gate\/(deployments|logs)\//.test(p) || p === "wasm/SHA256SUMS" || p === "wasm/README.md" || p.startsWith("examples/gate/src/"))
+    .map(read)
+    .join("\n");
+}
+
+const TX_LINK = /https:\/\/stellar\.expert\/explorer\/(\w+)\/tx\/([0-9a-f]+)/g;
+
+/**
+ * Every explorer link in `path` points at testnet and at a transaction the runs
+ * recorded; every 64-hex hash and every G or C strkey it cites was recorded too.
+ * Returns the number of transaction links.
+ */
+function assertCitesOnlyRecordedData(path: string): number {
+  const body = read(path);
+  const rec = recordedText();
+  const problems: string[] = [];
+  let links = 0;
+  for (const m of body.matchAll(TX_LINK)) {
+    links += 1;
+    if (m[1] !== "testnet") problems.push(`${m[0]}: not a testnet link`);
+    if (m[2]!.length !== 64) problems.push(`${m[0]}: not a full transaction hash`);
+  }
+  for (const m of body.matchAll(/\b[0-9a-f]{64}\b/g)) {
+    if (!rec.includes(m[0])) problems.push(`${m[0]}: not in gate/deployments, gate/logs or wasm/`);
+  }
+  for (const m of body.matchAll(/\b[CG][A-Z2-7]{55}\b/g)) {
+    if (!rec.includes(m[0])) problems.push(`${m[0]}: strkey not in the recorded runs`);
+  }
+  assert.deepEqual(problems, [], path);
+  return links;
+}
+
+test("gate_readme_cites_only_recorded_transactions", () => {
+  assert.ok(assertCitesOnlyRecordedData("examples/gate/README.md") >= 30);
+});
+
+test("gate_scripts_live_in_examples", () => {
+  assert.equal(exists("packages/gate"), false, "packages/gate should have moved to examples/gate");
+  for (const f of ["package.json", "tsconfig.json", "README.md", "src/net.ts", "src/cycle.ts", "src/check-mainnet.ts"]) {
+    assert.ok(exists(`examples/gate/${f}`), `examples/gate/${f} is missing`);
+  }
+  const pkg = JSON.parse(read("package.json")) as { workspaces: string[]; scripts: Record<string, string> };
+  assert.ok(pkg.workspaces.includes("examples/gate"), "examples/gate must be an npm workspace");
+  assert.ok(!pkg.workspaces.includes("packages/gate"), "packages/gate is no longer a workspace");
+  for (const [name, cmd] of Object.entries(pkg.scripts)) {
+    for (const m of cmd.matchAll(/(?:^|\s)((?:packages|examples)\/[\w./-]+\.ts)\b/g)) {
+      assert.ok(exists(m[1]!), `script ${name} points at a missing file: ${m[1]}`);
+    }
+  }
+});
+
+test("gate_readme_lists_what_each_script_proves", () => {
+  const readme = read("examples/gate/README.md");
+  const pkg = JSON.parse(read("package.json")) as { scripts: Record<string, string> };
+  for (const name of Object.keys(pkg.scripts).filter((s) => s.startsWith("gate:"))) {
+    assert.ok(readme.includes(`npm run ${name}`), `examples/gate/README.md does not explain npm run ${name}`);
+  }
+});
+
+test("secret_test_vectors_are_quarantined", () => {
+  const warning = read(`${INSECURE}/README.md`);
+  assert.match(warning, /INSECURE/);
+  assert.match(warning, /never/i);
+  for (const f of INSECURE_VECTORS) {
+    const body = read(`${INSECURE}/${f}`);
+    assert.ok(SECRET_KEYS.some((k) => body.includes(`"${k}"`)), `${f} should be the secret-bearing vector`);
+  }
+  for (const p of projectFiles().filter((f) => f.endsWith(".json") && !f.startsWith(`${INSECURE}/`))) {
+    const body = read(p);
+    for (const k of SECRET_KEYS) assert.ok(!body.includes(`"${k}"`), `${p} carries ${k} outside ${INSECURE}`);
+  }
+});
+
+test("no_em_or_en_dash_in_project_text", () => {
+  // Built from code points so this file does not contain the characters it bans.
+  const dashes = new RegExp(`[${String.fromCharCode(0x2013, 0x2014)}]`);
+  const offenders: string[] = [];
+  for (const p of ownTextFiles()) {
+    const body = read(p);
+    body.split("\n").forEach((line, i) => {
+      if (dashes.test(line)) offenders.push(`${p}:${i + 1}`);
+    });
+  }
+  assert.deepEqual(offenders, []);
+});
+
+test("oz_wasm_files_match_their_sha256sums", () => {
+  const sums = read("wasm/SHA256SUMS").trim().split("\n");
+  assert.equal(sums.length, 3);
+  for (const line of sums) {
+    const [hash, file] = line.split(/\s+/);
+    const actual = createHash("sha256").update(readFileSync(join(ROOT, "wasm", file!))).digest("hex");
+    assert.equal(actual, hash, `wasm/${file}`);
+  }
+});
+
+test("license_reuse_and_security_policy", () => {
+  const license = read("LICENSE");
+  assert.match(license, /^MIT License/);
+  assert.match(license, /Permission is hereby granted, free of charge/);
+  const reuse = read("REUSE.md");
+  for (const s of ["v0.8.0", "stellar contract fetch", "mainnet", "aad1706", "MIT", "Mandacaru", "Drand-Relay"]) {
+    assert.ok(reuse.includes(s), `REUSE.md must mention ${s}`);
+  }
+  const security = read("SECURITY.md");
+  assert.match(security, /Report a vulnerability/);
+  assert.match(security, /testnet \*\*only\*\*|testnet only/i);
+  assert.match(security, /INSECURE/);
+  const editorconfig = read(".editorconfig");
+  assert.match(editorconfig, /^root = true$/m);
+  assert.match(editorconfig, /^end_of_line = lf$/m);
+});
+
+test("gitignore_keeps_state_and_secrets_out", () => {
+  const ignored = read(".gitignore").split("\n").map((l) => l.trim());
+  for (const p of [".state/", "node_modules/", "target/", ".env", ".env.*", ".warrant/", ".warrant-demo/", "warrant-report.html"]) {
+    assert.ok(ignored.includes(p), `.gitignore must list ${p}`);
+  }
+  const leaked = projectFiles().filter((f) => /(^|\/)\.state\//.test(f) || /(^|\/)\.env(\.|$)/.test(f));
+  assert.deepEqual(leaked, []);
+});
+
+test("no_stellar_secret_seed_in_project_files", () => {
+  const offenders = ownTextFiles().filter((p) => /\bS[A-Z2-7]{55}\b/.test(read(p)));
+  assert.deepEqual(offenders, []);
+});
+
+const DOCS = ["README.md", "REUSE.md", "SECURITY.md", "docs/PROTOCOL.md", "docs/THREAT_MODEL.md", "examples/gate/README.md", "test-vectors/INSECURE/README.md"];
+
+test("relative_markdown_links_resolve", () => {
+  const broken: string[] = [];
+  for (const doc of DOCS.filter(exists)) {
+    for (const m of read(doc).matchAll(/\]\(([^)\s]+)\)/g)) {
+      const target = m[1]!;
+      if (/^(https?:|mailto:|#)/.test(target)) continue;
+      const path = join(dirname(doc), target.split("#")[0]!);
+      if (!exists(path)) broken.push(`${doc}: ${target}`);
+    }
+  }
+  assert.deepEqual(broken, []);
+});
+
+test("protocol_doc_matches_the_code", () => {
+  const protocol = read("docs/PROTOCOL.md");
+  const code = ["packages/core/src/proofs.ts", "packages/core/src/delivery.ts", "packages/core/src/wire.ts", "contracts/warrant/src/proofs.rs"]
+    .map(read)
+    .join("\n");
+  const inDoc = new Set(protocol.match(/WARRANT_[A-Z0-9_]+_V1/g) ?? []);
+  const inCode = new Set(code.match(/"WARRANT_[A-Z0-9_]+_V1"/g)?.map((s) => s.slice(1, -1)) ?? []);
+  for (const d of inDoc) assert.ok(inCode.has(d) || /ENVELOPE|DKG_SHARE/.test(d), `docs/PROTOCOL.md names ${d}, the code does not`);
+  for (const d of ["WARRANT_DKG_POK_V1", "WARRANT_AUTHORITY_POP_V1", "WARRANT_DLEQ_V1", "WARRANT_DELIVERY_V1"]) {
+    assert.ok(inCode.has(d), `${d} is no longer in the code`);
+    assert.ok(inDoc.has(d), `docs/PROTOCOL.md must document ${d}`);
+  }
+  // Reviewer B: the blocker for D-auditor and clawback is that nobody has k, not k mod q.
+  assert.match(protocol, /nobody has `k`/);
+  assert.match(protocol, /2\^-127/);
+  assert.match(protocol, /412,693,039/);
+  const threat = read("docs/THREAT_MODEL.md");
+  for (const s of ["collude", "LATE", "WrongPoint", "OutOfScope", "Out of scope"]) assert.ok(threat.includes(s), `THREAT_MODEL.md must cover ${s}`);
+});
+
+type Pin = { name: string; commit: string; crate: string; artifact: string; sha256: string; stellarCli: string; network: string; contracts: string[] };
+
+test("every_deployed_wasm_is_pinned_to_a_commit", () => {
+  const pins = (JSON.parse(read("deployments/warrant-wasm.json")) as { pins: Pin[] }).pins;
+  assert.ok(pins.length >= 5);
+  const recorded = recordedText();
+  const names = new Set<string>();
+  for (const p of pins) {
+    assert.ok(!names.has(p.name), `duplicate pin ${p.name}`);
+    names.add(p.name);
+    assert.match(p.commit, /^[0-9a-f]{40}$/, `${p.name}: full commit hash`);
+    assert.match(p.sha256, /^[0-9a-f]{64}$/, `${p.name}: sha256`);
+    assert.equal(p.network, "testnet", `${p.name}: testnet only`);
+    assert.match(p.stellarCli, /^\d+\.\d+\.\d+$/);
+    // The commit is in this history and has the crate (CI checks out with full history).
+    execFileSync("git", ["cat-file", "-e", `${p.commit}:${p.crate}/Cargo.toml`], { cwd: ROOT });
+    assert.ok(recorded.includes(p.sha256), `${p.name}: ${p.sha256} is not in the recorded deployment logs`);
+    for (const c of p.contracts) {
+      assert.match(c, /^C[A-Z2-7]{55}$/);
+      assert.ok(recorded.includes(c), `${p.name}: contract ${c} is not in the recorded deployment logs`);
+    }
+  }
+});
+
+test("ci_runs_every_check", () => {
+  const ci = read(".github/workflows/ci.yml");
+  for (const step of [
+    "cargo fmt --check",
+    "cargo clippy --all-targets -- -D warnings",
+    "cargo test --release",
+    "contracts/warrant",
+    "contracts/grumpkin-bench",
+    "npm ci",
+    "npm run typecheck",
+    "npm test",
+    "npm run test:repo",
+    "npm run coverage",
+    "node scripts/check-wasm-pins.mjs",
+    "sha256sum -c SHA256SUMS",
+    "fetch-depth: 0",
+  ]) {
+    assert.ok(ci.includes(step), `ci.yml must run: ${step}`);
+  }
+  // Same toolchain that produced the deployed wasm.
+  assert.ok(ci.includes("1.100.1"), "Rust 1.100.1");
+  const cli = [...new Set((JSON.parse(read("deployments/warrant-wasm.json")) as { pins: Pin[] }).pins.map((p) => p.stellarCli))];
+  for (const v of cli) assert.ok(ci.includes(`v${v}/stellar-cli-${v}-x86_64-unknown-linux-gnu.tar.gz`), `ci.yml must install stellar-cli ${v}`);
+  assert.match(ci, /sha256sum -c/);
+  assert.match(ci, /^permissions:\n  contents: read$/m);
+  assert.ok(!/secrets\./.test(ci), "CI needs no secrets");
+  // The coverage gate lives in package.json and covers packages/core.
+  const coverage = (JSON.parse(read("package.json")) as { scripts: Record<string, string> }).scripts.coverage!;
+  assert.match(coverage, /--test-coverage-include=packages\/core\/src/);
+  assert.match(coverage, /--test-coverage-lines=\d+/);
+});
+
+/** The guides already sent to the guardians (guardioes/*.md, *.txt) use exactly these commands. */
+const GUIDE_REPO = "https://github.com/otavioturatti/warrant.git";
+const GUIDE_COMMANDS = [
+  `git clone ${GUIDE_REPO}`,
+  "cd warrant",
+  "cd ~/warrant",
+  "git pull",
+  "npm ci",
+  "npm run guardian -- init --label",
+  "npm run guardian -- init",
+  "npm run guardian -- status",
+  "npm run guardian -- next --wait 15m",
+  "npm run guardian -- review <warrantId>",
+  "npm run guardian -- approve <warrantId>",
+  "npm run guardian -- reject <warrantId>",
+  "npm run guardian -- next",
+  "npm run guardian -- --help",
+  "npm.cmd",
+];
+
+test("readme_guardian_commands_match_the_guides", () => {
+  const readme = read("README.md");
+  for (const c of GUIDE_COMMANDS) assert.ok(readme.includes(c), `README.md must show: ${c}`);
+  assert.match(readme, /^npm run guardian$/m, "README.md must show the bare `npm run guardian`");
+  for (const m of readme.matchAll(/git clone (\S+)/g)) assert.equal(m[1], GUIDE_REPO, "every clone line must use the guides' URL");
+  assert.match(readme, /^## Guardians$/m);
+  for (const seat of ["Guardian 1", "Guardian 2", "Guardian 3"]) assert.ok(readme.includes(`| ${seat} |`), `README.md needs a row for ${seat}`);
+});
+
+test("readme_claims_stay_within_the_evidence", () => {
+  // Markdown wraps lines: compare phrases with whitespace collapsed.
+  const readme = read("README.md").replace(/\s+/g, " ");
+  for (const s of [
+    "SDF's meeting notes summarize Alex Voto's view",
+    "the only public mainnet deployment we found",
+    "In construction",
+    "Not provable from outside",
+  ]) {
+    assert.ok(readme.includes(s), `README.md must say: ${s}`);
+  }
+  for (const s of [
+    "the only confidential token on stellar mainnet",
+    "first threshold decryption on stellar",
+    "custodians do not decrypt",
+    "nobody can hold back the trail",
+    "every delivery is proved on chain",
+  ]) {
+    assert.ok(!readme.toLowerCase().includes(s), `README.md must not say: ${s}`);
+  }
+  for (const name of ["CipherProtocol", "IPTF", "Fairblock", "Sealmarket", "Obiba Confidential"]) {
+    assert.ok(readme.includes(name), `prior art must name ${name}`);
+  }
+  assert.ok(assertCitesOnlyRecordedData("README.md") >= 15);
+});

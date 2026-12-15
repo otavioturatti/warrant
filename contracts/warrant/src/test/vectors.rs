@@ -9,7 +9,7 @@ use crate::proofs::{self, POK_DOMAIN};
 
 const DLEQ: &str = include_str!("../../../../packages/core/test/vectors/dleq-v1.json");
 const DELIVERY: &str = include_str!("../../../../packages/core/test/vectors/delivery-v1.json");
-const QUORUM: &str = include_str!("../../../../packages/core/test/vectors/testnet-quorum-key-id0.json");
+const QUORUM: &str = include_str!("../../../../test-vectors/INSECURE/testnet-quorum-key-id0.json");
 
 fn hx<const L: usize>(e: &Env, s: &str) -> BytesN<L> {
     let v = hex::decode(s).unwrap();

@@ -98,7 +98,7 @@ async function main(): Promise<void> {
   log(`quorum point on the sender channel gives the amount: ${crossQ}; compliance key on the recipient channel gives the amount: ${crossC}`);
   if (snd.amount !== AMOUNT || rcp.amount !== AMOUNT || !ok || crossQ || crossC) throw new Error("mixed-mode check failed");
 
-  writeJson(join(ROOT, "packages/core/test/vectors/testnet-mixed.json"), {
+  writeJson(join(ROOT, "test-vectors/INSECURE/testnet-mixed.json"), {
     what: "Real testnet transfer from an account on auditor id 1 (single compliance key) to an account on auditor id 0 (2-of-3 quorum key)",
     network: NET.passphrase,
     token: dep.token,

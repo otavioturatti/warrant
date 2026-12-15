@@ -30,8 +30,8 @@ import { toHex } from "@warrant/core";
 import { auditTransfer } from "stellar-confidential-token-sdk";
 
 import { reconstructSecretTestOnly } from "../../../core/test/helpers.js";
-import { chainClient, closeProvers, confidentialTransfer, engine, ensureRegistered, participant } from "../../../gate/src/confidential.js";
-import { loadDeployment } from "../../../gate/src/deployment.js";
+import { chainClient, closeProvers, confidentialTransfer, engine, ensureRegistered, participant } from "../../../../examples/gate/src/confidential.js";
+import { loadDeployment } from "../../../../examples/gate/src/deployment.js";
 import { loadShare } from "../../src/secrets.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../../..");

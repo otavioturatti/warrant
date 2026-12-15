@@ -76,5 +76,5 @@ test("messages: no dash characters in any rendered message", () => {
     { kind: "waiting-approval" as const, id: 2 },
     { kind: "publish-later" as const, id: 2, at: 1_800_000_000 },
   ];
-  for (const lang of ["en", "pt"] as const) for (const ev of events) assert.doesNotMatch(render(lang, ev), /[–—]/);
+  for (const lang of ["en", "pt"] as const) for (const ev of events) assert.doesNotMatch(render(lang, ev), /[\u2013\u2014]/);
 });

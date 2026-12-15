@@ -80,5 +80,5 @@ test("safety: the writes stay in the home folder or the instance file", () => {
 });
 
 test("safety: no dash characters in the command sources", () => {
-  for (const f of SRC_DIRS.flatMap(files)) assert.doesNotMatch(readFileSync(join(ROOT, f), "utf8"), /[–—]/, f);
+  for (const f of SRC_DIRS.flatMap(files)) assert.doesNotMatch(readFileSync(join(ROOT, f), "utf8"), /[\u2013\u2014]/, f);
 });

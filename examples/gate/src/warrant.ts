@@ -38,7 +38,7 @@ async function main(): Promise<void> {
   openLog(`5b-warrant-testnet-id${AUDITOR_ID}`);
   const dep = loadDeployment();
   if (!dep.registry) throw new Error("run gate:stack first");
-  const q = JSON.parse(readFileSync(join(ROOT, "packages/core/test/vectors/testnet-quorum-key-id0.json"), "utf8"));
+  const q = JSON.parse(readFileSync(join(ROOT, "test-vectors/INSECURE/testnet-quorum-key-id0.json"), "utf8"));
   const deployer = keypair("deployer");
   const guardians = [1, 2, 3].map((i) => keypair(`guardian${i}`));
   const authority = keypair("authority");
