@@ -1,0 +1,9 @@
+$ node -e "const {xdr}=require(\"@stellar/stellar-sdk\"); const v=xdr.ScVal.scvU32(5); v.switch()"  # @stellar/stellar-sdk 17.5.0
+ScVal keys: [ 'type', 'u32' ]
+[eval]:1
+const {xdr}=require("@stellar/stellar-sdk"); const v=xdr.ScVal.scvU32(5); console.log("ScVal keys:", Object.keys(v)); v.switch()
+                                                                                                                              ^
+
+TypeError: v.switch is not a function
+
+Node.js v22.24.0
