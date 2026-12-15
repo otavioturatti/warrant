@@ -171,3 +171,38 @@ test("no_stellar_secret_seed_in_project_files", () => {
   const offenders = ownTextFiles().filter((p) => /\bS[A-Z2-7]{55}\b/.test(read(p)));
   assert.deepEqual(offenders, []);
 });
+
+const DOCS = ["README.md", "REUSE.md", "SECURITY.md", "docs/PROTOCOL.md", "docs/THREAT_MODEL.md", "examples/gate/README.md", "test-vectors/INSECURE/README.md"];
+
+test("relative_markdown_links_resolve", () => {
+  const broken: string[] = [];
+  for (const doc of DOCS.filter(exists)) {
+    for (const m of read(doc).matchAll(/\]\(([^)\s]+)\)/g)) {
+      const target = m[1]!;
+      if (/^(https?:|mailto:|#)/.test(target)) continue;
+      const path = join(dirname(doc), target.split("#")[0]!);
+      if (!exists(path)) broken.push(`${doc}: ${target}`);
+    }
+  }
+  assert.deepEqual(broken, []);
+});
+
+test("protocol_doc_matches_the_code", () => {
+  const protocol = read("docs/PROTOCOL.md");
+  const code = ["packages/core/src/proofs.ts", "packages/core/src/delivery.ts", "packages/core/src/wire.ts", "contracts/warrant/src/proofs.rs"]
+    .map(read)
+    .join("\n");
+  const inDoc = new Set(protocol.match(/WARRANT_[A-Z0-9_]+_V1/g) ?? []);
+  const inCode = new Set(code.match(/"WARRANT_[A-Z0-9_]+_V1"/g)?.map((s) => s.slice(1, -1)) ?? []);
+  for (const d of inDoc) assert.ok(inCode.has(d) || /ENVELOPE|DKG_SHARE/.test(d), `docs/PROTOCOL.md names ${d}, the code does not`);
+  for (const d of ["WARRANT_DKG_POK_V1", "WARRANT_AUTHORITY_POP_V1", "WARRANT_DLEQ_V1", "WARRANT_DELIVERY_V1"]) {
+    assert.ok(inCode.has(d), `${d} is no longer in the code`);
+    assert.ok(inDoc.has(d), `docs/PROTOCOL.md must document ${d}`);
+  }
+  // Reviewer B: the blocker for D-auditor and clawback is that nobody has k, not k mod q.
+  assert.match(protocol, /nobody has `k`/);
+  assert.match(protocol, /2\^-127/);
+  assert.match(protocol, /412,693,039/);
+  const threat = read("docs/THREAT_MODEL.md");
+  for (const s of ["collude", "LATE", "WrongPoint", "OutOfScope", "Out of scope"]) assert.ok(threat.includes(s), `THREAT_MODEL.md must cover ${s}`);
+});
