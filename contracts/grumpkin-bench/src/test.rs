@@ -62,7 +62,12 @@ fn verify_dleq_accepts_the_typescript_proofs_and_refuses_tampering() {
         let proof = hx::<48>(&e, case["proof"].as_str().unwrap());
         let expect = case["valid"].as_bool().unwrap();
         e.cost_estimate().budget().reset_unlimited();
-        assert_eq!(c.verify_dleq(&ki, &re, &d, &ctx, &proof), expect, "{}", case["name"]);
+        assert_eq!(
+            c.verify_dleq(&ki, &re, &d, &ctx, &proof),
+            expect,
+            "{}",
+            case["name"]
+        );
         costs.push((String::from(case["name"].as_str().unwrap()), cpu(&e)));
     }
     for (n, i) in costs {

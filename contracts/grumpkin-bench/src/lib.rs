@@ -9,7 +9,8 @@
 //! Two compositions are measured:
 //!   - `mul256_via_mul`: P·k = ((P·k_hi)·2^64)·2^64 + P·k_lo, four `mul(u128)` calls.
 //!   - `mul256_double_add`: MSB-first double-and-add with `add` only.
-//! and the full DLEQ check `verify_dleq`, byte-compatible with
+//!
+//! It also measures the full DLEQ check `verify_dleq`, byte-compatible with
 //! `packages/core/src/proofs.ts` (shared vectors in the tests).
 #![no_std]
 
@@ -66,7 +67,14 @@ pub fn mul256_double_add(e: &Env, p: &BytesN<64>, k: &BytesN<32>) -> BytesN<64> 
 
 /// Chaum-Pedersen check of log_H(K_i) == log_{R_e}(D) as produced by `proveDleq`
 /// in packages/core (proof = c (16 bytes) || z (32 bytes)).
-pub fn verify_dleq(e: &Env, k_i: &BytesN<64>, r_e: &BytesN<64>, d: &BytesN<64>, ctx: &Bytes, proof: &BytesN<48>) -> bool {
+pub fn verify_dleq(
+    e: &Env,
+    k_i: &BytesN<64>,
+    r_e: &BytesN<64>,
+    d: &BytesN<64>,
+    ctx: &Bytes,
+    proof: &BytesN<48>,
+) -> bool {
     let pb = proof.to_array();
     let mut c_bytes = [0u8; 16];
     c_bytes.copy_from_slice(&pb[..16]);
@@ -125,7 +133,14 @@ impl GrumpkinBench {
         acc
     }
 
-    pub fn verify_dleq(e: Env, k_i: BytesN<64>, r_e: BytesN<64>, d: BytesN<64>, ctx: Bytes, proof: BytesN<48>) -> bool {
+    pub fn verify_dleq(
+        e: Env,
+        k_i: BytesN<64>,
+        r_e: BytesN<64>,
+        d: BytesN<64>,
+        ctx: Bytes,
+        proof: BytesN<48>,
+    ) -> bool {
         verify_dleq(&e, &k_i, &r_e, &d, &ctx, &proof)
     }
 }
