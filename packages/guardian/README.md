@@ -15,6 +15,8 @@
 | `npm run guardian -- reject <id>` | Votes no. |
 | `npm run guardian -- --help` | The list above. |
 
+In Windows PowerShell, `npm` runs through `npm.ps1`, which drops the `--`. npm then warns `Unknown cli config "--label"` (or `"--wait"`) and the command recovers the value from npm (`npm_config_label`, `npm_config_wait`), so the card keeps its label and `next --wait 15m` still waits. `--help` cannot be recovered (npm prints its own help): use `npm.cmd run guardian -- --help`.
+
 Every step is decided from the contract's state, so any command can be run again: it continues where it stopped.
 
 ## What it touches
