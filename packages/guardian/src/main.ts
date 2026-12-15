@@ -302,7 +302,7 @@ async function run(cmd: Command): Promise<void> {
 async function main(): Promise<void> {
   let cmd: Command;
   try {
-    cmd = parseArgs(process.argv.slice(2));
+    cmd = parseArgs(process.argv.slice(2), process.env);
   } catch (err) {
     warn(red(`error: ${(err as Error).message}`));
     process.exitCode = 64;

@@ -12,6 +12,9 @@ export type Command =
   | { command: "approve"; id: number; wait: number }
   | { command: "reject"; id: number };
 
+/** The environment; only the npm_config_<option> variables are read. */
+export type Env = Record<string, string | undefined>;
+
 /** How long `approve` waits by default for a second approval before giving up (it resumes with `next`). */
 export const APPROVE_WAIT = 15 * 60;
 
@@ -20,8 +23,18 @@ function warrantId(v: string | undefined, cmd: string): number {
   return Number(v);
 }
 
-/** Splits `--name value` and `--name=value` options from positional arguments. */
-function options(args: string[], allowed: string[]): { pos: string[]; opts: Record<string, string> } {
+/**
+ * Splits `--name value` and `--name=value` options from the `positional`
+ * arguments the command takes, and refuses any other word.
+ *
+ * In PowerShell, npm runs through npm.ps1, which loses the `--` of
+ * `npm run guardian -- init --label "Ana Souza"`. npm then keeps `--label` as
+ * its own unknown setting (npm_config_label=true, or the value of
+ * `--label=Ana`) and hands the value on as a plain word. Such an option is
+ * put back here: its value is the word after the positional arguments (all
+ * the remaining words for `--label`).
+ */
+function options(args: string[], allowed: string[], positional: number, env: Env): { pos: string[]; opts: Record<string, string> } {
   const pos: string[] = [];
   const opts: Record<string, string> = {};
   for (let i = 0; i < args.length; i += 1) {
@@ -41,35 +54,47 @@ function options(args: string[], allowed: string[]): { pos: string[]; opts: Reco
       i += 1;
     }
   }
+  const extra = pos.splice(positional);
+  for (const name of allowed) {
+    const fromNpm = env[`npm_config_${name}`];
+    if (opts[name] !== undefined || fromNpm === undefined) continue;
+    if (fromNpm !== "true" && fromNpm !== "") {
+      opts[name] = fromNpm;
+      continue;
+    }
+    if (extra.length === 0) throw new Error(`--${name} needs a value`);
+    opts[name] = name === "label" ? extra.splice(0).join(" ") : extra.shift()!;
+  }
+  if (extra.length > 0) throw new Error(`unexpected argument "${extra[0]}" (see npm run guardian -- --help)`);
   return { pos, opts };
 }
 
-export function parseArgs(argv: string[]): Command {
+export function parseArgs(argv: string[], env: Env = {}): Command {
   if (argv.length === 0) return { command: "interactive" };
   const [cmd, ...rest] = argv;
   if (cmd === "--help" || cmd === "-h" || cmd === "help") return { command: "help" };
   switch (cmd) {
     case "init": {
-      const { opts } = options(rest, ["label"]);
+      const { opts } = options(rest, ["label"], 0, env);
       return opts.label === undefined ? { command: "init" } : { command: "init", label: opts.label };
     }
     case "status":
-      options(rest, []);
+      options(rest, [], 0, env);
       return { command: "status" };
     case "next": {
-      const { opts } = options(rest, ["wait"]);
+      const { opts } = options(rest, ["wait"], 0, env);
       return { command: "next", wait: opts.wait === undefined ? 0 : parseDuration(opts.wait) };
     }
     case "review": {
-      const { pos } = options(rest, []);
+      const { pos } = options(rest, [], 1, env);
       return { command: "review", id: warrantId(pos[0], "review") };
     }
     case "approve": {
-      const { pos, opts } = options(rest, ["wait"]);
+      const { pos, opts } = options(rest, ["wait"], 1, env);
       return { command: "approve", id: warrantId(pos[0], "approve"), wait: opts.wait === undefined ? APPROVE_WAIT : parseDuration(opts.wait) };
     }
     case "reject": {
-      const { pos } = options(rest, []);
+      const { pos } = options(rest, [], 1, env);
       return { command: "reject", id: warrantId(pos[0], "reject") };
     }
     default:
