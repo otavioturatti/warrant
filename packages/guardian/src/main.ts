@@ -29,7 +29,7 @@ import {
 } from "./guardian.js";
 import { warrantHome } from "./home.js";
 import { initIdentity, loadIdentity, cardOf, type Identity } from "./identity.js";
-import { render, when, type GuardianEvent, type Lang } from "./messages.js";
+import { onceEach, render, when, type GuardianEvent, type Lang } from "./messages.js";
 import { askText, askYesNo, bold, dim, green, okFail, red, say, warn, yellow } from "./ui.js";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -241,7 +241,7 @@ async function interactive(): Promise<void> {
   }
   printStatusHeader(s, lang);
   say("");
-  const emit = emitter(lang);
+  const emit = onceEach(emitter(lang));
   const pending = await runPending(s.ctx, { waitSeconds: INTERACTIVE_WAIT, emit: (e) => (e.kind === "needs-decision" || e.kind === "nothing-to-do" ? undefined : emit(e)) });
   if (pending !== "done") {
     say("A chave dividida ainda não terminou. Rode o mesmo comando mais tarde: ele continua de onde parou.");

@@ -25,6 +25,17 @@ export type GuardianEvent =
   | { kind: "ask-approve"; id: number }
   | { kind: "nothing-to-do" };
 
+/** Wraps an emitter so that one run of the command never says the same thing twice. */
+export function onceEach(emit: (e: GuardianEvent) => void): (e: GuardianEvent) => void {
+  const seen = new Set<string>();
+  return (e) => {
+    const key = JSON.stringify(e);
+    if (seen.has(key)) return;
+    seen.add(key);
+    emit(e);
+  };
+}
+
 const short = (hex: string) => `${hex.slice(0, 8)}...${hex.slice(-8)}`;
 export const when = (unix: number, lang: Lang): string => {
   const d = new Date(unix * 1000);

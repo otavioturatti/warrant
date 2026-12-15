@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { parseArgs } from "../src/args.js";
 import { parseDuration } from "../src/duration.js";
-import { render } from "../src/messages.js";
+import { onceEach, render, type GuardianEvent } from "../src/messages.js";
 import { parseYesNo } from "../src/ui.js";
 
 test("duration: 15m, 30s, 2h, 1d and bare seconds", () => {
@@ -66,6 +66,20 @@ test("args: a stray word is reported, not taken as a label or a wait", () => {
   assert.throws(() => parseArgs(["next", "15m"], {}), /unexpected argument "15m"/);
   assert.throws(() => parseArgs(["review", "3", "4"], {}), /unexpected argument "4"/);
   assert.throws(() => parseArgs(["status", "now"], {}), /unexpected argument "now"/);
+});
+
+test("messages: one run of the command never says the same thing twice", () => {
+  const out: GuardianEvent[] = [];
+  const emit = onceEach((e) => out.push(e));
+  emit({ kind: "publish-later", id: 1, at: 1_800_000_000 });
+  emit({ kind: "publish-later", id: 1, at: 1_800_000_000 });
+  emit({ kind: "waiting-approval", id: 1 });
+  emit({ kind: "waiting-approval", id: 1 });
+  emit({ kind: "publish-later", id: 2, at: 1_800_000_000 });
+  assert.deepEqual(
+    out.map((e) => `${e.kind}:${"id" in e ? e.id : ""}`),
+    ["publish-later:1", "waiting-approval:1", "publish-later:2"],
+  );
 });
 
 test("yes/no: Portuguese and English answers", () => {
