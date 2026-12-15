@@ -478,5 +478,375 @@
     "writeBytes": 0,
     "latencyMs": 6351,
     "at": "2026-12-15T17:55:15.482Z"
+  },
+  {
+    "label": "upload warrant wasm (contracts/warrant, soroban-sdk 30.0.0)",
+    "hash": "0cea5380ab2069e9978d0450df2ec700092ed3dd87c2114b78a8972259d90b3b",
+    "ledger": 6268584,
+    "feeCharged": "115440441",
+    "instructions": 45744635,
+    "writeBytes": 53200,
+    "latencyMs": 3442,
+    "at": "2026-12-15T20:29:34.568Z"
+  },
+  {
+    "label": "deploy warrant for auditor id 3",
+    "hash": "8abe67445129e8ab4cbb5ea57c65e38e96d8366ba63cd22c3433263f286fec4a",
+    "ledger": 6268585,
+    "feeCharged": "2864020340",
+    "instructions": 1861618,
+    "writeBytes": 1584,
+    "latencyMs": 5142,
+    "at": "2026-12-15T20:29:39.743Z"
+  },
+  {
+    "label": "registry: grant_role(warrant, manager) by the registry admin",
+    "hash": "2bf1c462673eeaacb247cb890916c62c3b6c28d153c903845ad7dcfd9ed32404",
+    "ledger": 6268586,
+    "feeCharged": "134116",
+    "instructions": 866672,
+    "writeBytes": 460,
+    "latencyMs": 5146,
+    "at": "2026-12-15T20:29:44.894Z"
+  },
+  {
+    "label": "post_dkg(epoch 1) by guardian 1: A_j0, A_j1 and proof of knowledge checked on chain",
+    "hash": "3d6202c2c791b2f20c20134fb226a3465cdc834c5f3d4c5a64f31d85202dd49e",
+    "ledger": 6268587,
+    "feeCharged": "3649135",
+    "instructions": 131048335,
+    "writeBytes": 676,
+    "latencyMs": 5163,
+    "at": "2026-12-15T20:29:50.115Z"
+  },
+  {
+    "label": "post_dkg(epoch 1) by guardian 2: A_j0, A_j1 and proof of knowledge checked on chain",
+    "hash": "76c14760fc16772581802becd056d1edae7113e918318e0955f7be536b1c81c4",
+    "ledger": 6268588,
+    "feeCharged": "3647757",
+    "instructions": 129638288,
+    "writeBytes": 684,
+    "latencyMs": 4027,
+    "at": "2026-12-15T20:29:54.144Z"
+  },
+  {
+    "label": "post_dkg(epoch 1) by guardian 3: A_j0, A_j1 and proof of knowledge checked on chain",
+    "hash": "aefdd5c1b4b21b36c7cdda62bd244771540e74e01d8d6e9e66931e3f55e39609",
+    "ledger": 6268589,
+    "feeCharged": "3648736",
+    "instructions": 132888044,
+    "writeBytes": 692,
+    "latencyMs": 5159,
+    "at": "2026-12-15T20:29:59.305Z"
+  },
+  {
+    "label": "post_dkg_shares(epoch 1) by guardian 1: 2 sealed shares",
+    "hash": "3372794dd1022046b103640149de06138d1fc0cd8b421593c9a531144d3fd06c",
+    "ledger": 6268590,
+    "feeCharged": "2935902",
+    "instructions": 1335472,
+    "writeBytes": 1004,
+    "latencyMs": 5132,
+    "at": "2026-12-15T20:30:04.450Z"
+  },
+  {
+    "label": "post_dkg_shares(epoch 1) by guardian 2: 2 sealed shares",
+    "hash": "6a0c46b96c1bc319190321874e7ad9e4dd41e55b15181b0bed4243104f9c9a74",
+    "ledger": 6268591,
+    "feeCharged": "2935908",
+    "instructions": 1345206,
+    "writeBytes": 1012,
+    "latencyMs": 5127,
+    "at": "2026-12-15T20:30:09.587Z"
+  },
+  {
+    "label": "post_dkg_shares(epoch 1) by guardian 3: 2 sealed shares",
+    "hash": "56f3b769fbd8e821ebd258dc45844ced5baece24fb045024a96d395671ba4c08",
+    "ledger": 6268592,
+    "feeCharged": "2935916",
+    "instructions": 1354940,
+    "writeBytes": 1020,
+    "latencyMs": 5134,
+    "at": "2026-12-15T20:30:14.732Z"
+  },
+  {
+    "label": "confirm_dkg(epoch 1) by guardian 1: shares opened from chain and checked",
+    "hash": "31e6b9ba728e75b398c3f0ed05f4b0d3fd3ff357adc7c0ef7ab2cbc6a98e821f",
+    "ledger": 6268593,
+    "feeCharged": "83680",
+    "instructions": 1099048,
+    "writeBytes": 348,
+    "latencyMs": 3994,
+    "at": "2026-12-15T20:30:19.722Z"
+  },
+  {
+    "label": "confirm_dkg(epoch 1) by guardian 2: shares opened from chain and checked",
+    "hash": "f450b90e46eff4181457374a5f794320c3925da1aec7b3921092b339d05b0cef",
+    "ledger": 6268594,
+    "feeCharged": "83686",
+    "instructions": 1108408,
+    "writeBytes": 356,
+    "latencyMs": 3992,
+    "at": "2026-12-15T20:30:24.680Z"
+  },
+  {
+    "label": "confirm_dkg(epoch 1) by guardian 3: shares opened from chain and checked",
+    "hash": "b55b71b9133ff45c4902b13d094c613e75079948f0e591076a41726a77a1b717",
+    "ledger": 6268595,
+    "feeCharged": "5925556",
+    "instructions": 6650635,
+    "writeBytes": 2364,
+    "latencyMs": 4004,
+    "at": "2026-12-15T20:30:29.662Z"
+  },
+  {
+    "label": "cycle-dave register (auditor id 3)",
+    "hash": "79b2960aeeee8c551908a4599662d62da02ec028835e40f24a8058e37961099d",
+    "ledger": 6268597,
+    "feeCharged": "495955",
+    "instructions": 86527981,
+    "writeBytes": 568,
+    "latencyMs": 3178,
+    "at": "2026-12-15T20:30:40.313Z"
+  },
+  {
+    "label": "cycle-erin register (auditor id 3)",
+    "hash": "2345ec455e5d6d91df74af889f48ab6fa33f8ad44fbc724f1de06f637a299056",
+    "ledger": 6268599,
+    "feeCharged": "303211",
+    "instructions": 86496258,
+    "writeBytes": 568,
+    "latencyMs": 5495,
+    "at": "2026-12-15T20:30:51.385Z"
+  },
+  {
+    "label": "cycle-dave deposit 1000000000 stroops (public)",
+    "hash": "25b7b1ef58839a0ff4dc8ba13e82b84ab8bd2aeb7f380b825d22e0277e615b80",
+    "ledger": 6268600,
+    "feeCharged": "694157",
+    "instructions": 13012140,
+    "writeBytes": 936,
+    "latencyMs": 2737,
+    "at": "2026-12-15T20:30:54.703Z"
+  },
+  {
+    "label": "cycle-dave merge (no proof)",
+    "hash": "051cc9d916dea31ccde8dae341d836d20380fcc9b2752cfa5c1720b51d55a8dc",
+    "ledger": 6268601,
+    "feeCharged": "4425",
+    "instructions": 1121624,
+    "writeBytes": 568,
+    "latencyMs": 4873,
+    "at": "2026-12-15T20:30:59.577Z"
+  },
+  {
+    "label": "cycle-dave confidential transfer 123000000 stroops to cycle-erin (under the quorum key of the Warrant contract)",
+    "hash": "427552cfa146cd66f9905f854fa2813ca039a27b4b204ecf45617f5dd590b905",
+    "ledger": 6268603,
+    "feeCharged": "783495",
+    "instructions": 89546714,
+    "writeBytes": 1136,
+    "latencyMs": 5591,
+    "at": "2026-12-15T20:31:11.688Z"
+  },
+  {
+    "label": "propose_authority: key A with proof of possession checked on chain",
+    "hash": "a2619bf38b6624fc756555d9b6e202cae19e5c65e48521e1f6afe76faad422b3",
+    "ledger": 6268604,
+    "feeCharged": "3989594",
+    "instructions": 128698576,
+    "writeBytes": 420,
+    "latencyMs": 2915,
+    "at": "2026-12-15T20:31:14.775Z"
+  },
+  {
+    "label": "approve_authority by guardian 1",
+    "hash": "85f570bd489ff23e4a45492e4f63f51e1f54d38b6a259566496b85a58f5daf20",
+    "ledger": 6268605,
+    "feeCharged": "84139",
+    "instructions": 1101314,
+    "writeBytes": 428,
+    "latencyMs": 5140,
+    "at": "2026-12-15T20:31:19.917Z"
+  },
+  {
+    "label": "approve_authority by guardian 2",
+    "hash": "d404f64707076fb1280f58ece5580fc7e8863516b36804a95047e358c1f3ba4b",
+    "ledger": 6268606,
+    "feeCharged": "84591",
+    "instructions": 1132059,
+    "writeBytes": 436,
+    "latencyMs": 5136,
+    "at": "2026-12-15T20:31:25.057Z"
+  },
+  {
+    "label": "open_warrant 1: sealed scope (1 event), notice in 240 s, expiry in 200 s",
+    "hash": "903825ecbe9f30c09a4ced4834b62ca518073d4f22b27ada1ff8f7b57ddd2fc8",
+    "ledger": 6268607,
+    "feeCharged": "19312966",
+    "instructions": 1622117,
+    "writeBytes": 3388,
+    "latencyMs": 2875,
+    "at": "2026-12-15T20:31:29.067Z"
+  },
+  {
+    "label": "open_warrant 2: sealed scope (1 event), notice in 240 s, expiry in 200 s",
+    "hash": "a84f6e5330ca1ef22d8f74ccd681d6c311114b76ecd745826f2542d9cba52136",
+    "ledger": 6268608,
+    "feeCharged": "19312966",
+    "instructions": 1622117,
+    "writeBytes": 3388,
+    "latencyMs": 5162,
+    "at": "2026-12-15T20:31:34.565Z"
+  },
+  {
+    "label": "approve(1) by guardian 1",
+    "hash": "40beb2e854fd86e68f84972bd2e3643fc5c3a17518686649300e22cc5dbb1cad",
+    "ledger": 6268609,
+    "feeCharged": "84277",
+    "instructions": 1256696,
+    "writeBytes": 732,
+    "latencyMs": 3998,
+    "at": "2026-12-15T20:31:39.161Z"
+  },
+  {
+    "label": "approve(1) by guardian 2",
+    "hash": "b9a98368fd1b7e6da41ca5b43d6051ffbcdfd9ee0d9a37b37d8a464f49af81ac",
+    "ledger": 6268610,
+    "feeCharged": "84638",
+    "instructions": 1285589,
+    "writeBytes": 740,
+    "latencyMs": 5139,
+    "at": "2026-12-15T20:31:44.307Z"
+  },
+  {
+    "label": "approve(2) by guardian 1",
+    "hash": "02a5243bfeacad38b9cd2b5dde681c79a05a84aeb5705d59da30e9ec0e2b452a",
+    "ledger": 6268611,
+    "feeCharged": "84279",
+    "instructions": 1256696,
+    "writeBytes": 732,
+    "latencyMs": 5143,
+    "at": "2026-12-15T20:31:50.064Z"
+  },
+  {
+    "label": "approve(2) by guardian 2",
+    "hash": "634199164538eb7ec6c51bf1b84af1732b8988c2706a3b34857a47b2415390c9",
+    "ledger": 6268612,
+    "feeCharged": "84638",
+    "instructions": 1285589,
+    "writeBytes": 740,
+    "latencyMs": 3993,
+    "at": "2026-12-15T20:31:54.065Z"
+  },
+  {
+    "label": "deliver(1) by guardian 1",
+    "hash": "25a4bddc174484a7d649a715093a07a40fd0823f7aae058f971f6c28f24b0dba",
+    "ledger": 6268613,
+    "feeCharged": "29110461",
+    "instructions": 1478368,
+    "writeBytes": 3844,
+    "latencyMs": 5163,
+    "at": "2026-12-15T20:31:59.639Z"
+  },
+  {
+    "label": "deliver(1) by guardian 2",
+    "hash": "d04a772c32824a695749416ad3ccc21fbcc703ea87fa138cb389cad100e5c631",
+    "ledger": 6268614,
+    "feeCharged": "29110463",
+    "instructions": 1486751,
+    "writeBytes": 3852,
+    "latencyMs": 4002,
+    "at": "2026-12-15T20:32:04.034Z"
+  },
+  {
+    "label": "deliver(2) by guardian 1",
+    "hash": "f9a8bc6aa52aeb373b502d94dd8f0f14698f69942f286ffe65d4e270f8f8fcef",
+    "ledger": 6268615,
+    "feeCharged": "29110461",
+    "instructions": 1478368,
+    "writeBytes": 3844,
+    "latencyMs": 5127,
+    "at": "2026-12-15T20:32:09.512Z"
+  },
+  {
+    "label": "deliver(2) by guardian 2 (ROGUE: point of another event under the scoped label)",
+    "hash": "8d9fc5085414d05abbf2129d7fdada26c0863a75b9e962def2a7ae3c44071ad7",
+    "ledger": 6268616,
+    "feeCharged": "29110463",
+    "instructions": 1486751,
+    "writeBytes": 3852,
+    "latencyMs": 5255,
+    "at": "2026-12-15T20:32:15.141Z"
+  },
+  {
+    "label": "reveal_scope(1)",
+    "hash": "9366bb8f3a8ab938b27de3bf845b6aea03c38b40bd62ff0887134510463afc36",
+    "ledger": 6268656,
+    "feeCharged": "4097423",
+    "instructions": 1341108,
+    "writeBytes": 1188,
+    "latencyMs": 6543,
+    "at": "2026-12-15T20:35:34.945Z"
+  },
+  {
+    "label": "publish_delivery(1, guardian 1)",
+    "hash": "a6135fde0c4317c1472b5a238a6f9e5b202590998b62cf7919605855205cf420",
+    "ledger": 6268657,
+    "feeCharged": "5673075",
+    "instructions": 1775665,
+    "writeBytes": 1368,
+    "latencyMs": 5129,
+    "at": "2026-12-15T20:35:40.076Z"
+  },
+  {
+    "label": "publish_delivery(1, guardian 2)",
+    "hash": "98d333e5e6ef159fb149db063af1e2060bb95a6404b434d7ae33ccba9ff63ac6",
+    "ledger": 6268658,
+    "feeCharged": "5673079",
+    "instructions": 1776466,
+    "writeBytes": 1376,
+    "latencyMs": 5136,
+    "at": "2026-12-15T20:35:45.213Z"
+  },
+  {
+    "label": "flag_late(2) by anyone",
+    "hash": "c25c933594505e5c257efece519931014193acaf17e7c47df043584b94bc0c7f",
+    "ledger": 6268668,
+    "feeCharged": "92488",
+    "instructions": 1220755,
+    "writeBytes": 764,
+    "latencyMs": 4068,
+    "at": "2026-12-15T20:36:34.651Z"
+  },
+  {
+    "label": "reveal_scope(2)",
+    "hash": "ae06d0c275693ac4fc5bd119af83bbbb8af12ebd01483dd481a86085f521cdea",
+    "ledger": 6268669,
+    "feeCharged": "4059987",
+    "instructions": 1339167,
+    "writeBytes": 1196,
+    "latencyMs": 5233,
+    "at": "2026-12-15T20:36:39.886Z"
+  },
+  {
+    "label": "publish_delivery(2, guardian 1)",
+    "hash": "57e8b4461f5765948b43ab6346fbb9df3d3486e625e9677639cffb454e383136",
+    "ledger": 6268670,
+    "feeCharged": "5673080",
+    "instructions": 1777305,
+    "writeBytes": 1376,
+    "latencyMs": 5207,
+    "at": "2026-12-15T20:36:45.095Z"
+  },
+  {
+    "label": "publish_delivery(2, guardian 2)",
+    "hash": "4f18cea6fd1b7b4ca04452b47a562d364d94b96621cba5229873b487ea4577d2",
+    "ledger": 6268671,
+    "feeCharged": "9014417",
+    "instructions": 2108225,
+    "writeBytes": 3068,
+    "latencyMs": 4068,
+    "at": "2026-12-15T20:36:49.165Z"
   }
 ]

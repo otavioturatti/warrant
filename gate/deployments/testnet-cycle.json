@@ -1,0 +1,108 @@
+{
+  "contract": "CA6DZGWFBRY36APSBB7SYZJY2M2ZKQEC26CGB2EFY4OH7LTG3PGSDPMQ",
+  "wasmSha256": "eef33ea7ccdb876be45b8d78b7cbbb285faf74151ab37109a2f4036fce803039",
+  "wasmBytes": 53097,
+  "auditorId": 3,
+  "registry": "CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU",
+  "guardians": [
+    {
+      "index": 1,
+      "address": "GCCGIOBC6VPPR4PX3LERCMGWO2PLOA7AK7LYKCKRPFKUT75FBBRE6XOS",
+      "x25519": "1382f9a63e1cf5badfa342ce8361d585c0bcc4da53920519b1e4afea1b214058"
+    },
+    {
+      "index": 2,
+      "address": "GCBUK5RNQJCVC6YDOCRGICLP3DFDCGWJF2DCQOVGRJYQHAWTVQD2M3BH",
+      "x25519": "dd31112b9f19aacd9146bc4db2fb174b299a245fec16c4fb26bf3004921a9042"
+    },
+    {
+      "index": 3,
+      "address": "GDM4WA5DZDMAS2IXW5RDXE4QCXYE5HRD6XUZTQOSXYKWBCUY53D2R66K",
+      "x25519": "6f8e13964eb49aaffbaf32f924476949f618460f87969f05f174b813d3efce30"
+    }
+  ],
+  "authority": {
+    "address": "GDTIPNSGASMIFLIWBYW7EETWOUAJJ55242O5TBPITDVAA47CDSYG6LVL",
+    "key": "154d7d5e73c792ed29e0a5d24b7ecb620d626260aad8c6267b7f05e1f3f34ebd217b9a057c381c7aea8a34d210060bfe809589af1f9778f3c124b2f88a2e2070",
+    "x25519": "a01409e5f06ac35cd4c6c522ae99312b769d5bcb97b43909d0fadbc9b52f6671"
+  },
+  "groupKey": "0ccf381ce92be11c41eff386bbe6d566a17e123fd82f52fe75ab1271c9578afc05f9b27674cc6d8d759a74e3653bb795e96ee48627d4d2234374560b75ef4da1",
+  "transfer": {
+    "tx": "427552cfa146cd66f9905f854fa2813ca039a27b4b204ecf45617f5dd590b905",
+    "event": "6268603-427552cfa146cd66f9905f854fa2813ca039a27b4b204ecf45617f5dd590b905-0-0",
+    "amount": "123000000",
+    "parties": [
+      "GBSKJQJ7SRRZAQPEXZKAEJX2WVLL4KGHDXMMJBRXJUBESQQCDPRYIKYS",
+      "GCUQK4CRPITQWT5RCWMCDANTK3KNKJ6AKKPWKVY645QJABCETUG73WBS"
+    ]
+  },
+  "warrants": [
+    1,
+    2
+  ],
+  "opened": {
+    "amount": "123000000",
+    "channelsAgree": true,
+    "cTransferCheck": true
+  },
+  "violations": [
+    {
+      "guardian": 2,
+      "kind": "WrongPoint",
+      "slot": 0
+    }
+  ],
+  "costs": {
+    "post_dkg": [
+      131048335,
+      129638288,
+      132888044
+    ],
+    "post_dkg_shares": [
+      1335472,
+      1345206,
+      1354940
+    ],
+    "confirm_dkg": [
+      1099048,
+      1108408,
+      6650635
+    ],
+    "propose_authority": [
+      128698576
+    ],
+    "approve_authority": [
+      1101314,
+      1132059
+    ],
+    "open_warrant": [
+      1622117,
+      1622117
+    ],
+    "approve": [
+      1256696,
+      1285589,
+      1256696,
+      1285589
+    ],
+    "deliver": [
+      1478368,
+      1486751,
+      1478368,
+      1486751
+    ],
+    "reveal_scope": [
+      1341108,
+      1339167
+    ],
+    "publish_delivery": [
+      1775665,
+      1776466,
+      1777305,
+      2108225
+    ],
+    "flag_late": [
+      1220755
+    ]
+  }
+}

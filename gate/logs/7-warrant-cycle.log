@@ -1,0 +1,128 @@
+
+# 7-warrant-cycle, started 2026-12-15T20:29:09.370Z
+2026-12-15T20:29:15Z  friendbot funded GDTIPNSGASMIFLIWBYW7EETWOUAJJ55242O5TBPITDVAA47CDSYG6LVL
+2026-12-15T20:29:21Z  friendbot funded GCCGIOBC6VPPR4PX3LERCMGWO2PLOA7AK7LYKCKRPFKUT75FBBRE6XOS
+2026-12-15T20:29:24Z  friendbot funded GCBUK5RNQJCVC6YDOCRGICLP3DFDCGWJF2DCQOVGRJYQHAWTVQD2M3BH
+2026-12-15T20:29:31Z  friendbot funded GDM4WA5DZDMAS2IXW5RDXE4QCXYE5HRD6XUZTQOSXYKWBCUY53D2R66K
+2026-12-15T20:29:31Z  warrant wasm 53097 bytes, sha256 eef33ea7ccdb876be45b8d78b7cbbb285faf74151ab37109a2f4036fce803039
+2026-12-15T20:29:34Z  upload warrant wasm (contracts/warrant, soroban-sdk 30.0.0): tx 0cea5380ab2069e9978d0450df2ec700092ed3dd87c2114b78a8972259d90b3b ledger 6268584, 45,744,635 instructions, fee 115440441 stroops, 3442 ms
+2026-12-15T20:29:34Z    https://stellar.expert/explorer/testnet/tx/0cea5380ab2069e9978d0450df2ec700092ed3dd87c2114b78a8972259d90b3b
+2026-12-15T20:29:39Z  deploy warrant for auditor id 3: tx 8abe67445129e8ab4cbb5ea57c65e38e96d8366ba63cd22c3433263f286fec4a ledger 6268585, 1,861,618 instructions, fee 2864020340 stroops, 5142 ms
+2026-12-15T20:29:39Z    https://stellar.expert/explorer/testnet/tx/8abe67445129e8ab4cbb5ea57c65e38e96d8366ba63cd22c3433263f286fec4a
+2026-12-15T20:29:39Z  warrant CA6DZGWFBRY36APSBB7SYZJY2M2ZKQEC26CGB2EFY4OH7LTG3PGSDPMQ https://stellar.expert/explorer/testnet/contract/CA6DZGWFBRY36APSBB7SYZJY2M2ZKQEC26CGB2EFY4OH7LTG3PGSDPMQ
+2026-12-15T20:29:44Z  registry: grant_role(warrant, manager) by the registry admin: tx 2bf1c462673eeaacb247cb890916c62c3b6c28d153c903845ad7dcfd9ed32404 ledger 6268586, 866,672 instructions, fee 134116 stroops, 5146 ms
+2026-12-15T20:29:44Z    https://stellar.expert/explorer/testnet/tx/2bf1c462673eeaacb247cb890916c62c3b6c28d153c903845ad7dcfd9ed32404
+2026-12-15T20:29:50Z  post_dkg(epoch 1) by guardian 1: A_j0, A_j1 and proof of knowledge checked on chain: tx 3d6202c2c791b2f20c20134fb226a3465cdc834c5f3d4c5a64f31d85202dd49e ledger 6268587, 131,048,335 instructions, fee 3649135 stroops, 5163 ms
+2026-12-15T20:29:50Z    https://stellar.expert/explorer/testnet/tx/3d6202c2c791b2f20c20134fb226a3465cdc834c5f3d4c5a64f31d85202dd49e
+2026-12-15T20:29:54Z  post_dkg(epoch 1) by guardian 2: A_j0, A_j1 and proof of knowledge checked on chain: tx 76c14760fc16772581802becd056d1edae7113e918318e0955f7be536b1c81c4 ledger 6268588, 129,638,288 instructions, fee 3647757 stroops, 4027 ms
+2026-12-15T20:29:54Z    https://stellar.expert/explorer/testnet/tx/76c14760fc16772581802becd056d1edae7113e918318e0955f7be536b1c81c4
+2026-12-15T20:29:59Z  post_dkg(epoch 1) by guardian 3: A_j0, A_j1 and proof of knowledge checked on chain: tx aefdd5c1b4b21b36c7cdda62bd244771540e74e01d8d6e9e66931e3f55e39609 ledger 6268589, 132,888,044 instructions, fee 3648736 stroops, 5159 ms
+2026-12-15T20:29:59Z    https://stellar.expert/explorer/testnet/tx/aefdd5c1b4b21b36c7cdda62bd244771540e74e01d8d6e9e66931e3f55e39609
+2026-12-15T20:30:04Z  post_dkg_shares(epoch 1) by guardian 1: 2 sealed shares: tx 3372794dd1022046b103640149de06138d1fc0cd8b421593c9a531144d3fd06c ledger 6268590, 1,335,472 instructions, fee 2935902 stroops, 5132 ms
+2026-12-15T20:30:04Z    https://stellar.expert/explorer/testnet/tx/3372794dd1022046b103640149de06138d1fc0cd8b421593c9a531144d3fd06c
+2026-12-15T20:30:09Z  post_dkg_shares(epoch 1) by guardian 2: 2 sealed shares: tx 6a0c46b96c1bc319190321874e7ad9e4dd41e55b15181b0bed4243104f9c9a74 ledger 6268591, 1,345,206 instructions, fee 2935908 stroops, 5127 ms
+2026-12-15T20:30:09Z    https://stellar.expert/explorer/testnet/tx/6a0c46b96c1bc319190321874e7ad9e4dd41e55b15181b0bed4243104f9c9a74
+2026-12-15T20:30:14Z  post_dkg_shares(epoch 1) by guardian 3: 2 sealed shares: tx 56f3b769fbd8e821ebd258dc45844ced5baece24fb045024a96d395671ba4c08 ledger 6268592, 1,354,940 instructions, fee 2935916 stroops, 5134 ms
+2026-12-15T20:30:14Z    https://stellar.expert/explorer/testnet/tx/56f3b769fbd8e821ebd258dc45844ced5baece24fb045024a96d395671ba4c08
+2026-12-15T20:30:19Z  confirm_dkg(epoch 1) by guardian 1: shares opened from chain and checked: tx 31e6b9ba728e75b398c3f0ed05f4b0d3fd3ff357adc7c0ef7ab2cbc6a98e821f ledger 6268593, 1,099,048 instructions, fee 83680 stroops, 3994 ms
+2026-12-15T20:30:19Z    https://stellar.expert/explorer/testnet/tx/31e6b9ba728e75b398c3f0ed05f4b0d3fd3ff357adc7c0ef7ab2cbc6a98e821f
+2026-12-15T20:30:24Z  confirm_dkg(epoch 1) by guardian 2: shares opened from chain and checked: tx f450b90e46eff4181457374a5f794320c3925da1aec7b3921092b339d05b0cef ledger 6268594, 1,108,408 instructions, fee 83686 stroops, 3992 ms
+2026-12-15T20:30:24Z    https://stellar.expert/explorer/testnet/tx/f450b90e46eff4181457374a5f794320c3925da1aec7b3921092b339d05b0cef
+2026-12-15T20:30:29Z  confirm_dkg(epoch 1) by guardian 3: shares opened from chain and checked: tx b55b71b9133ff45c4902b13d094c613e75079948f0e591076a41726a77a1b717 ledger 6268595, 6,650,635 instructions, fee 5925556 stroops, 4004 ms
+2026-12-15T20:30:29Z    https://stellar.expert/explorer/testnet/tx/b55b71b9133ff45c4902b13d094c613e75079948f0e591076a41726a77a1b717
+2026-12-15T20:30:30Z  group key K = 0ccf381ce92be11c41eff386bbe6d566a17e123fd82f52fe75ab1271c9578afc05f9b27674cc6d8d759a74e3653bb795e96ee48627d4d2234374560b75ef4da1
+2026-12-15T20:30:30Z    contract group_key == sum of A_j0: true; in_registry true; rotated false
+2026-12-15T20:30:30Z    registry get_key(3) == K: true
+2026-12-15T20:30:30Z    K_1..K_3 computed on chain equal the off-chain values
+2026-12-15T20:30:35Z  friendbot funded GBSKJQJ7SRRZAQPEXZKAEJX2WVLL4KGHDXMMJBRXJUBESQQCDPRYIKYS
+2026-12-15T20:30:37Z  register proof: 14592 bytes in 1774 ms
+2026-12-15T20:30:40Z  cycle-dave register (auditor id 3): tx 79b2960aeeee8c551908a4599662d62da02ec028835e40f24a8058e37961099d ledger 6268597, 86,527,981 instructions, fee 495955 stroops, 3178 ms
+2026-12-15T20:30:40Z    https://stellar.expert/explorer/testnet/tx/79b2960aeeee8c551908a4599662d62da02ec028835e40f24a8058e37961099d
+2026-12-15T20:30:44Z  friendbot funded GCUQK4CRPITQWT5RCWMCDANTK3KNKJ6AKKPWKVY645QJABCETUG73WBS
+2026-12-15T20:30:45Z  register proof: 14592 bytes in 1163 ms
+2026-12-15T20:30:51Z  cycle-erin register (auditor id 3): tx 2345ec455e5d6d91df74af889f48ab6fa33f8ad44fbc724f1de06f637a299056 ledger 6268599, 86,496,258 instructions, fee 303211 stroops, 5495 ms
+2026-12-15T20:30:51Z    https://stellar.expert/explorer/testnet/tx/2345ec455e5d6d91df74af889f48ab6fa33f8ad44fbc724f1de06f637a299056
+2026-12-15T20:30:54Z  cycle-dave deposit 1000000000 stroops (public): tx 25b7b1ef58839a0ff4dc8ba13e82b84ab8bd2aeb7f380b825d22e0277e615b80 ledger 6268600, 13,012,140 instructions, fee 694157 stroops, 2737 ms
+2026-12-15T20:30:54Z    https://stellar.expert/explorer/testnet/tx/25b7b1ef58839a0ff4dc8ba13e82b84ab8bd2aeb7f380b825d22e0277e615b80
+2026-12-15T20:30:59Z  cycle-dave merge (no proof): tx 051cc9d916dea31ccde8dae341d836d20380fcc9b2752cfa5c1720b51d55a8dc ledger 6268601, 1,121,624 instructions, fee 4425 stroops, 4873 ms
+2026-12-15T20:30:59Z    https://stellar.expert/explorer/testnet/tx/051cc9d916dea31ccde8dae341d836d20380fcc9b2752cfa5c1720b51d55a8dc
+2026-12-15T20:31:01Z  under the quorum key of the Warrant contract: sender auditor id 3, recipient auditor id 3
+2026-12-15T20:31:06Z  transfer proof: 14592 bytes in 4394 ms
+2026-12-15T20:31:11Z  cycle-dave confidential transfer 123000000 stroops to cycle-erin (under the quorum key of the Warrant contract): tx 427552cfa146cd66f9905f854fa2813ca039a27b4b204ecf45617f5dd590b905 ledger 6268603, 89,546,714 instructions, fee 783495 stroops, 5591 ms
+2026-12-15T20:31:11Z    https://stellar.expert/explorer/testnet/tx/427552cfa146cd66f9905f854fa2813ca039a27b4b204ecf45617f5dd590b905
+2026-12-15T20:31:11Z  transfer event 6268603-427552cfa146cd66f9905f854fa2813ca039a27b4b204ecf45617f5dd590b905-0-0: event_index 0, R_e 03542ad68f2388c1...
+2026-12-15T20:31:14Z  propose_authority: key A with proof of possession checked on chain: tx a2619bf38b6624fc756555d9b6e202cae19e5c65e48521e1f6afe76faad422b3 ledger 6268604, 128,698,576 instructions, fee 3989594 stroops, 2915 ms
+2026-12-15T20:31:14Z    https://stellar.expert/explorer/testnet/tx/a2619bf38b6624fc756555d9b6e202cae19e5c65e48521e1f6afe76faad422b3
+2026-12-15T20:31:19Z  approve_authority by guardian 1: tx 85f570bd489ff23e4a45492e4f63f51e1f54d38b6a259566496b85a58f5daf20 ledger 6268605, 1,101,314 instructions, fee 84139 stroops, 5140 ms
+2026-12-15T20:31:19Z    https://stellar.expert/explorer/testnet/tx/85f570bd489ff23e4a45492e4f63f51e1f54d38b6a259566496b85a58f5daf20
+2026-12-15T20:31:25Z  approve_authority by guardian 2: tx d404f64707076fb1280f58ece5580fc7e8863516b36804a95047e358c1f3ba4b ledger 6268606, 1,132,059 instructions, fee 84591 stroops, 5136 ms
+2026-12-15T20:31:25Z    https://stellar.expert/explorer/testnet/tx/d404f64707076fb1280f58ece5580fc7e8863516b36804a95047e358c1f3ba4b
+2026-12-15T20:31:29Z  open_warrant 1: sealed scope (1 event), notice in 240 s, expiry in 200 s: tx 903825ecbe9f30c09a4ced4834b62ca518073d4f22b27ada1ff8f7b57ddd2fc8 ledger 6268607, 1,622,117 instructions, fee 19312966 stroops, 2875 ms
+2026-12-15T20:31:29Z    https://stellar.expert/explorer/testnet/tx/903825ecbe9f30c09a4ced4834b62ca518073d4f22b27ada1ff8f7b57ddd2fc8
+2026-12-15T20:31:34Z  open_warrant 2: sealed scope (1 event), notice in 240 s, expiry in 200 s: tx a84f6e5330ca1ef22d8f74ccd681d6c311114b76ecd745826f2542d9cba52136 ledger 6268608, 1,622,117 instructions, fee 19312966 stroops, 5162 ms
+2026-12-15T20:31:34Z    https://stellar.expert/explorer/testnet/tx/a84f6e5330ca1ef22d8f74ccd681d6c311114b76ecd745826f2542d9cba52136
+2026-12-15T20:31:34Z  warrants 1 and 2 opened; scope_hash checked against the contract's own scope_hash()
+2026-12-15T20:31:35Z  guardian 1 reviews warrant 1: 1 event(s), scope hash ok, R_e matches the event on chain ok
+2026-12-15T20:31:39Z  approve(1) by guardian 1: tx 40beb2e854fd86e68f84972bd2e3643fc5c3a17518686649300e22cc5dbb1cad ledger 6268609, 1,256,696 instructions, fee 84277 stroops, 3998 ms
+2026-12-15T20:31:39Z    https://stellar.expert/explorer/testnet/tx/40beb2e854fd86e68f84972bd2e3643fc5c3a17518686649300e22cc5dbb1cad
+2026-12-15T20:31:39Z  guardian 2 reviews warrant 1: 1 event(s), scope hash ok, R_e matches the event on chain ok
+2026-12-15T20:31:44Z  approve(1) by guardian 2: tx b9a98368fd1b7e6da41ca5b43d6051ffbcdfd9ee0d9a37b37d8a464f49af81ac ledger 6268610, 1,285,589 instructions, fee 84638 stroops, 5139 ms
+2026-12-15T20:31:44Z    https://stellar.expert/explorer/testnet/tx/b9a98368fd1b7e6da41ca5b43d6051ffbcdfd9ee0d9a37b37d8a464f49af81ac
+2026-12-15T20:31:44Z  guardian 1 reviews warrant 2: 1 event(s), scope hash ok, R_e matches the event on chain ok
+2026-12-15T20:31:50Z  approve(2) by guardian 1: tx 02a5243bfeacad38b9cd2b5dde681c79a05a84aeb5705d59da30e9ec0e2b452a ledger 6268611, 1,256,696 instructions, fee 84279 stroops, 5143 ms
+2026-12-15T20:31:50Z    https://stellar.expert/explorer/testnet/tx/02a5243bfeacad38b9cd2b5dde681c79a05a84aeb5705d59da30e9ec0e2b452a
+2026-12-15T20:31:50Z  guardian 2 reviews warrant 2: 1 event(s), scope hash ok, R_e matches the event on chain ok
+2026-12-15T20:31:54Z  approve(2) by guardian 2: tx 634199164538eb7ec6c51bf1b84af1732b8988c2706a3b34857a47b2415390c9 ledger 6268612, 1,285,589 instructions, fee 84638 stroops, 3993 ms
+2026-12-15T20:31:54Z    https://stellar.expert/explorer/testnet/tx/634199164538eb7ec6c51bf1b84af1732b8988c2706a3b34857a47b2415390c9
+2026-12-15T20:31:59Z  deliver(1) by guardian 1: tx 25a4bddc174484a7d649a715093a07a40fd0823f7aae058f971f6c28f24b0dba ledger 6268613, 1,478,368 instructions, fee 29110461 stroops, 5163 ms
+2026-12-15T20:31:59Z    https://stellar.expert/explorer/testnet/tx/25a4bddc174484a7d649a715093a07a40fd0823f7aae058f971f6c28f24b0dba
+2026-12-15T20:32:04Z  deliver(1) by guardian 2: tx d04a772c32824a695749416ad3ccc21fbcc703ea87fa138cb389cad100e5c631 ledger 6268614, 1,486,751 instructions, fee 29110463 stroops, 4002 ms
+2026-12-15T20:32:04Z    https://stellar.expert/explorer/testnet/tx/d04a772c32824a695749416ad3ccc21fbcc703ea87fa138cb389cad100e5c631
+2026-12-15T20:32:09Z  deliver(2) by guardian 1: tx f9a8bc6aa52aeb373b502d94dd8f0f14698f69942f286ffe65d4e270f8f8fcef ledger 6268615, 1,478,368 instructions, fee 29110461 stroops, 5127 ms
+2026-12-15T20:32:09Z    https://stellar.expert/explorer/testnet/tx/f9a8bc6aa52aeb373b502d94dd8f0f14698f69942f286ffe65d4e270f8f8fcef
+2026-12-15T20:32:15Z  deliver(2) by guardian 2 (ROGUE: point of another event under the scoped label): tx 8d9fc5085414d05abbf2129d7fdada26c0863a75b9e962def2a7ae3c44071ad7 ledger 6268616, 1,486,751 instructions, fee 29110463 stroops, 5255 ms
+2026-12-15T20:32:15Z    https://stellar.expert/explorer/testnet/tx/8d9fc5085414d05abbf2129d7fdada26c0863a75b9e962def2a7ae3c44071ad7
+2026-12-15T20:32:15Z  authority: guardian 1's delivery for warrant 1 opened from chain, proof valid
+2026-12-15T20:32:15Z  authority: guardian 2's delivery for warrant 1 opened from chain, proof valid
+2026-12-15T20:32:15Z  OPENED transfer 427552cfa146cd66f9905f854fa2813ca039a27b4b204ecf45617f5dd590b905: amount 123000000 stroops (sent 123000000), channels agree true, C_transfer check OK
+2026-12-15T20:32:15Z  one delivery alone used as k*R_e: C_transfer check FAILED, as it must
+2026-12-15T20:32:15Z  warrant 2, guardian 2's item: proof valid for the other event's point true, valid for the scoped point false
+2026-12-15T20:32:17Z  waiting 188 s for the notice date of warrant 1
+2026-12-15T20:32:47Z  waiting 158 s for the notice date of warrant 1
+2026-12-15T20:33:18Z  waiting 127 s for the notice date of warrant 1
+2026-12-15T20:33:48Z  waiting 97 s for the notice date of warrant 1
+2026-12-15T20:34:19Z  waiting 66 s for the notice date of warrant 1
+2026-12-15T20:34:50Z  waiting 35 s for the notice date of warrant 1
+2026-12-15T20:35:20Z  waiting 5 s for the notice date of warrant 1
+2026-12-15T20:35:34Z  reveal_scope(1): tx 9366bb8f3a8ab938b27de3bf845b6aea03c38b40bd62ff0887134510463afc36 ledger 6268656, 1,341,108 instructions, fee 4097423 stroops, 6543 ms
+2026-12-15T20:35:34Z    https://stellar.expert/explorer/testnet/tx/9366bb8f3a8ab938b27de3bf845b6aea03c38b40bd62ff0887134510463afc36
+2026-12-15T20:35:40Z  publish_delivery(1, guardian 1): tx a6135fde0c4317c1472b5a238a6f9e5b202590998b62cf7919605855205cf420 ledger 6268657, 1,775,665 instructions, fee 5673075 stroops, 5129 ms
+2026-12-15T20:35:40Z    https://stellar.expert/explorer/testnet/tx/a6135fde0c4317c1472b5a238a6f9e5b202590998b62cf7919605855205cf420
+2026-12-15T20:35:45Z  publish_delivery(1, guardian 2): tx 98d333e5e6ef159fb149db063af1e2060bb95a6404b434d7ae33ccba9ff63ac6 ledger 6268658, 1,776,466 instructions, fee 5673079 stroops, 5136 ms
+2026-12-15T20:35:45Z    https://stellar.expert/explorer/testnet/tx/98d333e5e6ef159fb149db063af1e2060bb95a6404b434d7ae33ccba9ff63ac6
+2026-12-15T20:35:45Z  warrant 1 status: Published, violations 0
+2026-12-15T20:35:46Z  waiting 41 s for notice + grace of warrant 2
+2026-12-15T20:36:17Z  waiting 10 s for notice + grace of warrant 2
+2026-12-15T20:36:30Z  warrant 2 status: Late (unpublished deliveries of guardians 1 and 2)
+2026-12-15T20:36:34Z  flag_late(2) by anyone: tx c25c933594505e5c257efece519931014193acaf17e7c47df043584b94bc0c7f ledger 6268668, 1,220,755 instructions, fee 92488 stroops, 4068 ms
+2026-12-15T20:36:34Z    https://stellar.expert/explorer/testnet/tx/c25c933594505e5c257efece519931014193acaf17e7c47df043584b94bc0c7f
+2026-12-15T20:36:39Z  reveal_scope(2): tx ae06d0c275693ac4fc5bd119af83bbbb8af12ebd01483dd481a86085f521cdea ledger 6268669, 1,339,167 instructions, fee 4059987 stroops, 5233 ms
+2026-12-15T20:36:39Z    https://stellar.expert/explorer/testnet/tx/ae06d0c275693ac4fc5bd119af83bbbb8af12ebd01483dd481a86085f521cdea
+2026-12-15T20:36:45Z  publish_delivery(2, guardian 1): tx 57e8b4461f5765948b43ab6346fbb9df3d3486e625e9677639cffb454e383136 ledger 6268670, 1,777,305 instructions, fee 5673080 stroops, 5207 ms
+2026-12-15T20:36:45Z    https://stellar.expert/explorer/testnet/tx/57e8b4461f5765948b43ab6346fbb9df3d3486e625e9677639cffb454e383136
+2026-12-15T20:36:49Z  publish_delivery(2, guardian 2): tx 4f18cea6fd1b7b4ca04452b47a562d364d94b96621cba5229873b487ea4577d2 ledger 6268671, 2,108,225 instructions, fee 9014417 stroops, 4068 ms
+2026-12-15T20:36:49Z    https://stellar.expert/explorer/testnet/tx/4f18cea6fd1b7b4ca04452b47a562d364d94b96621cba5229873b487ea4577d2
+2026-12-15T20:36:49Z  violation in warrant 2: guardian 2, WrongPoint, slot 0
+2026-12-15T20:36:49Z  guardian 2 suspended: true (in warrant 2)
+2026-12-15T20:36:50Z  warrant 2 status: Published, violations 1
+2026-12-15T20:36:50Z  cost post_dkg: 131,048,335, 129,638,288, 132,888,044 instructions
+2026-12-15T20:36:50Z  cost post_dkg_shares: 1,335,472, 1,345,206, 1,354,940 instructions
+2026-12-15T20:36:50Z  cost confirm_dkg: 1,099,048, 1,108,408, 6,650,635 instructions
+2026-12-15T20:36:50Z  cost propose_authority: 128,698,576 instructions
+2026-12-15T20:36:50Z  cost approve_authority: 1,101,314, 1,132,059 instructions
+2026-12-15T20:36:50Z  cost open_warrant: 1,622,117, 1,622,117 instructions
+2026-12-15T20:36:50Z  cost approve: 1,256,696, 1,285,589, 1,256,696, 1,285,589 instructions
+2026-12-15T20:36:50Z  cost deliver: 1,478,368, 1,486,751, 1,478,368, 1,486,751 instructions
+2026-12-15T20:36:50Z  cost reveal_scope: 1,341,108, 1,339,167 instructions
+2026-12-15T20:36:50Z  cost publish_delivery: 1,775,665, 1,776,466, 1,777,305, 2,108,225 instructions
+2026-12-15T20:36:50Z  cost flag_late: 1,220,755 instructions

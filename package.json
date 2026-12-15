@@ -23,7 +23,8 @@
     "gate:bench": "tsx packages/gate/src/bench.ts",
     "gate:warrant": "tsx packages/gate/src/warrant.ts",
     "gate:proof-costs": "tsx packages/gate/src/delivery-cost.ts",
-    "gate:mainnet": "tsx packages/gate/src/check-mainnet.ts"
+    "gate:mainnet": "tsx packages/gate/src/check-mainnet.ts",
+    "gate:cycle": "tsx packages/gate/src/cycle.ts"
   },
   "devDependencies": {
     "@types/node": "^22.19.0",
