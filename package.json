@@ -20,6 +20,8 @@
     "gate:flow": "tsx packages/gate/src/flow.ts",
     "gate:threshold": "tsx packages/gate/src/threshold.ts",
     "gate:mixed": "tsx packages/gate/src/mixed.ts",
+    "gate:bench": "tsx packages/gate/src/bench.ts",
+    "gate:warrant": "tsx packages/gate/src/warrant.ts",
     "gate:mainnet": "tsx packages/gate/src/check-mainnet.ts"
   },
   "devDependencies": {
