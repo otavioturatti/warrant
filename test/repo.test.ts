@@ -206,3 +206,60 @@ test("protocol_doc_matches_the_code", () => {
   const threat = read("docs/THREAT_MODEL.md");
   for (const s of ["collude", "LATE", "WrongPoint", "OutOfScope", "Out of scope"]) assert.ok(threat.includes(s), `THREAT_MODEL.md must cover ${s}`);
 });
+
+type Pin = { name: string; commit: string; crate: string; artifact: string; sha256: string; stellarCli: string; network: string; contracts: string[] };
+
+test("every_deployed_wasm_is_pinned_to_a_commit", () => {
+  const pins = (JSON.parse(read("deployments/warrant-wasm.json")) as { pins: Pin[] }).pins;
+  assert.ok(pins.length >= 5);
+  const recorded = recordedText();
+  const names = new Set<string>();
+  for (const p of pins) {
+    assert.ok(!names.has(p.name), `duplicate pin ${p.name}`);
+    names.add(p.name);
+    assert.match(p.commit, /^[0-9a-f]{40}$/, `${p.name}: full commit hash`);
+    assert.match(p.sha256, /^[0-9a-f]{64}$/, `${p.name}: sha256`);
+    assert.equal(p.network, "testnet", `${p.name}: testnet only`);
+    assert.match(p.stellarCli, /^\d+\.\d+\.\d+$/);
+    // The commit is in this history and has the crate (CI checks out with full history).
+    execFileSync("git", ["cat-file", "-e", `${p.commit}:${p.crate}/Cargo.toml`], { cwd: ROOT });
+    assert.ok(recorded.includes(p.sha256), `${p.name}: ${p.sha256} is not in the recorded deployment logs`);
+    for (const c of p.contracts) {
+      assert.match(c, /^C[A-Z2-7]{55}$/);
+      assert.ok(recorded.includes(c), `${p.name}: contract ${c} is not in the recorded deployment logs`);
+    }
+  }
+});
+
+test("ci_runs_every_check", () => {
+  const ci = read(".github/workflows/ci.yml");
+  for (const step of [
+    "cargo fmt --check",
+    "cargo clippy --all-targets -- -D warnings",
+    "cargo test --release",
+    "contracts/warrant",
+    "contracts/grumpkin-bench",
+    "npm ci",
+    "npm run typecheck",
+    "npm test",
+    "npm run test:repo",
+    "npm run coverage",
+    "node scripts/check-wasm-pins.mjs",
+    "sha256sum -c SHA256SUMS",
+    "fetch-depth: 0",
+  ]) {
+    assert.ok(ci.includes(step), `ci.yml must run: ${step}`);
+  }
+  // Same toolchain that produced the deployed wasm.
+  assert.ok(ci.includes("1.100.1"), "Rust 1.100.1");
+  const cli = [...new Set((JSON.parse(read("deployments/warrant-wasm.json")) as { pins: Pin[] }).pins.map((p) => p.stellarCli))];
+  for (const v of cli) assert.ok(ci.includes(`v${v}/stellar-cli-${v}-x86_64-unknown-linux-gnu.tar.gz`), `ci.yml must install stellar-cli ${v}`);
+  assert.match(ci, /sha256sum -c/);
+  assert.match(ci, /^permissions:\n  contents: read$/m);
+  assert.ok(!/secrets\./.test(ci), "CI needs no secrets");
+  // The coverage gate lives in package.json and covers packages/core.
+  const coverage = (JSON.parse(read("package.json")) as { scripts: Record<string, string> }).scripts.coverage!;
+  assert.match(coverage, /--test-coverage-include=packages\/core\/src/);
+  assert.match(coverage, /--test-coverage-lines=\d+/);
+});
+
