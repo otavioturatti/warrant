@@ -75,6 +75,23 @@ test("offline: plain npm run guardian says group key created once, in the run th
   assert.equal(later.filter((e) => e.kind === "dkg-done").length, 0);
 });
 
+test("offline: a guardian who closed the window before the DKG ended hears group key created on the next run, once", async () => {
+  const { ctxs } = await setup();
+  await runDkgInterleaved(ctxs); // the steps ran, but no run of these guardians saw the end
+  const first: GuardianEvent[] = [];
+  await runPending(ctxs[1]!, { waitSeconds: 0, emit: (e) => first.push(e) });
+  assert.equal(first.filter((e) => e.kind === "dkg-done").length, 1, "plain npm run guardian, next run");
+  const again: GuardianEvent[] = [];
+  await runPending(ctxs[1]!, { waitSeconds: 0, emit: (e) => again.push(e) });
+  assert.equal(again.filter((e) => e.kind === "dkg-done").length, 0, "and not after that");
+  const viaNext: GuardianEvent[] = [];
+  await runNext(ctxs[2]!, { waitSeconds: 0, emit: (e) => viaNext.push(e) });
+  assert.equal(viaNext.filter((e) => e.kind === "dkg-done").length, 1, "npm run guardian -- next, next run");
+  const viaNextAgain: GuardianEvent[] = [];
+  await runNext(ctxs[2]!, { waitSeconds: 0, emit: (e) => viaNextAgain.push(e) });
+  assert.equal(viaNextAgain.filter((e) => e.kind === "dkg-done").length, 0);
+});
+
 test("offline: DKG through the contract, then two warrants opened, delivered, published, one LATE", async () => {
   const { homes, chain, transfers, instance, ctxs } = await setup();
   assert.deepEqual(
@@ -160,6 +177,19 @@ test("offline: DKG through the contract, then two warrants opened, delivered, pu
   const st1 = await chain.status(w1.id);
   assert.equal(st1.state, "Published");
   assert.equal(st1.violations, 0);
+  // Guardian 2 published guardian 1's bundle too: guardian 1's next run says so, once.
+  const told: GuardianEvent[] = [];
+  await runNext(ctxs[0]!, { waitSeconds: 0, emit: (e) => told.push(e) });
+  assert.deepEqual(
+    told.filter((e) => e.kind === "trail-published").map((e) => "id" in e && e.id),
+    [w1.id],
+  );
+  const toldAgain: GuardianEvent[] = [];
+  await runNext(ctxs[0]!, { waitSeconds: 0, emit: (e) => toldAgain.push(e) });
+  assert.equal(toldAgain.filter((e) => e.kind === "trail-published").length, 0);
+  const toldPublisher: GuardianEvent[] = [];
+  await runNext(ctxs[1]!, { waitSeconds: 0, emit: (e) => toldPublisher.push(e) });
+  assert.equal(toldPublisher.filter((e) => e.kind === "trail-published").length, 0, "the guardian who published already saw it");
 
   // Warrant 2: approved by guardians 1 and 3, delivered, then nobody publishes: LATE.
   const w2 = await openWarrant(chain, auth, { items, legalText: "order 2", noticeIn: 120, expiresIn: 100 });

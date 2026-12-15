@@ -75,6 +75,7 @@ import {
 import type { Identity } from "./identity.js";
 import type { DkgStep, GuardianEvent } from "./messages.js";
 import { coefficientsFor, deleteCoefficients, loadCoefficients, loadShare, saveShare } from "./secrets.js";
+import { loadTold, saveTold } from "./told.js";
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 const same = (a: Uint8Array, b: Uint8Array) => toHex(a) === toHex(b);
@@ -242,8 +243,6 @@ export interface RunOptions {
   waitSeconds: number;
   emit: (e: GuardianEvent) => void;
   sleep?: (seconds: number) => Promise<void>;
-  /** Interactive mode: say "group key created" only when this run took part in it. */
-  quietIfAlreadyDone?: boolean;
 }
 
 /** DKG steps until the key exists or the wait runs out. */
@@ -265,7 +264,12 @@ export async function runDkg(ctx: GuardianContext, o: RunOptions): Promise<"done
       continue;
     }
     if (r.kind === "done") {
-      if (acted || lastWait !== "" || !o.quietIfAlreadyDone) o.emit({ kind: "dkg-done", key: r.key, link: r.link });
+      // Said in the run that took part in the end of the DKG, or else in the next run; not after that.
+      const told = loadTold(ctx.home, ctx.chain.contractId);
+      if (acted || lastWait !== "" || told.groupKey !== r.key) {
+        o.emit({ kind: "dkg-done", key: r.key, link: r.link });
+        saveTold(ctx.home, ctx.chain.contractId, { ...told, groupKey: r.key });
+      }
       return "done";
     }
     if (lastWait !== r.step) o.emit({ kind: "dkg-waiting", step: r.step });
@@ -523,8 +527,16 @@ export async function publishWarrant(ctx: GuardianContext, id: number, emit: (e:
     }
   }
   const st = await ctx.chain.status(id);
-  if (st.state === "Published") emit({ kind: "trail-published", id, link: last ? link(last) : explorerContract(ctx.chain.contractId) });
+  if (st.state === "Published") tellTrail(ctx, id, last ? link(last) : explorerContract(ctx.chain.contractId), emit, last !== null);
   return st.state === "Published";
+}
+
+/** "trail published": always from the run that published, else once (another guardian may have published this guardian's bundle). */
+function tellTrail(ctx: GuardianContext, id: number, url: string, emit: (e: GuardianEvent) => void, published: boolean): void {
+  const told = loadTold(ctx.home, ctx.chain.contractId);
+  if (!published && told.trails.includes(id)) return;
+  emit({ kind: "trail-published", id, link: url });
+  if (!told.trails.includes(id)) saveTold(ctx.home, ctx.chain.contractId, { ...told, trails: [...told.trails, id] });
 }
 
 // ---------------------------------------------------------------- next
@@ -535,10 +547,12 @@ export interface Work {
   publish: number[];
   waitingApproval: number[];
   publishLater: { id: number; at: number }[];
+  /** Warrants this guardian delivered for whose trail is fully published (by anyone). */
+  published: number[];
 }
 
 export async function warrantWork(ctx: GuardianContext): Promise<Work> {
-  const out: Work = { decide: [], deliver: [], publish: [], waitingApproval: [], publishLater: [] };
+  const out: Work = { decide: [], deliver: [], publish: [], waitingApproval: [], publishLater: [], published: [] };
   const n = await ctx.chain.warrantCount();
   const now = await ctx.chain.now();
   const me = ctx.index;
@@ -556,7 +570,7 @@ export async function warrantWork(ctx: GuardianContext): Promise<Work> {
       if (ctx.publicTrail && w.delivered.includes(me) && (w.revealedAt === null || unpublished.length > 0)) {
         if (now >= w.noticeAt) out.publish.push(id);
         else out.publishLater.push({ id, at: w.noticeAt });
-      }
+      } else if (ctx.publicTrail && w.delivered.includes(me)) out.published.push(id);
     }
   }
   return out;
@@ -579,6 +593,7 @@ export async function runNext(ctx: GuardianContext, o: RunOptions): Promise<void
     for (const id of work.deliver) await deliverWarrant(ctx, id, o.emit);
     for (const id of work.publish) await publishWarrant(ctx, id, o.emit);
     if (work.deliver.length > 0 || work.publish.length > 0) continue;
+    for (const id of work.published) tellTrail(ctx, id, explorerContract(ctx.chain.contractId), o.emit, false);
     for (const id of work.decide) tell(`d${id}`, { kind: "needs-decision", id });
     for (const id of work.waitingApproval) tell(`w${id}`, { kind: "waiting-approval", id });
     for (const p of work.publishLater) tell(`p${p.id}`, { kind: "publish-later", id: p.id, at: p.at });
@@ -595,13 +610,11 @@ export async function runNext(ctx: GuardianContext, o: RunOptions): Promise<void
 /**
  * The automatic part of plain `npm run guardian`: the DKG (waiting up to
  * `waitSeconds` for the other guardians), then the deliveries and
- * publications that are due now. "group key created" is said once, and only
- * by a run that took part in the DKG.
+ * publications that are due now. Each milestone is said once (see told.ts).
  */
 export async function runPending(ctx: GuardianContext, o: RunOptions): Promise<"done" | "waiting"> {
-  const quiet = { ...o, quietIfAlreadyDone: true };
-  if ((await runDkg(ctx, quiet)) !== "done") return "waiting";
-  await runNext(ctx, { ...quiet, waitSeconds: 0 });
+  if ((await runDkg(ctx, o)) !== "done") return "waiting";
+  await runNext(ctx, { ...o, waitSeconds: 0 });
   return "done";
 }
 
