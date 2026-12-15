@@ -1,0 +1,30 @@
+{
+  "name": "stellar-warrant",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Quorum-held, warrant-scoped opening of OpenZeppelin Confidential Token transfers on Stellar.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "workspaces": [
+    "vendor/confidential-sdk",
+    "packages/core",
+    "packages/gate"
+  ],
+  "scripts": {
+    "test": "node --import tsx --test packages/core/test/*.test.ts",
+    "typecheck": "tsc -p packages/core && tsc -p packages/gate",
+    "gate:stack": "tsx packages/gate/src/deploy-stack.ts",
+    "gate:flow": "tsx packages/gate/src/flow.ts",
+    "gate:threshold": "tsx packages/gate/src/threshold.ts",
+    "gate:mixed": "tsx packages/gate/src/mixed.ts",
+    "gate:mainnet": "tsx packages/gate/src/check-mainnet.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "tsx": "^4.23.0",
+    "typescript": "~5.9.3"
+  }
+}

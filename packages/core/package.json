@@ -1,0 +1,16 @@
+{
+  "name": "@warrant/core",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Threshold opening of OpenZeppelin confidential-token auditor ciphertexts: Feldman DKG on Grumpkin, partial decryptions with DLEQ proofs, Lagrange combination.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@noble/curves": "^1.9.4",
+    "@noble/hashes": "^1.8.0",
+    "stellar-confidential-token-sdk": "0.3.0"
+  }
+}

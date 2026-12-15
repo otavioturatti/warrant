@@ -1,0 +1,44 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+import { H, deal, finalShare, mul, publicPart, secureScalar, verifyDealing, verifyShare, type DkgParams } from "../src/index.js";
+import { pairs, reconstructSecretTestOnly, runDkg } from "./helpers.js";
+
+const params: DkgParams = { n: 3, t: 2, ctx: new TextEncoder().encode("dkg.test") };
+
+test("dkg: shares match commitments, K_i = k_i·H, any 2 shares interpolate to the group key", () => {
+  for (let run = 0; run < 5; run += 1) {
+    const r = runDkg(params, secureScalar);
+    for (let i = 1; i <= 3; i += 1) assert.ok(mul(r.shares.get(i)!, H).equals(r.Ki.get(i)!), `K_${i}`);
+    for (const [i, j] of pairs(3)) {
+      const k = reconstructSecretTestOnly(new Map([[i, r.shares.get(i)!], [j, r.shares.get(j)!]]));
+      assert.ok(mul(k, H).equals(r.K), `pair ${i},${j}`);
+    }
+    // One share alone is not the key.
+    for (let i = 1; i <= 3; i += 1) assert.ok(!mul(r.shares.get(i)!, H).equals(r.K));
+  }
+});
+
+test("dkg: a tampered share or dealing is caught", () => {
+  const d = Array.from({ length: 3 }, (_, j) => deal(j + 1, params));
+  const pubs = d.map(publicPart);
+  const bad = (d[0]!.shares.get(2)! + 1n);
+  assert.equal(verifyShare(pubs[0]!, 2, bad), false);
+  const received = new Map(d.map((x) => [x.dealer, x.shares.get(2)!] as const));
+  received.set(1, bad);
+  assert.throws(() => finalShare(2, params, pubs, received), /does not match/);
+  // Commitment swapped for another point: the proof of knowledge no longer verifies.
+  const forged = { ...pubs[1]!, commitments: [pubs[1]!.commitments[0]!.add(H), pubs[1]!.commitments[1]!] };
+  assert.equal(verifyDealing(forged, params), false);
+  // A dealing replayed into another DKG instance fails its proof.
+  assert.equal(verifyDealing(pubs[0]!, { ...params, ctx: new TextEncoder().encode("other instance") }), false);
+});
+
+test("dkg: no production module interpolates or sums the guardians' final shares", () => {
+  for (const f of ["dkg.ts", "threshold.ts", "open.ts", "group.ts", "proofs.ts", "serialize.ts", "index.ts"]) {
+    const src = readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
+    assert.ok(!/reconstruct/i.test(src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "")), `${f} mentions reconstruct in code`);
+    assert.ok(!src.includes("TestOnly"), `${f} references a test-only helper`);
+  }
+});
