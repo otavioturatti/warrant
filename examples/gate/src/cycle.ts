@@ -326,7 +326,7 @@ async function main(): Promise<void> {
   }
 
   // Deliveries. In warrant 2 guardian 2 disguises: the scoped label with the point of another event.
-  const quorum = JSON.parse(readFileSync(join(ROOT, "packages/core/test/vectors/testnet-quorum-key-id0.json"), "utf8"));
+  const quorum = JSON.parse(readFileSync(join(ROOT, "test-vectors/INSECURE/testnet-quorum-key-id0.json"), "utf8"));
   const otherRE = pointFromHex(quorum.event.rE);
   const delivered = new Map<string, DeliveryItem[]>();
   for (const id of ids) {

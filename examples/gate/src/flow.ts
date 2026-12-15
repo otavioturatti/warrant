@@ -45,7 +45,7 @@ async function main(): Promise<void> {
   log(`SDK auditTransfer with the single key: amount ${a.amount}, sender balance after ${a.senderBalance}, channelsAgree ${a.channelsAgree}, opens C_transfer ${ok}`);
   if (a.amount !== AMOUNT || !a.channelsAgree || !ok) throw new Error("single-key opening failed");
 
-  writeJson(join(ROOT, "packages/core/test/vectors/testnet-single-key.json"), {
+  writeJson(join(ROOT, "test-vectors/INSECURE/testnet-single-key.json"), {
     what: "Real testnet transfer under a single auditor key (auditor id 0 before rotation); OpenZeppelin v0.8.0 wasm fetched from mainnet",
     network: NET.passphrase,
     token: dep.token,

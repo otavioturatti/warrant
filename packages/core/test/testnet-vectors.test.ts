@@ -1,6 +1,6 @@
 /**
  * Differential tests on real testnet transfers (OpenZeppelin v0.8.0 token,
- * events read back from the RPC by packages/gate). The threshold opening must
+ * events read back from the RPC by examples/gate). The threshold opening must
  * equal, field by field, what the SDK's own single-key decryption returns.
  */
 
@@ -46,7 +46,7 @@ interface Vector {
   event: TransferEventJson;
 }
 
-const load = <T>(name: string): T => JSON.parse(readFileSync(new URL(`./vectors/${name}`, import.meta.url), "utf8")) as T;
+const load = <T>(name: string): T => JSON.parse(readFileSync(new URL(`../../../test-vectors/INSECURE/${name}`, import.meta.url), "utf8")) as T;
 const ctxOf = (v: Vector) => eventContext({ networkPassphrase: v.network, token: v.token, eventId: v.eventId });
 
 test("testnet single-key transfer: every 2-of-3 split of the key opens it exactly as the SDK's auditTransfer", () => {

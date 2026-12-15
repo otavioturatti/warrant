@@ -1,0 +1,143 @@
+/**
+ * Repository hygiene. These tests read files, not the network:
+ *
+ *   - the testnet scripts of the Dec 15 gate live in examples/gate;
+ *   - JSON vectors that carry test secrets live only in test-vectors/INSECURE;
+ *   - no project text uses the em dash or the en dash;
+ *   - the OpenZeppelin wasm files still match their SHA256SUMS.
+ *
+ * Run: npm run test:repo
+ */
+
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const read = (path: string): string => readFileSync(join(ROOT, path), "utf8");
+const exists = (path: string): boolean => existsSync(join(ROOT, path));
+
+/** Tracked files plus new files git does not ignore, without deleted ones. */
+function projectFiles(): string[] {
+  const out = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], { cwd: ROOT });
+  return out
+    .toString("utf8")
+    .split("\0")
+    .filter((p) => p.length > 0 && exists(p));
+}
+
+const BINARY = /\.(wasm|png|jpe?g|gif|ico|gz|tgz|zip|pdf)$/i;
+/** Third-party code kept byte for byte; its text is not ours to edit. */
+const THIRD_PARTY = /^vendor\//;
+
+function ownTextFiles(): string[] {
+  return projectFiles().filter((p) => !BINARY.test(p) && !THIRD_PARTY.test(p));
+}
+
+const SECRET_KEYS = ["singleKeySecret", "sharesTestOnly", "complianceKeySecret"];
+const INSECURE = "test-vectors/INSECURE";
+const INSECURE_VECTORS = ["testnet-single-key.json", "testnet-quorum-key-id0.json", "testnet-mixed.json"];
+
+/** Everything the testnet runs wrote down: deployments, transaction lists, logs, wasm sums. */
+function recordedText(): string {
+  return projectFiles()
+    .filter((p) => /^gate\/(deployments|logs)\//.test(p) || p === "wasm/SHA256SUMS" || p === "wasm/README.md" || p.startsWith("examples/gate/src/"))
+    .map(read)
+    .join("\n");
+}
+
+const TX_LINK = /https:\/\/stellar\.expert\/explorer\/(\w+)\/tx\/([0-9a-f]+)/g;
+
+/**
+ * Every explorer link in `path` points at testnet and at a transaction the runs
+ * recorded; every 64-hex hash and every G or C strkey it cites was recorded too.
+ * Returns the number of transaction links.
+ */
+function assertCitesOnlyRecordedData(path: string): number {
+  const body = read(path);
+  const rec = recordedText();
+  const problems: string[] = [];
+  let links = 0;
+  for (const m of body.matchAll(TX_LINK)) {
+    links += 1;
+    if (m[1] !== "testnet") problems.push(`${m[0]}: not a testnet link`);
+    if (m[2]!.length !== 64) problems.push(`${m[0]}: not a full transaction hash`);
+  }
+  for (const m of body.matchAll(/\b[0-9a-f]{64}\b/g)) {
+    if (!rec.includes(m[0])) problems.push(`${m[0]}: not in gate/deployments, gate/logs or wasm/`);
+  }
+  for (const m of body.matchAll(/\b[CG][A-Z2-7]{55}\b/g)) {
+    if (!rec.includes(m[0])) problems.push(`${m[0]}: strkey not in the recorded runs`);
+  }
+  assert.deepEqual(problems, [], path);
+  return links;
+}
+
+test("gate_readme_cites_only_recorded_transactions", () => {
+  assert.ok(assertCitesOnlyRecordedData("examples/gate/README.md") >= 30);
+});
+
+test("gate_scripts_live_in_examples", () => {
+  assert.equal(exists("packages/gate"), false, "packages/gate should have moved to examples/gate");
+  for (const f of ["package.json", "tsconfig.json", "README.md", "src/net.ts", "src/cycle.ts", "src/check-mainnet.ts"]) {
+    assert.ok(exists(`examples/gate/${f}`), `examples/gate/${f} is missing`);
+  }
+  const pkg = JSON.parse(read("package.json")) as { workspaces: string[]; scripts: Record<string, string> };
+  assert.ok(pkg.workspaces.includes("examples/gate"), "examples/gate must be an npm workspace");
+  assert.ok(!pkg.workspaces.includes("packages/gate"), "packages/gate is no longer a workspace");
+  for (const [name, cmd] of Object.entries(pkg.scripts)) {
+    for (const m of cmd.matchAll(/(?:^|\s)((?:packages|examples)\/[\w./-]+\.ts)\b/g)) {
+      assert.ok(exists(m[1]!), `script ${name} points at a missing file: ${m[1]}`);
+    }
+  }
+});
+
+test("gate_readme_lists_what_each_script_proves", () => {
+  const readme = read("examples/gate/README.md");
+  const pkg = JSON.parse(read("package.json")) as { scripts: Record<string, string> };
+  for (const name of Object.keys(pkg.scripts).filter((s) => s.startsWith("gate:"))) {
+    assert.ok(readme.includes(`npm run ${name}`), `examples/gate/README.md does not explain npm run ${name}`);
+  }
+});
+
+test("secret_test_vectors_are_quarantined", () => {
+  const warning = read(`${INSECURE}/README.md`);
+  assert.match(warning, /INSECURE/);
+  assert.match(warning, /never/i);
+  for (const f of INSECURE_VECTORS) {
+    const body = read(`${INSECURE}/${f}`);
+    assert.ok(SECRET_KEYS.some((k) => body.includes(`"${k}"`)), `${f} should be the secret-bearing vector`);
+  }
+  for (const p of projectFiles().filter((f) => f.endsWith(".json") && !f.startsWith(`${INSECURE}/`))) {
+    const body = read(p);
+    for (const k of SECRET_KEYS) assert.ok(!body.includes(`"${k}"`), `${p} carries ${k} outside ${INSECURE}`);
+  }
+});
+
+test("no_em_or_en_dash_in_project_text", () => {
+  // Built from code points so this file does not contain the characters it bans.
+  const dashes = new RegExp(`[${String.fromCharCode(0x2013, 0x2014)}]`);
+  const offenders: string[] = [];
+  for (const p of ownTextFiles()) {
+    const body = read(p);
+    body.split("\n").forEach((line, i) => {
+      if (dashes.test(line)) offenders.push(`${p}:${i + 1}`);
+    });
+  }
+  assert.deepEqual(offenders, []);
+});
+
+test("oz_wasm_files_match_their_sha256sums", () => {
+  const sums = read("wasm/SHA256SUMS").trim().split("\n");
+  assert.equal(sums.length, 3);
+  for (const line of sums) {
+    const [hash, file] = line.split(/\s+/);
+    const actual = createHash("sha256").update(readFileSync(join(ROOT, "wasm", file!))).digest("hex");
+    assert.equal(actual, hash, `wasm/${file}`);
+  }
+});
+
