@@ -88,3 +88,102 @@ fn dkg_proofs_of_knowledge_from_typescript() {
         assert!(!proofs::verify_schnorr(&e, POK_DOMAIN, &a1, &c, &pok));
     }
 }
+
+/// Writes packages/core/test/vectors/contract-v1.json: the contract's contexts
+/// and hashes for fixed inputs, plus a proof of knowledge and a proof of
+/// possession made by the Rust test prover. packages/core/test/wire.test.ts
+/// recomputes everything in TypeScript. Run with `cargo test -- --ignored`.
+#[test]
+#[ignore]
+fn write_contract_vectors() {
+    use super::kit::*;
+    use crate::proofs::AUTHORITY_POP_DOMAIN;
+    use crate::types::*;
+    use soroban_sdk::Vec;
+
+    let k = Kit::new();
+    let e = &k.e;
+    let h = |b: &[u8]| hex::encode(b);
+    let id = k.c.address.clone();
+    let instance = e.as_contract(&id, || proofs::instance_ctx(e));
+    let (a0, _, pok) = k.dealing(1, 2);
+    let pop = prove_schnorr(e, AUTHORITY_POP_DOMAIN, &k.authority_ctx(&k.authority), &k.auth_secret, &sc("pop nonce"));
+    let event = ev(e, 7);
+    let re = r_e(e, 7);
+    let scope_items = scope(e, &[3, 7]);
+    let salt = salt(e, 2);
+    let bundle = Vec::from_array(e, [filler_item(e, ev(e, 3), r_e(e, 3), 1), filler_item(e, ev(e, 9), r_e(e, 9), 4)]);
+    let item_json = |it: &ScopeItem| serde_json::json!({"txHash": h(&it.event.tx_hash.to_array()), "eventIndex": it.event.event_index, "rE": h(&it.r_e.to_array())});
+    let ditem_json = |it: &DeliveryItem| {
+        serde_json::json!({
+            "txHash": h(&it.event.tx_hash.to_array()), "eventIndex": it.event.event_index, "rE": h(&it.r_e.to_array()),
+            "U": h(&it.u.to_array()), "V": h(&it.v.to_array()), "proof": h(&it.proof.to_array())
+        })
+    };
+    let mut ibytes = std::vec![0u8; instance.len() as usize];
+    instance.copy_into_slice(&mut ibytes);
+    let bytes_hex = |b: &soroban_sdk::Bytes| {
+        let mut v = std::vec![0u8; b.len() as usize];
+        b.copy_into_slice(&mut v);
+        hex::encode(v)
+    };
+    let v = serde_json::json!({
+        "what": "Byte encodings of contracts/warrant (proofs.rs), produced by the Rust test kit",
+        "networkId": h(&e.ledger().network_id().to_array()),
+        "contract": std::string::String::from_utf8(proofs::strkey(&id).to_vec()).unwrap(),
+        "instanceCtx": hex::encode(&ibytes),
+        "pok": {"epoch": 1, "dealer": 2, "ctx": bytes_hex(&k.pok_ctx(1, 2)), "A0": h(&a0.to_array()), "proof": h(&pok.to_array())},
+        "authority": {
+            "address": std::string::String::from_utf8(proofs::strkey(&k.authority).to_vec()).unwrap(),
+            "ctx": bytes_hex(&k.authority_ctx(&k.authority)),
+            "A": h(&k.authority_key().to_array()),
+            "proof": h(&pop.to_array())
+        },
+        "delivery": {"warrant": 5, "event": {"txHash": h(&event.tx_hash.to_array()), "eventIndex": event.event_index}, "rE": h(&re.to_array()), "ctx": bytes_hex(&k.delivery_ctx(5, &event, &re))},
+        "scope": {
+            "items": scope_items.iter().map(|i| item_json(&i)).collect::<std::vec::Vec<_>>(),
+            "salt": h(&salt.to_array()),
+            "hash": h(&e.as_contract(&id, || proofs::scope_hash(e, &scope_items, &salt)).to_array())
+        },
+        "bundle": {
+            "warrant": 5, "guardian": 2,
+            "items": bundle.iter().map(|i| ditem_json(&i)).collect::<std::vec::Vec<_>>(),
+            "hash": h(&k.bundle_hash(5, 2, &bundle).to_array())
+        }
+    });
+    std::fs::write("../../packages/core/test/vectors/contract-v1.json", serde_json::to_string_pretty(&v).unwrap() + "\n").unwrap();
+}
+
+/// The committed contract-v1.json still matches the Rust encodings.
+#[test]
+fn contract_vectors_match_the_committed_file() {
+    use crate::types::*;
+    use soroban_sdk::Vec;
+    const CONTRACT: &str = include_str!("../../../../packages/core/test/vectors/contract-v1.json");
+    let v: serde_json::Value = serde_json::from_str(CONTRACT).unwrap();
+    let e = Env::default();
+    let ev = |j: &serde_json::Value| EventRef {
+        tx_hash: hx(&e, j["txHash"].as_str().unwrap()),
+        event_index: j["eventIndex"].as_u64().unwrap() as u32,
+    };
+    let mut scope = Vec::new(&e);
+    for it in v["scope"]["items"].as_array().unwrap() {
+        scope.push_back(ScopeItem { event: ev(it), r_e: hx(&e, it["rE"].as_str().unwrap()) });
+    }
+    assert_eq!(
+        proofs::scope_hash(&e, &scope, &hx(&e, v["scope"]["salt"].as_str().unwrap())),
+        hx::<32>(&e, v["scope"]["hash"].as_str().unwrap())
+    );
+    let mut bundle = Vec::new(&e);
+    for it in v["bundle"]["items"].as_array().unwrap() {
+        bundle.push_back(DeliveryItem {
+            event: ev(it),
+            r_e: hx(&e, it["rE"].as_str().unwrap()),
+            u: hx(&e, it["U"].as_str().unwrap()),
+            v: hx(&e, it["V"].as_str().unwrap()),
+            proof: hx(&e, it["proof"].as_str().unwrap()),
+        });
+    }
+    let (w, g) = (v["bundle"]["warrant"].as_u64().unwrap() as u32, v["bundle"]["guardian"].as_u64().unwrap() as u32);
+    assert_eq!(proofs::bundle_hash(&e, w, g, &bundle), hx::<32>(&e, v["bundle"]["hash"].as_str().unwrap()));
+}

@@ -22,6 +22,8 @@ import { H, N, modN, mul, pointToBytes, scalarToBytes, secureScalar, type Point,
 
 export const DLEQ_DOMAIN = "WARRANT_DLEQ_V1";
 export const POK_DOMAIN = "WARRANT_DKG_POK_V1";
+/** Domain of an authority's proof of possession of its key A (contracts/warrant, propose_authority). */
+export const AUTHORITY_POP_DOMAIN = "WARRANT_AUTHORITY_POP_V1";
 
 const TWO_128 = 1n << 128n;
 
@@ -113,16 +115,26 @@ export function verifyDleq(proof: SigmaProof, g1: Point, h1: Point, g2: Point, h
   return challenge(DLEQ_DOMAIN, ctx, [g1, h1, g2, h2, a1, a2]) === proof.c;
 }
 
-/** Schnorr proof of knowledge of x with X = x·H. */
-export function provePok(x: bigint, X: Point, ctx: Uint8Array, rng: ScalarSource = secureScalar): SigmaProof {
+/** Schnorr proof of knowledge of x with X = x·H, under any domain. */
+export function proveSchnorr(domain: string, x: bigint, X: Point, ctx: Uint8Array, rng: ScalarSource = secureScalar): SigmaProof {
   const t = rng();
   const T = mul(t, H);
-  const c = challenge(POK_DOMAIN, ctx, [H, X, T]);
+  const c = challenge(domain, ctx, [H, X, T]);
   return { c, z: modN(t + c * x) };
 }
 
-export function verifyPok(proof: SigmaProof, X: Point, ctx: Uint8Array): boolean {
+/** Never throws on bad input: returns false. */
+export function verifySchnorr(domain: string, proof: SigmaProof, X: Point, ctx: Uint8Array): boolean {
   if (!wellFormed(proof) || !isUsablePoint(X)) return false;
   const T = mul(proof.z, H).subtract(mul(proof.c, X));
-  return challenge(POK_DOMAIN, ctx, [H, X, T]) === proof.c;
+  return challenge(domain, ctx, [H, X, T]) === proof.c;
+}
+
+/** Schnorr proof of knowledge of x with X = x·H (DKG commitments). */
+export function provePok(x: bigint, X: Point, ctx: Uint8Array, rng: ScalarSource = secureScalar): SigmaProof {
+  return proveSchnorr(POK_DOMAIN, x, X, ctx, rng);
+}
+
+export function verifyPok(proof: SigmaProof, X: Point, ctx: Uint8Array): boolean {
+  return verifySchnorr(POK_DOMAIN, proof, X, ctx);
 }

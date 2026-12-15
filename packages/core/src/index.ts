@@ -5,3 +5,5 @@ export * from "./threshold.js";
 export * from "./delivery.js";
 export * from "./open.js";
 export * from "./serialize.js";
+export * from "./wire.js";
+export * from "./sealing.js";

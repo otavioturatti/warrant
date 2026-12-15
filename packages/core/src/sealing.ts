@@ -1,0 +1,94 @@
+/**
+ * Sealed boxes for guardians and authorities (X25519, HKDF-SHA256,
+ * ChaCha20-Poly1305), used for the DKG round-2 shares and for the scope and
+ * delivery envelopes that the Warrant contract stores as opaque bytes.
+ *
+ *   box = ephemeral public key (32) || nonce (12) || ciphertext || tag (16)
+ *   key = HKDF-SHA256(ikm = X25519(ephemeral, recipient), salt = eph_pub || recipient_pub, info)
+ *   AAD = info
+ *
+ * `info` binds a box to where it belongs (contract, epoch, dealer, recipient,
+ * warrant): a box moved elsewhere does not open.
+ *
+ * Envelope (one payload, several recipients):
+ *   u8(version = 1) || u8(count) || count x box(data key, 92 bytes) || nonce (12) || payload ciphertext || tag (16)
+ * The data key is fresh per envelope; slot k is the k-th recipient given to `sealEnvelope`.
+ *
+ * Not here yet: the drand time-lock copy for sunsets (planned in desenho 3.3).
+ */
+
+import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
+
+import { x25519 } from "@noble/curves/ed25519";
+
+import { concat } from "./wire.js";
+
+const TAG = 16;
+const NONCE = 12;
+const BOX_OVERHEAD = 32 + NONCE + TAG;
+export const ENVELOPE_VERSION = 1;
+
+export interface X25519Keypair {
+  secret: Uint8Array;
+  publicKey: Uint8Array;
+}
+
+export function x25519Keypair(secret: Uint8Array = x25519.utils.randomPrivateKey()): X25519Keypair {
+  return { secret, publicKey: x25519.getPublicKey(secret) };
+}
+
+function aead(key: Uint8Array, nonce: Uint8Array, plaintext: Uint8Array, aad: Uint8Array): Uint8Array {
+  const c = createCipheriv("chacha20-poly1305", key, nonce, { authTagLength: TAG });
+  c.setAAD(aad, { plaintextLength: plaintext.length });
+  return concat(c.update(plaintext), c.final(), c.getAuthTag());
+}
+
+function unaead(key: Uint8Array, nonce: Uint8Array, sealed: Uint8Array, aad: Uint8Array): Uint8Array {
+  if (sealed.length < TAG) throw new Error("sealed data too short");
+  const d = createDecipheriv("chacha20-poly1305", key, nonce, { authTagLength: TAG });
+  d.setAAD(aad, { plaintextLength: sealed.length - TAG });
+  d.setAuthTag(sealed.subarray(sealed.length - TAG));
+  return concat(d.update(sealed.subarray(0, sealed.length - TAG)), d.final());
+}
+
+function boxKey(shared: Uint8Array, ephPub: Uint8Array, recipientPub: Uint8Array, info: Uint8Array): Uint8Array {
+  return new Uint8Array(hkdfSync("sha256", shared, concat(ephPub, recipientPub), info, 32));
+}
+
+/** Seal `plaintext` so that only the holder of `recipientPub`'s secret opens it. */
+export function sealTo(recipientPub: Uint8Array, plaintext: Uint8Array, info: Uint8Array): Uint8Array {
+  const eph = x25519Keypair();
+  const key = boxKey(x25519.getSharedSecret(eph.secret, recipientPub), eph.publicKey, recipientPub, info);
+  const nonce = new Uint8Array(randomBytes(NONCE));
+  return concat(eph.publicKey, nonce, aead(key, nonce, plaintext, info));
+}
+
+/** Throws if the box was not sealed to this key or with this info. */
+export function openSealed(me: X25519Keypair, box: Uint8Array, info: Uint8Array): Uint8Array {
+  if (box.length < BOX_OVERHEAD) throw new Error("box too short");
+  const ephPub = box.subarray(0, 32);
+  const nonce = box.subarray(32, 32 + NONCE);
+  const key = boxKey(x25519.getSharedSecret(me.secret, ephPub), ephPub, me.publicKey, info);
+  return unaead(key, nonce, box.subarray(32 + NONCE), info);
+}
+
+/** One payload for several recipients (at most 255). */
+export function sealEnvelope(recipients: readonly Uint8Array[], payload: Uint8Array, info: Uint8Array): Uint8Array {
+  if (recipients.length === 0 || recipients.length > 255) throw new Error("1 to 255 recipients");
+  const dataKey = new Uint8Array(randomBytes(32));
+  const boxes = recipients.map((r) => sealTo(r, dataKey, info));
+  const nonce = new Uint8Array(randomBytes(NONCE));
+  return concat(Uint8Array.of(ENVELOPE_VERSION, recipients.length), ...boxes, nonce, aead(dataKey, nonce, payload, info));
+}
+
+/** Opens slot `slot` of an envelope with this recipient's key. */
+export function openEnvelope(me: X25519Keypair, slot: number, envelope: Uint8Array, info: Uint8Array): Uint8Array {
+  if (envelope[0] !== ENVELOPE_VERSION) throw new Error(`unknown envelope version ${envelope[0]}`);
+  const count = envelope[1]!;
+  if (!Number.isInteger(slot) || slot < 0 || slot >= count) throw new Error(`no slot ${slot} in an envelope of ${count}`);
+  const boxLen = BOX_OVERHEAD + 32;
+  const at = 2 + slot * boxLen;
+  const dataKey = openSealed(me, envelope.subarray(at, at + boxLen), info);
+  const body = 2 + count * boxLen;
+  return unaead(dataKey, envelope.subarray(body, body + NONCE), envelope.subarray(body + NONCE), info);
+}
