@@ -119,6 +119,9 @@ async function cmdInit(label: string | undefined, lang: Lang): Promise<void> {
   say(bold(r.card));
   say("");
   say(pt ? "Este cartão é público: mande ao Otávio. Não mande nada da pasta .warrant." : "This card is public: send it to Otavio. Never send anything from ~/.warrant.");
+  if (!r.identity.label) {
+    say(pt ? 'Sem nome no cartão (opcional): npm run guardian -- init --label "seu nome ou apelido", ou mande o nome junto com o cartão.' : 'No label on the card (optional): npm run guardian -- init --label "your name or nickname", or send the name with the card.');
+  }
 }
 
 /** One aligned "label: value" line of status or review. */
