@@ -448,5 +448,35 @@
     "writeBytes": 420,
     "latencyMs": 5132,
     "at": "2026-12-15T17:47:24.843Z"
+  },
+  {
+    "label": "upload warrant (with check_delivery)",
+    "hash": "cf92d700052e5c6a84db3b2411895afeb3afa8665df5093c605a76563c250ae6",
+    "ledger": 6266730,
+    "feeCharged": "49810474",
+    "instructions": 15351663,
+    "writeBytes": 17044,
+    "latencyMs": 6592,
+    "at": "2026-12-15T17:55:05.069Z"
+  },
+  {
+    "label": "deploy stateless warrant instance for proof-check costs",
+    "hash": "dcaedb201529c407f12f5b0dab3f8ebe934925a717df79035cf0157a0535f960",
+    "ledger": 6266731,
+    "feeCharged": "148198",
+    "instructions": 1118716,
+    "writeBytes": 396,
+    "latencyMs": 4011,
+    "at": "2026-12-15T17:55:09.128Z"
+  },
+  {
+    "label": "check_dleq (valid, clear partial)",
+    "hash": "37859b74220c2690d55f0d800adec16ded51dd582d8f0e6d9426dba10401e357",
+    "ledger": 6266732,
+    "feeCharged": "82774",
+    "instructions": 268701027,
+    "writeBytes": 0,
+    "latencyMs": 6351,
+    "at": "2026-12-15T17:55:15.482Z"
   }
 ]

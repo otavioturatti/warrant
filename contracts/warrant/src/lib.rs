@@ -36,6 +36,7 @@ const N_BE: [u8; 32] = [
 ];
 
 pub const DLEQ_DOMAIN: &[u8] = b"WARRANT_DLEQ_V1";
+pub const DELIVERY_DOMAIN: &[u8] = b"WARRANT_DELIVERY_V1";
 const THRESHOLD: u32 = 2;
 const TTL_THRESHOLD: u32 = 100_000;
 const TTL_EXTEND: u32 = 500_000;
@@ -165,37 +166,81 @@ fn point(e: &Env, c: &Curve, p: &BytesN<64>) -> Affine {
     c.decode(p).unwrap_or_else(|| panic_with_error!(e, Error::InvalidPoint))
 }
 
+/// 128-bit Fiat-Shamir challenge, byte-compatible with `challenge` in packages/core/src/proofs.ts.
+fn challenge(e: &Env, domain: &[u8], ctx: &Bytes, points: &[&BytesN<64>]) -> [u8; 16] {
+    let mut t = Bytes::new(e);
+    t.extend_from_array(&(domain.len() as u32).to_be_bytes());
+    t.extend_from_slice(domain);
+    t.extend_from_array(&ctx.len().to_be_bytes());
+    t.append(ctx);
+    for p in points {
+        t.extend_from_array(&p.to_array());
+    }
+    let digest = e.crypto().sha256(&t).to_array();
+    let mut c = [0u8; 16];
+    c.copy_from_slice(&digest[..16]);
+    c
+}
+
+fn split<const L: usize>(b: &[u8], from: usize) -> [u8; L] {
+    let mut out = [0u8; L];
+    out.copy_from_slice(&b[from..from + L]);
+    out
+}
+
 /// Chaum-Pedersen check, byte-compatible with `verifyDleq` in packages/core:
 /// log_H(K_i) == log_{R_e}(D), proof = c (16 bytes) || z (32 bytes).
 pub fn verify_dleq(e: &Env, k_i: &BytesN<64>, r_e: &BytesN<64>, d: &BytesN<64>, ctx: &Bytes, proof: &BytesN<48>) -> bool {
     let c = Curve::new(e);
     let pb = proof.to_array();
-    let mut c_bytes = [0u8; 16];
-    c_bytes.copy_from_slice(&pb[..16]);
-    let mut z = [0u8; 32];
-    z.copy_from_slice(&pb[16..]);
+    let c_bytes: [u8; 16] = split(&pb, 0);
+    let z: [u8; 32] = split(&pb, 16);
     if z >= N_BE {
         return false;
     }
     let (Some(ki), Some(re), Some(dp)) = (c.decode(k_i), c.decode(r_e), c.decode(d)) else {
         return false;
     };
-    let h = c.decode(&BytesN::from_array(e, &H_BYTES)).unwrap();
+    let h_bytes = BytesN::from_array(e, &H_BYTES);
+    let h = c.decode(&h_bytes).unwrap();
     let ch = u128::from_be_bytes(c_bytes);
     let a1 = c.to_bytes(&c.lin_comb(&z, &h, ch, &ki));
     let a2 = c.to_bytes(&c.lin_comb(&z, &re, ch, &dp));
+    challenge(e, DLEQ_DOMAIN, ctx, &[&h_bytes, k_i, r_e, d, &a1, &a2]) == c_bytes
+}
 
-    let mut t = Bytes::new(e);
-    t.extend_from_array(&(DLEQ_DOMAIN.len() as u32).to_be_bytes());
-    t.extend_from_slice(DLEQ_DOMAIN);
-    t.extend_from_array(&ctx.len().to_be_bytes());
-    t.append(ctx);
-    t.extend_from_array(&H_BYTES);
-    for p in [k_i, r_e, d, &a1, &a2] {
-        t.extend_from_array(&p.to_array());
+/// Encrypted-delivery check, byte-compatible with `verifyDelivery` in
+/// packages/core/src/delivery.ts: U = t·H, V = k_i·R_e + t·A, K_i = k_i·H.
+/// `ctx` already ends with be32(guardian index). proof = c (16) || z1 (32) || z2 (32).
+#[allow(clippy::too_many_arguments)]
+pub fn verify_delivery(
+    e: &Env,
+    k_i: &BytesN<64>,
+    r_e: &BytesN<64>,
+    a: &BytesN<64>,
+    u: &BytesN<64>,
+    v: &BytesN<64>,
+    ctx: &Bytes,
+    proof: &BytesN<80>,
+) -> bool {
+    let c = Curve::new(e);
+    let pb = proof.to_array();
+    let c_bytes: [u8; 16] = split(&pb, 0);
+    let z1: [u8; 32] = split(&pb, 16);
+    let z2: [u8; 32] = split(&pb, 48);
+    if z1 >= N_BE || z2 >= N_BE {
+        return false;
     }
-    let digest = e.crypto().sha256(&t).to_array();
-    digest[..16] == c_bytes
+    let (Some(ki), Some(re), Some(ap), Some(up), Some(vp)) = (c.decode(k_i), c.decode(r_e), c.decode(a), c.decode(u), c.decode(v)) else {
+        return false;
+    };
+    let h_bytes = BytesN::from_array(e, &H_BYTES);
+    let h = c.decode(&h_bytes).unwrap();
+    let ch = u128::from_be_bytes(c_bytes);
+    let t1 = c.to_bytes(&c.lin_comb(&z1, &h, ch, &ki));
+    let t2 = c.to_bytes(&c.lin_comb(&z2, &h, ch, &up));
+    let t3 = c.to_bytes(&c.lin_comb3(&z1, &re, &z2, &ap, ch, &vp));
+    challenge(e, DELIVERY_DOMAIN, ctx, &[&h_bytes, k_i, u, v, r_e, a, &t1, &t2, &t3]) == c_bytes
 }
 
 #[contract]
@@ -357,6 +402,13 @@ impl WarrantContract {
     /// Bench entry point: check a DLEQ proof without any state.
     pub fn check_dleq(e: Env, k_i: BytesN<64>, r_e: BytesN<64>, d: BytesN<64>, ctx: Bytes, proof: BytesN<48>) -> bool {
         verify_dleq(&e, &k_i, &r_e, &d, &ctx, &proof)
+    }
+
+    /// Check an encrypted delivery proof without any state (cost measurement and
+    /// the building block for an on-chain `deliver` that never sees D_i in the clear).
+    #[allow(clippy::too_many_arguments)]
+    pub fn check_delivery(e: Env, k_i: BytesN<64>, r_e: BytesN<64>, a: BytesN<64>, u: BytesN<64>, v: BytesN<64>, ctx: Bytes, proof: BytesN<80>) -> bool {
+        verify_delivery(&e, &k_i, &r_e, &a, &u, &v, &ctx, &proof)
     }
 
     /// Bench entry point: 256-bit k·P with the Jacobian arithmetic.

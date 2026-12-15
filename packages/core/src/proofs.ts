@@ -77,7 +77,8 @@ function wellFormed(p: SigmaProof): boolean {
   return p.c >= 0n && p.c < TWO_128 && p.z >= 0n && p.z < N;
 }
 
-function usable(p: Point): boolean {
+/** On the curve, canonical and not the identity. */
+export function isUsablePoint(p: Point): boolean {
   try {
     p.assertValidity();
   } catch {
@@ -106,7 +107,7 @@ export function proveDleq(
 /** Check a DLEQ proof. Never throws on bad input: returns false. */
 export function verifyDleq(proof: SigmaProof, g1: Point, h1: Point, g2: Point, h2: Point, ctx: Uint8Array): boolean {
   if (!wellFormed(proof)) return false;
-  if (![g1, h1, g2, h2].every(usable)) return false;
+  if (![g1, h1, g2, h2].every(isUsablePoint)) return false;
   const a1 = mul(proof.z, g1).subtract(mul(proof.c, h1));
   const a2 = mul(proof.z, g2).subtract(mul(proof.c, h2));
   return challenge(DLEQ_DOMAIN, ctx, [g1, h1, g2, h2, a1, a2]) === proof.c;
@@ -121,7 +122,7 @@ export function provePok(x: bigint, X: Point, ctx: Uint8Array, rng: ScalarSource
 }
 
 export function verifyPok(proof: SigmaProof, X: Point, ctx: Uint8Array): boolean {
-  if (!wellFormed(proof) || !usable(X)) return false;
+  if (!wellFormed(proof) || !isUsablePoint(X)) return false;
   const T = mul(proof.z, H).subtract(mul(proof.c, X));
   return challenge(POK_DOMAIN, ctx, [H, X, T]) === proof.c;
 }

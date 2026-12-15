@@ -208,4 +208,35 @@ impl<'a> Curve<'a> {
         }
         acc
     }
+
+    /// z1·P1 + z2·P2 − c·Q in one pass (Shamir's trick over a table of the 7 combinations).
+    pub fn lin_comb3(&self, z1: &[u8; 32], p1: &Affine, z2: &[u8; 32], p2: &Affine, c: u128, q: &Affine) -> Jacobian {
+        let nq = self.neg(q);
+        let j1 = self.lift(p1);
+        let p12 = self.add_affine(&j1, p2);
+        // index = (bit of z1) << 2 | (bit of z2) << 1 | (bit of c)
+        let table: [Option<Affine>; 8] = [
+            None,
+            Some(nq.clone()),
+            Some(p2.clone()),
+            self.to_affine(&self.add_affine(&self.lift(p2), &nq)),
+            Some(p1.clone()),
+            self.to_affine(&self.add_affine(&j1, &nq)),
+            self.to_affine(&p12),
+            self.to_affine(&self.add_affine(&p12, &nq)),
+        ];
+        let cb = c.to_be_bytes();
+        let mut acc = self.infinity();
+        for i in 0..32 {
+            let cbyte = if i >= 16 { cb[i - 16] } else { 0 };
+            for bit in (0..8).rev() {
+                acc = self.double(&acc);
+                let idx = (((z1[i] >> bit) & 1) << 2) | (((z2[i] >> bit) & 1) << 1) | ((cbyte >> bit) & 1);
+                if let Some(t) = &table[idx as usize] {
+                    acc = self.add_affine(&acc, t);
+                }
+            }
+        }
+        acc
+    }
 }

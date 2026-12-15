@@ -15,6 +15,7 @@ mod registry {
 }
 
 const DLEQ: &str = include_str!("../../../packages/core/test/vectors/dleq-v1.json");
+const DELIVERY: &str = include_str!("../../../packages/core/test/vectors/delivery-v1.json");
 const QUORUM: &str = include_str!("../../../packages/core/test/vectors/testnet-quorum-key-id0.json");
 
 fn hx<const L: usize>(e: &Env, s: &str) -> BytesN<L> {
@@ -136,4 +137,30 @@ fn warrant_sets_the_registry_key_and_checks_real_partials() {
     c.deliver(&w, &g[1], &ev_ctx, &r_e, &d2, &p2);
     assert_eq!(c.try_deliver(&w, &g[1], &ev_ctx, &r_e, &d2, &p2).unwrap_err(), ce(Error::AlreadyDelivered));
     assert_eq!(c.warrant(&w).delivered, Vec::from_array(&e, [1u32, 2]));
+}
+
+#[test]
+fn encrypted_delivery_agrees_with_the_typescript_vectors() {
+    let v: serde_json::Value = serde_json::from_str(DELIVERY).unwrap();
+    let e = Env::default();
+    let reg = Address::generate(&e);
+    let gs = Vec::from_array(&e, [Address::generate(&e), Address::generate(&e), Address::generate(&e)]);
+    let id = e.register(WarrantContract, (reg, 0u32, gs));
+    let c = WarrantContractClient::new(&e, &id);
+    for case in v["cases"].as_array().unwrap() {
+        let mut ctx = Bytes::from_slice(&e, &hex::decode(case["ctx"].as_str().unwrap()).unwrap());
+        ctx.extend_from_array(&(case["index"].as_u64().unwrap() as u32).to_be_bytes());
+        reset(&e);
+        let ok = c.check_delivery(
+            &hx::<64>(&e, case["Ki"].as_str().unwrap()),
+            &hx::<64>(&e, case["rE"].as_str().unwrap()),
+            &hx::<64>(&e, case["A"].as_str().unwrap()),
+            &hx::<64>(&e, case["U"].as_str().unwrap()),
+            &hx::<64>(&e, case["V"].as_str().unwrap()),
+            &ctx,
+            &hx::<80>(&e, case["proof"].as_str().unwrap()),
+        );
+        assert_eq!(ok, case["valid"].as_bool().unwrap(), "{}", case["name"]);
+        println!("check_delivery [{}]: {} instructions (native test build)", case["name"], cpu(&e));
+    }
 }

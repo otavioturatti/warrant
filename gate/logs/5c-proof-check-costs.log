@@ -1,0 +1,14 @@
+
+# 5c-proof-check-costs, started 2026-12-15T17:54:58.138Z
+2026-12-15T17:55:05Z  upload warrant (with check_delivery): tx cf92d700052e5c6a84db3b2411895afeb3afa8665df5093c605a76563c250ae6 ledger 6266730, 15,351,663 instructions, fee 49810474 stroops, 6592 ms
+2026-12-15T17:55:05Z    https://stellar.expert/explorer/testnet/tx/cf92d700052e5c6a84db3b2411895afeb3afa8665df5093c605a76563c250ae6
+2026-12-15T17:55:09Z  deploy stateless warrant instance for proof-check costs: tx dcaedb201529c407f12f5b0dab3f8ebe934925a717df79035cf0157a0535f960 ledger 6266731, 1,118,716 instructions, fee 148198 stroops, 4011 ms
+2026-12-15T17:55:09Z    https://stellar.expert/explorer/testnet/tx/dcaedb201529c407f12f5b0dab3f8ebe934925a717df79035cf0157a0535f960
+2026-12-15T17:55:09Z  instance CA3GHMIO2ZXWSPHYXCSAW5KX27WZYAFWIAOIWCFDKG62ZFFLZH42UXUH https://stellar.expert/explorer/testnet/contract/CA3GHMIO2ZXWSPHYXCSAW5KX27WZYAFWIAOIWCFDKG62ZFFLZH42UXUH
+2026-12-15T17:55:15Z  check_dleq (valid, clear partial): tx 37859b74220c2690d55f0d800adec16ded51dd582d8f0e6d9426dba10401e357 ledger 6266732, 268,701,027 instructions, fee 82774 stroops, 6351 ms
+2026-12-15T17:55:15Z    https://stellar.expert/explorer/testnet/tx/37859b74220c2690d55f0d800adec16ded51dd582d8f0e6d9426dba10401e357
+2026-12-15T17:55:15Z    returned true
+2026-12-15T17:55:16Z  check_delivery did not go through: check_delivery (valid, encrypted partial): send failed "AAAAAAACAGL////vAAAAAA=="
+
+# 5c-proof-check-costs, started 2026-12-15T17:55:28.531Z
+2026-12-15T17:55:29Z  simulation of check_delivery (valid): returned true, declared instructions 412,693,039 (network limit per transaction 400,000,000; the send above was refused with txSOROBAN_INVALID)
