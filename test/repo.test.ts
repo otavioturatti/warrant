@@ -263,3 +263,57 @@ test("ci_runs_every_check", () => {
   assert.match(coverage, /--test-coverage-lines=\d+/);
 });
 
+/** The guides already sent to the guardians (guardioes/*.md, *.txt) use exactly these commands. */
+const GUIDE_REPO = "https://github.com/otavioturatti/warrant.git";
+const GUIDE_COMMANDS = [
+  `git clone ${GUIDE_REPO}`,
+  "cd warrant",
+  "cd ~/warrant",
+  "git pull",
+  "npm ci",
+  "npm run guardian -- init --label",
+  "npm run guardian -- init",
+  "npm run guardian -- status",
+  "npm run guardian -- next --wait 15m",
+  "npm run guardian -- review <warrantId>",
+  "npm run guardian -- approve <warrantId>",
+  "npm run guardian -- reject <warrantId>",
+  "npm run guardian -- next",
+  "npm run guardian -- --help",
+  "npm.cmd",
+];
+
+test("readme_guardian_commands_match_the_guides", () => {
+  const readme = read("README.md");
+  for (const c of GUIDE_COMMANDS) assert.ok(readme.includes(c), `README.md must show: ${c}`);
+  assert.match(readme, /^npm run guardian$/m, "README.md must show the bare `npm run guardian`");
+  for (const m of readme.matchAll(/git clone (\S+)/g)) assert.equal(m[1], GUIDE_REPO, "every clone line must use the guides' URL");
+  assert.match(readme, /^## Guardians$/m);
+  for (const seat of ["Guardian 1", "Guardian 2", "Guardian 3"]) assert.ok(readme.includes(`| ${seat} |`), `README.md needs a row for ${seat}`);
+});
+
+test("readme_claims_stay_within_the_evidence", () => {
+  // Markdown wraps lines: compare phrases with whitespace collapsed.
+  const readme = read("README.md").replace(/\s+/g, " ");
+  for (const s of [
+    "SDF's meeting notes summarize Alex Voto's view",
+    "the only public mainnet deployment we found",
+    "In construction",
+    "Not provable from outside",
+  ]) {
+    assert.ok(readme.includes(s), `README.md must say: ${s}`);
+  }
+  for (const s of [
+    "the only confidential token on stellar mainnet",
+    "first threshold decryption on stellar",
+    "custodians do not decrypt",
+    "nobody can hold back the trail",
+    "every delivery is proved on chain",
+  ]) {
+    assert.ok(!readme.toLowerCase().includes(s), `README.md must not say: ${s}`);
+  }
+  for (const name of ["CipherProtocol", "IPTF", "Fairblock", "Sealmarket", "Obiba Confidential"]) {
+    assert.ok(readme.includes(name), `prior art must name ${name}`);
+  }
+  assert.ok(assertCitesOnlyRecordedData("README.md") >= 15);
+});
