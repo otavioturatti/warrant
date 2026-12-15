@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { test } from "node:test";
 
 import { parseCard } from "@warrant/chain";
@@ -13,7 +13,7 @@ const posix = process.platform !== "win32";
 const fresh = () => join(mkdtempSync(join(tmpdir(), "warrant-home-")), "home");
 
 test("home: WARRANT_HOME wins, otherwise ~/.warrant", () => {
-  assert.equal(warrantHome({ WARRANT_HOME: "/tmp/x" }), "/tmp/x");
+  assert.equal(warrantHome({ WARRANT_HOME: "/tmp/x" }), resolve("/tmp/x")); // a drive path on Windows
   assert.equal(warrantHome({}), join(homedir(), ".warrant"));
 });
 

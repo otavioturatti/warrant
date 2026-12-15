@@ -121,14 +121,17 @@ async function cmdInit(label: string | undefined, lang: Lang): Promise<void> {
   say(pt ? "Este cartão é público: mande ao Otávio. Não mande nada da pasta .warrant." : "This card is public: send it to Otavio. Never send anything from ~/.warrant.");
 }
 
+/** One aligned "label: value" line of status or review. */
+const row = (label: string, value: string, width = 15) => say(`  ${`${label}:`.padEnd(width)}${value}`);
+
 function printStatusHeader(s: Session, lang: Lang): void {
   const pt = lang === "pt";
   say(bold(pt ? "Warrant: guardião (testnet)" : "Warrant guardian (testnet)"));
-  say(`  ${pt ? "pasta" : "home"}:      ${s.home}`);
-  say(`  ${pt ? "endereço" : "address"}:   ${s.identity.address}${s.identity.label ? ` (${s.identity.label})` : ""}`);
-  say(`  ${pt ? "instância" : "instance"}:  ${s.instance.contract} ${dim(`(${s.instance.source})`)}`);
-  say(`              ${explorerContract(s.instance.contract)}`);
-  say(`  ${pt ? "você é" : "you are"}:    ${pt ? `guardião ${s.ctx.index} de 3` : `guardian ${s.ctx.index} of 3`}, auditor id ${s.instance.auditorId}`);
+  row(pt ? "pasta" : "home", s.home);
+  row(pt ? "endereço" : "address", `${s.identity.address}${s.identity.label ? ` (${s.identity.label})` : ""}`);
+  row(pt ? "instância" : "instance", `${s.instance.contract} ${dim(`(${s.instance.source})`)}`);
+  say(`  ${" ".repeat(15)}${explorerContract(s.instance.contract)}`);
+  row(pt ? "você é" : "you are", `${pt ? `guardião ${s.ctx.index} de 3` : `guardian ${s.ctx.index} of 3`}, auditor id ${s.instance.auditorId}`);
 }
 
 async function cmdStatus(lang: Lang): Promise<void> {
@@ -147,13 +150,13 @@ async function cmdStatus(lang: Lang): Promise<void> {
   if (r.suspended) say(red(pt ? "  SUSPENSO: uma violação sua foi gravada na rede." : "  SUSPENDED: a violation of yours is recorded on chain."));
   const d = r.dkg;
   const stage = d.phase === "Confirmed" ? "done" : "dkg";
-  say(`  ${pt ? "etapa" : "stage"}:      ${stage}`);
-  say(`  dkg:        epoch ${d.epoch}, ${d.phase}; round 1 [${d.posted.join(",")}], round 2 [${d.shared.join(",")}], confirmed [${d.confirmed.join(",")}]`);
+  row(pt ? "etapa" : "stage", stage);
+  row("dkg", `epoch ${d.epoch}, ${d.phase}; round 1 [${d.posted.join(",")}], round 2 [${d.shared.join(",")}], confirmed [${d.confirmed.join(",")}]`);
   if (r.groupKey) {
-    say(`  ${pt ? "chave" : "group key"}:  ${r.groupKey.slice(0, 16)}...${r.groupKey.slice(-8)}, ${pt ? "no registro" : "in registry"}: ${r.inRegistry ? "yes" : "no"}`);
-    say(`  ${pt ? "sua parte" : "your share"}: ${r.shareMatches === null ? red(pt ? "AUSENTE neste computador" : "MISSING on this computer") : r.shareMatches ? green(pt ? "guardada, confere com K_i" : "stored, matches K_i") : red("does NOT match K_i")}`);
+    row(pt ? "chave" : "group key", `${r.groupKey.slice(0, 16)}...${r.groupKey.slice(-8)}, ${pt ? "no registro" : "in registry"}: ${r.inRegistry ? (pt ? "sim" : "yes") : pt ? "não" : "no"}`);
+    row(pt ? "sua parte" : "your share", `${r.shareMatches === null ? red(pt ? "AUSENTE neste computador" : "MISSING on this computer") : r.shareMatches ? green(pt ? "guardada, confere com K_i" : "stored, matches K_i") : red(pt ? "NÃO confere com K_i" : "does NOT match K_i")}`);
   }
-  if (r.warrants.length === 0) say(`  ${pt ? "ordens" : "warrants"}:   ${pt ? "nenhuma ainda" : "none yet"}`);
+  if (r.warrants.length === 0) row(pt ? "ordens" : "warrants", pt ? "nenhuma ainda" : "none yet");
   for (const w of r.warrants) {
     const st = w.status;
     say(
@@ -163,20 +166,24 @@ async function cmdStatus(lang: Lang): Promise<void> {
   }
   const work = r.groupKey ? await warrantWork(s.ctx) : null;
   const next = !r.groupKey ? "npm run guardian -- next --wait 15m" : work && work.decide.length > 0 ? `npm run guardian -- review ${work.decide[0]}` : work && (work.deliver.length || work.publish.length) ? "npm run guardian -- next" : null;
-  if (next) say(`  ${pt ? "próximo passo" : "next step"}: ${next}`);
+  if (next) row(pt ? "próximo passo" : "next step", next);
 }
 
 function printReview(rv: Review, lang: Lang): void {
   const pt = lang === "pt";
   const w = rv.warrant;
+  const pad = " ".repeat(17);
   say(bold(pt ? `Ordem ${rv.id} (estado ${rv.status.state})` : `Warrant ${rv.id} (state ${rv.status.state})`));
-  say(`  ${pt ? "quem pediu" : "authority"}:    ${rv.authority.label ?? (pt ? "(nome não informado no arquivo da instância)" : "(label not in the instance file)")} ${dim(rv.authority.address)}`);
-  say(`  ${pt ? "base legal" : "legal basis"}:   sha256 ${rv.legalBasis.hash}${rv.legalBasis.text ? `\n                 "${rv.legalBasis.text}"` : ""}`);
-  say(`  ${pt ? "escopo" : "scope"}:         ${rv.items === null ? red(pt ? "não abriu" : "did not open") : pt ? `${rv.items.length} transferência(s)` : `${rv.items.length} transfer(s)`}`);
-  say(`  ${pt ? "pedido vence" : "expires"}:       ${when(w.expiresAt, lang)} (${formatDuration(w.expiresAt - rv.now)})`);
-  say(`  ${pt ? "data de aviso" : "notice date"}:   ${when(w.noticeAt, lang)} (${formatDuration(w.noticeAt - rv.now)})`);
-  say(`  sunset:         ${w.sunsetAt === null ? (pt ? "nenhum" : "none") : when(w.sunsetAt, lang)}`);
-  say(`  ${pt ? "votos" : "votes"}:          ${pt ? "aprovações" : "approvals"} [${w.approvals.join(",")}], ${pt ? "recusas" : "rejections"} [${w.rejections.join(",")}]${rv.myVote ? (pt ? ` (você: ${rv.myVote === "approved" ? "aprovou" : "recusou"})` : ` (you ${rv.myVote})`) : ""}`);
+  row(pt ? "quem pediu" : "authority", `${rv.authority.label ?? (pt ? "(nome não informado no arquivo da instância)" : "(label not in the instance file)")} ${dim(rv.authority.address)}`);
+  row(pt ? "base legal" : "legal basis", `sha256 ${rv.legalBasis.hash}${rv.legalBasis.text ? `\n${pad}"${rv.legalBasis.text}"` : ""}`);
+  row(pt ? "escopo" : "scope", rv.items === null ? red(pt ? "não abriu" : "did not open") : pt ? `${rv.items.length} transferência(s)` : `${rv.items.length} transfer(s)`);
+  row(pt ? "pedido vence" : "expires", `${when(w.expiresAt, lang)} (${formatDuration(w.expiresAt - rv.now)})`);
+  row(pt ? "data de aviso" : "notice date", `${when(w.noticeAt, lang)} (${formatDuration(w.noticeAt - rv.now)})`);
+  row("sunset", w.sunsetAt === null ? (pt ? "nenhum" : "none") : when(w.sunsetAt, lang));
+  row(
+    pt ? "votos" : "votes",
+    `${pt ? "aprovações" : "approvals"} [${w.approvals.join(",")}], ${pt ? "recusas" : "rejections"} [${w.rejections.join(",")}]${rv.myVote ? (pt ? ` (você: ${rv.myVote === "approved" ? "aprovou" : "recusou"})` : ` (you ${rv.myVote})`) : ""}`,
+  );
   say(bold(pt ? "  Conferências automáticas:" : "  Automatic checks:"));
   for (const c of rv.checks) say(`    ${okFail(c.ok, lang).padEnd(6)} ${pt ? c.pt : c.en}`);
 }
