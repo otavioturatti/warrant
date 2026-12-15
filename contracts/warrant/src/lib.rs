@@ -70,8 +70,8 @@ enum DataKey {
 // ------------------------------------------------------------------ storage
 
 fn bump_instance(e: &Env) {
-    let max = e.storage().max_ttl();
-    e.storage().instance().extend_ttl(max, max);
+    let to = INSTANCE_TTL.min(e.storage().max_ttl());
+    e.storage().instance().extend_ttl(INSTANCE_TTL_THRESHOLD.min(to), to);
 }
 
 fn iget<V: TryFromVal<Env, Val>>(e: &Env, k: &DataKey) -> Option<V> {

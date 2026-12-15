@@ -74,3 +74,16 @@ fn every_call_requires_the_right_signature() {
     assert_eq!(auths[0].0, k.g[0], "approve is signed by the guardian");
     assert!(matches!(auths[0].1.function, AuthorizedFunction::Contract(_)));
 }
+
+#[test]
+fn storage_ttls_follow_the_policy() {
+    use soroban_sdk::testutils::storage::{Instance as _, Persistent as _};
+    let k = Kit::ready();
+    let id = k.open(&[1], DAY, HOUR, None);
+    let max = k.e.storage().max_ttl();
+    let (instance, warrant) = k.e.as_contract(&k.c.address, || {
+        (k.e.storage().instance().get_ttl(), k.e.storage().persistent().get_ttl(&crate::DataKey::Warrant(id)))
+    });
+    assert_eq!(warrant, max, "trail entries live as long as the network allows");
+    assert_eq!(instance, INSTANCE_TTL.min(max), "the instance and its code stay alive about 30 days past the last write");
+}

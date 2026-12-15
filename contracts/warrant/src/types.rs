@@ -13,6 +13,14 @@ pub const MAX_ITEMS: u32 = 8;
 pub const MAX_ENVELOPE: u32 = 16_384;
 /// Largest encrypted DKG share accepted, in bytes.
 pub const MAX_SHARE_CIPHERTEXT: u32 = 256;
+/// Every write keeps the contract instance (and its wasm) alive at least this
+/// long: about 30 days of 5-second ledgers. Trail entries (persistent storage)
+/// are extended to the network maximum instead. The instance is not extended to
+/// the maximum because that also pays rent for the whole wasm (measured on
+/// testnet: 286 XLM at deployment); operators extend it explicitly when needed.
+pub const INSTANCE_TTL: u32 = 518_400;
+/// The instance is extended only when its TTL falls below this (about 15 days).
+pub const INSTANCE_TTL_THRESHOLD: u32 = 259_200;
 
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
