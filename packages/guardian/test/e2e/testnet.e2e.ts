@@ -21,6 +21,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
@@ -52,10 +53,13 @@ interface TxSeen {
 }
 const txs: TxSeen[] = [];
 
+/** The log is committed: the home folder of whoever ran the test is written as ~. */
+const redact = (s: string) => s.split(homedir()).join("~");
+
 function log(line: string): void {
   const stamped = `${new Date().toISOString().replace(/\.\d{3}Z$/, "Z")}  ${line}`;
   console.log(stamped);
-  appendFileSync(LOG, `${stamped}\n`);
+  appendFileSync(LOG, `${redact(stamped)}\n`);
 }
 
 /** Runs `npm run -s <script> -- <args>` as its own process with its own WARRANT_HOME. */
@@ -75,7 +79,7 @@ function run(script: "guardian" | "authority" | "operator", who: string, args: s
       const lines = out.split("\n");
       out = lines.pop()!;
       for (const l of lines) {
-        appendFileSync(LOG, `    [${who}] ${l}\n`);
+        appendFileSync(LOG, `    [${who}] ${redact(l)}\n`);
         const m = /stellar\.expert\/explorer\/testnet\/tx\/([0-9a-f]{64})/.exec(l);
         if (m) txs.push({ who, what: prev.trim(), hash: m[1]! });
         prev = l;
