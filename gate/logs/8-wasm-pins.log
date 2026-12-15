@@ -12,3 +12,10 @@ OK   warrant-proof-bench: contracts/warrant at 2658744 builds 00180c9a235e9fc74e
 OK   warrant-cycle-1: contracts/warrant at 153b768 builds eef33ea7ccdb876be45b8d78b7cbbb285faf74151ab37109a2f4036fce803039, deployed eef33ea7ccdb876be45b8d78b7cbbb285faf74151ab37109a2f4036fce803039
 OK   warrant-cycle-2: contracts/warrant at a20133f builds 7b53113901c88d7514cd7c92a3801deb8e81164e1bbe68bc0f277072d95eabc2, deployed 7b53113901c88d7514cd7c92a3801deb8e81164e1bbe68bc0f277072d95eabc2
 OK   grumpkin-bench: contracts/grumpkin-bench at 0e548d1 builds b9c4f0fd26f989527c2a30dd63073791d7e674682bb49aeade9c31c1f15c9b51, deployed b9c4f0fd26f989527c2a30dd63073791d7e674682bb49aeade9c31c1f15c9b51
+
+# node scripts/check-wasm-pins.mjs (rebuild from git archive of each pinned commit, stellar-cli 30.0.1, rustc 1.100.1), 2026-12-15T23:00Z, after the history was rewritten to drop a local home path from the logs (commit hashes changed, contract sources did not); compiler progress lines removed
+OK   warrant-skeleton: contracts/warrant at 60c8019 builds d2444136fff4f37c5adcce48010320c2b49e75022ed69bafd9cd13c0cdd69d8b, deployed d2444136fff4f37c5adcce48010320c2b49e75022ed69bafd9cd13c0cdd69d8b
+OK   warrant-proof-bench: contracts/warrant at 2658744 builds 00180c9a235e9fc74ed9d141bdcbf26243a8ac730d95dddb0f9331285cc7bdaa, deployed 00180c9a235e9fc74ed9d141bdcbf26243a8ac730d95dddb0f9331285cc7bdaa
+OK   warrant-cycle-1: contracts/warrant at 153b768 builds eef33ea7ccdb876be45b8d78b7cbbb285faf74151ab37109a2f4036fce803039, deployed eef33ea7ccdb876be45b8d78b7cbbb285faf74151ab37109a2f4036fce803039
+OK   warrant-cycle-2: contracts/warrant at a20133f builds 7b53113901c88d7514cd7c92a3801deb8e81164e1bbe68bc0f277072d95eabc2, deployed 7b53113901c88d7514cd7c92a3801deb8e81164e1bbe68bc0f277072d95eabc2
+OK   grumpkin-bench: contracts/grumpkin-bench at 0e548d1 builds b9c4f0fd26f989527c2a30dd63073791d7e674682bb49aeade9c31c1f15c9b51, deployed b9c4f0fd26f989527c2a30dd63073791d7e674682bb49aeade9c31c1f15c9b51
