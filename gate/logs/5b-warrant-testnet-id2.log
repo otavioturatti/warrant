@@ -1,0 +1,35 @@
+
+# 5b-warrant-testnet-id2, started 2026-12-15T17:46:05.647Z
+2026-12-15T17:46:10Z  friendbot funded GDVZXFUTS6ODSZE4Z32DFO2NUGEZNAXGCYWHPLNGPOEKCAHURJVBMSZI
+2026-12-15T17:46:14Z  friendbot funded GBZXSGMF2PEWDTD67M2XMCBZIPWPOXIGKO6LRD4Y4DGKDEHS4YSL4ZUW
+2026-12-15T17:46:19Z  friendbot funded GBZPLJBNLYUZWVVTSTDXZZWRLQIRBUKNRKDW64VXXGNOJV4PDMCO4NRV
+2026-12-15T17:46:23Z  friendbot funded GDYV2ZLQ6DPMF73VXUH7XFTIP7T5EDA3BENLJKVSTZ5ZBB3BZUMAW6XQ
+2026-12-15T17:46:29Z  upload warrant skeleton (soroban-sdk 30.0.0): tx cf66ac5ecf173a57ff5ba02ef58cc98e84a87629551895ab0171be31e4c959bf ledger 6266627, 13,682,409 instructions, fee 44657510 stroops, 5338 ms
+2026-12-15T17:46:29Z    https://stellar.expert/explorer/testnet/tx/cf66ac5ecf173a57ff5ba02ef58cc98e84a87629551895ab0171be31e4c959bf
+2026-12-15T17:46:34Z  deploy warrant skeleton for auditor id 2: tx 3ee1d6566319bae5b961b8103f1828fb78e1ed293ca182c5c5faffc701eff1ca ledger 6266628, 1,113,028 instructions, fee 148119 stroops, 5163 ms
+2026-12-15T17:46:34Z    https://stellar.expert/explorer/testnet/tx/3ee1d6566319bae5b961b8103f1828fb78e1ed293ca182c5c5faffc701eff1ca
+2026-12-15T17:46:39Z  registry: grant_role(warrant, manager) by the registry admin: tx 979516e481e504d6e93c0a9527f40952f33ddb94bb2cbc3115596da2d61e4b77 ledger 6266629, 866,672 instructions, fee 132463 stroops, 5070 ms
+2026-12-15T17:46:39Z    https://stellar.expert/explorer/testnet/tx/979516e481e504d6e93c0a9527f40952f33ddb94bb2cbc3115596da2d61e4b77
+2026-12-15T17:46:39Z  warrant CDQSZRJLUIHVSVQPTXSKE6BVWEVHGKHPEB5B37NDQFN24EHPIUO4MDYY https://stellar.expert/explorer/testnet/contract/CDQSZRJLUIHVSVQPTXSKE6BVWEVHGKHPEB5B37NDQFN24EHPIUO4MDYY
+2026-12-15T17:46:44Z  warrant: post_dkg by guardian 1: tx b8b63c98f5939d2d1188386fc4404113e1a671b5fd9eecf7655e0be22a7094b4 ledger 6266630, 897,980 instructions, fee 101788 stroops, 5065 ms
+2026-12-15T17:46:44Z    https://stellar.expert/explorer/testnet/tx/b8b63c98f5939d2d1188386fc4404113e1a671b5fd9eecf7655e0be22a7094b4
+2026-12-15T17:46:49Z  warrant: post_dkg by guardian 2: tx 9a5aced099f207cf4694ad33bf16a9b3f2807d6ef955b3429739098b99516072 ledger 6266631, 900,178 instructions, fee 101789 stroops, 5070 ms
+2026-12-15T17:46:49Z    https://stellar.expert/explorer/testnet/tx/9a5aced099f207cf4694ad33bf16a9b3f2807d6ef955b3429739098b99516072
+2026-12-15T17:46:54Z  warrant: post_dkg by guardian 3: tx 4dc780489a008059e5a8d39ba9e3eacb9c2b4852832ae5f57e124076ce08f96e ledger 6266632, 902,376 instructions, fee 101789 stroops, 5060 ms
+2026-12-15T17:46:54Z    https://stellar.expert/explorer/testnet/tx/4dc780489a008059e5a8d39ba9e3eacb9c2b4852832ae5f57e124076ce08f96e
+2026-12-15T17:46:59Z  warrant: finalize_key (K, K_i on chain; contract calls register_key(2) as manager): tx 489991b44e928cb0c052abbdcdde1ef7a4f38301788b5d1311e071884dab57be ledger 6266633, 13,388,965 instructions, fee 834956 stroops, 5087 ms
+2026-12-15T17:46:59Z    https://stellar.expert/explorer/testnet/tx/489991b44e928cb0c052abbdcdde1ef7a4f38301788b5d1311e071884dab57be
+2026-12-15T17:46:59Z    K returned by the contract equals the off-chain group key: true
+2026-12-15T17:47:00Z    registry get_key(2) equals K: true
+2026-12-15T17:47:04Z  warrant: open_warrant by the authority: tx aa88c0bd9a1c912a7539aa642bea24371ed621677fc38791593cc89af47c1424 ledger 6266634, 825,946 instructions, fee 159760 stroops, 3946 ms
+2026-12-15T17:47:04Z    https://stellar.expert/explorer/testnet/tx/aa88c0bd9a1c912a7539aa642bea24371ed621677fc38791593cc89af47c1424
+2026-12-15T17:47:09Z  warrant: approve(1) by guardian 1: tx 2b0682edc7c3bf2fc813d4353af47007af6c3af82e19abb0355fdf856829bf87 ledger 6266635, 812,412 instructions, fee 6827 stroops, 5075 ms
+2026-12-15T17:47:09Z    https://stellar.expert/explorer/testnet/tx/2b0682edc7c3bf2fc813d4353af47007af6c3af82e19abb0355fdf856829bf87
+2026-12-15T17:47:14Z  warrant: approve(1) by guardian 2: tx eded5fd9939a50675d38e58e838d9086198637a26c473bb5d378f8d01cf266ba ledger 6266636, 815,380 instructions, fee 6832 stroops, 5070 ms
+2026-12-15T17:47:14Z    https://stellar.expert/explorer/testnet/tx/eded5fd9939a50675d38e58e838d9086198637a26c473bb5d378f8d01cf266ba
+2026-12-15T17:47:14Z    guardian 2's partial submitted as guardian 1's: refused in simulation (Error(Contract, #11))
+2026-12-15T17:47:19Z  warrant: deliver(1) by guardian 1, DLEQ checked on chain against K_1: tx d3d2bbd618bb5a55ec47fad244f0e930eb98038553c458d3e9028e7db8ca29f7 ledger 6266637, 262,505,989 instructions, fee 87111 stroops, 5159 ms
+2026-12-15T17:47:19Z    https://stellar.expert/explorer/testnet/tx/d3d2bbd618bb5a55ec47fad244f0e930eb98038553c458d3e9028e7db8ca29f7
+2026-12-15T17:47:24Z  warrant: deliver(1) by guardian 2, DLEQ checked on chain against K_2: tx 098a7dbdd919faed8a0cae61be69795307a6b81eb604e5a983acff229f03b8c5 ledger 6266638, 271,546,488 instructions, fee 89827 stroops, 5132 ms
+2026-12-15T17:47:24Z    https://stellar.expert/explorer/testnet/tx/098a7dbdd919faed8a0cae61be69795307a6b81eb604e5a983acff229f03b8c5
+2026-12-15T17:47:25Z    simulation only: mul_256 (Jacobian) costs 112,949,774 instructions (resource estimate)

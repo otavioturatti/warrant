@@ -16,6 +16,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { parseArgs } from "node:util";
 
 import { sha256 } from "@noble/hashes/sha2";
 import { Address, xdr } from "@stellar/stellar-sdk";
@@ -23,12 +24,14 @@ import { Address, xdr } from "@stellar/stellar-sdk";
 import { loadDeployment, saveDeployment } from "./deployment.js";
 import { ROOT, deployContract, explorerContract, friendbot, invoke, keypair, log, openLog, simulateRead, uploadWasm } from "./net.js";
 
-const AUDITOR_ID = 2;
+const { values } = parseArgs({ options: { "auditor-id": { type: "string", default: "2" } } });
+const AUDITOR_ID = Number(values["auditor-id"]);
+const SLOT = `warrant-id${AUDITOR_ID}`;
 const bytes = (h: string | Uint8Array) => xdr.ScVal.scvBytes(typeof h === "string" ? Buffer.from(h, "hex") : Buffer.from(h));
 const addr = (a: string) => new Address(a).toScVal();
 
 async function main(): Promise<void> {
-  openLog("5b-warrant-testnet");
+  openLog(`5b-warrant-testnet-id${AUDITOR_ID}`);
   const dep = loadDeployment();
   if (!dep.registry) throw new Error("run gate:stack first");
   const q = JSON.parse(readFileSync(join(ROOT, "packages/core/test/vectors/testnet-quorum-key-id0.json"), "utf8"));
@@ -37,7 +40,7 @@ async function main(): Promise<void> {
   const authority = keypair("authority");
   for (const k of [deployer, ...guardians, authority]) await friendbot(k.publicKey());
 
-  let warrant = dep["warrant"] as string | undefined;
+  let warrant = dep[SLOT] as string | undefined;
   if (!warrant) {
     const wasm = readFileSync(join(ROOT, "contracts/warrant/target/wasm32v1-none/release/warrant.wasm"));
     const hash = await uploadWasm("upload warrant skeleton (soroban-sdk 30.0.0)", deployer, wasm);
@@ -46,7 +49,7 @@ async function main(): Promise<void> {
       xdr.ScVal.scvU32(AUDITOR_ID),
       xdr.ScVal.scvVec(guardians.map((g) => addr(g.publicKey()))),
     ]);
-    dep["warrant"] = warrant;
+    dep[SLOT] = warrant;
     saveDeployment(dep);
     await invoke("registry: grant_role(warrant, manager) by the registry admin", deployer, dep.registry, "grant_role", [
       addr(warrant),

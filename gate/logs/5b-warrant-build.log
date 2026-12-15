@@ -1,0 +1,21 @@
+ℹ️  CARGO_BUILD_RUSTFLAGS=--remap-path-prefix=~/.cargo/registry/src= SOROBAN_SDK_BUILD_SYSTEM_SUPPORTS_SPEC_SHAKING_V2=1 STELLAR_CLI_VERSION=30.0.1 cargo rustc --manifest-path=Cargo.toml --crate-type=cdylib --target=wasm32v1-none --release
+   Compiling warrant v0.0.1 (~/warrant/contracts/warrant)
+    Finished `release` profile [optimized] target(s) in 1.03s
+ℹ️  Build Summary:
+    Wasm File: target/wasm32v1-none/release/warrant.wasm (14958 bytes optimized (original size was 17592 bytes))
+    Wasm Hash: d2444136fff4f37c5adcce48010320c2b49e75022ed69bafd9cd13c0cdd69d8b
+    Wasm Size: 14958 bytes optimized (original size was 17592 bytes)
+    Exported Functions: 10 found
+      • __constructor
+      • approve
+      • check_dleq
+      • deliver
+      • finalize_key
+      • keys
+      • mul_256
+      • open_warrant
+      • post_dkg
+      • warrant
+✅ Build Complete
+
+EXIT=0

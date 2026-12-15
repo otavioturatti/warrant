@@ -1,0 +1,32 @@
+   Compiling warrant v0.0.1 (~/warrant/contracts/warrant)
+    Finished `release` profile [optimized] target(s) in 31.57s
+     Running unittests src/lib.rs (target/release/build/warrant/5063a530292303d3/out/warrant-5063a530292303d3)
+
+running 2 tests
+test test::dleq_and_mul_agree_with_the_typescript_vectors ... mul_256 (Jacobian): 70602060 instructions (native test build)
+mul_256 (Jacobian): 66247227 instructions (native test build)
+mul_256 (Jacobian): 34532552 instructions (native test build)
+mul_256 (Jacobian): 70602060 instructions (native test build)
+check_dleq ["valid"]: 157793417 instructions (native test build)
+check_dleq ["D + H"]: 157793417 instructions (native test build)
+check_dleq ["other K_i"]: 157793417 instructions (native test build)
+check_dleq ["other ctx (guardian 3)"]: 157793417 instructions (native test build)
+check_dleq ["flipped challenge bit"]: 157793417 instructions (native test build)
+check_dleq ["flipped response bit"]: 157378671 instructions (native test build)
+check_dleq ["z >= n"]: 24392 instructions (native test build)
+Writing test snapshot file for test "test::dleq_and_mul_agree_with_the_typescript_vectors" to "test_snapshots/test/dleq_and_mul_agree_with_the_typescript_vectors.1.json".
+ok
+test test::warrant_sets_the_registry_key_and_checks_real_partials ... post_dkg: 185157 instructions
+post_dkg: 188354 instructions
+post_dkg: 188996 instructions
+finalize_key (K, K_1..K_3, register_key in the OZ registry): 7453856 instructions
+open_warrant: 175213 instructions
+approve: 162277 instructions
+approve: 164066 instructions
+deliver (on-chain DLEQ check against K_1): 154136169 instructions
+Writing test snapshot file for test "test::warrant_sets_the_registry_key_and_checks_real_partials" to "test_snapshots/test/warrant_sets_the_registry_key_and_checks_real_partials.1.json".
+ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
+
+EXIT=0

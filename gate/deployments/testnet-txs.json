@@ -328,5 +328,125 @@
     "writeBytes": 1136,
     "latencyMs": 5623,
     "at": "2026-12-15T17:39:56.755Z"
+  },
+  {
+    "label": "upload warrant skeleton (soroban-sdk 30.0.0)",
+    "hash": "cf66ac5ecf173a57ff5ba02ef58cc98e84a87629551895ab0171be31e4c959bf",
+    "ledger": 6266627,
+    "feeCharged": "44657510",
+    "instructions": 13682409,
+    "writeBytes": 15060,
+    "latencyMs": 5338,
+    "at": "2026-12-15T17:46:29.274Z"
+  },
+  {
+    "label": "deploy warrant skeleton for auditor id 2",
+    "hash": "3ee1d6566319bae5b961b8103f1828fb78e1ed293ca182c5c5faffc701eff1ca",
+    "ledger": 6266628,
+    "feeCharged": "148119",
+    "instructions": 1113028,
+    "writeBytes": 396,
+    "latencyMs": 5163,
+    "at": "2026-12-15T17:46:34.455Z"
+  },
+  {
+    "label": "registry: grant_role(warrant, manager) by the registry admin",
+    "hash": "979516e481e504d6e93c0a9527f40952f33ddb94bb2cbc3115596da2d61e4b77",
+    "ledger": 6266629,
+    "feeCharged": "132463",
+    "instructions": 866672,
+    "writeBytes": 460,
+    "latencyMs": 5070,
+    "at": "2026-12-15T17:46:39.527Z"
+  },
+  {
+    "label": "warrant: post_dkg by guardian 1",
+    "hash": "b8b63c98f5939d2d1188386fc4404113e1a671b5fd9eecf7655e0be22a7094b4",
+    "ledger": 6266630,
+    "feeCharged": "101788",
+    "instructions": 897980,
+    "writeBytes": 268,
+    "latencyMs": 5065,
+    "at": "2026-12-15T17:46:44.594Z"
+  },
+  {
+    "label": "warrant: post_dkg by guardian 2",
+    "hash": "9a5aced099f207cf4694ad33bf16a9b3f2807d6ef955b3429739098b99516072",
+    "ledger": 6266631,
+    "feeCharged": "101789",
+    "instructions": 900178,
+    "writeBytes": 268,
+    "latencyMs": 5070,
+    "at": "2026-12-15T17:46:49.665Z"
+  },
+  {
+    "label": "warrant: post_dkg by guardian 3",
+    "hash": "4dc780489a008059e5a8d39ba9e3eacb9c2b4852832ae5f57e124076ce08f96e",
+    "ledger": 6266632,
+    "feeCharged": "101789",
+    "instructions": 902376,
+    "writeBytes": 268,
+    "latencyMs": 5060,
+    "at": "2026-12-15T17:46:54.726Z"
+  },
+  {
+    "label": "warrant: finalize_key (K, K_i on chain; contract calls register_key(2) as manager)",
+    "hash": "489991b44e928cb0c052abbdcdde1ef7a4f38301788b5d1311e071884dab57be",
+    "ledger": 6266633,
+    "feeCharged": "834956",
+    "instructions": 13388965,
+    "writeBytes": 928,
+    "latencyMs": 5087,
+    "at": "2026-12-15T17:46:59.815Z"
+  },
+  {
+    "label": "warrant: open_warrant by the authority",
+    "hash": "aa88c0bd9a1c912a7539aa642bea24371ed621677fc38791593cc89af47c1424",
+    "ledger": 6266634,
+    "feeCharged": "159760",
+    "instructions": 825946,
+    "writeBytes": 1192,
+    "latencyMs": 3946,
+    "at": "2026-12-15T17:47:04.049Z"
+  },
+  {
+    "label": "warrant: approve(1) by guardian 1",
+    "hash": "2b0682edc7c3bf2fc813d4353af47007af6c3af82e19abb0355fdf856829bf87",
+    "ledger": 6266635,
+    "feeCharged": "6827",
+    "instructions": 812412,
+    "writeBytes": 396,
+    "latencyMs": 5075,
+    "at": "2026-12-15T17:47:09.125Z"
+  },
+  {
+    "label": "warrant: approve(1) by guardian 2",
+    "hash": "eded5fd9939a50675d38e58e838d9086198637a26c473bb5d378f8d01cf266ba",
+    "ledger": 6266636,
+    "feeCharged": "6832",
+    "instructions": 815380,
+    "writeBytes": 404,
+    "latencyMs": 5070,
+    "at": "2026-12-15T17:47:14.197Z"
+  },
+  {
+    "label": "warrant: deliver(1) by guardian 1, DLEQ checked on chain against K_1",
+    "hash": "d3d2bbd618bb5a55ec47fad244f0e930eb98038553c458d3e9028e7db8ca29f7",
+    "ledger": 6266637,
+    "feeCharged": "87111",
+    "instructions": 262505989,
+    "writeBytes": 412,
+    "latencyMs": 5159,
+    "at": "2026-12-15T17:47:19.710Z"
+  },
+  {
+    "label": "warrant: deliver(1) by guardian 2, DLEQ checked on chain against K_2",
+    "hash": "098a7dbdd919faed8a0cae61be69795307a6b81eb604e5a983acff229f03b8c5",
+    "ledger": 6266638,
+    "feeCharged": "89827",
+    "instructions": 271546488,
+    "writeBytes": 420,
+    "latencyMs": 5132,
+    "at": "2026-12-15T17:47:24.843Z"
   }
 ]
