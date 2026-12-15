@@ -363,6 +363,11 @@ impl WarrantContract {
     /// A guardian that approved delivers D_i = k_i·R_e for one event, with its
     /// DLEQ proof checked here against K_i. The context binds the proof to the
     /// event and to this guardian: ctx = event_ctx || be32(i).
+    ///
+    /// GATE SKELETON ONLY: D_i is public here, so any two deliveries let anyone
+    /// open that event. The design delivers (U, V) encrypted to the authority
+    /// (`verify_delivery`), whose on-chain check measured 412.7M instructions
+    /// on testnet, above the 400M per-transaction limit (gate/logs/5c-*).
     pub fn deliver(e: Env, id: u32, guardian: Address, event_ctx: BytesN<32>, r_e: BytesN<64>, d: BytesN<64>, proof: BytesN<48>) {
         guardian.require_auth();
         let cfg = config(&e);
