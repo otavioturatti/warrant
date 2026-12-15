@@ -17,7 +17,7 @@ import { auditTransfer } from "stellar-confidential-token-sdk";
 import { MemoryTransfers, MemoryWarrant, syntheticTransfer } from "../../chain/testing/memory.js";
 import { createAuthority, openResult, openWarrant, registerAuthority, scopeFromTransfers } from "../../cli/src/authority-core.js";
 import { reconstructSecretTestOnly } from "../../core/test/helpers.js";
-import { approveAndDeliver, deliverWarrant, dkgStep, guardianContext, rejectWarrant, reviewWarrant, runNext, NotAGuardianError, type GuardianContext } from "../src/guardian.js";
+import { approveAndDeliver, deliverWarrant, dkgStep, guardianContext, rejectWarrant, reviewWarrant, runNext, runPending, NotAGuardianError, type GuardianContext } from "../src/guardian.js";
 import { initIdentity } from "../src/identity.js";
 import type { GuardianEvent } from "../src/messages.js";
 import { loadShare } from "../src/secrets.js";
@@ -56,6 +56,24 @@ async function runDkgInterleaved(ctxs: GuardianContext[]) {
   }
   throw new Error("DKG did not finish");
 }
+
+test("offline: plain npm run guardian says group key created once, in the run that took part", async () => {
+  const { ctxs } = await setup();
+  const g3: GuardianEvent[] = [];
+  // Guardian 3 runs the plain command; the other two act while it waits.
+  const others = async () => {
+    await dkgStep(ctxs[0]!);
+    await dkgStep(ctxs[1]!);
+  };
+  const r = await runPending(ctxs[2]!, { waitSeconds: 3600, emit: (e) => g3.push(e), sleep: others });
+  assert.equal(r, "done");
+  assert.ok(g3.some((e) => e.kind === "dkg-waiting"), "guardian 3 waited for the others");
+  assert.equal(g3.filter((e) => e.kind === "dkg-done").length, 1, "said once");
+  // Days later, the same command does not announce the key again.
+  const later: GuardianEvent[] = [];
+  assert.equal(await runPending(ctxs[2]!, { waitSeconds: 3600, emit: (e) => later.push(e), sleep: others }), "done");
+  assert.equal(later.filter((e) => e.kind === "dkg-done").length, 0);
+});
 
 test("offline: DKG through the contract, then two warrants opened, delivered, published, one LATE", async () => {
   const { homes, chain, transfers, instance, ctxs } = await setup();

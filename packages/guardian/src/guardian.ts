@@ -592,6 +592,19 @@ export async function runNext(ctx: GuardianContext, o: RunOptions): Promise<void
   }
 }
 
+/**
+ * The automatic part of plain `npm run guardian`: the DKG (waiting up to
+ * `waitSeconds` for the other guardians), then the deliveries and
+ * publications that are due now. "group key created" is said once, and only
+ * by a run that took part in the DKG.
+ */
+export async function runPending(ctx: GuardianContext, o: RunOptions): Promise<"done" | "waiting"> {
+  const quiet = { ...o, quietIfAlreadyDone: true };
+  if ((await runDkg(ctx, quiet)) !== "done") return "waiting";
+  await runNext(ctx, { ...quiet, waitSeconds: 0 });
+  return "done";
+}
+
 // ---------------------------------------------------------------- status
 
 export interface WarrantLine {

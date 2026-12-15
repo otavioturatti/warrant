@@ -20,8 +20,8 @@ import {
   guardianContext,
   rejectWarrant,
   reviewWarrant,
-  runDkg,
   runNext,
+  runPending,
   statusReport,
   warrantWork,
   type GuardianContext,
@@ -242,12 +242,11 @@ async function interactive(): Promise<void> {
   printStatusHeader(s, lang);
   say("");
   const emit = emitter(lang);
-  const dkg = await runDkg(s.ctx, { waitSeconds: INTERACTIVE_WAIT, emit, quietIfAlreadyDone: true });
-  if (dkg !== "done") {
+  const pending = await runPending(s.ctx, { waitSeconds: INTERACTIVE_WAIT, emit: (e) => (e.kind === "needs-decision" || e.kind === "nothing-to-do" ? undefined : emit(e)) });
+  if (pending !== "done") {
     say("A chave dividida ainda não terminou. Rode o mesmo comando mais tarde: ele continua de onde parou.");
     return;
   }
-  await runNext(s.ctx, { waitSeconds: 0, emit: (e) => (e.kind === "needs-decision" || e.kind === "nothing-to-do" ? undefined : emit(e)) });
   const work = await warrantWork(s.ctx);
   for (const id of work.decide) {
     say("");
