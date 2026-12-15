@@ -1,0 +1,103 @@
+{
+  "what": "Real testnet transfer encrypted by the OpenZeppelin SDK to a 2-of-3 DKG key registered (rotate_key) in the OpenZeppelin v0.8.0 registry",
+  "network": "Test SDF Network ; September 2015",
+  "token": "CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO",
+  "registry": "CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU",
+  "auditorId": 0,
+  "eventId": "6266505-c59f4d0a38052b5ba6979608ec4ae25c9d5d21bde565aa2cc0228efc35142e74-0-0",
+  "explorer": "https://stellar.expert/explorer/testnet/tx/c59f4d0a38052b5ba6979608ec4ae25c9d5d21bde565aa2cc0228efc35142e74",
+  "amount": "175000000",
+  "cTransfer": "2e56af8bfaccb64fa2c1ae57a7b57c6d3ea32fef1c04d058fe733b8ecb0c10d9018ed8f735fb7e379852cd6342b6f73e476b9ecd790f26f23ec32bd3ca4e051e",
+  "event": {
+    "ledger": 6266505,
+    "txHash": "c59f4d0a38052b5ba6979608ec4ae25c9d5d21bde565aa2cc0228efc35142e74",
+    "from": "GAJ45SPJNDTB34O3J5CYOR2UL3OR5IY5ZYZF2GLAXRFJJGHMD6SCVJ67",
+    "to": "GDRAKATCKSP2DQOS3YZYWS6MT6GTLWGWWVRYHZMZ4H72SDKQLKI62FKT",
+    "rE": "11c59ee50528a3bddd5cca5be18857441092fb088ff78597495fd531e815723b1a2c1c5eaec182972c7f7eb0280921b9858c10ac027daf37ca929fc802db3ff1",
+    "vTilde": "219c93dec876ead8d3fbff170e3ab2b09c039bfebcf98ff8086a6a227035264d",
+    "sigma": "089ce79d83bd65f144d8c27434523e1de0487fa403946c81ed14314160c6b3f4",
+    "bTilde": "055c5ad177104b050669f3e8bb2023f5731d1f2f4c0e0f0bfab848e7c80c959f",
+    "vAudR": "172037c9f4461c3a3ebb0d26c4a7a1c5dd2d26b1c5d6fd5e145871c2a701bf1a",
+    "rAudR": "096fa76f32fa4fd383905e7467909431760e4e93564f60b8884bb6020a02f435",
+    "vAudS": "2ffb5d1ff9073de1e1e95363743f9f044d9493a64b791a1929ba066d98d8f56d",
+    "bAudS": "1ac7474443c4f0a94dc2e4a0b8dfa2de2a4e9fda6132df90bd21f8873e1e7dbc",
+    "rAudS": "2de29a02484435ce07e5f6dbbd3c2f5257bac6edac2e805af515eb533c9f87c4"
+  },
+  "dkg": {
+    "n": 3,
+    "t": 2,
+    "ctx": "a80005b2a28a816aede40f68d60116800796d48f2149ab133a1887a69acbdd1d",
+    "dealings": [
+      {
+        "dealer": 1,
+        "commitments": [
+          "132897d94d1a432dcd6790bfb6519b4beff0f602e69025c142d4470ae411a8840a3513b292d56eb2e7957124531b2c8b4c919337e83c1414e0c065ac1f513f46",
+          "03434f68b416ec000188c0f8450d778a5998e6fc6834d6298c2d215e816a1f0f1f0aa37ea513fd35e6ddb2fcc2b90415ccc2714a4416b9279d663ff0eb7d9655"
+        ],
+        "pok": "1fb9105aadd655282cbeb09c94838b7027f4a7e878fbd9a51ecf819b893aee7a96fa554f5bb3b1c6f3d48b7ca433a322"
+      },
+      {
+        "dealer": 2,
+        "commitments": [
+          "1040aa83bd357d0680c86cc8d0bafcf60820cc893e860963b4bb1f6d9ae30b6228046d735201be744598af74ec4d2184a17dee94b31f280146d36ecdb03f17bd",
+          "2be3722b1c0d41ce98202f7802234438bd7a645b3c1799835cefb26806ec8b281678793c2826a7a7acbd4f713a1debcc22f1c33d60bb9d65e9fee5498ca415af"
+        ],
+        "pok": "56edfbf052f5750ad531ce5a93b0235c008768edb8c743d3b6096732bd7e5a0f16de868595d571bd0fe7588a1c054f8a"
+      },
+      {
+        "dealer": 3,
+        "commitments": [
+          "1ed1d04257d8266331fe22860709affd3c08542198fa49bb449db5c347a113a2063ae5e3c03f8536b7089865c40cbfa42f5c1f4634887d34791db6a15b22c72c",
+          "0379e4e9375879b1bc9ac08642bbe983ffb27017d1a55e88e8dbf0aad0e33dad0e7c9f2a898cd02cb58430a674d3f08576f4db0bc752a6243c6be61133030d0a"
+        ],
+        "pok": "a42164116274fde9665cbc39230ece7c1fc5ce03297dc569e2600517c932fdc0056ebc1472bb3f8bb709c62a251f5ebb"
+      }
+    ]
+  },
+  "groupKey": "0cba4afdb20302be25245dd7130932f9a3497bd57cfa22aa69879d13cd1e614519a048281f9a1bd26cd1b2350d7d2cf2c53a1044720d70232488e1074b767c44",
+  "verificationKeys": {
+    "1": "24be89c11df22dc5b35b0901d21328a3e0482b5833a8d1f6af2279048946aeea2cf21ba2f0d8998ee6de48ccde0c28df8433141e373445b5723e54de7edf19e9",
+    "2": "26498bfa94c7de37f543866f9ffb5b288d3fba0f6b12868dfd3cf4fd5b59d1a30dc2beeafc94336df1f903204d35d61c4915c0329cdcfc9c8db2285bd539867a",
+    "3": "2fe21a805aae187c9a57e04dc5ace00f5e041d235513cc65e5612984f9676a321b5b4b41889d9e9165dcbcc7421b819b8f8f3b95eb5fb0775cd27c432d506ec6"
+  },
+  "partials": [
+    {
+      "index": 1,
+      "D": "05388d9ea5400d3f80a55c0cc79dbe98eddd20ef8e9460cc08f997ccedbb4b5517e167901cde887871ad8df631fb66e0d26bc779cf3c2afc46be1dcf8aa22d57",
+      "proof": "c29edb5b43388d8da986bc6d78ecb9841b1993126d920e4b52730f6fe0df3b63b12a310b5877735f91458ac2d0d9d903"
+    },
+    {
+      "index": 2,
+      "D": "2e3a483181cdb337687a750deefed6504881fb1859471dab3f5aa1351142641c073db52305c44160d7319ad267706618909fabc1b7e132cf07b6e1e884aaa8d6",
+      "proof": "3dee1d4426e5d78ddf49d3141e6c347f2c054895e9d6c0af9867be53d689afeb6dbdaf3f378a729d87fe444fa123f2a0"
+    },
+    {
+      "index": 3,
+      "D": "28d07e0237fd6b5f9e1a3ce34258738215f096739f0b5eaf51ff42d269488b8e039e8c73dce1f3e5689e76d5ea6be64aab05a7952b6d0b77a8b2753a909e3efb",
+      "proof": "f4147cb996b5578da0633ee429a8160d2d46bdb49c3a7a8c201001e9201478442aa4721fde4e37acb170de37ae899348"
+    }
+  ],
+  "openings": {
+    "1+2": {
+      "amount": "175000000",
+      "senderBalance": "575000000",
+      "opensCommitment": true
+    },
+    "1+3": {
+      "amount": "175000000",
+      "senderBalance": "575000000",
+      "opensCommitment": true
+    },
+    "2+3": {
+      "amount": "175000000",
+      "senderBalance": "575000000",
+      "opensCommitment": true
+    }
+  },
+  "sharesTestOnly": {
+    "1": "26f036e77add1fc1a4b2a85a1e948691b4418f81aff843923946aa70b7832e0b",
+    "2": "2531f67d784f4faab69dea00b27aeee95ae542d15a2036020e4ea0a69053917c",
+    "3": "2373b61375c17f93c8892ba7466157410188f62104482871e35696dc6923f4ed"
+  },
+  "sharesNote": "Shares of this testnet gate group, published so anyone can rerun the comparison with the SDK's single-key auditTransfer. This group guards only gate test transfers."
+}

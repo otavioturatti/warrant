@@ -1,0 +1,27 @@
+{
+  "what": "Real testnet transfer under a single auditor key (auditor id 0 before rotation); OpenZeppelin v0.8.0 wasm fetched from mainnet",
+  "network": "Test SDF Network ; September 2015",
+  "token": "CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO",
+  "eventId": "6266481-807172ffc7bf755e09c43a9dfa398e5f71ddc06ba5cee1bb44deac2822996689-0-0",
+  "explorer": "https://stellar.expert/explorer/testnet/tx/807172ffc7bf755e09c43a9dfa398e5f71ddc06ba5cee1bb44deac2822996689",
+  "amount": "250000000",
+  "cTransfer": "029c82604f228763d2bfcdb20c91e025c71aff13b09b183f393cf497c970df32292a1ad0b06415ae71f0e078d6ebf618efa90be7bd2b608a1e8bdd38727a06a0",
+  "event": {
+    "ledger": 6266481,
+    "txHash": "807172ffc7bf755e09c43a9dfa398e5f71ddc06ba5cee1bb44deac2822996689",
+    "from": "GAJ45SPJNDTB34O3J5CYOR2UL3OR5IY5ZYZF2GLAXRFJJGHMD6SCVJ67",
+    "to": "GDRAKATCKSP2DQOS3YZYWS6MT6GTLWGWWVRYHZMZ4H72SDKQLKI62FKT",
+    "rE": "11389d4ae1a220b8f3feb58067a8f8530cdd38105e7b95a9585298f3db5faa69087d2a7a30a4b5e430f72a021e7c3687232b865bd71f76eec765e089246d865b",
+    "vTilde": "16db007570a3c8aba162743673dee2e1cf8f6090593e2c4f62c9d43053bd3954",
+    "sigma": "1f129e56d7432cfe1df6e2333195ce957a42ae9c8bb887db8e52cdcc90a3fea1",
+    "bTilde": "0a7653d2a4fafe65b37f0cf839a3f6eea03a341d255b058f7044d0e7e4a9d5c7",
+    "vAudR": "28419957048c7cbb7d1ce243dd3a455a946f9911defbe6d44869a3dec3d9261e",
+    "rAudR": "2c10bf0dc2243c0c43bf49aa227570eed93f1134e97790be600fd015a7e32e95",
+    "vAudS": "0a00e16e07cd980799e0097559e1c8c5e4cc8a5ca42c2a0ec48089a27bb18ccd",
+    "bAudS": "17d82f6d76a6d72ec96ec5e170d563cabe2813ccd4c94890614eb27867e8cd10",
+    "rAudS": "296ec27d9b214936586cd49b05e7800d843081d9ae196492059497da1b15ffc3"
+  },
+  "singleKeySecret": "24bfba35ca55e012a2dfeb45dc91c8864ca79c485c748b0f8e73fed287ee3c2c",
+  "singleKeyNote": "Testnet-only compliance key of the gate stack, published as a test vector after auditor id 0 was rotated to the quorum key.",
+  "proofMs": 6850
+}

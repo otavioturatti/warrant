@@ -29,15 +29,16 @@ export interface EventContext {
   networkPassphrase: string;
   /** Token contract id (C...). */
   token: string;
-  /** Hash of the transaction that emitted the event (hex). */
-  txHash: string;
-  /** Position of the event inside that transaction's contract events. */
-  eventIndex: number;
+  /**
+   * The SDK's source-independent event id (`naturalEventId`):
+   * `<ledger>-<txHash>-<opIndex>-<eventIndex>`.
+   */
+  eventId: string;
 }
 
 /** 32-byte context binding a partial to one event of one token on one network. */
 export function eventContext(e: EventContext): Uint8Array {
-  const s = `warrant/event/v1|${e.networkPassphrase}|${e.token}|${e.txHash.toLowerCase()}|${e.eventIndex}`;
+  const s = `warrant/event/v1|${e.networkPassphrase}|${e.token}|${e.eventId.toLowerCase()}`;
   return sha256(new TextEncoder().encode(s));
 }
 

@@ -42,7 +42,7 @@ function syntheticTransfer(kAudS: Point, kAudR: Point, amount: bigint): { ev: Tr
   return { ev, cTransfer: p.cTransfer };
 }
 
-const ctxOf = (ev: TransferEvent) => eventContext({ networkPassphrase: "test", token: "CTEST", txHash: ev.txHash, eventIndex: 0 });
+const ctxOf = (ev: TransferEvent) => eventContext({ networkPassphrase: "test", token: "CTEST", eventId: `0-${ev.txHash}-0-0` });
 
 test("threshold_equals_sdk: every pair of guardians opens exactly what the SDK opens with the whole key", () => {
   for (let run = 0; run < 4; run += 1) {

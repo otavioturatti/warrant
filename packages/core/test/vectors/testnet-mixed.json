@@ -1,0 +1,40 @@
+{
+  "what": "Real testnet transfer from an account on auditor id 1 (single compliance key) to an account on auditor id 0 (2-of-3 quorum key)",
+  "network": "Test SDF Network ; September 2015",
+  "token": "CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO",
+  "eventId": "6266548-74d0e4aecb9af0ffe3360536191889bebaacb8977de19aac962473426cb3d059-0-0",
+  "explorer": "https://stellar.expert/explorer/testnet/tx/74d0e4aecb9af0ffe3360536191889bebaacb8977de19aac962473426cb3d059",
+  "amount": "99000000",
+  "cTransfer": "2132814006cd92ff9d7db8fc1d6de8ea29722bac8143b0cb74686fb7795c07fb2cbae53a8cd96b5a852745f23c7ef6ba739e488e23aaded2327e3677f7d840ed",
+  "event": {
+    "ledger": 6266548,
+    "txHash": "74d0e4aecb9af0ffe3360536191889bebaacb8977de19aac962473426cb3d059",
+    "from": "GBLUB4STUZ3DYFZWXD2566ODMWLCM4TUC7JAFLAKJSGZVY7GQSU7PZ55",
+    "to": "GDRAKATCKSP2DQOS3YZYWS6MT6GTLWGWWVRYHZMZ4H72SDKQLKI62FKT",
+    "rE": "0f921cd7a02a97d8035db7999c51227d2bef4541a4048f64c859e6d203ad5f23141b662d0f7bd75096ad40b97322f8c42ebbadabde1c70e10e2d4bb619ea2bff",
+    "vTilde": "0026f072e3f8f3eefb58c3be888d62885e6c0626db714520df15c97dfcf6116c",
+    "sigma": "20905b22ae95776fea5510e8f2795a0eaba8b467448aa668d6728c1c5a58f84b",
+    "bTilde": "207dce1070dca8dbbba31d12944b9f0e08127122eb0183580064d011f67c9041",
+    "vAudR": "0198938cbc5fcc232dabec64d63bcd40b58b148c81c91fbbb98bdd7e32b7c047",
+    "rAudR": "0ae816ded396779324e8c67a529401a79071ae4c5d4ed8f147fa5874419643c9",
+    "vAudS": "0bba2362ea1f834dcadd3b44e2c4195e60bb81902dd0adc10ad12363b482f640",
+    "bAudS": "2a56344653216dfc07dbd5bd2170bd3fe0abd872be5eccdb751e0adeee703250",
+    "rAudS": "27c06f4b763450149164e6d6931d4c8344e846046828ca0c83e4d684135c55f7"
+  },
+  "senderAuditorId": 1,
+  "recipientAuditorId": 0,
+  "complianceKeySecret": "2638dab90d75655136f09db3e695309f17cf391d74c41a6a910a15e7f500d4bd",
+  "complianceKeyNote": "Testnet-only compliance key of the gate stack (auditor id 1), published as a test vector.",
+  "quorumPartials": [
+    {
+      "index": 2,
+      "D": "0136199de188019ada20419153b16834eff510fe66ac7c1d9ac20a1cfb1d008f0de791fdc398d6cc06978d7154633b15d647f04fb736b940678aef53f6322fd4",
+      "proof": "baf427f07e59ee197349a03cc08b447a2f04e8bfcb9f49b597665249afe46227b9eb29f10e4ca60a6eed6e097b2b5dfc"
+    },
+    {
+      "index": 3,
+      "D": "2181391e4040aa1e7aa57078f903206861c85261237c06ecbf9c13ddda7e857a2df52648732b7fb23953157e37ebe326dcac1b103b9bcba4ad6f06313e7cd9a4",
+      "proof": "595a16f986888deb006f5457356f5e6a1cd77c183d5604cdbf3accbababfafda94683a71e203d35df29293de8437d83a"
+    }
+  ]
+}
