@@ -1,0 +1,76 @@
+/**
+ * What a guardian's own assistant checks before running the command
+ * (GUARDIAO-instrucoes-para-o-claude.md, limit 6), as tests: no install
+ * scripts, only testnet hosts, no secret printed, no share arithmetic.
+ */
+
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { test } from "node:test";
+
+import { FETCH_HOSTS, LINK_HOSTS, MAINNET_PASSPHRASE } from "@warrant/chain";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
+const SRC_DIRS = ["packages/guardian/src", "packages/chain/src", "packages/cli/src"];
+
+function files(dir: string): string[] {
+  const out: string[] = [];
+  for (const f of readdirSync(join(ROOT, dir))) {
+    const p = join(dir, f);
+    if (statSync(join(ROOT, p)).isDirectory()) out.push(...files(p));
+    else if (p.endsWith(".ts")) out.push(p);
+  }
+  return out;
+}
+
+test("safety: no package.json has an install-time script", () => {
+  const pkgs = ["package.json", ...readdirSync(join(ROOT, "packages")).map((p) => `packages/${p}/package.json`)];
+  for (const p of pkgs) {
+    const scripts = (JSON.parse(readFileSync(join(ROOT, p), "utf8")) as { scripts?: Record<string, string> }).scripts ?? {};
+    for (const k of ["preinstall", "install", "postinstall", "prepare", "prepublish", "preprepare", "postprepare"]) assert.equal(scripts[k], undefined, `${p} has a "${k}" script`);
+  }
+});
+
+test("safety: the root package exposes the guardian command the guides use", () => {
+  const scripts = (JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { scripts: Record<string, string> }).scripts;
+  assert.match(scripts.guardian ?? "", /packages\/guardian\/src\/main\.ts/);
+});
+
+test("safety: the only URLs in the command sources are testnet RPC, Horizon, Friendbot, drand, and explorer links", () => {
+  const allowed = new Set([...FETCH_HOSTS, ...LINK_HOSTS]);
+  for (const f of SRC_DIRS.flatMap(files)) {
+    const text = readFileSync(join(ROOT, f), "utf8");
+    for (const m of text.matchAll(/https?:\/\/([a-zA-Z0-9.-]+)/g)) assert.ok(allowed.has(m[1]!), `${f} mentions ${m[1]}`);
+  }
+});
+
+test("safety: the mainnet passphrase appears only where it is refused", () => {
+  for (const f of SRC_DIRS.flatMap(files)) {
+    const text = readFileSync(join(ROOT, f), "utf8");
+    if (text.includes("Public Global Stellar Network")) assert.equal(f, "packages/chain/src/network.ts", f);
+  }
+  assert.match(MAINNET_PASSPHRASE, /Public Global/);
+});
+
+test("safety: no command source prints a secret field or interpolates scalar shares", () => {
+  for (const f of SRC_DIRS.flatMap(files)) {
+    const text = readFileSync(join(ROOT, f), "utf8");
+    for (const line of text.split("\n")) {
+      if (/console\.(log|error|warn)|process\.stdout\.write|\bout\(|\bsay\(/.test(line)) assert.doesNotMatch(line, /\.secret\(\)|stellarSecret|x25519Secret|\.share\b(?!s)|coefficients/, `${f}: ${line.trim()}`);
+    }
+    assert.doesNotMatch(text, /reconstructSecret|lagrangeAtZero\([^)]*\)\s*;?\s*[^\n]*\.share/, f);
+  }
+});
+
+test("safety: the writes stay in the home folder or the instance file", () => {
+  for (const f of files("packages/guardian/src")) {
+    const text = readFileSync(join(ROOT, f), "utf8");
+    if (/writeFileSync|renameSync|mkdirSync|rmSync|unlinkSync/.test(text)) assert.ok(["packages/guardian/src/home.ts"].includes(f.replaceAll("\\", "/")), `${f} writes files directly`);
+  }
+});
+
+test("safety: no dash characters in the command sources", () => {
+  for (const f of SRC_DIRS.flatMap(files)) assert.doesNotMatch(readFileSync(join(ROOT, f), "utf8"), /[–—]/, f);
+});

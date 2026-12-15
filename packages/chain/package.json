@@ -1,0 +1,16 @@
+{
+  "name": "@warrant/chain",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Testnet client of the Warrant contract: typed reads and writes, transfer events from the confidential token, guardian cards and the instance file.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "14.6.1",
+    "@warrant/core": "0.0.1",
+    "stellar-confidential-token-sdk": "0.3.0"
+  }
+}

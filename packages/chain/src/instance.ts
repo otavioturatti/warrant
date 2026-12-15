@@ -1,0 +1,123 @@
+/**
+ * The instance file: which Warrant contract the commands talk to. The
+ * reference instance is versioned in the repository (reference/testnet.json),
+ * so guardians find it after `git pull`, with no join command.
+ * WARRANT_INSTANCE points to another file (tests, the demo).
+ */
+
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+
+import { StrKey } from "@stellar/stellar-sdk";
+
+import { x25519FromText } from "./card.js";
+import { MAINNET_PASSPHRASE, TESTNET } from "./network.js";
+
+export interface InstanceGuardian {
+  index: number;
+  address: string;
+  /** "x25519:" and 64 hex characters. */
+  x25519: string;
+  label?: string;
+}
+
+/** The file as written. */
+export interface InstanceFile {
+  network: string;
+  networkPassphrase?: string;
+  contract: string | null;
+  note?: string;
+  deployedLedger?: number;
+  deployTx?: string;
+  grantTx?: string;
+  wasmSha256?: string;
+  registry?: string;
+  auditorId?: number;
+  token?: string;
+  guardians?: InstanceGuardian[];
+  /** Authority address to its human label (the contract stores only the label's SHA-256). */
+  labels?: Record<string, string>;
+  /** SHA-256 (hex) of a legal basis document to its text, for review. */
+  documents?: Record<string, string>;
+  [k: string]: unknown;
+}
+
+export interface DeployedInstance {
+  deployed: true;
+  source: string;
+  contract: string;
+  deployedLedger?: number;
+  registry: string;
+  auditorId: number;
+  token: string;
+  guardians: InstanceGuardian[];
+  labels: Record<string, string>;
+  documents: Record<string, string>;
+  file: InstanceFile;
+}
+
+export interface MissingInstance {
+  deployed: false;
+  source: string;
+  note: string;
+}
+
+export type Instance = DeployedInstance | MissingInstance;
+
+const NOT_YET = "The reference instance is not deployed yet. Run git pull when Otavio says it is ready.";
+
+export function parseInstance(json: unknown, source: string): Instance {
+  if (json === null || typeof json !== "object") throw new Error(`${source}: not a JSON object`);
+  const f = json as InstanceFile;
+  if (f.network !== TESTNET.name) throw new Error(`${source}: network is "${String(f.network)}", but Warrant runs on testnet only`);
+  if (f.networkPassphrase !== undefined && f.networkPassphrase !== TESTNET.passphrase) {
+    throw new Error(`${source}: network passphrase is not the testnet's${f.networkPassphrase === MAINNET_PASSPHRASE ? " (it is mainnet)" : ""}`);
+  }
+  if (f.contract === null || f.contract === undefined) return { deployed: false, source, note: f.note ?? NOT_YET };
+  if (!StrKey.isValidContract(f.contract)) throw new Error(`${source}: contract "${f.contract}" is not a C... contract id`);
+  for (const k of ["registry", "token"] as const) if (!f[k] || !StrKey.isValidContract(f[k]!)) throw new Error(`${source}: ${k} is not a C... contract id`);
+  if (!Number.isInteger(f.auditorId) || f.auditorId! < 0) throw new Error(`${source}: auditorId is missing`);
+  const gs = f.guardians ?? [];
+  if (gs.length !== 3) throw new Error(`${source}: expected 3 guardians, found ${gs.length}`);
+  gs.forEach((g, i) => {
+    if (g.index !== i + 1) throw new Error(`${source}: guardian ${i + 1} has index ${g.index}`);
+    if (!StrKey.isValidEd25519PublicKey(g.address)) throw new Error(`${source}: guardian ${g.index} address is not a G... account`);
+    x25519FromText(g.x25519);
+  });
+  return {
+    deployed: true,
+    source,
+    contract: f.contract,
+    deployedLedger: f.deployedLedger,
+    registry: f.registry!,
+    auditorId: f.auditorId!,
+    token: f.token!,
+    guardians: gs,
+    labels: { ...(f.labels ?? {}) },
+    documents: { ...(f.documents ?? {}) },
+    file: f,
+  };
+}
+
+/** WARRANT_INSTANCE if set, else reference/testnet.json in the repository. */
+export function instancePath(env: Record<string, string | undefined>, repoRoot: string): string {
+  return env.WARRANT_INSTANCE ? env.WARRANT_INSTANCE : join(repoRoot, "reference", "testnet.json");
+}
+
+export function loadInstance(path: string): Instance {
+  if (!existsSync(path)) return { deployed: false, source: path, note: NOT_YET };
+  let json: unknown;
+  try {
+    json = JSON.parse(readFileSync(path, "utf8"));
+  } catch (err) {
+    throw new Error(`${path}: not valid JSON (${(err as Error).message})`);
+  }
+  return parseInstance(json, path);
+}
+
+export function saveInstance(path: string, f: InstanceFile): void {
+  mkdirSync(dirname(path), { recursive: true });
+  const tmp = `${path}.tmp`;
+  writeFileSync(tmp, `${JSON.stringify(f, null, 2)}\n`);
+  renameSync(tmp, path);
+}

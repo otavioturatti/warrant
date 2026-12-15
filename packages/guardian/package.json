@@ -1,0 +1,17 @@
+{
+  "name": "@warrant/guardian",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "The guardian command: npm run guardian (interactive), init, status, next, review, approve, reject. Testnet only; secrets stay in ~/.warrant.",
+  "exports": {
+    ".": "./src/guardian.ts"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "14.6.1",
+    "@warrant/chain": "0.0.1",
+    "@warrant/core": "0.0.1",
+    "stellar-confidential-token-sdk": "0.3.0"
+  }
+}

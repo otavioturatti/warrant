@@ -1,0 +1,159 @@
+/**
+ * npm run authority -- <command>
+ *
+ *   init --label "Example Court, testnet fiction"
+ *   register                       propose_authority with the proof of possession
+ *   open --tx <hash>[:<index>] [--tx ...] --legal "<order text>" [--notice 5m] [--expires 4m] [--record]
+ *   result <id>                    open the deliveries, combine, check against C_transfer
+ *   publish <id>                   at the notice date: reveal the scope and publish the bundles
+ *   status [<id>]
+ *
+ * Identity in WARRANT_HOME (default ~/.warrant)/authority.json, mode 600.
+ * Instance from WARRANT_INSTANCE or reference/testnet.json.
+ */
+
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { RpcTransferLookup, WarrantClient, explorerTx, fundWithFriendbot, instancePath, loadInstance, saveInstance, type DeployedInstance } from "@warrant/chain";
+import { fromHex, pointToBytes, toHex } from "@warrant/core";
+
+import { idArg, one, parseCommandLine, required } from "./args.js";
+import { createAuthority, loadAuthority, openResult, openWarrant, publishTrail, registerAuthority, scopeFromTransfers, type AuthorityIdentity } from "./authority-core.js";
+import { warrantHome, writeSecretJson } from "./store.js";
+
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
+const say = (s = "") => process.stdout.write(`${s}\n`);
+
+const HELP = `Warrant authority (testnet only)
+  npm run authority -- init --label "<name>"     identity in ~/.warrant/authority.json (WARRANT_HOME)
+  npm run authority -- register                  register the key with its proof of possession
+  npm run authority -- open --tx <hash>[:<event index>] [--tx ...] --legal "<order text>"
+                        [--notice 5m] [--expires 4m] [--record]
+                                                 open a warrant scoped to those transfers
+  npm run authority -- result <id>               open what the guardians delivered, check C_transfer
+  npm run authority -- publish <id>              at the notice date, publish the trail
+  npm run authority -- status [<id>]`;
+
+function seconds(text: string): number {
+  const m = /^(\d+)([smhd]?)$/.exec(text.trim());
+  if (!m) throw new Error(`not a duration: ${text}`);
+  return Number(m[1]) * ({ "": 1, s: 1, m: 60, h: 3600, d: 86400 } as Record<string, number>)[m[2]!]!;
+}
+
+function deployed(): DeployedInstance {
+  const path = instancePath(process.env, REPO_ROOT);
+  const inst = loadInstance(path);
+  if (!inst.deployed) throw new Error(`no deployed instance in ${path}`);
+  return inst;
+}
+
+function me(): AuthorityIdentity {
+  const a = loadAuthority(warrantHome());
+  if (!a) throw new Error(`no authority identity in ${warrantHome()}: run npm run authority -- init --label "<name>"`);
+  return a;
+}
+
+async function main(): Promise<void> {
+  const p = parseCommandLine(process.argv.slice(2), ["record"]);
+  switch (p.command) {
+    case "help":
+      say(HELP);
+      return;
+    case "init": {
+      const a = createAuthority(warrantHome(), required(p, "label"));
+      const funded = await fundWithFriendbot(a.address);
+      say(`authority ${a.address} (${a.label}), testnet account ${funded}`);
+      say(`  Grumpkin key A (public): ${toHex(pointToBytes(a.A))}`);
+      say(`  X25519 key (public): ${toHex(a.box.publicKey)}`);
+      return;
+    }
+    case "register": {
+      const inst = deployed();
+      const a = me();
+      const chain = new WarrantClient(inst.contract, inst.deployedLedger);
+      const tx = await registerAuthority(chain, a);
+      say(tx ? `propose_authority: proof of possession checked on chain\n  ${explorerTx(tx.hash)}` : "already registered");
+      if (one(p, "record") !== undefined || process.env.WARRANT_RECORD === "1") {
+        saveInstance(inst.source, { ...inst.file, labels: { ...inst.labels, [a.address]: a.label } });
+        say(`label recorded in ${inst.source}`);
+      }
+      return;
+    }
+    case "open": {
+      const inst = deployed();
+      const a = me();
+      const chain = new WarrantClient(inst.contract, inst.deployedLedger);
+      const transfers = new RpcTransferLookup(inst.token);
+      const refs = (p.opts.tx ?? []).map((t) => {
+        const [hash, idx] = t.split(":");
+        if (!/^[0-9a-fA-F]{64}$/.test(hash ?? "")) throw new Error(`--tx needs a 64-hex transaction hash: ${t}`);
+        return idx === undefined ? { txHash: fromHex(hash!) } : { txHash: fromHex(hash!), eventIndex: Number(idx) };
+      });
+      if (refs.length === 0) throw new Error("open needs at least one --tx <hash>");
+      const items = await scopeFromTransfers(transfers, refs);
+      const legal = required(p, "legal");
+      const noticeIn = seconds(one(p, "notice") ?? "5m");
+      const expiresIn = seconds(one(p, "expires") ?? String(Math.max(60, noticeIn - 60)));
+      const w = await openWarrant(chain, a, { items, legalText: legal, noticeIn, expiresIn });
+      say(`warrant ${w.id} opened: ${items.length} event(s), scope_hash ${toHex(w.scopeHash)}, legal basis sha256 ${toHex(w.legalHash)}`);
+      say(`  notice at ${new Date(w.noticeAt * 1000).toISOString()}, request expires ${new Date(w.expiresAt * 1000).toISOString()}`);
+      say(`  ${explorerTx(w.tx.hash)}`);
+      writeSecretJson(join(warrantHome(), "warrants", `${inst.contract}-${w.id}.json`), { id: w.id, contract: inst.contract, items: items.map((i) => ({ tx: toHex(i.event.txHash), eventIndex: i.event.eventIndex, rE: toHex(i.rE) })), legal, tx: w.tx.hash });
+      if (one(p, "record") !== undefined) {
+        saveInstance(inst.source, { ...inst.file, labels: { ...inst.labels, [a.address]: a.label }, documents: { ...inst.documents, [toHex(w.legalHash)]: legal } });
+        say(`legal basis text recorded in ${inst.source}`);
+      }
+      return;
+    }
+    case "result": {
+      const inst = deployed();
+      const a = me();
+      const id = idArg(p, "result");
+      const chain = new WarrantClient(inst.contract, inst.deployedLedger);
+      const r = await openResult(chain, a, new RpcTransferLookup(inst.token), id);
+      for (const d of r.deliveries) say(`guardian ${d.guardian}: ${d.items} item(s), proofs ${d.proofsOk ? "valid" : "INVALID"}`);
+      for (const e of r.events) {
+        say(`OPENED transfer ${e.txHash} event ${e.event.eventIndex}: amount ${e.amount} stroops (${Number(e.amount) / 1e7} XLM), guardians ${e.used.join(" and ")}`);
+        say(`  C_transfer check ${e.cTransferOk ? "OK" : "FAILED"}, channels agree ${e.channelsAgree}${e.invalid.length ? `, invalid deliveries from ${e.invalid.join(", ")}` : ""}`);
+        say(`  ${explorerTx(e.txHash)}`);
+      }
+      const out = join(warrantHome(), "results", `${inst.contract}-${id}.json`);
+      writeSecretJson(out, r);
+      say(`result saved to ${out} (mode 600)`);
+      if (r.events.some((e) => !e.cTransferOk)) process.exitCode = 2;
+      return;
+    }
+    case "publish": {
+      const inst = deployed();
+      const id = idArg(p, "publish");
+      const txs = await publishTrail(new WarrantClient(inst.contract, inst.deployedLedger), me(), id);
+      for (const t of txs) say(`  ${explorerTx(t.hash)}`);
+      say(`trail of warrant ${id}: ${txs.length} transaction(s)`);
+      return;
+    }
+    case "status": {
+      const inst = deployed();
+      const chain = new WarrantClient(inst.contract, inst.deployedLedger);
+      const a = loadAuthority(warrantHome());
+      if (a) {
+        const rec = await chain.authority(a.address);
+        say(`authority ${a.address} (${a.label}): ${rec ? `${rec.state}, endorsed by [${rec.approvals.join(",")}]` : "not registered"}`);
+      }
+      const n = await chain.warrantCount();
+      const ids = p.pos[0] ? [idArg(p, "status")] : Array.from({ length: n }, (_, i) => i + 1);
+      for (const id of ids) {
+        const s = await chain.status(id);
+        say(`#${id} ${s.state} approvals [${s.approvals.join(",")}] delivered [${s.delivered.join(",")}] published [${s.published.join(",")}] violations ${s.violations}`);
+      }
+      return;
+    }
+    default:
+      throw new Error(`unknown command ${p.command} (npm run authority -- --help)`);
+  }
+}
+
+main().catch((err: unknown) => {
+  process.stderr.write(`error: ${err instanceof Error ? err.message : String(err)}\n`);
+  process.exitCode = 1;
+});

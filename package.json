@@ -11,11 +11,18 @@
   "workspaces": [
     "vendor/confidential-sdk",
     "packages/core",
+    "packages/chain",
+    "packages/guardian",
+    "packages/cli",
     "packages/gate"
   ],
   "scripts": {
-    "test": "node --import tsx --test packages/core/test/*.test.ts",
-    "typecheck": "tsc -p packages/core && tsc -p packages/gate",
+    "test": "node --import tsx --test packages/core/test/*.test.ts packages/chain/test/*.test.ts packages/guardian/test/*.test.ts",
+    "test:e2e": "node --import tsx --test --test-concurrency=1 packages/guardian/test/e2e/*.e2e.ts",
+    "typecheck": "tsc -p packages/core && tsc -p packages/gate && tsc -p packages/chain && tsc -p packages/guardian && tsc -p packages/cli",
+    "guardian": "tsx packages/guardian/src/main.ts",
+    "authority": "tsx packages/cli/src/authority.ts",
+    "operator": "tsx packages/cli/src/operator.ts",
     "gate:stack": "tsx packages/gate/src/deploy-stack.ts",
     "gate:flow": "tsx packages/gate/src/flow.ts",
     "gate:threshold": "tsx packages/gate/src/threshold.ts",

@@ -1,0 +1,495 @@
+/**
+ * TEST SUPPORT. An in-memory Warrant contract that follows INTERFACE.md
+ * (checks in the documented order for the paths the commands use), and
+ * synthetic confidential transfers encrypted to a given auditor key. The
+ * offline tests run guardians, the authority and the operator against it.
+ * Nothing in src/ imports this file.
+ */
+
+import { randomBytes } from "node:crypto";
+
+import { Keypair, StrKey } from "@stellar/stellar-sdk";
+import {
+  AUTHORITY_POP_DOMAIN,
+  H,
+  IDENTITY,
+  authorityCtx,
+  be32,
+  bundleHash,
+  concat,
+  dkgCtx,
+  instanceCtx,
+  modN,
+  mul,
+  networkId,
+  pointFromBytes,
+  pointToBytes,
+  proofFromBytes,
+  scopeHash,
+  secureScalar,
+  toHex,
+  verifyPok,
+  verifySchnorr,
+  type DeliveryItem,
+  type EventRef,
+  type Point,
+  type ScopeItem,
+} from "@warrant/core";
+import { DOMAIN, commit, frMod, poseidonWithDomain, spongeSqueeze2, spongeSqueeze3, type TransferEvent } from "stellar-confidential-token-sdk";
+
+import { ContractError } from "../src/errors.js";
+import { TESTNET } from "../src/network.js";
+import type {
+  Authority,
+  Config,
+  Dealing,
+  DeliveryRecord,
+  DkgStatus,
+  EncryptedShare,
+  FoundTransfer,
+  GroupKey,
+  GuardianInfo,
+  OpenWarrantArgs,
+  Profile,
+  RevealedScope,
+  TransferLookup,
+  TxResult,
+  Violation,
+  Warrant,
+  WarrantApi,
+  WarrantStatus,
+} from "../src/types.js";
+
+const fail = (code: number, method: string): never => {
+  throw new ContractError(code, method);
+};
+const hex = (b: Uint8Array) => toHex(b);
+const eq = (a: Uint8Array, b: Uint8Array) => hex(a) === hex(b);
+
+export const FAST_PROFILE: Profile = { name: "transparency", minNotice: 60, maxNotice: 90 * 86400, maxExtension: 30 * 86400, grace: 60, sunset: "Optional", publicTrail: true };
+
+interface WarrantRec extends Warrant {
+  envelope: Uint8Array;
+  deliveries: Map<number, DeliveryRecord>;
+  revealed: RevealedScope | null;
+  violations: Violation[];
+}
+
+export class MemoryWarrant implements WarrantApi {
+  readonly contractId: string;
+  clock = 1_800_000_000;
+  /** Registry key written by the third confirmation (auditor id -> key). */
+  readonly registry = new Map<number, Uint8Array>();
+  readonly auditorId: number;
+  readonly txs: { method: string; by: string; hash: string }[] = [];
+  private readonly g: GuardianInfo[];
+  private curEpoch = 1;
+  private readonly dkg = new Map<number, { phase: DkgStatus["phase"]; dealings: Map<number, Dealing>; shared: Set<number>; confirmed: Set<number>; complaints: { by: number; against: number }[] }>();
+  private gk: GroupKey | null = null;
+  private keyTx: string | null = null;
+  private readonly authorities = new Map<string, Authority>();
+  private readonly warrants: WarrantRec[] = [];
+  private readonly instance: Uint8Array;
+
+  constructor(
+    cards: { address: string; x25519: Uint8Array }[],
+    readonly profile: Profile = FAST_PROFILE,
+    auditorId = 0,
+  ) {
+    if (cards.length !== 3) throw new Error("3 cards");
+    this.contractId = StrKey.encodeContract(randomBytes(32));
+    this.auditorId = auditorId;
+    this.g = cards.map((c, i) => ({ index: i + 1, address: c.address, x25519: c.x25519, suspended: false, suspendedIn: null }));
+    this.instance = instanceCtx(networkId(TESTNET.passphrase), this.contractId);
+    this.newEpoch(1);
+  }
+
+  private newEpoch(e: number): void {
+    this.curEpoch = e;
+    this.dkg.set(e, { phase: "Collecting", dealings: new Map(), shared: new Set(), confirmed: new Set(), complaints: [] });
+  }
+
+  private tx(method: string, by: string): TxResult {
+    const hash = hex(new Uint8Array(randomBytes(32)));
+    this.txs.push({ method, by, hash });
+    return { hash, ledger: this.txs.length, feeCharged: 100n, instructions: 1_000_000 };
+  }
+
+  private guardianIndex(address: string, method: string): number {
+    const g = this.g.find((x) => x.address === address);
+    return g ? g.index : fail(1, method);
+  }
+
+  private notSuspended(i: number, method: string): void {
+    if (this.g[i - 1]!.suspended) fail(22, method);
+  }
+
+  private rec(id: number, method: string): WarrantRec {
+    return this.warrants[id - 1] ?? fail(6, method);
+  }
+
+  // ------------------------------------------------------------ reads
+
+  async now(): Promise<number> {
+    return this.clock;
+  }
+  async config(): Promise<Config> {
+    return { registry: "CREGISTRY", auditorId: this.auditorId, profile: this.profile };
+  }
+  async guardians(): Promise<GuardianInfo[]> {
+    return this.g.map((x) => ({ ...x }));
+  }
+  async epoch(): Promise<number> {
+    return this.curEpoch;
+  }
+  async dkgStatus(epoch: number): Promise<DkgStatus> {
+    const d = this.dkg.get(epoch) ?? fail(14, "dkg_status");
+    return { epoch, phase: d.phase, posted: [...d.dealings.keys()].sort(), shared: [...d.shared].sort(), confirmed: [...d.confirmed].sort(), complaints: d.complaints };
+  }
+  async dealing(epoch: number, dealer: number): Promise<Dealing | null> {
+    return this.dkg.get(epoch)?.dealings.get(dealer) ?? null;
+  }
+  async groupKey(): Promise<GroupKey | null> {
+    return this.gk;
+  }
+  async keySetTx(): Promise<string | null> {
+    return this.keyTx;
+  }
+  async authority(address: string): Promise<Authority | null> {
+    const a = this.authorities.get(address);
+    return a ? { ...a, approvals: [...a.approvals] } : null;
+  }
+  async warrantCount(): Promise<number> {
+    return this.warrants.length;
+  }
+  async warrant(id: number): Promise<Warrant | null> {
+    const w = this.warrants[id - 1];
+    if (!w) return null;
+    const { envelope: _e, deliveries: _d, revealed: _r, violations: _v, ...pub } = w;
+    return structuredClone(pub);
+  }
+  async envelope(id: number): Promise<Uint8Array> {
+    return this.rec(id, "envelope").envelope;
+  }
+  async status(id: number): Promise<WarrantStatus> {
+    const w = this.rec(id, "status");
+    const now = this.clock;
+    const unpublished = w.delivered.filter((i) => !w.published.includes(i));
+    let state: WarrantStatus["state"];
+    if (w.decision === "Rejected") state = "Rejected";
+    else if (w.decision === "Pending") state = now > w.expiresAt ? "Expired" : "Open";
+    else if (w.revealed) state = w.delivered.length > 0 && unpublished.length === 0 ? "Published" : "Revealed";
+    else if (this.profile.publicTrail && now > w.noticeAt + this.profile.grace) state = "Late";
+    else state = w.delivered.length >= 2 ? "Delivered" : "Approved";
+    return {
+      id,
+      state,
+      decision: w.decision,
+      noticeAt: w.noticeAt,
+      lateAfter: this.profile.publicTrail ? w.noticeAt + this.profile.grace : null,
+      sunsetAt: w.sunsetAt,
+      approvals: [...w.approvals],
+      rejections: [...w.rejections],
+      delivered: [...w.delivered],
+      published: [...w.published],
+      unpublished,
+      extensions: 0,
+      violations: w.violations.length,
+    };
+  }
+  async delivery(id: number, guardian: number): Promise<DeliveryRecord | null> {
+    return this.rec(id, "delivery").deliveries.get(guardian) ?? null;
+  }
+  async scope(id: number): Promise<RevealedScope | null> {
+    return this.rec(id, "scope").revealed;
+  }
+  async violations(id: number): Promise<Violation[]> {
+    return [...this.rec(id, "violations").violations];
+  }
+
+  // ------------------------------------------------------------ DKG
+
+  async postDkg(signer: Keypair, epoch: number, a0: Uint8Array, a1: Uint8Array, pok: Uint8Array): Promise<TxResult> {
+    const m = "post_dkg";
+    const i = this.guardianIndex(signer.publicKey(), m);
+    if (epoch !== this.curEpoch) fail(14, m);
+    const d = this.dkg.get(epoch)!;
+    if (d.phase !== "Collecting") fail(15, m);
+    if (d.dealings.has(i)) fail(2, m);
+    let A0: Point;
+    try {
+      A0 = pointFromBytes(a0);
+      A0.assertValidity();
+      pointFromBytes(a1).assertValidity();
+    } catch {
+      return fail(4, m);
+    }
+    if (!verifyPok(proofFromBytes(pok), A0, concat(dkgCtx(this.instance, epoch), be32(i)))) fail(11, m);
+    d.dealings.set(i, { a0, a1, pok, shares: [] });
+    return this.tx(m, signer.publicKey());
+  }
+
+  async postDkgShares(signer: Keypair, epoch: number, shares: EncryptedShare[]): Promise<TxResult> {
+    const m = "post_dkg_shares";
+    const i = this.guardianIndex(signer.publicKey(), m);
+    if (epoch !== this.curEpoch) fail(14, m);
+    const d = this.dkg.get(epoch)!;
+    if (d.phase !== "Collecting") fail(15, m);
+    const mine = d.dealings.get(i) ?? fail(16, m);
+    if (d.shared.has(i)) fail(2, m);
+    const tos = shares.map((s) => s.to);
+    if (shares.length < 2 || new Set(tos).size !== tos.length || tos.some((t) => t < 1 || t > 3)) fail(18, m);
+    mine.shares = shares.map((s) => ({ to: s.to, ciphertext: new Uint8Array(s.ciphertext) }));
+    d.shared.add(i);
+    return this.tx(m, signer.publicKey());
+  }
+
+  async confirmDkg(signer: Keypair, epoch: number): Promise<TxResult> {
+    const m = "confirm_dkg";
+    const i = this.guardianIndex(signer.publicKey(), m);
+    if (epoch !== this.curEpoch) fail(14, m);
+    const d = this.dkg.get(epoch)!;
+    if (d.phase !== "Collecting") fail(15, m);
+    if (d.dealings.size < 3 || d.shared.size < 3) fail(3, m);
+    if (d.confirmed.has(i)) fail(17, m);
+    d.confirmed.add(i);
+    const t = this.tx(m, signer.publicKey());
+    if (d.confirmed.size === 3) {
+      d.phase = "Confirmed";
+      const ds = [1, 2, 3].map((j) => d.dealings.get(j)!);
+      const K = ds.reduce((acc, x) => acc.add(pointFromBytes(x.a0)), IDENTITY);
+      const S1 = ds.reduce((acc, x) => acc.add(pointFromBytes(x.a1)), IDENTITY);
+      const verification = [1, 2, 3].map((k) => pointToBytes(K.add(mul(BigInt(k), S1))));
+      const rotated = this.registry.has(this.auditorId);
+      this.registry.set(this.auditorId, pointToBytes(K));
+      this.gk = { epoch, key: pointToBytes(K), verification, inRegistry: true, rotated };
+      this.keyTx = t.hash;
+    }
+    return t;
+  }
+
+  async complain(signer: Keypair, epoch: number, against: number): Promise<TxResult> {
+    const m = "complain";
+    const i = this.guardianIndex(signer.publicKey(), m);
+    if (epoch !== this.curEpoch) fail(14, m);
+    const d = this.dkg.get(epoch)!;
+    if (d.phase !== "Collecting") fail(15, m);
+    if (against < 1 || against > 3) fail(1, m);
+    d.complaints.push({ by: i, against });
+    d.phase = "Failed";
+    this.newEpoch(epoch + 1);
+    return this.tx(m, signer.publicKey());
+  }
+
+  // ------------------------------------------------------------ authorities and warrants
+
+  async proposeAuthority(signer: Keypair, key: Uint8Array, pop: Uint8Array, x25519: Uint8Array, labelHash: Uint8Array): Promise<TxResult> {
+    const m = "propose_authority";
+    const addr = signer.publicKey();
+    if (this.authorities.has(addr)) fail(20, m);
+    let A: Point;
+    try {
+      A = pointFromBytes(key);
+      A.assertValidity();
+    } catch {
+      return fail(4, m);
+    }
+    if (!verifySchnorr(AUTHORITY_POP_DOMAIN, proofFromBytes(pop), A, authorityCtx(this.instance, addr))) fail(11, m);
+    this.authorities.set(addr, { key, x25519, labelHash, state: "Pending", approvals: [] });
+    return this.tx(m, addr);
+  }
+
+  async approveAuthority(signer: Keypair, authority: string): Promise<TxResult> {
+    const m = "approve_authority";
+    const i = this.guardianIndex(signer.publicKey(), m);
+    this.notSuspended(i, m);
+    const a = this.authorities.get(authority) ?? fail(19, m);
+    if (a.state === "Active") fail(39, m);
+    if (a.approvals.includes(i)) fail(7, m);
+    a.approvals.push(i);
+    if (a.approvals.length >= 2) a.state = "Active";
+    return this.tx(m, signer.publicKey());
+  }
+
+  async openWarrant(signer: Keypair, a: OpenWarrantArgs): Promise<TxResult & { id: number }> {
+    const m = "open_warrant";
+    const addr = signer.publicKey();
+    if (!this.authorities.has(addr)) fail(19, m);
+    if (!this.gk) fail(5, m);
+    if (a.envelope.length > 16384) fail(36, m);
+    const now = this.clock;
+    const notice = a.noticeAt - now;
+    if (!(now < a.expiresAt && a.expiresAt <= a.noticeAt) || notice < this.profile.minNotice || notice > this.profile.maxNotice) fail(23, m);
+    if (a.sunsetAt !== null && (this.profile.sunset === "Forbidden" || a.sunsetAt < a.noticeAt)) fail(23, m);
+    this.warrants.push({
+      authority: addr,
+      epoch: this.gk!.epoch,
+      scopeHash: a.scopeHash,
+      legalBasisHash: a.legalBasisHash,
+      openedAt: now,
+      expiresAt: a.expiresAt,
+      originalNoticeAt: a.noticeAt,
+      noticeAt: a.noticeAt,
+      sunsetAt: a.sunsetAt,
+      approvals: [],
+      rejections: [],
+      decision: "Pending",
+      delivered: [],
+      published: [],
+      revealedAt: null,
+      lateFlaggedAt: null,
+      envelope: a.envelope,
+      deliveries: new Map(),
+      revealed: null,
+      violations: [],
+    });
+    return { ...this.tx(m, addr), id: this.warrants.length };
+  }
+
+  private vote(signer: Keypair, id: number, approve: boolean): TxResult {
+    const m = approve ? "approve" : "reject";
+    const i = this.guardianIndex(signer.publicKey(), m);
+    this.notSuspended(i, m);
+    const w = this.rec(id, m);
+    if (w.decision !== "Pending") fail(25, m);
+    if (this.clock > w.expiresAt) fail(24, m);
+    if (w.approvals.includes(i) || w.rejections.includes(i)) fail(7, m);
+    if (approve) {
+      const a = this.authorities.get(w.authority)!;
+      if (a.state !== "Active" && !a.approvals.includes(i)) fail(21, m);
+      w.approvals.push(i);
+      if (w.approvals.length >= 2) w.decision = "Approved";
+    } else {
+      w.rejections.push(i);
+      if (w.rejections.length >= 2) w.decision = "Rejected";
+    }
+    return this.tx(m, signer.publicKey());
+  }
+
+  async approve(signer: Keypair, id: number): Promise<TxResult> {
+    return this.vote(signer, id, true);
+  }
+  async reject(signer: Keypair, id: number): Promise<TxResult> {
+    return this.vote(signer, id, false);
+  }
+
+  async deliver(signer: Keypair, id: number, bundle: Uint8Array, envelope: Uint8Array): Promise<TxResult> {
+    const m = "deliver";
+    const i = this.guardianIndex(signer.publicKey(), m);
+    this.notSuspended(i, m);
+    const w = this.rec(id, m);
+    if (w.decision !== "Approved") fail(8, m);
+    if (!w.approvals.includes(i)) fail(9, m);
+    if (w.delivered.includes(i)) fail(10, m);
+    if (this.clock > w.expiresAt) fail(24, m);
+    if (envelope.length > 16384) fail(36, m);
+    w.delivered.push(i);
+    w.deliveries.set(i, { bundleHash: bundle, envelope, deliveredAt: this.clock });
+    return this.tx(m, signer.publicKey());
+  }
+
+  async revealScope(signer: Keypair, id: number, items: ScopeItem[], salt: Uint8Array): Promise<TxResult> {
+    const m = "reveal_scope";
+    if (!this.profile.publicTrail) fail(35, m);
+    const w = this.rec(id, m);
+    if (w.revealed) fail(28, m);
+    if (this.clock < w.noticeAt) fail(26, m);
+    if (items.length > 8) fail(30, m);
+    if (!eq(scopeHash(items, salt), w.scopeHash)) fail(29, m);
+    w.revealed = { items: structuredClone(items), salt, revealedAt: this.clock };
+    w.revealedAt = this.clock;
+    return this.tx(m, signer.publicKey());
+  }
+
+  async publishDelivery(signer: Keypair, id: number, guardian: number, items: DeliveryItem[]): Promise<TxResult> {
+    const m = "publish_delivery";
+    if (!this.profile.publicTrail) fail(35, m);
+    const w = this.rec(id, m);
+    if (!w.revealed) fail(31, m);
+    const d = w.deliveries.get(guardian) ?? fail(32, m);
+    if (w.published.includes(guardian)) fail(33, m);
+    if (items.length > 8) fail(30, m);
+    if (!eq(bundleHash(id, guardian, items), d.bundleHash)) fail(34, m);
+    items.forEach((it, slot) => {
+      const inScope = w.revealed!.items.find((s) => eq(s.event.txHash, it.event.txHash) && s.event.eventIndex === it.event.eventIndex);
+      if (!inScope) w.violations.push({ guardian, kind: "OutOfScope", event: it.event, slot, recordedAt: this.clock });
+      else if (!eq(inScope.rE, it.rE)) w.violations.push({ guardian, kind: "WrongPoint", event: it.event, slot, recordedAt: this.clock });
+    });
+    if (w.violations.some((v) => v.guardian === guardian)) {
+      const g = this.g[guardian - 1]!;
+      if (!g.suspended) {
+        g.suspended = true;
+        g.suspendedIn = id;
+      }
+    }
+    w.published.push(guardian);
+    return this.tx(m, signer.publicKey());
+  }
+
+  async flagLate(signer: Keypair, id: number): Promise<TxResult> {
+    const m = "flag_late";
+    const w = this.rec(id, m);
+    if (w.lateFlaggedAt !== null) fail(40, m);
+    const st = await this.status(id);
+    if (st.state !== "Late") fail(37, m);
+    w.lateFlaggedAt = this.clock;
+    return this.tx(m, signer.publicKey());
+  }
+}
+
+// ---------------------------------------------------------------- synthetic transfers
+
+export interface SyntheticTransfer extends FoundTransfer {
+  amount: bigint;
+  senderBalance: bigint;
+}
+
+/** A confidential transfer as the SDK would emit it, encrypted for both auditor channels to K. */
+export function syntheticTransfer(K: Point, amount: bigint, senderBalance = 1_000_000_000n): SyntheticTransfer {
+  const rE = secureScalar();
+  const R = mul(rE, H);
+  const S = mul(rE, K);
+  const { x, y } = S.toAffine();
+  const s = poseidonWithDomain(DOMAIN.ECDH_SHARED_SECRET, [x, y]);
+  const sigma = frMod(BigInt(`0x${hex(new Uint8Array(randomBytes(31)))}`));
+  const senderBlinding = frMod(BigInt(`0x${hex(new Uint8Array(randomBytes(31)))}`));
+  const rTransfer = frMod(BigInt(`0x${hex(new Uint8Array(randomBytes(31)))}`));
+  const [mV, mB, mR] = spongeSqueeze3(DOMAIN.AUDITOR_SENDER, s, sigma);
+  const [nV, nR] = spongeSqueeze2(DOMAIN.AUDITOR_RECIPIENT, s, sigma);
+  const txHash = new Uint8Array(randomBytes(32));
+  const transfer: TransferEvent = {
+    type: "transfer",
+    ledger: 1000,
+    txHash: hex(txHash),
+    cursor: `1000-${hex(txHash)}-0-0`,
+    from: Keypair.random().publicKey(),
+    to: Keypair.random().publicKey(),
+    rE: R,
+    vTilde: 0n,
+    sigma,
+    bTilde: 0n,
+    vAudS: frMod(amount + mV),
+    bAudS: frMod(senderBalance + mB),
+    rAudS: frMod(senderBlinding + mR),
+    vAudR: frMod(amount + nV),
+    rAudR: frMod(rTransfer + nR),
+  } as TransferEvent;
+  return { event: { txHash, eventIndex: 0 }, ledger: 1000, transfer, cTransfer: commit(amount, rTransfer), amount, senderBalance };
+}
+
+export class MemoryTransfers implements TransferLookup {
+  readonly byTx = new Map<string, FoundTransfer[]>();
+
+  add(t: FoundTransfer): void {
+    const k = hex(t.event.txHash);
+    this.byTx.set(k, [...(this.byTx.get(k) ?? []), t]);
+  }
+  async transfersOf(txHash: Uint8Array): Promise<FoundTransfer[]> {
+    return this.byTx.get(hex(txHash)) ?? [];
+  }
+  async transferAt(ref: EventRef): Promise<FoundTransfer | null> {
+    return (this.byTx.get(hex(ref.txHash)) ?? []).find((t) => t.event.eventIndex === ref.eventIndex) ?? null;
+  }
+}
+
+export const modNTestOnly = modN;

@@ -1,0 +1,270 @@
+/**
+ * The authority (a court, for the demo "Example Court, testnet fiction"):
+ *
+ *   identity   a testnet account, a Grumpkin key A = a*H that deliveries are
+ *              encrypted to, and an X25519 key for the sealed scope and bundles,
+ *              kept in <home>/authority.json (mode 600)
+ *   register   propose_authority with a proof of possession of a
+ *   open       a warrant whose scope is built from real transfer events read
+ *              from the chain (R_e of each event), sealed for the 3 guardians
+ *              and the authority
+ *   result     open each delivery, check its proof against K_i and R_e,
+ *              combine two, open the transfer and check it against C_transfer
+ *   publish    at the notice date, reveal the scope and publish the bundles
+ */
+
+import { randomBytes } from "node:crypto";
+import { join } from "node:path";
+
+import { sha256 } from "@noble/hashes/sha2";
+import { Keypair } from "@stellar/stellar-sdk";
+import { ContractError, TESTNET, type FoundTransfer, type TransferLookup, type TxResult, type WarrantApi } from "@warrant/chain";
+import {
+  AUTHORITY_POP_DOMAIN,
+  H,
+  authorityCtx,
+  be32,
+  bytesToBigInt,
+  concat,
+  decodeBundle,
+  decodeScope,
+  deliveryCtx,
+  deliveryProofFromBytes,
+  encodeScope,
+  fromHex,
+  instanceCtx,
+  lagrangeAtZero,
+  mul,
+  networkId,
+  openDelivery,
+  openEnvelope,
+  openTransfer,
+  opensCommitment,
+  pointFromBytes,
+  pointToBytes,
+  proofToBytes,
+  proveSchnorr,
+  scalarHex,
+  scopeHash,
+  sealEnvelope,
+  secureScalar,
+  toHex,
+  verifyDelivery,
+  x25519Keypair,
+  type EventRef,
+  type Point,
+  type ScopeItem,
+  type X25519Keypair,
+} from "@warrant/core";
+
+import { readSecretJson, writeSecretJson } from "./store.js";
+
+const utf8 = (s: string) => new TextEncoder().encode(s);
+const same = (a: Uint8Array, b: Uint8Array) => toHex(a) === toHex(b);
+
+interface AuthorityFile {
+  version: 1;
+  label: string;
+  stellarSecret: string;
+  grumpkinSecret: string;
+  x25519Secret: string;
+  createdAt: string;
+}
+
+export interface AuthorityIdentity {
+  label: string;
+  address: string;
+  keypair: Keypair;
+  a: bigint;
+  A: Point;
+  box: X25519Keypair;
+}
+
+const authorityPath = (home: string) => join(home, "authority.json");
+
+function fromFile(f: AuthorityFile): AuthorityIdentity {
+  const keypair = Keypair.fromSecret(f.stellarSecret);
+  const a = bytesToBigInt(fromHex(f.grumpkinSecret));
+  return { label: f.label, address: keypair.publicKey(), keypair, a, A: mul(a, H), box: x25519Keypair(fromHex(f.x25519Secret)) };
+}
+
+export function loadAuthority(home: string): AuthorityIdentity | null {
+  const f = readSecretJson<AuthorityFile>(authorityPath(home));
+  return f ? fromFile(f) : null;
+}
+
+/** Creates the authority identity once; later calls return the same one. */
+export function createAuthority(home: string, label: string): AuthorityIdentity {
+  const have = readSecretJson<AuthorityFile>(authorityPath(home));
+  if (have) return fromFile(have);
+  const f: AuthorityFile = {
+    version: 1,
+    label,
+    stellarSecret: Keypair.random().secret(),
+    grumpkinSecret: scalarHex(secureScalar()),
+    x25519Secret: toHex(x25519Keypair().secret),
+    createdAt: new Date().toISOString(),
+  };
+  writeSecretJson(authorityPath(home), f);
+  return fromFile(f);
+}
+
+const instanceOf = (chain: WarrantApi) => instanceCtx(networkId(TESTNET.passphrase), chain.contractId);
+
+/** propose_authority with the proof of possession of a; returns null if already registered. */
+export async function registerAuthority(chain: WarrantApi, auth: AuthorityIdentity): Promise<TxResult | null> {
+  if (await chain.authority(auth.address)) return null;
+  const pop = proveSchnorr(AUTHORITY_POP_DOMAIN, auth.a, auth.A, authorityCtx(instanceOf(chain), auth.address));
+  return chain.proposeAuthority(auth.keypair, pointToBytes(auth.A), proofToBytes(pop), auth.box.publicKey, sha256(utf8(auth.label)));
+}
+
+/** Scope items from transactions on chain: every transfer event of each transaction, or the one at eventIndex. */
+export async function scopeFromTransfers(transfers: TransferLookup, refs: { txHash: Uint8Array; eventIndex?: number }[]): Promise<ScopeItem[]> {
+  const items: ScopeItem[] = [];
+  for (const r of refs) {
+    const all = await transfers.transfersOf(r.txHash);
+    const pick = r.eventIndex === undefined ? all : all.filter((t) => t.event.eventIndex === r.eventIndex);
+    if (pick.length === 0) throw new Error(`no confidential transfer event in transaction ${toHex(r.txHash)}${r.eventIndex === undefined ? "" : ` at index ${r.eventIndex}`} (or it is older than the RPC window)`);
+    for (const t of pick) items.push({ event: t.event, rE: pointToBytes(t.transfer.rE) });
+  }
+  if (items.length > 8) throw new Error("a warrant covers at most 8 events");
+  return items;
+}
+
+export interface OpenOptions {
+  items: ScopeItem[];
+  legalText: string;
+  noticeIn: number;
+  expiresIn: number;
+}
+
+export interface OpenedWarrant {
+  id: number;
+  tx: TxResult;
+  scopeHash: Uint8Array;
+  legalHash: Uint8Array;
+  noticeAt: number;
+  expiresAt: number;
+}
+
+export async function openWarrant(chain: WarrantApi, auth: AuthorityIdentity, o: OpenOptions): Promise<OpenedWarrant> {
+  const salt = new Uint8Array(randomBytes(32));
+  const sh = scopeHash(o.items, salt);
+  const guardians = await chain.guardians();
+  const envelope = sealEnvelope([...guardians.map((g) => g.x25519), auth.box.publicKey], encodeScope(o.items, salt), concat(utf8("WARRANT_SCOPE_ENVELOPE_V1"), instanceOf(chain), sh));
+  const now = await chain.now();
+  const legalHash = sha256(utf8(o.legalText));
+  const noticeAt = now + o.noticeIn;
+  const expiresAt = now + o.expiresIn;
+  const tx = await chain.openWarrant(auth.keypair, { scopeHash: sh, legalBasisHash: legalHash, envelope, noticeAt, sunsetAt: null, expiresAt });
+  return { id: tx.id, tx, scopeHash: sh, legalHash, noticeAt, expiresAt };
+}
+
+export interface OpenedEvent {
+  event: EventRef;
+  txHash: string;
+  amount: bigint;
+  senderBalance: bigint;
+  senderBlinding: bigint;
+  rTransfer: bigint;
+  channelsAgree: boolean;
+  cTransferOk: boolean;
+  used: number[];
+  invalid: number[];
+}
+
+export interface WarrantResult {
+  id: number;
+  deliveries: { guardian: number; items: number; proofsOk: boolean }[];
+  events: OpenedEvent[];
+}
+
+/** Opens what the guardians delivered for warrant `id`: proofs checked, two partials combined per event, checked against C_transfer. */
+export async function openResult(chain: WarrantApi, auth: AuthorityIdentity, transfers: TransferLookup, id: number): Promise<WarrantResult> {
+  const w = await chain.warrant(id);
+  if (!w) throw new Error(`warrant ${id} does not exist`);
+  if (w.authority !== auth.address) throw new Error(`warrant ${id} belongs to another authority (${w.authority})`);
+  const gk = await chain.groupKey();
+  if (!gk) throw new Error("the instance has no group key");
+  const instance = instanceOf(chain);
+  const scope = decodeScope(openEnvelope(auth.box, 3, await chain.envelope(id), concat(utf8("WARRANT_SCOPE_ENVELOPE_V1"), instance, w.scopeHash)));
+  if (!same(scopeHash(scope.items, scope.salt), w.scopeHash)) throw new Error("the sealed scope does not match scope_hash");
+
+  const partials = new Map<string, Map<number, Point>>();
+  const invalid = new Map<string, number[]>();
+  const deliveries: WarrantResult["deliveries"] = [];
+  for (const g of w.delivered) {
+    const d = await chain.delivery(id, g);
+    if (!d) continue;
+    const items = decodeBundle(openEnvelope(auth.box, 0, d.envelope, concat(utf8("WARRANT_BUNDLE_ENVELOPE_V1"), instance, be32(id), be32(g))));
+    const Ki = pointFromBytes(gk.verification[g - 1]!);
+    let all = true;
+    for (const it of items) {
+      const key = `${toHex(it.event.txHash)}#${it.event.eventIndex}`;
+      const inScope = scope.items.find((s) => same(s.event.txHash, it.event.txHash) && s.event.eventIndex === it.event.eventIndex);
+      const del = { index: g, U: pointFromBytes(it.u), V: pointFromBytes(it.v), proof: deliveryProofFromBytes(it.proof) };
+      const ok = inScope !== undefined && same(inScope.rE, it.rE) && verifyDelivery(del, Ki, pointFromBytes(inScope.rE), auth.A, deliveryCtx(instance, id, it.event, it.rE));
+      if (!ok) {
+        all = false;
+        invalid.set(key, [...(invalid.get(key) ?? []), g]);
+        continue;
+      }
+      const m = partials.get(key) ?? new Map<number, Point>();
+      m.set(g, openDelivery(auth.a, del));
+      partials.set(key, m);
+    }
+    deliveries.push({ guardian: g, items: items.length, proofsOk: all });
+  }
+
+  const events: OpenedEvent[] = [];
+  for (const it of scope.items) {
+    const key = `${toHex(it.event.txHash)}#${it.event.eventIndex}`;
+    const t: FoundTransfer | null = await transfers.transferAt(it.event);
+    if (!t) throw new Error(`event ${key} is not on chain (or older than the RPC window)`);
+    const m = partials.get(key) ?? new Map<number, Point>();
+    if (m.size < 2) throw new Error(`event ${key}: need 2 valid deliveries, have ${m.size}`);
+    const used = [...m.keys()].sort().slice(0, 2);
+    const lambda = lagrangeAtZero(used);
+    const S = mul(lambda.get(used[0]!)!, m.get(used[0]!)!).add(mul(lambda.get(used[1]!)!, m.get(used[1]!)!));
+    const o = openTransfer(S, t.transfer);
+    events.push({
+      event: it.event,
+      txHash: toHex(it.event.txHash),
+      amount: o.amount,
+      senderBalance: o.senderBalance,
+      senderBlinding: o.senderBlinding,
+      rTransfer: o.rTransfer,
+      channelsAgree: o.channelsAgree,
+      cTransferOk: opensCommitment(o.amount, o.rTransfer, t.cTransfer),
+      used,
+      invalid: invalid.get(key) ?? [],
+    });
+  }
+  return { id, deliveries, events };
+}
+
+/** At the notice date the authority can also publish the trail (it holds the scope and every bundle). */
+export async function publishTrail(chain: WarrantApi, auth: AuthorityIdentity, id: number): Promise<TxResult[]> {
+  const w = await chain.warrant(id);
+  if (!w) throw new Error(`warrant ${id} does not exist`);
+  const instance = instanceOf(chain);
+  const out: TxResult[] = [];
+  const tolerate = async (p: Promise<TxResult>, name: string) => {
+    try {
+      out.push(await p);
+    } catch (err) {
+      if (!(err instanceof ContractError && err.errorName === name)) throw err;
+    }
+  };
+  if (w.revealedAt === null) {
+    const scope = decodeScope(openEnvelope(auth.box, 3, await chain.envelope(id), concat(utf8("WARRANT_SCOPE_ENVELOPE_V1"), instance, w.scopeHash)));
+    await tolerate(chain.revealScope(auth.keypair, id, scope.items, scope.salt), "AlreadyRevealed");
+  }
+  for (const g of w.delivered.filter((x) => !w.published.includes(x))) {
+    const d = await chain.delivery(id, g);
+    if (!d) continue;
+    const items = decodeBundle(openEnvelope(auth.box, 0, d.envelope, concat(utf8("WARRANT_BUNDLE_ENVELOPE_V1"), instance, be32(id), be32(g))));
+    await tolerate(chain.publishDelivery(auth.keypair, id, g, items), "AlreadyPublished");
+  }
+  return out;
+}

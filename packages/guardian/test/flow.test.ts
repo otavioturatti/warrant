@@ -1,0 +1,185 @@
+/**
+ * Offline end to end: three guardians (three homes), an authority and four
+ * warrants against the in-memory contract of packages/chain/testing. The same
+ * code paths run against the testnet in test/e2e/testnet.e2e.ts.
+ */
+
+import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, readdirSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { parseInstance, type DeployedInstance } from "@warrant/chain";
+import { H, mul, pointFromBytes, pointToBytes, toHex } from "@warrant/core";
+import { auditTransfer } from "stellar-confidential-token-sdk";
+
+import { MemoryTransfers, MemoryWarrant, syntheticTransfer } from "../../chain/testing/memory.js";
+import { createAuthority, openResult, openWarrant, registerAuthority, scopeFromTransfers } from "../../cli/src/authority-core.js";
+import { reconstructSecretTestOnly } from "../../core/test/helpers.js";
+import { approveAndDeliver, deliverWarrant, dkgStep, guardianContext, rejectWarrant, reviewWarrant, runNext, NotAGuardianError, type GuardianContext } from "../src/guardian.js";
+import { initIdentity } from "../src/identity.js";
+import type { GuardianEvent } from "../src/messages.js";
+import { loadShare } from "../src/secrets.js";
+
+const fresh = () => join(mkdtempSync(join(tmpdir(), "warrant-flow-")), "home");
+const posix = process.platform !== "win32";
+
+async function setup() {
+  const homes = [fresh(), fresh(), fresh()];
+  const ids = await Promise.all(homes.map((h, i) => initIdentity(h, { label: `g${i + 1}`, fund: async () => "funded" })));
+  const chain = new MemoryWarrant(ids.map((r) => ({ address: r.identity.address, x25519: r.identity.box.publicKey })));
+  const transfers = new MemoryTransfers();
+  const instance = parseInstance(
+    {
+      network: "testnet",
+      contract: chain.contractId,
+      registry: "CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU",
+      auditorId: 0,
+      token: "CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO",
+      guardians: ids.map((r, i) => ({ index: i + 1, address: r.identity.address, x25519: `x25519:${toHex(r.identity.box.publicKey)}`, label: `g${i + 1}` })),
+      labels: {},
+      documents: {},
+    },
+    "memory",
+  ) as DeployedInstance;
+  const ctxs: GuardianContext[] = [];
+  for (const [i, r] of ids.entries()) ctxs.push(await guardianContext({ home: homes[i]!, identity: r.identity, instance, chain, transfers }));
+  return { homes, ids, chain, transfers, instance, ctxs };
+}
+
+async function runDkgInterleaved(ctxs: GuardianContext[]) {
+  for (let round = 0; round < 12; round += 1) {
+    const outs = [];
+    for (const c of ctxs) outs.push(await dkgStep(c));
+    if (outs.every((o) => o.kind === "done")) return outs;
+  }
+  throw new Error("DKG did not finish");
+}
+
+test("offline: DKG through the contract, then two warrants opened, delivered, published, one LATE", async () => {
+  const { homes, chain, transfers, instance, ctxs } = await setup();
+  assert.deepEqual(
+    ctxs.map((c) => c.index),
+    [1, 2, 3],
+  );
+
+  // DKG: each guardian alone decides its next step from chain state.
+  const first = await dkgStep(ctxs[0]!);
+  assert.equal(first.kind, "acted");
+  const second = await dkgStep(ctxs[0]!);
+  assert.deepEqual(second, { kind: "waiting", step: "round1" });
+  const outs = await runDkgInterleaved(ctxs);
+  const gk = (await chain.groupKey())!;
+  assert.ok(gk);
+  assert.equal(toHex(chain.registry.get(0)!), toHex(gk.key));
+  for (const o of outs) assert.equal(o.kind === "done" && o.key, toHex(gk.key));
+  for (const [i, h] of homes.entries()) {
+    const s = loadShare(h, chain.contractId)!;
+    assert.equal(s.epoch, 1);
+    assert.equal(toHex(pointToBytes(mul(s.share, H))), toHex(gk.verification[i]!), "share matches K_i on chain");
+    if (posix) for (const f of readdirSync(join(h, "instances", chain.contractId))) assert.equal(statSync(join(h, "instances", chain.contractId, f)).mode & 0o077, 0, f);
+    assert.ok(!existsSync(join(h, "instances", chain.contractId, "dkg-epoch1.json")), "DKG coefficients are deleted once the key is confirmed");
+  }
+
+  // Authority with a proof of possession; a confidential transfer under K.
+  const authHome = fresh();
+  const auth = createAuthority(authHome, "Example Court, testnet fiction");
+  instance.labels[auth.address] = auth.label;
+  await registerAuthority(chain, auth);
+  const K = pointFromBytes(gk.key);
+  const t = syntheticTransfer(K, 123_000_000n);
+  transfers.add(t);
+  const items = await scopeFromTransfers(transfers, [{ txHash: t.event.txHash }]);
+  assert.equal(items.length, 1);
+  const w1 = await openWarrant(chain, auth, { items, legalText: "Example Court, testnet fiction: order 2026-12-22/1", noticeIn: 240, expiresIn: 200 });
+  instance.documents[toHex(w1.legalHash)] = "Example Court, testnet fiction: order 2026-12-22/1";
+
+  // Review: every automatic check passes.
+  const rv = await reviewWarrant(ctxs[0]!, w1.id);
+  assert.equal(rv.items!.length, 1);
+  assert.ok(rv.allOk, JSON.stringify(rv.checks.filter((c) => !c.ok)));
+  assert.equal(rv.authority.label, "Example Court, testnet fiction");
+  assert.ok(rv.checks.find((c) => c.id === "event")!.ok);
+
+  // Guardian 1 approves first (and endorses the new authority); it has to wait for a second approval.
+  const ev1: GuardianEvent[] = [];
+  await approveAndDeliver(ctxs[0]!, w1.id, { waitSeconds: 0, emit: (e) => ev1.push(e) });
+  assert.ok(ev1.some((e) => e.kind === "authority-endorsed"));
+  assert.ok(ev1.some((e) => e.kind === "waiting-approval"));
+  assert.ok(!ev1.some((e) => e.kind === "delivered"));
+  const ev2: GuardianEvent[] = [];
+  await approveAndDeliver(ctxs[1]!, w1.id, { waitSeconds: 0, emit: (e) => ev2.push(e) });
+  assert.ok(ev2.some((e) => e.kind === "delivered"));
+  // Guardian 1's next run delivers.
+  const ev1b: GuardianEvent[] = [];
+  await runNext(ctxs[0]!, { waitSeconds: 0, emit: (e) => ev1b.push(e) });
+  assert.ok(ev1b.some((e) => e.kind === "delivered" && e.id === w1.id));
+  assert.deepEqual((await chain.status(w1.id)).delivered.sort(), [1, 2]);
+
+  // The authority opens the transfer from the two deliveries: same as the SDK's auditTransfer.
+  const res = await openResult(chain, auth, transfers, w1.id);
+  const opened = res.events[0]!;
+  assert.equal(opened.amount, 123_000_000n);
+  assert.ok(opened.cTransferOk);
+  assert.ok(opened.channelsAgree);
+  const shares = new Map(homes.map((h, i) => [i + 1, loadShare(h, chain.contractId)!.share] as const));
+  const k = reconstructSecretTestOnly(new Map([...shares].slice(0, 2)));
+  const sdk = auditTransfer(k, t.transfer);
+  assert.deepEqual(
+    { amount: opened.amount, senderBalance: opened.senderBalance, senderBlinding: opened.senderBlinding, rTransfer: opened.rTransfer, channelsAgree: opened.channelsAgree },
+    sdk,
+  );
+
+  // Before the notice date nothing is published; after it, the guardian's next run publishes the trail.
+  const early: GuardianEvent[] = [];
+  await runNext(ctxs[0]!, { waitSeconds: 0, emit: (e) => early.push(e) });
+  assert.ok(early.some((e) => e.kind === "publish-later" && e.id === w1.id));
+  chain.clock += 241;
+  const pub: GuardianEvent[] = [];
+  await runNext(ctxs[1]!, { waitSeconds: 0, emit: (e) => pub.push(e) });
+  assert.ok(pub.some((e) => e.kind === "trail-published" && e.id === w1.id), JSON.stringify(pub.map((e) => e.kind)));
+  const st1 = await chain.status(w1.id);
+  assert.equal(st1.state, "Published");
+  assert.equal(st1.violations, 0);
+
+  // Warrant 2: approved by guardians 1 and 3, delivered, then nobody publishes: LATE.
+  const w2 = await openWarrant(chain, auth, { items, legalText: "order 2", noticeIn: 120, expiresIn: 100 });
+  await approveAndDeliver(ctxs[0]!, w2.id, { waitSeconds: 0, emit: () => {} });
+  await approveAndDeliver(ctxs[2]!, w2.id, { waitSeconds: 0, emit: () => {} });
+  await runNext(ctxs[0]!, { waitSeconds: 0, emit: () => {} });
+  assert.deepEqual((await chain.status(w2.id)).delivered.sort(), [1, 3]);
+  chain.clock += 120 + 60 + 1;
+  const st2 = await chain.status(w2.id);
+  assert.equal(st2.state, "Late");
+  assert.deepEqual(st2.unpublished.sort(), [1, 3]);
+});
+
+test("offline: a forged R_e fails review, cannot be approved or delivered; two rejections close a warrant", async () => {
+  const { chain, transfers, ctxs } = await setup();
+  await runDkgInterleaved(ctxs);
+  const gk = (await chain.groupKey())!;
+  const auth = createAuthority(fresh(), "Example Court, testnet fiction");
+  await registerAuthority(chain, auth);
+  const t = syntheticTransfer(pointFromBytes(gk.key), 5_000_000n);
+  transfers.add(t);
+  const forged = [{ event: t.event, rE: pointToBytes(mul(12345n, H)) }];
+  const w = await openWarrant(chain, auth, { items: forged, legalText: "forged", noticeIn: 240, expiresIn: 200 });
+  const rv = await reviewWarrant(ctxs[0]!, w.id);
+  assert.equal(rv.allOk, false);
+  assert.equal(rv.checks.find((c) => c.id === "event")!.ok, false);
+  await assert.rejects(approveAndDeliver(ctxs[0]!, w.id, { waitSeconds: 0, emit: () => {} }), /check/);
+  assert.deepEqual((await chain.status(w.id)).approvals, []);
+  // Even if a warrant with that scope were approved, deliver refuses the point that is not on chain.
+  await assert.rejects(deliverWarrant(ctxs[0]!, w.id, () => {}), /not approved|R_e/);
+
+  await rejectWarrant(ctxs[1]!, w.id, () => {});
+  await rejectWarrant(ctxs[2]!, w.id, () => {});
+  assert.equal((await chain.status(w.id)).state, "Rejected");
+});
+
+test("offline: an address that is not one of the three guardians is told so", async () => {
+  const { chain, transfers, instance } = await setup();
+  const outsider = await initIdentity(fresh(), { label: "x", fund: async () => "funded" });
+  await assert.rejects(guardianContext({ home: fresh(), identity: outsider.identity, instance, chain, transfers }), (e: unknown) => e instanceof NotAGuardianError && e.address === outsider.identity.address);
+});

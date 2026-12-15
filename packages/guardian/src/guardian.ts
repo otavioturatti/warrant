@@ -1,0 +1,636 @@
+/**
+ * What a guardian does, decided each time from the contract's state, so every
+ * step is resumable: run it again and it continues where it stopped.
+ *
+ *   DKG       post round 1 (commitments and proof of knowledge), then the sealed
+ *             shares, then open and check the shares received and confirm
+ *   review    open the sealed scope, check every R_e against the transfer on
+ *             chain, the authority's registration and the dates
+ *   approve   endorse a new authority if needed, vote, and once the warrant is
+ *             approved deliver the encrypted partials with their proofs
+ *   publish   at the notice date, reveal the scope and publish the bundles
+ *
+ * The share k_i never leaves this computer and is never combined with
+ * another guardian's: only points (U, V and proofs) go out.
+ */
+
+import { sha256 } from "@noble/hashes/sha2";
+import type { Keypair } from "@stellar/stellar-sdk";
+import {
+  ContractError,
+  TESTNET,
+  explorerContract,
+  explorerTx,
+  type Authority,
+  type DeployedInstance,
+  type FoundTransfer,
+  type GuardianInfo,
+  type TransferLookup,
+  type TxResult,
+  type Warrant,
+  type WarrantApi,
+  type WarrantStatus,
+  x25519FromText,
+} from "@warrant/chain";
+import {
+  H,
+  be32,
+  bundleHash,
+  bytesToBigInt,
+  concat,
+  deal,
+  decodeBundle,
+  decodeScope,
+  deliverPartial,
+  deliveryCtx,
+  deliveryProofToBytes,
+  dkgCtx,
+  encodeBundle,
+  finalShare,
+  instanceCtx,
+  mul,
+  networkId,
+  openEnvelope,
+  openSealed,
+  pointFromBytes,
+  pointToBytes,
+  proofFromBytes,
+  proofToBytes,
+  scalarToBytes,
+  scopeHash,
+  sealEnvelope,
+  sealTo,
+  secureScalar,
+  toHex,
+  verifyDealing,
+  verifyDelivery,
+  verifyShare,
+  type DeliveryItem,
+  type DkgParams,
+  type EventRef,
+  type PublicDealing,
+  type ScopeItem,
+} from "@warrant/core";
+
+import type { Identity } from "./identity.js";
+import type { DkgStep, GuardianEvent } from "./messages.js";
+import { coefficientsFor, deleteCoefficients, loadCoefficients, loadShare, saveShare } from "./secrets.js";
+
+const utf8 = (s: string) => new TextEncoder().encode(s);
+const same = (a: Uint8Array, b: Uint8Array) => toHex(a) === toHex(b);
+const shortHex = (b: Uint8Array | string) => {
+  const h = typeof b === "string" ? b : toHex(b);
+  return `${h.slice(0, 8)}...${h.slice(-6)}`;
+};
+export const eventLabel = (e: EventRef): string => `${toHex(e.txHash).slice(0, 12)}...#${e.eventIndex}`;
+
+/** Seconds between two looks at the chain while waiting. */
+export const POLL_SECONDS = 10;
+const realSleep = (s: number) => new Promise<void>((res) => setTimeout(res, s * 1000));
+
+export class NotAGuardianError extends Error {
+  constructor(
+    readonly address: string,
+    readonly contract: string,
+  ) {
+    super(`your address ${address} is not one of the 3 guardians of the instance ${contract}`);
+    this.name = "NotAGuardianError";
+  }
+}
+
+export interface GuardianContext {
+  home: string;
+  identity: Identity;
+  instance: DeployedInstance;
+  chain: WarrantApi;
+  transfers: TransferLookup;
+  /** 1-based guardian index. */
+  index: number;
+  guardians: GuardianInfo[];
+  /** network id || contract strkey: the prefix of every context and seal. */
+  instanceBytes: Uint8Array;
+  publicTrail: boolean;
+}
+
+export interface ContextInput {
+  home: string;
+  identity: Identity;
+  instance: DeployedInstance;
+  chain: WarrantApi;
+  transfers: TransferLookup;
+}
+
+/** Finds this guardian in the instance and cross-checks the instance file against the chain. */
+export async function guardianContext(i: ContextInput): Promise<GuardianContext> {
+  const guardians = await i.chain.guardians();
+  const me = guardians.find((g) => g.address === i.identity.address);
+  if (!me) throw new NotAGuardianError(i.identity.address, i.chain.contractId);
+  guardians.forEach((g, k) => {
+    const f = i.instance.guardians[k];
+    if (!f || f.address !== g.address || !same(x25519FromText(f.x25519), g.x25519)) {
+      throw new Error(`the instance file ${i.instance.source} does not match the contract's guardian ${k + 1}; run git pull`);
+    }
+  });
+  if (!same(me.x25519, i.identity.box.publicKey)) throw new Error("the x25519 key on chain for your address is not the one in your ~/.warrant identity");
+  const cfg = await i.chain.config();
+  return {
+    ...i,
+    index: me.index,
+    guardians,
+    instanceBytes: instanceCtx(networkId(TESTNET.passphrase), i.chain.contractId),
+    publicTrail: cfg.profile.publicTrail,
+  };
+}
+
+const signer = (ctx: GuardianContext): Keypair => ctx.identity.keypair;
+const link = (tx: TxResult) => explorerTx(tx.hash);
+
+// ---------------------------------------------------------------- DKG
+
+export type DkgOutcome =
+  | { kind: "acted"; step: DkgStep; tx: TxResult }
+  | { kind: "complained"; against: number; tx: TxResult }
+  | { kind: "waiting"; step: DkgStep }
+  | { kind: "done"; key: string; link: string };
+
+const dkgParams = (ctx: GuardianContext, epoch: number): DkgParams => ({ n: 3, t: 2, ctx: dkgCtx(ctx.instanceBytes, epoch) });
+const shareInfo = (ctx: GuardianContext, epoch: number, dealer: number, to: number) => concat(utf8("WARRANT_DKG_SHARE_V1"), dkgCtx(ctx.instanceBytes, epoch), be32(dealer), be32(to));
+
+/** The dealing of a stored polynomial (fresh nonce for the proof). */
+function dealingOf(index: number, coeffs: bigint[], params: DkgParams) {
+  let k = 0;
+  return deal(index, params, () => (k < coeffs.length ? coeffs[k++]! : secureScalar()));
+}
+
+const LOST = "this computer has no DKG polynomial for a round already on chain (was ~/.warrant deleted or copied from elsewhere?). Tell Otavio.";
+
+/** One DKG action, or what it waits for. */
+export async function dkgStep(ctx: GuardianContext): Promise<DkgOutcome> {
+  const { chain, home, index: me } = ctx;
+  const contract = chain.contractId;
+  const epoch = await chain.epoch();
+  const st = await chain.dkgStatus(epoch);
+  const params = dkgParams(ctx, epoch);
+
+  if (st.phase === "Confirmed") {
+    const gk = await chain.groupKey();
+    const stored = loadShare(home, contract);
+    if (!gk) throw new Error("the DKG is confirmed but the contract has no group key");
+    if (!stored || stored.epoch !== epoch) throw new Error("the group key was created, but this computer has no share for it. Tell Otavio; 2 of 3 guardians still work.");
+    if (!same(pointToBytes(mul(stored.share, H)), gk.verification[me - 1]!)) throw new Error("your stored share does not match K_i on chain. Tell Otavio.");
+    deleteCoefficients(home, contract, epoch);
+    const tx = await chain.keySetTx();
+    return { kind: "done", key: toHex(gk.key), link: tx ? explorerTx(tx) : explorerContract(contract) };
+  }
+
+  if (!st.posted.includes(me)) {
+    const d = dealingOf(me, coefficientsFor(home, contract, epoch, me), params);
+    const tx = await chain.postDkg(signer(ctx), epoch, pointToBytes(d.commitments[0]!), pointToBytes(d.commitments[1]!), proofToBytes(d.pok));
+    return { kind: "acted", step: "round1", tx };
+  }
+
+  if (!st.shared.includes(me)) {
+    if (st.posted.length < 3) return { kind: "waiting", step: "round1" };
+    const coeffs = loadCoefficients(home, contract, epoch);
+    if (!coeffs) throw new Error(LOST);
+    const mine = await chain.dealing(epoch, me);
+    if (!mine || !same(mine.a0, pointToBytes(mul(coeffs[0]!, H)))) throw new Error(`the round 1 on chain is not this computer's polynomial. ${LOST}`);
+    const d = dealingOf(me, coeffs, params);
+    const shares = ctx.guardians
+      .filter((g) => g.index !== me)
+      .map((g) => ({ to: g.index, ciphertext: sealTo(g.x25519, scalarToBytes(d.shares.get(g.index)!), shareInfo(ctx, epoch, me, g.index)) }));
+    const tx = await chain.postDkgShares(signer(ctx), epoch, shares);
+    return { kind: "acted", step: "round2", tx };
+  }
+
+  if (!st.confirmed.includes(me)) {
+    if (st.shared.length < 3) return { kind: "waiting", step: "round2" };
+    const coeffs = loadCoefficients(home, contract, epoch);
+    if (!coeffs) throw new Error(LOST);
+    const dealings: PublicDealing[] = [];
+    const received = new Map<number, bigint>();
+    for (let j = 1; j <= 3; j += 1) {
+      const d = await chain.dealing(epoch, j);
+      if (!d) return { kind: "waiting", step: "round1" };
+      const pub: PublicDealing = { dealer: j, commitments: [pointFromBytes(d.a0), pointFromBytes(d.a1)], pok: proofFromBytes(d.pok) };
+      let share: bigint | null = null;
+      if (j === me) share = dealingOf(me, coeffs, params).shares.get(me)!;
+      else {
+        const box = d.shares.find((s) => s.to === me);
+        try {
+          share = box ? bytesToBigInt(openSealed(ctx.identity.box, box.ciphertext, shareInfo(ctx, epoch, j, me))) : null;
+        } catch {
+          share = null;
+        }
+      }
+      if (share === null || !verifyDealing(pub, params) || !verifyShare(pub, me, share)) {
+        const tx = await chain.complain(signer(ctx), epoch, j);
+        return { kind: "complained", against: j, tx };
+      }
+      dealings.push(pub);
+      received.set(j, share);
+    }
+    saveShare(home, contract, { epoch, index: me, share: finalShare(me, params, dealings, received) });
+    const tx = await chain.confirmDkg(signer(ctx), epoch);
+    return { kind: "acted", step: "confirm", tx };
+  }
+
+  return { kind: "waiting", step: "confirm" };
+}
+
+export interface RunOptions {
+  waitSeconds: number;
+  emit: (e: GuardianEvent) => void;
+  sleep?: (seconds: number) => Promise<void>;
+  /** Interactive mode: say "group key created" only when this run took part in it. */
+  quietIfAlreadyDone?: boolean;
+}
+
+/** DKG steps until the key exists or the wait runs out. */
+export async function runDkg(ctx: GuardianContext, o: RunOptions): Promise<"done" | "waiting"> {
+  const deadline = Date.now() + o.waitSeconds * 1000;
+  const sleep = o.sleep ?? realSleep;
+  let lastWait = "";
+  let acted = false;
+  for (;;) {
+    const r = await dkgStep(ctx);
+    if (r.kind === "acted") {
+      acted = true;
+      o.emit({ kind: "dkg-acted", step: r.step, link: link(r.tx) });
+      continue;
+    }
+    if (r.kind === "complained") {
+      acted = true;
+      o.emit({ kind: "dkg-complaint", against: r.against, link: link(r.tx) });
+      continue;
+    }
+    if (r.kind === "done") {
+      if (acted || lastWait !== "" || !o.quietIfAlreadyDone) o.emit({ kind: "dkg-done", key: r.key, link: r.link });
+      return "done";
+    }
+    if (lastWait !== r.step) o.emit({ kind: "dkg-waiting", step: r.step });
+    lastWait = r.step;
+    if (Date.now() >= deadline) return "waiting";
+    await sleep(POLL_SECONDS);
+  }
+}
+
+// ---------------------------------------------------------------- review
+
+export type CheckId = "scope-seal" | "event" | "time-lock" | "authority-pop" | "authority-label" | "dates" | "share";
+
+export interface Check {
+  id: CheckId;
+  ok: boolean;
+  en: string;
+  pt: string;
+}
+
+export interface Review {
+  id: number;
+  warrant: Warrant;
+  status: WarrantStatus;
+  now: number;
+  authority: { address: string; record: Authority | null; label: string | null };
+  legalBasis: { hash: string; text: string | null };
+  items: ScopeItem[] | null;
+  transfers: (FoundTransfer | null)[];
+  checks: Check[];
+  allOk: boolean;
+  myVote: "approved" | "rejected" | null;
+}
+
+const scopeInfo = (ctx: GuardianContext, sh: Uint8Array) => concat(utf8("WARRANT_SCOPE_ENVELOPE_V1"), ctx.instanceBytes, sh);
+const bundleInfo = (ctx: GuardianContext, id: number, guardian: number) => concat(utf8("WARRANT_BUNDLE_ENVELOPE_V1"), ctx.instanceBytes, be32(id), be32(guardian));
+
+/** The sealed scope opened with this guardian's slot (index - 1), if it opens and matches scope_hash. */
+async function openScope(ctx: GuardianContext, id: number, w: Warrant): Promise<{ items: ScopeItem[]; salt: Uint8Array } | null> {
+  try {
+    const env = await ctx.chain.envelope(id);
+    const s = decodeScope(openEnvelope(ctx.identity.box, ctx.index - 1, env, scopeInfo(ctx, w.scopeHash)));
+    return same(scopeHash(s.items, s.salt), w.scopeHash) ? s : null;
+  } catch {
+    return null;
+  }
+}
+
+async function getWarrant(ctx: GuardianContext, id: number): Promise<Warrant> {
+  const w = await ctx.chain.warrant(id);
+  if (!w) throw new Error(`warrant ${id} does not exist in ${ctx.chain.contractId} (there are ${await ctx.chain.warrantCount()})`);
+  return w;
+}
+
+export async function reviewWarrant(ctx: GuardianContext, id: number): Promise<Review> {
+  const w = await getWarrant(ctx, id);
+  const status = await ctx.chain.status(id);
+  const now = await ctx.chain.now();
+  const checks: Check[] = [];
+
+  const scope = await openScope(ctx, id, w);
+  checks.push(
+    scope
+      ? { id: "scope-seal", ok: true, en: `sealed scope opens with your key and matches scope_hash ${shortHex(w.scopeHash)}`, pt: `o escopo lacrado abre com a sua chave e confere com o scope_hash ${shortHex(w.scopeHash)}` }
+      : { id: "scope-seal", ok: false, en: "the sealed scope does not open with your key, or does not match scope_hash", pt: "o escopo lacrado não abre com a sua chave, ou não confere com o scope_hash" },
+  );
+
+  const found: (FoundTransfer | null)[] = [];
+  if (scope && scope.items.length === 0) checks.push({ id: "event", ok: false, en: "the scope has no event", pt: "o escopo não tem nenhuma transferência" });
+  for (const it of scope?.items ?? []) {
+    const t = await ctx.transfers.transferAt(it.event);
+    found.push(t);
+    const ok = t !== null && same(pointToBytes(t.transfer.rE), it.rE);
+    const where = t ? ` (ledger ${t.ledger}, from ${t.transfer.from.slice(0, 6)}... to ${t.transfer.to.slice(0, 6)}...)` : "";
+    checks.push({
+      id: "event",
+      ok,
+      en: t === null ? `event ${eventLabel(it.event)}: no such transfer on chain (or older than the RPC window)` : `event ${eventLabel(it.event)}: R_e ${ok ? "matches" : "DIFFERS FROM"} the transfer on chain${where}`,
+      pt: t === null ? `transferência ${eventLabel(it.event)}: não existe na rede (ou é mais antiga que a janela da RPC)` : `transferência ${eventLabel(it.event)}: o R_e ${ok ? "confere" : "NÃO confere"} com a transferência na rede${where}`,
+    });
+  }
+
+  checks.push(
+    w.sunsetAt === null
+      ? { id: "time-lock", ok: true, en: "seal: no sunset requested; scope and bundles are sealed to the 3 guardians and the authority", pt: "selo: sem sunset; escopo e pacotes lacrados só para os 3 guardiões e a autoridade" }
+      : {
+          id: "time-lock",
+          ok: false,
+          en: "seal: a sunset was requested, but this version has no time-locked (drand) copy, so it would not open at the sunset",
+          pt: "selo: a ordem pede sunset, mas esta versão não tem a cópia travada por tempo (drand); ela não abriria no sunset",
+        },
+  );
+
+  const auth = await ctx.chain.authority(w.authority);
+  const label = ctx.instance.labels[w.authority] ?? null;
+  const endorsed = auth ? (auth.approvals.length ? ` (endorsed by ${auth.approvals.join(", ")})` : "") : "";
+  checks.push(
+    auth
+      ? {
+          id: "authority-pop",
+          ok: true,
+          en: `authority registered with a proof of possession of its key ${shortHex(auth.key)}, checked on chain; state ${auth.state}${endorsed}`,
+          pt: `autoridade cadastrada com prova de posse da chave ${shortHex(auth.key)}, conferida na rede; estado ${auth.state === "Active" ? "ativa" : "pendente"}${endorsed ? ` (endossada por ${auth.approvals.join(", ")})` : ""}`,
+        }
+      : { id: "authority-pop", ok: false, en: "the authority is not registered in the contract", pt: "a autoridade não está cadastrada no contrato" },
+  );
+  if (auth && label !== null) {
+    const ok = same(sha256(utf8(label)), auth.labelHash);
+    checks.push({ id: "authority-label", ok, en: `authority name "${label}" ${ok ? "matches" : "does NOT match"} its hash on chain`, pt: `nome da autoridade "${label}" ${ok ? "confere" : "NÃO confere"} com o hash na rede` });
+  }
+
+  const open = w.decision === "Pending";
+  const datesOk = !open || (now <= w.expiresAt && w.expiresAt <= w.noticeAt);
+  checks.push({
+    id: "dates",
+    ok: datesOk,
+    en: datesOk ? "dates: the request is still open and expires before the notice date" : "dates: the request has expired",
+    pt: datesOk ? "datas: o pedido está aberto e vence antes da data de aviso" : "datas: o pedido já venceu",
+  });
+
+  const share = loadShare(ctx.home, ctx.chain.contractId);
+  const shareOk = share !== null && share.epoch === w.epoch;
+  checks.push({
+    id: "share",
+    ok: shareOk,
+    en: shareOk ? `your share for key epoch ${w.epoch} is on this computer` : `this computer has no share for key epoch ${w.epoch}`,
+    pt: shareOk ? `a sua parte da chave (época ${w.epoch}) está neste computador` : `este computador não tem a sua parte da chave (época ${w.epoch})`,
+  });
+
+  const legalHash = toHex(w.legalBasisHash);
+  return {
+    id,
+    warrant: w,
+    status,
+    now,
+    authority: { address: w.authority, record: auth, label },
+    legalBasis: { hash: legalHash, text: ctx.instance.documents[legalHash] ?? null },
+    items: scope?.items ?? null,
+    transfers: found,
+    checks,
+    allOk: checks.every((c) => c.ok),
+    myVote: w.approvals.includes(ctx.index) ? "approved" : w.rejections.includes(ctx.index) ? "rejected" : null,
+  };
+}
+
+// ---------------------------------------------------------------- vote, deliver, publish
+
+export async function rejectWarrant(ctx: GuardianContext, id: number, emit: (e: GuardianEvent) => void): Promise<TxResult> {
+  const tx = await ctx.chain.reject(signer(ctx), id);
+  emit({ kind: "voted", id, approve: false, link: link(tx) });
+  return tx;
+}
+
+/** Approve (endorsing a new authority first if needed), wait for a second approval, deliver. */
+export async function approveAndDeliver(ctx: GuardianContext, id: number, o: RunOptions): Promise<void> {
+  const rv = await reviewWarrant(ctx, id);
+  const failed = rv.checks.filter((c) => !c.ok);
+  if (failed.length > 0) {
+    throw new Error(`refusing to approve warrant ${id}: ${failed.length} automatic check(s) failed (see review ${id}). The recommendation is to reject it.`);
+  }
+  const w = rv.warrant;
+  if (w.rejections.includes(ctx.index)) throw new Error(`you already rejected warrant ${id}`);
+  if (w.decision === "Rejected") throw new Error(`warrant ${id} was rejected by two guardians`);
+  if (!w.approvals.includes(ctx.index)) {
+    if (w.decision === "Approved") throw new Error(`warrant ${id} is already approved by two other guardians; there is nothing for you to deliver`);
+    const auth = rv.authority.record!;
+    if (auth.state === "Pending" && !auth.approvals.includes(ctx.index)) {
+      const tx = await ctx.chain.approveAuthority(signer(ctx), w.authority);
+      o.emit({ kind: "authority-endorsed", id, link: link(tx) });
+    }
+    const tx = await ctx.chain.approve(signer(ctx), id);
+    o.emit({ kind: "voted", id, approve: true, link: link(tx) });
+  }
+  const deadline = Date.now() + o.waitSeconds * 1000;
+  const sleep = o.sleep ?? realSleep;
+  let told = false;
+  for (;;) {
+    const cur = await getWarrant(ctx, id);
+    if (cur.delivered.includes(ctx.index)) return;
+    if (cur.decision === "Approved") {
+      await deliverWarrant(ctx, id, o.emit);
+      return;
+    }
+    if (cur.decision === "Rejected") throw new Error(`warrant ${id} was rejected by two guardians`);
+    if (!told) o.emit({ kind: "waiting-approval", id });
+    told = true;
+    if (Date.now() >= deadline) return;
+    await sleep(POLL_SECONDS);
+  }
+}
+
+/** Encrypted partials for every event of the scope, sealed for the authority and the guardians, committed on chain. */
+export async function deliverWarrant(ctx: GuardianContext, id: number, emit: (e: GuardianEvent) => void): Promise<TxResult | null> {
+  const w = await getWarrant(ctx, id);
+  if (w.decision !== "Approved") throw new Error(`warrant ${id} is not approved (decision ${w.decision})`);
+  if (!w.approvals.includes(ctx.index)) throw new Error(`you did not approve warrant ${id}; only approvers deliver`);
+  if (w.delivered.includes(ctx.index)) return null;
+  const share = loadShare(ctx.home, ctx.chain.contractId);
+  if (!share || share.epoch !== w.epoch) throw new Error(`this computer has no share for key epoch ${w.epoch}`);
+  const scope = await openScope(ctx, id, w);
+  if (!scope) throw new Error(`the sealed scope of warrant ${id} does not open or does not match scope_hash`);
+  const auth = await ctx.chain.authority(w.authority);
+  if (!auth) throw new Error(`the authority of warrant ${id} is not registered`);
+  const A = pointFromBytes(auth.key);
+  const Ki = mul(share.share, H);
+  const items: DeliveryItem[] = [];
+  for (const it of scope.items) {
+    const t = await ctx.transfers.transferAt(it.event);
+    if (!t || !same(pointToBytes(t.transfer.rE), it.rE)) throw new Error(`refusing to deliver: the R_e of event ${eventLabel(it.event)} in the scope is not the one on chain`);
+    const dctx = deliveryCtx(ctx.instanceBytes, id, it.event, it.rE);
+    const d = deliverPartial(ctx.index, share.share, t.transfer.rE, A, dctx);
+    if (!verifyDelivery(d, Ki, t.transfer.rE, A, dctx)) throw new Error("internal error: a delivery proof did not verify");
+    items.push({ event: it.event, rE: it.rE, u: pointToBytes(d.U), v: pointToBytes(d.V), proof: deliveryProofToBytes(d.proof) });
+  }
+  const envelope = sealEnvelope([auth.x25519, ...ctx.guardians.map((g) => g.x25519)], encodeBundle(items), bundleInfo(ctx, id, ctx.index));
+  const tx = await ctx.chain.deliver(signer(ctx), id, bundleHash(id, ctx.index, items), envelope);
+  emit({ kind: "delivered", id, link: link(tx) });
+  return tx;
+}
+
+async function tolerate<T>(p: Promise<T>, names: string[]): Promise<T | null> {
+  try {
+    return await p;
+  } catch (err) {
+    if (err instanceof ContractError && names.includes(err.errorName)) return null;
+    throw err;
+  }
+}
+
+/** At the notice date: reveal the scope and publish every delivered bundle not yet published. */
+export async function publishWarrant(ctx: GuardianContext, id: number, emit: (e: GuardianEvent) => void): Promise<boolean> {
+  let w = await getWarrant(ctx, id);
+  if (!ctx.publicTrail || w.decision !== "Approved" || w.delivered.length === 0) return false;
+  if ((await ctx.chain.now()) < w.noticeAt) return false;
+  let last: TxResult | null = null;
+  if (w.revealedAt === null) {
+    const scope = await openScope(ctx, id, w);
+    if (!scope) throw new Error(`the sealed scope of warrant ${id} does not open or does not match scope_hash`);
+    const tx = await tolerate(ctx.chain.revealScope(signer(ctx), id, scope.items, scope.salt), ["AlreadyRevealed"]);
+    if (tx) {
+      last = tx;
+      emit({ kind: "revealed", id, link: link(tx) });
+    }
+    w = await getWarrant(ctx, id);
+  }
+  for (const g of w.delivered.filter((x) => !w.published.includes(x))) {
+    const d = await ctx.chain.delivery(id, g);
+    if (!d) continue;
+    const items = decodeBundle(openEnvelope(ctx.identity.box, ctx.index, d.envelope, bundleInfo(ctx, id, g)));
+    const tx = await tolerate(ctx.chain.publishDelivery(signer(ctx), id, g, items), ["AlreadyPublished"]);
+    if (tx) {
+      last = tx;
+      emit({ kind: "published", id, guardian: g, link: link(tx) });
+    }
+  }
+  const st = await ctx.chain.status(id);
+  if (st.state === "Published") emit({ kind: "trail-published", id, link: last ? link(last) : explorerContract(ctx.chain.contractId) });
+  return st.state === "Published";
+}
+
+// ---------------------------------------------------------------- next
+
+export interface Work {
+  decide: number[];
+  deliver: number[];
+  publish: number[];
+  waitingApproval: number[];
+  publishLater: { id: number; at: number }[];
+}
+
+export async function warrantWork(ctx: GuardianContext): Promise<Work> {
+  const out: Work = { decide: [], deliver: [], publish: [], waitingApproval: [], publishLater: [] };
+  const n = await ctx.chain.warrantCount();
+  const now = await ctx.chain.now();
+  const me = ctx.index;
+  const suspended = (await ctx.chain.guardians())[me - 1]!.suspended;
+  for (let id = 1; id <= n; id += 1) {
+    const w = (await ctx.chain.warrant(id))!;
+    if (w.decision === "Pending") {
+      if (now > w.expiresAt) continue;
+      if (!w.approvals.includes(me) && !w.rejections.includes(me)) {
+        if (!suspended) out.decide.push(id);
+      } else if (w.approvals.includes(me)) out.waitingApproval.push(id);
+    } else if (w.decision === "Approved") {
+      if (w.approvals.includes(me) && !w.delivered.includes(me) && now <= w.expiresAt && !suspended) out.deliver.push(id);
+      const unpublished = w.delivered.filter((g) => !w.published.includes(g));
+      if (ctx.publicTrail && w.delivered.includes(me) && (w.revealedAt === null || unpublished.length > 0)) {
+        if (now >= w.noticeAt) out.publish.push(id);
+        else out.publishLater.push({ id, at: w.noticeAt });
+      }
+    }
+  }
+  return out;
+}
+
+/** Everything automatic: DKG rounds, deliveries after approval, publication at the notice date. */
+export async function runNext(ctx: GuardianContext, o: RunOptions): Promise<void> {
+  const started = Date.now();
+  const sleep = o.sleep ?? realSleep;
+  const dkg = await runDkg(ctx, o);
+  if (dkg !== "done") return;
+  const remaining = () => o.waitSeconds - (Date.now() - started) / 1000;
+  const told = new Set<string>();
+  const tell = (key: string, e: GuardianEvent) => {
+    if (!told.has(key)) o.emit(e);
+    told.add(key);
+  };
+  for (;;) {
+    const work = await warrantWork(ctx);
+    for (const id of work.deliver) await deliverWarrant(ctx, id, o.emit);
+    for (const id of work.publish) await publishWarrant(ctx, id, o.emit);
+    if (work.deliver.length > 0 || work.publish.length > 0) continue;
+    for (const id of work.decide) tell(`d${id}`, { kind: "needs-decision", id });
+    for (const id of work.waitingApproval) tell(`w${id}`, { kind: "waiting-approval", id });
+    for (const p of work.publishLater) tell(`p${p.id}`, { kind: "publish-later", id: p.id, at: p.at });
+    const now = await ctx.chain.now();
+    const soon = work.waitingApproval.length > 0 || work.publishLater.some((p) => p.at - now <= remaining());
+    if (!soon || remaining() <= 0) {
+      if (told.size === 0) o.emit({ kind: "nothing-to-do" });
+      return;
+    }
+    await sleep(Math.min(POLL_SECONDS, Math.max(1, remaining())));
+  }
+}
+
+// ---------------------------------------------------------------- status
+
+export interface WarrantLine {
+  id: number;
+  status: WarrantStatus;
+  myVote: "approved" | "rejected" | null;
+  iDelivered: boolean;
+}
+
+export interface StatusReport {
+  index: number;
+  suspended: boolean;
+  epoch: number;
+  dkg: Awaited<ReturnType<WarrantApi["dkgStatus"]>>;
+  groupKey: string | null;
+  inRegistry: boolean;
+  shareMatches: boolean | null;
+  warrants: WarrantLine[];
+}
+
+export async function statusReport(ctx: GuardianContext, maxWarrants = 10): Promise<StatusReport> {
+  const epoch = await ctx.chain.epoch();
+  const dkg = await ctx.chain.dkgStatus(epoch);
+  const gk = await ctx.chain.groupKey();
+  const share = loadShare(ctx.home, ctx.chain.contractId);
+  const n = await ctx.chain.warrantCount();
+  const warrants: WarrantLine[] = [];
+  for (let id = Math.max(1, n - maxWarrants + 1); id <= n; id += 1) {
+    const st = await ctx.chain.status(id);
+    warrants.push({ id, status: st, myVote: st.approvals.includes(ctx.index) ? "approved" : st.rejections.includes(ctx.index) ? "rejected" : null, iDelivered: st.delivered.includes(ctx.index) });
+  }
+  const g = (await ctx.chain.guardians())[ctx.index - 1]!;
+  return {
+    index: ctx.index,
+    suspended: g.suspended,
+    epoch,
+    dkg,
+    groupKey: gk ? toHex(gk.key) : null,
+    inRegistry: gk?.inRegistry ?? false,
+    shareMatches: gk && share ? same(pointToBytes(mul(share.share, H)), gk.verification[ctx.index - 1]!) : null,
+    warrants,
+  };
+}

@@ -1,0 +1,15 @@
+{
+  "name": "@warrant/cli",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Authority and operator commands: deploy an instance from three guardian cards, register the authority, open a warrant scoped to real transfers, open the result and check it against C_transfer, flag a late warrant.",
+  "dependencies": {
+    "@noble/hashes": "^1.8.0",
+    "@stellar/stellar-sdk": "14.6.1",
+    "@warrant/chain": "0.0.1",
+    "@warrant/core": "0.0.1",
+    "stellar-confidential-token-sdk": "0.3.0"
+  }
+}
