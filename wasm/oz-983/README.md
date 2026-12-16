@@ -11,7 +11,7 @@ possession over Grumpkin:
     the registry recomputes R' = s*H - c*K and requires c to match.
 
 The fix was written by the project's author (patches in
-vendor/openzeppelin-983/patches, applied on OpenZeppelin commit
+upstream/openzeppelin-983, applied on OpenZeppelin commit
 a3725b841f2209cb686e7597258b71e852c928f1; branch feat/auditor-key-binding-pop,
 commit 3f10043840a73fbfe613e498dc83b9bb1da6674b). It is not part of an
 OpenZeppelin release.

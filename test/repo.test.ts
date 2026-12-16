@@ -31,8 +31,11 @@ function projectFiles(): string[] {
 }
 
 const BINARY = /\.(wasm|png|jpe?g|gif|ico|gz|tgz|zip|pdf)$/i;
-/** Third-party code kept byte for byte; its text is not ours to edit. */
-const THIRD_PARTY = /^vendor\//;
+/**
+ * Text kept byte for byte: third-party code, and the #983 patches as offered
+ * upstream (their context lines are OpenZeppelin's text, with its punctuation).
+ */
+const THIRD_PARTY = /^vendor\/|^upstream\/openzeppelin-983\/[^/]+\.patch$/;
 
 function ownTextFiles(): string[] {
   return projectFiles().filter((p) => !BINARY.test(p) && !THIRD_PARTY.test(p));
@@ -179,7 +182,7 @@ test("no_stellar_secret_seed_in_project_files", () => {
   assert.deepEqual(offenders, []);
 });
 
-const DOCS = ["README.md", "REUSE.md", "SECURITY.md", "docs/PROTOCOL.md", "docs/THREAT_MODEL.md", "docs/COSTS.md", "examples/gate/README.md", "fixtures/demo/README.md", "test-vectors/INSECURE/README.md", "wasm/warrant/README.md"];
+const DOCS = ["README.md", "REUSE.md", "SECURITY.md", "docs/PROTOCOL.md", "docs/THREAT_MODEL.md", "docs/COSTS.md", "examples/gate/README.md", "fixtures/demo/README.md", "test-vectors/INSECURE/README.md", "wasm/warrant/README.md", "docs/ADOPTION.md", "wasm/oz-983/README.md", "upstream/openzeppelin-983/README.md"];
 
 test("relative_markdown_links_resolve", () => {
   const broken: string[] = [];

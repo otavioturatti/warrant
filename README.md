@@ -431,7 +431,9 @@ cannot know whether someone else is building the same thing.
 12. **The #983 fix is our proposal, not an OpenZeppelin release.** On Dec 15,
     2026 we [offered the implementation on the issue](https://github.com/OpenZeppelin/stellar-contracts/issues/983#issuecomment-7744959826)
     and asked two design questions, as OpenZeppelin's contributing guide
-    requires before a pull request. No pull request is open yet.
+    requires before a pull request. No pull request is open yet. The three
+    patches, their test results (727 passing) and their measured cost are in
+    [upstream/openzeppelin-983](upstream/openzeppelin-983/README.md).
 13. **Test vectors publish test secrets on purpose** in
     [test-vectors/INSECURE](test-vectors/INSECURE/README.md), so anyone can redo
     the comparison with the SDK. They protect nothing.

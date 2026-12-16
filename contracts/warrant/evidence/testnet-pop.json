@@ -5,7 +5,7 @@
   "registry983": {
     "contract": "CBU6XIRXLI444I5REDF7LCJBHAW32C3CIWB3XGGJVUU4CMDCZFYQHXYH",
     "wasmSha256": "26551acce3d4dfcbe8273dcb8a00867d141e954ba14e21d461d64d6430af5185",
-    "source": "vendor/openzeppelin-983 (branch feat/auditor-key-binding-pop, commit 3f10043840a73fbfe613e498dc83b9bb1da6674b)"
+    "source": "upstream/openzeppelin-983 (branch feat/auditor-key-binding-pop, commit 3f10043840a73fbfe613e498dc83b9bb1da6674b)"
   },
   "verifier": "CBZZ65BU3LNMPJUDBGM3UUAZLALKXHXVGDMYBTEHKNKRPJIA43TKFEL4",
   "token": "CDEG5MAMCSJINOKACGLWFX3S2VKKMWIUIYSQI7ZPVVPSLOJ4KL7A4UTC",

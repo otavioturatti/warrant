@@ -340,7 +340,7 @@ token, with a standing key (run on testnet, see `gate:mixed`).
 ## Threshold proof of possession for the #983 registry (bound mode)
 
 The auditor registry with the fix for OpenZeppelin issue #983
-(wasm/oz-983, vendor/openzeppelin-983) accepts a key `K` for a bound auditor
+(wasm/oz-983, upstream/openzeppelin-983) accepts a key `K` for a bound auditor
 id only with a Schnorr proof `(c, s)`:
 
     c = SHA-256("openzeppelin/confidential-token/v1:auditor-key-possession"

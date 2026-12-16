@@ -369,7 +369,7 @@ async function run(tmp: string): Promise<void> {
     run: new Date().toISOString().slice(0, 16).replace(":", ""),
     network: "testnet",
     note: "npm run demo:pop. Fresh accounts (Friendbot); guardians run the guardian code from separate home folders in one process; the warrant's scope is synthetic (the contract does not read the token). No secret is recorded.",
-    registry983: { contract: registry.contractId, wasmSha256: REGISTRY_983_SHA, source: "vendor/openzeppelin-983 (branch feat/auditor-key-binding-pop, commit 3f10043840a73fbfe613e498dc83b9bb1da6674b)" },
+    registry983: { contract: registry.contractId, wasmSha256: REGISTRY_983_SHA, source: "upstream/openzeppelin-983 (branch feat/auditor-key-binding-pop, commit 3f10043840a73fbfe613e498dc83b9bb1da6674b)" },
     verifier,
     token: token.contractId,
     warrant: { contract, wasmSha256: warrantSha, deployTx: d.tx.hash, mode: "Bound", ttl: DEFAULT_TTL, auditorId: AUDITOR_ID },
