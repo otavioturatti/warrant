@@ -37,7 +37,7 @@ import { test } from "node:test";
 
 import { POP_SESSION_TIMEOUT, WarrantClient, boundAuditor, deployWarrant, ledgerTime, loadInstance, parseCards, rpcServer, saveInstance, x25519ToText, type DeployedInstance, type InstanceFile } from "@warrant/chain";
 import { toHex } from "@warrant/core";
-import { xdr } from "@stellar/stellar-sdk";
+import { scValToNative, xdr } from "@stellar/stellar-sdk";
 
 import { deployProfile } from "../../../cli/src/profile.js";
 import { dkgStep, guardianContext } from "../../src/guardian.js";
@@ -49,9 +49,10 @@ import { wasmBytes } from "../../../tools/src/infra.js";
 const SHORT_TTL = { trail: 17_280, working: 17_280 };
 
 /** The contract's own events of one kind, read back from the testnet RPC. */
-async function eventsOf(contract: string, fromLedger: number, name: string): Promise<{ txHash: string; value: unknown }[]> {
+async function eventsOf(contract: string, fromLedger: number, name: string): Promise<{ txHash: string; ledger: number; value: unknown }[]> {
   const res = await rpcServer().getEvents({ startLedger: fromLedger, filters: [{ type: "contract", contractIds: [contract], topics: [[xdr.ScVal.scvSymbol(name).toXDR("base64"), "*"]] }], limit: 50 });
-  return res.events.map((e) => ({ txHash: e.txHash, value: e.value }));
+  const plain = (v: unknown) => JSON.parse(JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? x.toString() : x))) as unknown;
+  return res.events.map((e) => ({ txHash: e.txHash, ledger: e.ledger, value: plain(scValToNative(e.value)) }));
 }
 
 test("testnet: a guardian commits to the proof of possession and disappears; an hour later the others restart the session, the contract blames it (pop_silent), and they finish", { skip: process.env.WARRANT_E2E_SLOW !== "1" && "about 70 minutes: set WARRANT_E2E_SLOW=1", timeout: 100 * 60 * 1000 }, async () => {
@@ -175,7 +176,7 @@ test("testnet: a guardian commits to the proof of possession and disappears; an 
       groupKey: toHex(gk.key),
       session1: { signers: [1, 2], answered: [1], signerSetFixedAt: new Date(opened * 1000).toISOString(), windowSeconds: POP_SESSION_TIMEOUT },
       popSilent: silent,
-      popSessions: restarted.length,
+      popSessionsOpened: restarted.map((e) => ({ txHash: e.txHash, ledger: e.ledger })),
       final: { session: ps.session, signers: ps.signers, blamed: ps.blamed, c: toHex(proof.c), s: toHex(proof.s), r: toHex(proof.r), registryKeyEqualsK: true },
       secondsToFinishAfterTheWindow: finishSeconds,
       dkgTimeout: "not run on the testnet: DKG_STEP_WINDOW (86,400 s) is a constant of the contract",

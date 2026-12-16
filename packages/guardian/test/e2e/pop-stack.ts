@@ -96,7 +96,7 @@ export class Run {
       env: { ...process.env, WARRANT_HOME: this.home(who), WARRANT_INSTANCE: this.instance, NO_COLOR: "1", WARRANT_LANG: "en", WARRANT_POLL_SECONDS: "5", ...o.env },
       stdio: ["ignore", "pipe", "pipe"],
     });
-    const rec: ProcRun = { who, command: shown, lang, started: new Date(t0).toISOString(), seconds: 0, exit: null, killed: false };
+    const rec: ProcRun = { who, command: this.redact(shown), lang, started: new Date(t0).toISOString(), seconds: 0, exit: null, killed: false };
     this.procs.push(rec);
     let buf = "";
     let prev = "";
