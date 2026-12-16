@@ -85,6 +85,12 @@ test("gate_readme_cites_only_recorded_transactions", () => {
   assert.ok(assertCitesOnlyRecordedData("examples/gate/README.md") >= 30);
 });
 
+test("evidence_page_cites_only_recorded_transactions", () => {
+  // The history of the testnet runs moved from the README to docs/EVIDENCE.md.
+  assert.ok(exists("docs/EVIDENCE.md"), "docs/EVIDENCE.md is missing");
+  assert.ok(assertCitesOnlyRecordedData("docs/EVIDENCE.md") >= 40);
+});
+
 test("gate_scripts_live_in_examples", () => {
   assert.equal(exists("packages/gate"), false, "packages/gate should have moved to examples/gate");
   for (const f of ["package.json", "tsconfig.json", "README.md", "src/net.ts", "src/cycle.ts", "src/check-mainnet.ts"]) {
@@ -183,7 +189,7 @@ test("no_stellar_secret_seed_in_project_files", () => {
   assert.deepEqual(offenders, []);
 });
 
-const DOCS = ["README.md", "REUSE.md", "SECURITY.md", "docs/PROTOCOL.md", "docs/THREAT_MODEL.md", "docs/INTERNAL_REVIEW.md", "docs/COSTS.md", "examples/gate/README.md", "fixtures/demo/README.md", "test-vectors/INSECURE/README.md", "wasm/warrant/README.md", "docs/ADOPTION.md", "wasm/oz-983/README.md", "upstream/openzeppelin-983/README.md"];
+const DOCS = ["README.md", "REUSE.md", "SECURITY.md", "docs/PROTOCOL.md", "docs/THREAT_MODEL.md", "docs/INTERNAL_REVIEW.md", "docs/COSTS.md", "docs/EVIDENCE.md", "packages/guardian/README.md", "wasm/README.md", "examples/gate/README.md", "fixtures/demo/README.md", "test-vectors/INSECURE/README.md", "wasm/warrant/README.md", "docs/ADOPTION.md", "wasm/oz-983/README.md", "upstream/openzeppelin-983/README.md"];
 
 test("relative_markdown_links_resolve", () => {
   const broken: string[] = [];
@@ -311,7 +317,7 @@ test("readme_claims_stay_within_the_evidence", () => {
   for (const s of [
     "SDF's meeting notes summarize Alex Voto's view",
     "the only public mainnet deployment we found",
-    "In construction",
+    "Under construction",
     "Not provable from outside",
   ]) {
     assert.ok(readme.includes(s), `README.md must say: ${s}`);

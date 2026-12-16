@@ -155,3 +155,36 @@ test("PROTOCOL.md uses the right cryptographic terms", () => {
     assert.ok(assumptions.includes(s), `THREAT_MODEL.md, Assumptions, must name ${s}`);
   }
 });
+
+test("the README is organized for a first reader", () => {
+  const body = read("README.md");
+  const lines = body.split("\n").length;
+  // It had 607 lines; the history of the runs moved to docs/EVIDENCE.md.
+  assert.ok(lines <= 460, `README.md has ${lines} lines`);
+  const at = (h: string): number => {
+    const i = body.indexOf(`\n## ${h}\n`);
+    assert.ok(i >= 0, `README.md needs the section "## ${h}"`);
+    return i;
+  };
+  assert.ok(at("Who it is for") < at("What is new"));
+  assert.ok(at("What is new") < at("How to run"));
+  assert.ok(at("How to run") < at("Guardians"));
+  const mermaid = body.match(/```mermaid\n([\s\S]*?)```/);
+  assert.ok(mermaid, "README.md needs a Mermaid diagram of the protocol");
+  for (const s of ["post_dkg", "confirm_dkg", "open_warrant", "approve", "deliver", "reveal_scope", "publish_delivery"]) {
+    assert.ok(mermaid[1]!.includes(s), `the diagram must show ${s}`);
+  }
+  const terms = section("README.md", "Terms used here");
+  for (const s of ["guardian card", "`V080` mode", "`Bound` mode", "pinned build", "notice date", "`LATE`", "Remi", "Remura"]) {
+    assert.ok(terms.toLowerCase().includes(s.toLowerCase()), `README.md, "Terms used here", must define ${s}`);
+  }
+  const flatBody = body.replace(/\s+/g, " ");
+  assert.doesNotMatch(flatBody, /\bphase [234] build\b/i, "README.md uses the internal phase names");
+  if (/\bgate\b/i.test(flatBody)) assert.ok(terms.includes("Gate runs"), "README.md says gate without defining it");
+  assert.doesNotMatch(flatBody, /the life \(TTL\)/);
+  assert.match(body, /<!-- NUMBERS/, "README.md must mark where the final measured numbers go");
+  assert.ok(body.includes("(docs/EVIDENCE.md)"), "README.md must link the evidence history");
+  const issuer = section("README.md", "For a regulated issuer");
+  for (const s of ["mixed mode", "tipping off", "public_trail"]) assert.ok(issuer.toLowerCase().includes(s), `README.md, "For a regulated issuer", must cover ${s}`);
+  assert.doesNotMatch(flatBody, /The event's submissions are private, so we cannot know/);
+});

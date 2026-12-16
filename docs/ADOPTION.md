@@ -89,10 +89,11 @@ and hash, and the total is capped by `max_extension`. At the notice date the
 scope and the deliveries are published, and the contract records any
 violation. If nobody publishes, anyone can record the warrant as `LATE`.
 
-Regimes that forbid ever telling the customer need an instance without a
-public trail. The contract accepts such a profile (`public_trail: false`),
-but the operator command does not offer it yet, and without a public trail a
-deviation is seen only by the guardians and the authority.
+Regimes whose tipping-off rules forbid ever telling the customer need an
+instance without a public trail (`public_trail: false`):
+`npm run operator -- deploy ... --profile br_judicial`<!--DEPENDS:f5-code-->.
+The contract then refuses scope reveals, published deliveries, challenges and
+`LATE` flags, so a deviation is seen only by the guardians and the authority.
 
 ## The daily archive
 
