@@ -29,6 +29,7 @@
     "operator": "tsx packages/cli/src/operator.ts",
     "demo": "tsx packages/tools/src/demo/main.ts",
     "demo:pop": "tsx examples/pop/demo-pop.ts",
+    "example:records": "tsx examples/sealed-records/src/demo.ts",
     "verify": "tsx packages/tools/src/verify.ts",
     "doctor": "tsx packages/tools/src/doctor.ts",
     "check-mainnet": "tsx packages/tools/src/check-mainnet.ts",
