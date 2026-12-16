@@ -35,6 +35,7 @@ import { FallbackTransferLookup, archiveFor, rpcOldestLedger, type ArchiveTransf
 import { initIdentity, loadIdentity, cardOf, type Identity } from "./identity.js";
 import { contactFor, operatorContact, pickLang } from "./lang.js";
 import { errorText, onceEach, render, when, type GuardianEvent, type Lang } from "./messages.js";
+import { passphraseSource } from "./passphrase.js";
 import { askText, askYesNo, bold, dim, green, okFail, red, say, warn, yellow } from "./ui.js";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -158,6 +159,8 @@ async function cmdInit(label: string | undefined, lang: Lang): Promise<void> {
   const r = await initIdentity(home, { label, fund: fundWithFriendbot });
   if (r.created) say(pt ? `Identidade de guardião criada em ${home}.` : `guardian identity created in ${home}`);
   else say(pt ? `Identidade já existia em ${home}; nada foi recriado.` : `identity already in ${home}; reusing it (never a second identity)`);
+  const sealedBy = passphraseSource();
+  if (sealedBy) say(pt ? `Os arquivos secretos em ${home} ficam cifrados com a senha de ${sealedBy}.` : `secret files in ${home} are encrypted with the passphrase from ${sealedBy}`);
   if (r.funding instanceof Error) {
     say(red(pt ? `O Friendbot falhou (${r.funding.message}). Espere alguns minutos e rode o mesmo comando de novo.` : `Friendbot failed (${r.funding.message}). Wait a few minutes and run init again; your identity is kept.`));
     process.exitCode = 2;
