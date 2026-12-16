@@ -44,7 +44,12 @@ const INSTANCE = join(DIR, "instance.json");
 const LOG = join(ROOT, "gate/logs/8-guardian-e2e.log");
 const SUMMARY = join(ROOT, "gate/deployments/testnet-guardian-e2e.json");
 const home = (who: string) => join(DIR, who);
-const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+/**
+ * The file each npm script runs (package.json), started with tsx and without a shell: through a shell,
+ * cmd.exe on Windows would split an argument with spaces into words. WARRANT_LANG=en: the checks below
+ * read the guardian's English output, whatever the language of the system.
+ */
+const ENTRY = { guardian: "packages/guardian/src/main.ts", authority: "packages/cli/src/authority.ts", operator: "packages/cli/src/operator.ts" } as const;
 
 interface TxSeen {
   who: string;
@@ -62,14 +67,13 @@ function log(line: string): void {
   appendFileSync(LOG, `${redact(stamped)}\n`);
 }
 
-/** Runs `npm run -s <script> -- <args>` as its own process with its own WARRANT_HOME. */
+/** Runs the command of `npm run <script> -- <args>` as its own process with its own WARRANT_HOME. */
 function run(script: "guardian" | "authority" | "operator", who: string, args: string[], env: Record<string, string> = {}): Promise<string> {
   return new Promise((resolve, reject) => {
     log(`[${who}] npm run ${script} -- ${args.join(" ")}`);
-    const child = spawn(npm, ["run", "-s", script, "--", ...args], {
+    const child = spawn(process.execPath, ["--import", "tsx", ENTRY[script], ...args], {
       cwd: ROOT,
-      env: { ...process.env, WARRANT_HOME: home(who), WARRANT_INSTANCE: INSTANCE, NO_COLOR: "1", ...env },
-      shell: process.platform === "win32",
+      env: { ...process.env, WARRANT_HOME: home(who), WARRANT_INSTANCE: INSTANCE, NO_COLOR: "1", WARRANT_LANG: "en", ...env },
     });
     let out = "";
     let prev = "";
