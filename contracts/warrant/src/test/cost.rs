@@ -152,3 +152,56 @@ fn proof_of_possession_and_dkg_blame_fit_the_transaction_limit_in_wasm() {
         assert!(*cpu <= TARGET, "{name} costs {cpu}, above the {TARGET} target");
     }
 }
+
+/// The proof of possession over many sessions, each on a fresh instance:
+/// nonces from a different label every time, every signer pair in both
+/// orders, and in one session out of three a wrong first partial (blame and a
+/// new session). Prints the lowest, highest and mean instruction count of each
+/// kind of call; every one must stay under TARGET. WARRANT_COST_SAMPLES sets
+/// the number of sessions (default 36).
+#[test]
+#[ignore = "needs target/wasm32v1-none/release/warrant.wasm (stellar contract build)"]
+fn proof_of_possession_costs_over_many_sessions() {
+    let samples: usize = std::env::var("WARRANT_COST_SAMPLES").ok().and_then(|s| s.parse().ok()).unwrap_or(36);
+    let bytes = wasm();
+    let pairs = [(1u32, 2u32), (2, 1), (1, 3), (3, 1), (2, 3), (3, 2)];
+    let kinds = [
+        "pop_commit (second: binding factors, R, c)",
+        "pop_respond (partial check)",
+        "pop_respond (partial check, aggregate check, register_key in the #983 registry)",
+        "pop_respond (wrong partial: blame, new session)",
+    ];
+    let mut seen: StdVec<StdVec<u64>> = kinds.iter().map(|_| StdVec::new()).collect();
+    for t in 0..samples {
+        let k = Kit::with(KitOptions { wasm: Some(bytes.clone()), bound: true, ..KitOptions::default() });
+        k.e.cost_estimate().disable_resource_limits();
+        k.dkg();
+        let e = &k.e;
+        let (a, b) = pairs[t % pairs.len()];
+        let cpu = || k.e.cost_estimate().budget().cpu_instruction_cost();
+        let (na, da, ea) = k.pop_nonces(&format!("sweep {t}/{a}"));
+        k.c.pop_commit(&1, &k.g[a as usize - 1], &da, &ea);
+        let (nb, db, eb) = k.pop_nonces(&format!("sweep {t}/{b}"));
+        k.c.pop_commit(&1, &k.g[b as usize - 1], &db, &eb);
+        seen[0].push(cpu());
+        if t % 3 == 2 {
+            let wrong = (k.pop_partial(1, a, &na) + num_bigint::BigUint::from(1u32)) % n();
+            assert!(!k.c.pop_respond(&1, &k.g[a as usize - 1], &BytesN::from_array(e, &be32(&wrong))));
+            seen[3].push(cpu());
+            continue;
+        }
+        let sa = k.pop_partial(1, a, &na);
+        assert!(k.c.pop_respond(&1, &k.g[a as usize - 1], &BytesN::from_array(e, &be32(&sa))));
+        seen[1].push(cpu());
+        let sb = k.pop_partial(1, b, &nb);
+        assert!(k.c.pop_respond(&1, &k.g[b as usize - 1], &BytesN::from_array(e, &be32(&sb))));
+        seen[2].push(cpu());
+        assert_eq!(k.reg.get_key(&0), k.c.group_key().key);
+    }
+    for (name, v) in kinds.iter().zip(seen.iter()) {
+        let (lo, hi) = (*v.iter().min().unwrap(), *v.iter().max().unwrap());
+        let mean = v.iter().sum::<u64>() / v.len() as u64;
+        println!("{name}: {} sessions, lowest {lo}, highest {hi}, mean {mean} instructions", v.len());
+        assert!(hi <= TARGET, "{name} costs {hi}, above the {TARGET} target");
+    }
+}
