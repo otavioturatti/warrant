@@ -4491,7 +4491,7 @@
       date: "2026-12-16",
       guardians: `${ONE_COMPUTER}, three separate guardian processes`,
       evidence: [
-        { label: "docs/EVIDENCE.md, section 5", href: doc2("docs/EVIDENCE.md", "5-dec-16-the-recorded-npm-run-demo------full-on-the-current-build") },
+        { label: "docs/EVIDENCE.md, section 5", href: doc2("docs/EVIDENCE.md", "5-dec-16-the-recorded-npm-run-demo------full-on-warrant-phase4") },
         { label: "fixtures/demo", href: doc2("fixtures/demo/README.md") }
       ],
       labels: { GCLQL24F55WG2AUXJEAYY76EQ5DLZTK2OUTHK367DTJL43C66AUOPVBZ: "Example Court (testnet fiction)" },
@@ -4516,13 +4516,35 @@
       date: "2026-12-16",
       guardians: `${ONE_COMPUTER}, driven by one script`,
       evidence: [
-        { label: "docs/EVIDENCE.md, section 4", href: doc2("docs/EVIDENCE.md", "4-dec-16-the-current-build-with-the-983-registry-npm-run-demopop") },
+        { label: "docs/EVIDENCE.md, section 4", href: doc2("docs/EVIDENCE.md", "4-dec-16-warrant-phase4-with-the-983-registry-npm-run-demopop") },
         { label: "contracts/warrant/evidence/testnet-pop.json", href: doc2("contracts/warrant/evidence/testnet-pop.json") }
       ],
       recordedTxs: [
         { hash: "cdf4b2971027c5da0961de7c5ebd2c6da96f103df40b5502bc1559a9cb35f022", what: "The issuer deploys the Warrant contract in Bound mode" },
         { hash: "d1b3f9c726c888ef5fb112278a5b73060db815dc16d52a391894eb474eca5d0c", what: "The registry's manager binds auditor id 0 to the contract (bind_auditor)" },
         { hash: "f13099c0a51324b7d28ae2eca0493d876cc12ca1232e2ebf9147be6de4d57b73", what: "The registry's manager tries rotate_key on id 0 with a key of its own: fails on chain" }
+      ]
+    },
+    {
+      contract: "CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF",
+      name: "Guardian guides",
+      title: "The guardian guides in Portuguese on the build with the binding factors of RFC 9591",
+      summary: "The build warrant-rfc9591, whose threshold proof of possession uses the binding factors of RFC 9591. Three guardian processes, each with its own state folder, run the commands of both guardian guides in Portuguese: the key ceremony and the proof of possession on the registry of the #983 fix, a real confidential transfer under the key, warrant 1 approved and delivered by guardians 1 and 2, warrant 2 rejected by guardians 2 and 3, and the trail of warrant 1 published at its notice date.",
+      date: "2026-12-16",
+      guardians: `${ONE_COMPUTER}, three separate guardian processes`,
+      evidence: [
+        { label: "docs/EVIDENCE.md, section 8", href: doc2("docs/EVIDENCE.md", "8-dec-16-the-build-with-the-binding-factors-of-rfc-9591") },
+        { label: "contracts/warrant/evidence/testnet-guide-cycle-rfc9591.json", href: doc2("contracts/warrant/evidence/testnet-guide-cycle-rfc9591.json") }
+      ],
+      labels: { GAYE5AJ7Q5CR2KC2PEW6HV2EONKU4ZYPTX77KGI5FJ7O4GZOABU4I6RL: "Example Court, testnet fiction" },
+      transferLabels: { "d925ba72d0724792fa881b53014d199e7dc9baa34f5ebe66c5d5237a7911d147#0": "the guide cycle transfer (5.5 XLM)" },
+      documents: {
+        "44b8df805e7dbd5e52fca2e2fe7546ed559306d0d16420ba24ebde9966e85c9f": "Example Court, testnet fiction: order 2026-12-16/guide-1",
+        "5e88d0a23cf3fff48e0e7a448ef9cb5ef145694b21a52e334b10ae60bb48b474": "Example Court, testnet fiction: order 2026-12-16/guide-2"
+      },
+      recordedTxs: [
+        { hash: "2152a8c561cdf14a056c9ffad0c0f1d99c69dadaa0777483d0ea06a7a9ab6bb1", what: "npm run operator -- deploy --mode bound deploys the contract" },
+        { hash: "177792f9bc931914567eb00b317cbb861bd4406bbe7e2989d6ab539b30fcce50", what: "The registry binds auditor id 0 to the contract (bind_auditor)" }
       ]
     },
     {
