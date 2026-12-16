@@ -131,8 +131,10 @@ async function main(): Promise<void> {
     if (!previous) throw new Error(`no archive at ${ARCHIVE_PATH}`);
     const { archive } = await takeSnapshot(rpc, null, REPO_ROOT, false);
     let bad = 0;
-    for (const [c, live] of Object.entries(archive.records)) {
-      const a = previous.records[c];
+    const pairs: [string, InstanceRecord][] = [...Object.entries(archive.records), ...(archive.reference.record ? ([[archive.reference.record.contract, archive.reference.record]] as [string, InstanceRecord][]) : [])];
+    const archived = (c: string) => (previous.reference.record?.contract === c ? previous.reference.record : previous.records[c]);
+    for (const [c, live] of pairs) {
+      const a = archived(c);
       if (!a) {
         process.stdout.write(`${c}: not in the archive\n`);
         continue;

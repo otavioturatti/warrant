@@ -16,6 +16,7 @@ import { boot } from "../src/main.js";
 import { APP_PATH, ARCHIVE_PATH, PAGE_PATH, REPO_ROOT, SITE_DIR } from "../src/paths.js";
 import { TESTNET_RPC } from "../src/rpc.js";
 import { RUNS } from "../src/runs.js";
+import { VERSION, encodeStrKey } from "../src/xdr.js";
 import { loadArchive, loadPins, loadReferenceFile } from "../src/snapshot-cli.js";
 
 import { FakeDocument, FakeElement } from "./fake-dom.js";
@@ -87,6 +88,59 @@ test("without the archive the page says so instead of breaking", async () => {
   await page.done;
   assert.match(doc.body.textContent, /Archive: not found next to this page/);
   assert.match(doc.body.textContent, /No warrant has been opened/);
+});
+
+/** A copy of the archive in which the reference file names a contract, archived under that name. */
+function withReference(): { archive: typeof archive; contract: string } {
+  const a = structuredClone(archive);
+  const source = a.records[RUNS[0]!.contract]!;
+  const contract = encodeStrKey(VERSION.C, new Uint8Array(32).fill(11));
+  a.reference = { file: { ...a.reference.file, contract, guardians: [{ index: 1, label: "First guardian" }] }, record: { ...structuredClone(source), contract } };
+  return { archive: a, contract };
+}
+
+test("once reference/testnet.json names a contract and the archive holds it, the page lists it first, as the reference", async () => {
+  const { archive: a, contract } = withReference();
+  const doc = pageDocument();
+  const page = boot({ document: doc as unknown as Document, archive: a, href: "file:///x/site/index.html", fetch: undefined, offline: true, defer: sync });
+  await page.done;
+  assert.equal(page.entries[0]!.role, "reference");
+  assert.equal(page.entries[0]!.contract, contract);
+  const first = doc.getElementById("cases")!.childNodes[0] as FakeElement;
+  assert.match(first.getAttribute("class")!, /case-reference/);
+  assert.match(first.textContent, /Reference instance\. Three guardians who are different people/);
+  assert.match(first.textContent, /First guardian/);
+  assert.doesNotMatch(first.textContent, /Demonstration\./);
+  assert.doesNotMatch(doc.body.textContent, /Not yet in service/);
+  assert.match(doc.getElementById("docket-body")!.byClass("docket-row")[0]!.textContent, /^Reference warrant 1/);
+});
+
+test("a copy served over the web reads reference/testnet.json next to it and the named instance live", async () => {
+  const contract = encodeStrKey(VERSION.C, new Uint8Array(32).fill(12));
+  const asked: string[] = [];
+  const fakeNetwork = (async (url: string | URL | Request, init?: RequestInit) => {
+    const u = String(url);
+    asked.push(u);
+    if (u === "https://example.github.io/warrant/reference/testnet.json") return Response.json({ ...loadReferenceFile(), contract });
+    assert.equal(u, TESTNET_RPC);
+    const { id, method } = JSON.parse(String(init!.body)) as { id: number; method: string };
+    const result: Record<string, unknown> = {
+      getHealth: { oldestLedger: 1, latestLedger: 100 },
+      getEvents: { events: [], cursor: "", latestLedger: 100 },
+      getLatestLedger: { sequence: 100, closeTime: "1797400000" },
+      getLedgerEntries: { entries: [], latestLedger: 100 },
+    };
+    return Response.json({ jsonrpc: "2.0", id, result: result[method] });
+  }) as typeof fetch;
+  const doc = pageDocument();
+  const page = boot({ document: doc as unknown as Document, archive, href: "https://example.github.io/warrant/site/index.html", fetch: fakeNetwork, offline: false, defer: sync, sleep: instant });
+  await page.done;
+  assert.equal(page.live.state, "done");
+  assert.equal(asked[0], "https://example.github.io/warrant/reference/testnet.json");
+  assert.equal(page.entries[0]!.role, "reference");
+  assert.equal(page.entries[0]!.contract, contract);
+  assert.equal(page.entries[0]!.live!.format, "unreadable");
+  assert.match(doc.body.textContent, /Read live only: the archive does not hold this instance yet/);
 });
 
 test("the page loads only the archive and the bundle next to it: no CDN, no web font, no remote style", () => {

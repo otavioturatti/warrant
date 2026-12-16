@@ -4614,7 +4614,11 @@
     if (w.violations.length) out.push(stamp(w.violations.length === 1 ? "Violation" : `${w.violations.length} violations`, "bad"));
     return out;
   }
-  var SOURCE_TEXT = { archive: "archive", live: "live", both: "archive and live agree" };
+  var SOURCE_TEXT = { archive: "archive only", live: "new, live", both: "archive and live agree" };
+  function marked(e) {
+    if (!e.live) return /* @__PURE__ */ new Map();
+    return new Map([...e.sources].filter(([, s]) => s !== "both"));
+  }
   function sourceTag(s) {
     if (!s) return null;
     return h("span", { class: `src src-${s}`, title: s === "archive" ? "Read from the archive in the repository; older than what the RPC still serves, or the page is offline" : s === "live" ? "Read live from the testnet; newer than the archive" : "In the archive and on the live testnet, identical" }, SOURCE_TEXT[s]);
@@ -4870,7 +4874,7 @@
         )
       ),
       h("ul", { class: "outcome-list" }, outcome),
-      h("details", { class: "custody-box", open: true }, h("summary", null, `Chain of custody: ${w.steps.length} step(s), each with its transaction`), custody(w.steps, e.sources))
+      h("details", { class: "custody-box", open: true }, h("summary", null, `Chain of custody: ${w.steps.length} step(s), each with its transaction`), custody(w.steps, marked(e)))
     );
   }
   function renderCase(e, archive) {
@@ -4907,7 +4911,7 @@
       guardianCopies(v, guardianLabels),
       provenance(e),
       v.warrants.length ? h("div", { class: "warrants" }, v.warrants.map((w) => warrantSection(e, w))) : h("p", { class: "no-warrants" }, "No warrant on this instance: it shows the key ceremony and the proof of possession."),
-      h("details", { class: "custody-box" }, h("summary", null, `Key ceremony, proof of possession and authorities: ${v.ceremony.length} step(s)`), custody(v.ceremony, e.sources)),
+      h("details", { class: "custody-box" }, h("summary", null, `Key ceremony, proof of possession and authorities: ${v.ceremony.length} step(s)`), custody(v.ceremony, marked(e))),
       run && run.recordedTxs.length ? h("details", { class: "custody-box" }, h("summary", null, `Transactions the run recorded outside the contract's events: ${run.recordedTxs.length}`), h("ul", { class: "recorded" }, run.recordedTxs.map((t) => h("li", null, t.what, " ", tx(t.hash))))) : null,
       v.gaps.length ? h("p", { class: "muted gaps" }, "Not available: ", v.gaps.join("; "), ".") : null,
       run ? h("p", { class: "evidence" }, "Recorded in ", run.evidence.map((x, i) => [i ? " and " : "", h("a", { href: x.href, rel: "noopener", target: "_blank" }, x.label)]), ".") : null

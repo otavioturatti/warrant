@@ -73,7 +73,18 @@ function stamps(w: WarrantView): Child[] {
   return out;
 }
 
-const SOURCE_TEXT: Record<Source, string> = { archive: "archive", live: "live", both: "archive and live agree" };
+const SOURCE_TEXT: Record<Source, string> = { archive: "archive only", live: "new, live", both: "archive and live agree" };
+
+/**
+ * The steps worth a mark: once the chain was read live, the ones only the
+ * archive holds (past the RPC's window) and the ones newer than the archive.
+ * Steps both hold, and every step of a page shown from the archive alone,
+ * carry no mark: the case file's provenance line says it once.
+ */
+function marked(e: Entry): Map<string, Source> {
+  if (!e.live) return new Map();
+  return new Map([...e.sources].filter(([, s]) => s !== "both"));
+}
 
 function sourceTag(s: Source | undefined): Child {
   if (!s) return null;
@@ -357,7 +368,7 @@ function warrantSection(e: Entry, w: WarrantView): HTMLElement {
       ),
     ),
     h("ul", { class: "outcome-list" }, outcome),
-    h("details", { class: "custody-box", open: true }, h("summary", null, `Chain of custody: ${w.steps.length} step(s), each with its transaction`), custody(w.steps, e.sources)),
+    h("details", { class: "custody-box", open: true }, h("summary", null, `Chain of custody: ${w.steps.length} step(s), each with its transaction`), custody(w.steps, marked(e))),
   );
 }
 
@@ -397,7 +408,7 @@ export function renderCase(e: Entry, archive: Archive | null): HTMLElement {
     guardianCopies(v, guardianLabels),
     provenance(e),
     v.warrants.length ? h("div", { class: "warrants" }, v.warrants.map((w) => warrantSection(e, w))) : h("p", { class: "no-warrants" }, "No warrant on this instance: it shows the key ceremony and the proof of possession."),
-    h("details", { class: "custody-box" }, h("summary", null, `Key ceremony, proof of possession and authorities: ${v.ceremony.length} step(s)`), custody(v.ceremony, e.sources)),
+    h("details", { class: "custody-box" }, h("summary", null, `Key ceremony, proof of possession and authorities: ${v.ceremony.length} step(s)`), custody(v.ceremony, marked(e))),
     run && run.recordedTxs.length
       ? h("details", { class: "custody-box" }, h("summary", null, `Transactions the run recorded outside the contract's events: ${run.recordedTxs.length}`), h("ul", { class: "recorded" }, run.recordedTxs.map((t) => h("li", null, t.what, " ", tx(t.hash)))))
       : null,
