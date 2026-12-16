@@ -128,8 +128,8 @@ async function main(): Promise<void> {
       const at = /^\d+[smhd]?$/.test(notice.trim()) ? { noticeIn: seconds(notice) } : { noticeAt: dateSeconds(notice) };
       const r = await requestExtension(chain, a, id, { orderText: order, ...at });
       say(`extension of warrant ${id} requested: new notice date ${new Date(r.newNoticeAt * 1000).toISOString()}, order sha256 ${toHex(r.orderHash)}`);
-      say(`  two guardians approve it with: npm run guardian -- extend ${id}`);
       say(`  ${explorerTx(r.tx.hash)}`);
+      say(`  two guardians approve it with: npm run guardian -- extend ${id}`);
       if (one(p, "record") !== undefined) {
         saveInstance(inst.source, { ...inst.file, documents: { ...inst.documents, [toHex(r.orderHash)]: order } });
         say(`order text recorded in ${inst.source}`);
