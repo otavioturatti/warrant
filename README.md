@@ -182,12 +182,13 @@ of what is about to expire, or redeploys what is gone, and first prints what it
 will sign and with which account (the demo's issuer, testnet XLM).
 
 Measured on Dec 16, 2026 on our VM (Linux, Node 22.24), on the testnet with
-fresh accounts: `npm run demo` took 4 min 57 s and 4 min 43 s in two runs
-(the key ceremony of the three guardians takes about 1 min 20 s of it, and
+fresh accounts: `npm run demo` took 4 min 57 s, 4 min 43 s and 4 min 32 s in
+three runs (the key ceremony of the three guardians takes about 1 min 20 s of it, and
 the countdown to the notice date plus its grace about 50 s); run again right
 after, it took 21 s and sent no transaction, because it only shows the
-finished result. `npm run demo -- --full` took 6 min 07 s, all checks green
-(2 min 10 s of it is the countdown to the moved notice date).
+finished result. `npm run demo -- --full` took 6 min 07 s and 6 min 14 s, all
+checks green (about 2 min 10 s of it is the countdown to the moved notice date).
+`npm run archive` took 2 s for one demo token.
 `npm run demo -- --offline` took 18 s, because it replays the recorded lines
 at reading speed (`--fast`: 2 s), `npm run doctor` 4 s. The recorded run in
 [fixtures/demo](fixtures/demo/README.md) is an earlier, longer version of the
@@ -235,12 +236,10 @@ scripts in [examples/gate](examples/gate/README.md) rerun the Dec 15 testnet
 runs with fresh Friendbot accounts. The contract tests need Rust 1.100.1 and
 run with `cargo test` in `contracts/warrant`.
 
-**In construction** (this command does not exist yet):
-
-```
-npm run demo:pop                    # optional: the quorum key passes the proof of possession
-                                    # required by our fix for OpenZeppelin issue #983
-```
+**Not runnable yet:** the proof of possession that our fix for OpenZeppelin
+issue #983 asks of a new auditor key. The quorum can produce it (the protocol is
+in [docs/PROTOCOL.md](docs/PROTOCOL.md), section 9), but no command of this
+repository runs it today, so none is listed here.
 
 **Not in this version:** sunset dates. The drand time lock that would open a
 trail for anyone at a sunset date was cut. New instances refuse a sunset when a
@@ -271,7 +270,7 @@ are unpublished.
 | Notice can be extended only by a new order the authority files and two guardians approve, recorded on chain | `request_extension` and the two `extend` votes above; contract and command tests | Works |
 | Institutional accounts can keep a standing compliance key while retail accounts sit behind warrants, in the same token | Mixed-mode transaction above; `testnet-mixed` test; `npm run demo` step 8 (Carol's transfer under the compliance desk) | Works |
 | A sunset date is refused, not silently ignored | `npm run authority -- open --sunset ...` refuses; the contract refuses it too (`BadTimes`, listed in the phase 2 evidence) | Works (sunsets themselves are not in this version) |
-| The quorum key passes the proof of possession required by our fix for OpenZeppelin #983 | `npm run demo:pop` | In construction (specified in [docs/PROTOCOL.md](docs/PROTOCOL.md), section 9) |
+| The quorum key passes the proof of possession required by our fix for OpenZeppelin #983 | Nothing to run yet: the protocol is in [docs/PROTOCOL.md](docs/PROTOCOL.md), section 9 | Specified, not built |
 | Nobody ever held the whole key | **Not provable from outside.** No production code path sums shares (test plus source scan) | Stated, not proven |
 | The token did not change | The token wasm hash is the one on mainnet and in the OpenZeppelin v0.8.0 build | Works |
 
