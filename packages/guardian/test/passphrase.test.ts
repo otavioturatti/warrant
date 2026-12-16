@@ -1,19 +1,21 @@
 /**
- * Optional encryption of the guardian's secret files with a passphrase
- * (WARRANT_PASSPHRASE_FILE or WARRANT_PASSPHRASE). Off by default: the files
- * stay JSON in clear text and nothing asks for a passphrase, so the commands
- * of the guardian guides do not change.
+ * The passphrase backend (WARRANT_PASSPHRASE_FILE or WARRANT_PASSPHRASE): it
+ * wins over the system keystore, works on any system, and keeps the data key
+ * of the folder sealed under scrypt and ChaCha20-Poly1305 in keystore.json.
+ * Nothing asks for a passphrase on a computer whose system keystore answers,
+ * so the commands of the guardian guides do not change.
  */
 
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { after, afterEach, test } from "node:test";
+import { after, afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { readSecretJson, writeSecretJson } from "../src/home.js";
 import { initIdentity, loadIdentity } from "../src/identity.js";
+import { closeVaults } from "../src/keystore/vault.js";
 import { errorText } from "../src/messages.js";
 import { openSealedText, passphraseFromEnv, passphraseSource, sealText, SEAL_DEFAULTS } from "../src/passphrase.js";
 import { loadShare, saveShare } from "../src/secrets.js";
@@ -30,10 +32,21 @@ const PASS = "correct horse battery staple 7f3a";
 const OTHER = "a different passphrase 91c2";
 const fund = async () => "funded" as const;
 
+// The suite runs with WARRANT_KEYSTORE=off (test/setup/keystore-off.ts); these tests choose the passphrase.
+const suiteKeystore = process.env.WARRANT_KEYSTORE;
+beforeEach(() => {
+  delete process.env.WARRANT_KEYSTORE;
+});
 afterEach(() => {
   delete process.env.WARRANT_PASSPHRASE;
   delete process.env.WARRANT_PASSPHRASE_FILE;
+  if (suiteKeystore === undefined) delete process.env.WARRANT_KEYSTORE;
+  else process.env.WARRANT_KEYSTORE = suiteKeystore;
+  closeVaults();
 });
+
+const sealedWith = (p: string) => (JSON.parse(readFileSync(p, "utf8")) as { warrantSealed?: number; key?: { name: string } });
+const keystoreOf = (home: string) => JSON.parse(readFileSync(join(home, "keystore.json"), "utf8")) as { backend: string; record: { wrapped: string } };
 
 const FAST = { N: 1024, r: 8, p: 1 };
 
@@ -58,7 +71,8 @@ test("seal: ChaCha20-Poly1305 under a scrypt key; the text comes back, the nonce
   assert.deepEqual(SEAL_DEFAULTS, { N: 2 ** 17, r: 8, p: 1 });
 });
 
-test("default: without a passphrase the files are clear JSON, as before", () => {
+test("WARRANT_KEYSTORE=off: the files are clear JSON, as every version before this one wrote them", () => {
+  process.env.WARRANT_KEYSTORE = "off";
   const home = fresh();
   writeSecretJson(join(home, "x.json"), { a: 1 });
   assert.deepEqual(JSON.parse(readFileSync(join(home, "x.json"), "utf8")), { a: 1 });
@@ -66,13 +80,16 @@ test("default: without a passphrase the files are clear JSON, as before", () => 
   assert.equal(passphraseFromEnv(process.env), null);
 });
 
-test("with WARRANT_PASSPHRASE: identity.json and share.json are sealed on disk and read back", async () => {
+test("with WARRANT_PASSPHRASE: the data key is sealed under the passphrase, identity.json and share.json under the data key", async () => {
   process.env.WARRANT_PASSPHRASE = PASS;
   const home = fresh();
   const r = await initIdentity(home, { label: "g1", fund });
+  const ks = keystoreOf(home);
+  assert.equal(ks.backend, "passphrase");
+  assert.equal((JSON.parse(ks.record.wrapped) as { kdf: { N: number } }).kdf.N, 2 ** 17);
   const disk = readFileSync(join(home, "identity.json"), "utf8");
-  assert.equal((JSON.parse(disk) as { warrantSealed?: number }).warrantSealed, 1);
-  assert.equal((JSON.parse(disk) as { kdf: { N: number } }).kdf.N, 2 ** 17);
+  assert.equal(sealedWith(join(home, "identity.json")).warrantSealed, 1);
+  assert.equal(sealedWith(join(home, "identity.json")).key?.name, "keystore");
   assert.ok(!disk.includes("stellarSecret") && !disk.includes(r.identity.keypair.secret()), "no secret in clear");
   assert.equal(loadIdentity(home)!.address, r.identity.address);
   saveShare(home, "CXYZ", { epoch: 1, index: 2, share: 123456789n });
@@ -82,18 +99,18 @@ test("with WARRANT_PASSPHRASE: identity.json and share.json are sealed on disk a
   assert.equal(passphraseSource(process.env), "WARRANT_PASSPHRASE");
 });
 
-test("a sealed file without the passphrase, or with a wrong one, stops with a clear error that never shows a passphrase", async () => {
+test("a folder sealed under a passphrase, opened without it or with a wrong one, stops with a clear error that never shows a passphrase", async () => {
   process.env.WARRANT_PASSPHRASE = PASS;
   const home = fresh();
   await initIdentity(home, { fund });
   delete process.env.WARRANT_PASSPHRASE;
   assert.throws(() => loadIdentity(home), (e: Error) => {
-    assert.match(e.message, /identity\.json is encrypted with a passphrase: set WARRANT_PASSPHRASE_FILE to a file that holds it \(or WARRANT_PASSPHRASE\) and run the command again$/);
+    assert.match(e.message, /keystore\.json is encrypted with a passphrase: set WARRANT_PASSPHRASE_FILE to a file that holds it \(or WARRANT_PASSPHRASE\) and run the command again$/);
     return true;
   });
   process.env.WARRANT_PASSPHRASE = OTHER;
   assert.throws(() => loadIdentity(home), (e: Error) => {
-    assert.match(e.message, /identity\.json does not open with this passphrase \(a wrong passphrase, or the file was changed\)$/);
+    assert.match(e.message, /keystore\.json does not open with this passphrase \(a wrong passphrase, or the file was changed\)$/);
     assert.ok(!e.message.includes(PASS) && !e.message.includes(OTHER));
     return true;
   });
@@ -126,15 +143,18 @@ test("a passphrase that is set wrong stops before anything is read or written", 
   assert.throws(() => writeSecretJson(join(fresh(), "x.json"), { a: 1 }), /shorter than 8 characters/);
 });
 
-test("a clear file read while a passphrase is set is sealed in place (turning encryption on later)", async () => {
+test("a folder in clear text read while a passphrase is set is sealed in place (turning encryption on later)", async () => {
+  process.env.WARRANT_KEYSTORE = "off";
   const home = fresh();
   const r = await initIdentity(home, { fund });
   saveShare(home, "CXYZ", { epoch: 1, index: 1, share: 42n });
+  delete process.env.WARRANT_KEYSTORE;
   process.env.WARRANT_PASSPHRASE = PASS;
   assert.equal(loadIdentity(home)!.address, r.identity.address);
   assert.equal(loadShare(home, "CXYZ")!.share, 42n);
   for (const f of [join(home, "identity.json"), join(home, "instances", "CXYZ", "share.json")]) {
-    assert.equal((JSON.parse(readFileSync(f, "utf8")) as { warrantSealed?: number }).warrantSealed, 1, f);
+    assert.equal(sealedWith(f).warrantSealed, 1, f);
+    assert.equal(sealedWith(f).key?.name, "keystore", f);
   }
   assert.deepEqual(readSecretJson(join(home, "missing.json")), null);
 });

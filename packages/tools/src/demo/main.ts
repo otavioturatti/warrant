@@ -191,7 +191,8 @@ class Demo {
   child(i: number, argv: string[], tag: string, keep: (line: string) => boolean = () => true): Promise<number> {
     return new Promise((resolve) => {
       // The demo speaks English; its guardians too. They look at the chain every second instead of every 10 s.
-      const env = { ...process.env, WARRANT_HOME: this.home.guardian(i), WARRANT_INSTANCE: this.home.instance, NO_COLOR: "1", WARRANT_LANG: "en", WARRANT_POLL_SECONDS: "1" };
+      // Their folders are the demo's own throwaway ones: secret files in clear text, nothing in this computer's keystore.
+      const env = { ...process.env, WARRANT_HOME: this.home.guardian(i), WARRANT_INSTANCE: this.home.instance, NO_COLOR: "1", WARRANT_LANG: "en", WARRANT_POLL_SECONDS: "1", WARRANT_KEYSTORE: "off" };
       const c = spawn(process.execPath, ["--import", "tsx", ...argv], { cwd: REPO_ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
       for (const stream of [c.stdout, c.stderr]) {
         createInterface({ input: stream }).on("line", (line) => {
