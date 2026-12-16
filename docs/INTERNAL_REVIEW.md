@@ -37,7 +37,11 @@ The contract changed, so it was rebuilt and pinned as `warrant-phase4` in
 [deployments/warrant-wasm.json](../deployments/warrant-wasm.json) (sha256
 `a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e`, built from
 commit `ed0f3bf`), and `npm run demo:pop` and `npm run demo -- --full` were run
-again on testnet with it.
+again on testnet with it (commit `4010b22`). The `--full` run ended with 28
+facts checked (26 ok, the 2 expected warnings, 0 failed) and the evidence
+package ACCEPTED; `npm run verify` on the `demo:pop` instance found 24 facts,
+all ok. Evidence in `contracts/warrant/evidence/testnet-pop.json` and
+`fixtures/demo`, costs in [COSTS.md](COSTS.md).
 
 ## Summary
 
