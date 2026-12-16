@@ -45,9 +45,9 @@ import { idArg, one, parseCommandLine, required } from "./args.js";
 import { challengeInvalid, checkPublishedProofs } from "./challenge.js";
 import { deployProfile } from "./profile.js";
 import { readSecretJson, warrantHome, writeSecretJson } from "./store.js";
+import { defaultWarrantWasm } from "./wasm.js";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
-const DEFAULT_WASM = join(REPO_ROOT, "contracts/warrant/target/wasm32v1-none/release/warrant.wasm");
 const say = (s = "") => process.stdout.write(`${s}\n`);
 
 const HELP = `Warrant operator (testnet only)
@@ -101,11 +101,12 @@ async function main(): Promise<void> {
       const registry = required(p, "registry");
       const token = required(p, "token");
       const auditorId = Number(required(p, "auditor-id"));
-      const wasmPath = one(p, "wasm") ?? DEFAULT_WASM;
-      if (!existsSync(wasmPath)) throw new Error(`no wasm at ${wasmPath}: run stellar contract build in contracts/warrant`);
-      const wasm = readFileSync(wasmPath);
+      const wasmPath = one(p, "wasm");
+      if (wasmPath !== undefined && !existsSync(wasmPath)) throw new Error(`no wasm at ${wasmPath}`);
+      const chosen = wasmPath === undefined ? defaultWarrantWasm(REPO_ROOT) : undefined;
+      const wasm = chosen ? chosen.bytes : readFileSync(wasmPath!);
       const wasmSha = createHash("sha256").update(wasm).digest("hex");
-      say(`warrant wasm ${wasm.length} bytes, sha256 ${wasmSha}`);
+      say(`warrant wasm ${wasm.length} bytes, sha256 ${wasmSha}${chosen ? ` (${chosen.source})` : ""}`);
       if (await wasmInstalled(wasmSha)) say("  already installed on testnet");
       else {
         const up = await uploadWasm(kp, wasm);
