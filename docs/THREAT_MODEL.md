@@ -58,6 +58,8 @@ What Warrant defends against and what it does not. The cryptography is in
 | Static Diffie-Hellman oracle on a guardian's share | Answers only for `R_e` of events in an approved warrant, at most 8 per warrant | Built | Argument, not a formal proof |
 | The RPC forgets a transfer before a guardian reviews it | `npm run archive` keeps the token's events and signed envelopes; `review` and `verify -- --archive` read it | Built, tested (the archive-only path with a fake RPC) | Section "RPC window" below |
 | Metadata of a warrant | Scope and number of events are sealed (padded to 8) until the notice date | Built | Existence, authority and timing of a warrant are public on purpose |
+| A guardian's computer is lost, stolen or copied, or its folder leaks (a backup, a synced folder, a disk image) | The secret files are encrypted at rest by default. The data key is held by the system keystore of the guardian's account: Windows DPAPI, the macOS keychain, the Linux Secret Service, or a passphrase where none answers (`docs/PROTOCOL.md`, section 14). A copy of `~/.warrant` opens only in that account on that computer | Built, tested (DPAPI run on Windows, the Secret Service run on Linux; the keychain has a real test in the CI matrix, not run by hand) | Malware running as the guardian's account can ask the keystore for the data key, as the guardian command does, and read the share; so can whoever uses that account while it is unlocked. Two such compromises open everything (section "Collusion") |
+| A guardian loses its folder (a broken disk, a reinstalled system, a copy taken to another computer) | With 2 of 3 the two other guardians still open every warrant; an optional backup (`npm run guardian -- backup`, sealed with a passphrase) restores the folder on another computer or account | Built, tested | Without a backup that share is gone and the instance runs with two guardians and no margin |
 | Test secrets in the repository | Only in `test-vectors/INSECURE/`, for a test group that protects nothing | By design | |
 
 ## Collusion
@@ -163,6 +165,14 @@ and accepted for this version:
   transfers a refused warrant asked about. The trail then shows refused
   requests too; whether a jurisdiction wants that is a policy choice this
   version does not offer.
+
+- **A share is as safe as the guardian's account.** The encryption at rest
+  protects copies of `~/.warrant` and other accounts, not malware or another
+  person acting as the guardian's own account, which can ask the same keystore
+  for the data key. The folder is bound to one account on one computer; the
+  backup is the way to move it. On a computer where no system keystore answers
+  the command asks for a passphrase at a terminal, or stops; it writes clear
+  text only with `WARRANT_KEYSTORE=off`, which the demos use.
 
 ## Out of scope
 

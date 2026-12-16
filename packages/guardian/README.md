@@ -14,6 +14,7 @@
 | `npm run guardian -- approve <id> [--wait 15m]` | Refuses if any check fails. Otherwise endorses a new authority if needed, votes, waits for a second approval, then delivers: for each event, `U = t·H`, `V = k_i·R_e + t·A` and an 80-byte proof, sealed to the authority and the guardians, with its hash committed on chain. |
 | `npm run guardian -- reject <id>` | Votes no. |
 | `npm run guardian -- extend <id>` | Approves the authority's request to move the notice date under a new order (`review <id>` shows the new date and checks the order text against its hash). Two votes apply it. |
+| `npm run guardian -- backup <file>` / `restore <file>` | Optional: a copy of the secret sealed with a passphrase, and putting it back on another computer or account (see "Backup and restore" below). Not part of the guides. |
 | `npm run guardian -- --help` | The list above. |
 
 **Language.** One language per run: `--lang en` or `--lang pt`, else `WARRANT_LANG`, else the system's language (Portuguese when the system is in Portuguese, English otherwise). In Portuguese the English phrases quoted by the assistant guide stay next to the Portuguese ones (`entrega gravada (delivery recorded)`), so both guides keep matching. Both forms also work in PowerShell, where `npm.ps1` drops the `--`: npm then reads `--lang` as its own one-letter flags (`-l -a -n -g`) and hands the value on as a word, which the command takes back.
@@ -28,25 +29,52 @@ Every step is decided from the contract's state, so any command can be run again
 
 ## What it touches
 
-* **Writes** only in `~/.warrant` (or `WARRANT_HOME`): `identity.json` (testnet account secret, X25519 secret), `instances/<contract>/dkg-epoch<e>.json` (the guardian's DKG polynomial, deleted once the key exists) `instances/<contract>/share.json` (the share `k_i`) and `instances/<contract>/told.json` (which milestones, such as `group key created` and `trail published`, were already shown, so each is said once; nothing secret). All mode 600 in a folder with mode 700 on Linux and macOS; on Windows the folder is in the user's own profile. `card.txt` is the public card.
+* **Writes** only in `~/.warrant` (or `WARRANT_HOME`): `identity.json` (testnet account secret, X25519 secret), `instances/<contract>/dkg-epoch<e>.json` (the guardian's DKG polynomial, deleted once the key exists), `instances/<contract>/share.json` (the share `k_i`) and `instances/<contract>/told.json` (which milestones, such as `group key created` and `trail published`, were already shown, so each is said once). These four are encrypted (see "How the secret is kept" below). `keystore.json` says which key protector holds the data key that encrypts them (on Windows it also holds the DPAPI blob of that key). All mode 600 in a folder with mode 700 on Linux and macOS; on Windows the folder is in the user's own profile. `card.txt` is the public card.
+* **The system keystore.** On macOS and on a Linux desktop the command also keeps one entry in the user's keychain or keyring: the data key (32 random bytes), under the service name `warrant-guardian`. On Windows nothing is written outside `~/.warrant`: DPAPI only encrypts the data key, and the blob stays in `keystore.json`.
+* **Programs it starts**, only to reach that keystore: on Windows `powershell.exe` (Windows PowerShell 5.1 from System32, with `-NoProfile -NonInteractive`), running one fixed line that calls DPAPI (`System.Security.Cryptography.ProtectedData`); on macOS `/usr/bin/security`; on Linux `secret-tool` (libsecret). The key goes to them on standard input, never as an argument, and none of them uses the network. Nothing is started with `WARRANT_KEYSTORE=off`, nor with a passphrase on a folder that uses one. The code is `packages/guardian/src/keystore/`; a test (`packages/guardian/test/safety.test.ts`) fails if any other file starts a program, if a program is started through a shell, or if a program other than these three appears.
 * **Reads** `reference/testnet.json` from this repository (which instance; `git pull` updates it). `WARRANT_INSTANCE` points to another file.
 * **Network**: only `soroban-testnet.stellar.org` (RPC), `friendbot.stellar.org` (once, at `init`), and testnet Horizon: the hosts listed in `packages/chain/src/network.ts`. A test (`packages/guardian/test/safety.test.ts`) fails if any other host appears in the sources, if a `package.json` of this repository has an install-time script, or if a print statement touches a secret field.
-* It never asks for a password, a wallet or money, and refuses any network that is not the testnet.
+* It never asks for a wallet or money, and refuses any network that is not the testnet. On Windows, on macOS and on a Linux desktop it asks for nothing: the system keystore of your session opens the data key. Only on a computer where no system keystore answers (a Linux server without a desktop session, for example) does it ask, at a terminal, for a passphrase (see below). `backup <file>` writes the file you name, and only when you run it.
 
-## Optional passphrase for the secret files
+## How the secret is kept
 
-Off by default, so the commands of the guardian guides do not change and nothing asks for a password. To turn it on, set one of these variables before every `npm run guardian` command:
+By default the secret files are encrypted at rest, with nothing to type and no extra command. The first command that writes a secret (`init`, or any command run on an older folder) makes a random 32-byte data key and encrypts each secret file with it: ChaCha20-Poly1305 with a random 12-byte nonce, authenticating the format, the key id and the cipher together with the content. Only the data key goes to a key protector, and the protector is chosen by the system:
+
+| System | Key protector used | What it protects | What it does not protect | To use the portable passphrase instead |
+|---|---|---|---|---|
+| Windows | DPAPI, scope CurrentUser, with a fixed Warrant entropy. `keystore.json` keeps the blob, which only this Windows account on this computer opens | A copy of `~/.warrant` (a backup, a synced folder such as OneDrive, a lost or stolen disk), other Windows accounts on the computer, an administrator who copies or takes the folder | Malware or a person running as your Windows account (it can ask DPAPI as you). If an administrator resets your password, instead of you changing it, DPAPI may stop opening the blob: restore the backup | `WARRANT_KEYSTORE=passphrase`, or `WARRANT_PASSPHRASE_FILE` |
+| macOS | The login keychain (a generic password: service `warrant-guardian`, account the key id), through `/usr/bin/security` | A copy of `~/.warrant`, a lost or stolen disk (the keychain is encrypted with your login password), other users of the Mac | Malware or a person running as your user while the keychain is unlocked | same |
+| Linux with a desktop | The Secret Service of the session (GNOME Keyring, KWallet, KeePassXC), through `secret-tool` (package `libsecret-tools` on Debian and Ubuntu) | A copy of `~/.warrant`, a lost or stolen disk (the keyring is encrypted with your login password), other users | Malware or a person running as your user while the session is unlocked | same |
+| Linux server, or any system where none of the above answers | The portable passphrase: scrypt (N = 2^17, r = 8, p = 1, random 16-byte salt) turns it into the key that wraps the data key. Asked at a terminal (8 characters or more, not shown, twice when created), or read from `WARRANT_PASSPHRASE_FILE` | A copy of `~/.warrant` without the passphrase | Malware or a person running as your user while the command runs, who can read the passphrase file or the process memory. A forgotten passphrase is a lost share, unless you have a backup | it is already the portable passphrase |
+
+**How the protector is chosen**, in this order:
+
+1. `WARRANT_KEYSTORE`, when set: `dpapi`, `keychain`, `secret-service`, `passphrase` or `off`. A forced protector that does not work on this computer stops the command.
+2. A passphrase set through `WARRANT_PASSPHRASE_FILE` or `WARRANT_PASSPHRASE`, as in the previous version: the portable passphrase.
+3. The folder's own `keystore.json`: the protector that already holds its data key.
+4. This system's keystore (Windows DPAPI, the macOS keychain, the Linux Secret Service), tried with a full round trip (store, read back) before anything is written.
+5. None answers: at a terminal, the command asks you to create a passphrase. Without a terminal it stops, writes nothing, and lists the choices: `WARRANT_PASSPHRASE_FILE`, a terminal, or `WARRANT_KEYSTORE=off`. A guardian's secret is never written in clear text by surprise.
+
+Run with another protector (another `WARRANT_KEYSTORE`, or a passphrase) on a folder already encrypted, the command wraps the same data key with the new protector, removes the entry from the old one and says so once; the files are not rewritten.
+
+**Clear text, on purpose.** `WARRANT_KEYSTORE=off` keeps the files as JSON in clear text, mode 600 on Linux and macOS, as before this version, and needs no keystore. The demos (`npm run demo`, `npm run demo:pop`) and the test suites set it for the temporary folders they create and delete. A real guardian should not use it. It is refused on a folder already encrypted: make a backup and restore it into a new folder with `WARRANT_KEYSTORE=off`.
+
+**Older folders.** A folder written by an earlier version is encrypted on the next run of any guardian command: every file is read and checked first, then `keystore.json` is written, then each file is replaced (written to a temporary file, flushed, renamed over the old one; on Linux and macOS the old bytes are overwritten with zeros first). The command says it once (`The secret files in ... are now encrypted with ...`). Files in clear text go to the system keystore; files sealed with the passphrase of the previous version keep the passphrase. The zeros do not reach old copies: a backup or a synced copy made before, and blocks that SSDs, journaling or copy-on-write file systems keep, may still hold the clear files.
+
+**Bound to one account on one computer.** The data key lives in the keystore of the account and the computer that created it. A copy of `~/.warrant` taken to another computer or account does not open: the command stops with `the secret in ... is protected by the system keystore (...) of another system account or another computer`, and changes nothing. To move a guardian, use the backup below. With 2 of 3, losing one guardian's folder (a broken disk, a reinstalled system, a forgotten passphrase) does not lose the key: the other two guardians still open every warrant; tell the operator.
+
+**Servers, later.** The protectors share one interface (`packages/guardian/src/keystore/protector.ts`): `protect` hands over the data key and returns a record for `keystore.json`, `unprotect` gets the key back, `forget` deletes what the service keeps. A server keystore fits the same interface (for example systemd-creds sealing to a TPM2, a HashiCorp Vault transit key, or a cloud KMS); no such protector is part of this version.
+
+The command never prints a key or a passphrase. The files of `npm run authority` and `npm run operator` are not covered: they stay clear text with mode 600.
+
+**The passphrase variables.** To use the portable passphrase without typing it each time, set one of these before every `npm run guardian` command:
 
 * `WARRANT_PASSPHRASE_FILE`: the path of a file that holds the passphrase (one final newline is ignored). Keep that file outside `~/.warrant`, for example on a removable drive.
 * `WARRANT_PASSPHRASE`: the passphrase itself. To type it without showing it or leaving it in the shell history:
   * bash or zsh: `read -rs WARRANT_PASSPHRASE && export WARRANT_PASSPHRASE`
   * PowerShell: `$env:WARRANT_PASSPHRASE = [System.Net.NetworkCredential]::new('', (Read-Host -AsSecureString 'passphrase')).Password`
 
-With a passphrase set (8 characters or more), every secret file the command writes (`identity.json`, `share.json`, `dkg-epoch<e>.json`, `told.json`) is sealed: scrypt (N = 2^17, r = 8, p = 1, random 16-byte salt) turns the passphrase into a 32-byte key, and ChaCha20-Poly1305 (random 12-byte nonce) encrypts the JSON and authenticates it together with the format, the scrypt parameters and the salt. A clear-text file read while a passphrase is set is sealed in place, so turning encryption on later needs no extra step. `init` says when it is on. The command never prints the passphrase. The code is `packages/guardian/src/passphrase.ts`; the tests are `packages/guardian/test/passphrase.test.ts`.
-
-Without the passphrase, a sealed file stops the command with `<file> is encrypted with a passphrase: set WARRANT_PASSPHRASE_FILE ...`; with a wrong one, `<file> does not open with this passphrase`. There is no recovery: a forgotten passphrase is a lost share (two of the three guardians still work; tell the operator). The files of `npm run authority` and `npm run operator` are not covered: they stay clear text with mode 600.
-
-What it protects: a copy of `~/.warrant` without the passphrase (a backup, a synced folder, a lost disk). What it does not: malware running as your user while the command runs, which can read the variable, the passphrase file or the process memory.
+Without the passphrase, a folder that uses one stops the command with `... is encrypted with a passphrase: set WARRANT_PASSPHRASE_FILE ...` (at a terminal it asks instead, three tries); with a wrong one, `... does not open with this passphrase`.
 
 **Windows.** File modes do not apply there, and the command does not change permissions by itself. To leave only your own account on the folder (no inherited access for the Administrators group or the system), run once in PowerShell:
 
@@ -54,7 +82,19 @@ What it protects: a copy of `~/.warrant` without the passphrase (a backup, a syn
 icacls "$env:USERPROFILE\.warrant" /inheritance:r /grant:r "$($env:USERNAME):(OI)(CI)F"
 ```
 
-Use your `WARRANT_HOME` instead if you set one. Files already in the folder and new ones inherit that rule. An administrator can still take ownership of the folder, and backup tools that run as the system can no longer read it; the passphrase is what protects the files from the first.
+Use your `WARRANT_HOME` instead if you set one. Files already in the folder and new ones inherit that rule. An administrator can still take ownership of the folder, but the files are encrypted and the DPAPI blob opens only in your account. Backup tools that run as the system can no longer read the folder.
+
+The code is `packages/guardian/src/keystore/` and `packages/guardian/src/passphrase.ts`; the tests are `packages/guardian/test/keystore-backends.test.ts` (each protector with a fake process runner), `vault.test.ts` (the choice, migration, switching, a folder from another account), `keystore-session.test.ts` (the prompts), `passphrase.test.ts`, `backup.test.ts`, and `keystore-real.test.ts`, which runs the keystore of the system it is on for real and skips the others (the CI runs it on Ubuntu, Windows and macOS).
+
+## Backup and restore (optional)
+
+The system keystore keeps the secret on one account and one computer. To move a guardian, or to keep a copy against a broken disk:
+
+* `npm run guardian -- backup <file>` writes `<file>` (never over a file that exists) with `identity.json` and every instance file, sealed with a passphrase you choose (8 characters or more, typed twice, not shown): scrypt (N = 2^17, r = 8, p = 1) and ChaCha20-Poly1305. Without the passphrase only the guardian's public address can be read from it.
+* `npm run guardian -- restore <file>`, on the new computer or account, asks the passphrase (three tries), writes the files into `~/.warrant` (or `WARRANT_HOME`), where this computer's keystore protects them, and writes `card.txt`. It never replaces another guardian's identity, nor a file the folder already has (a newer share stays as it is).
+* Without a terminal, `WARRANT_BACKUP_PASSPHRASE_FILE` names a file that holds the backup's passphrase. It is separate from `WARRANT_PASSPHRASE_FILE`, which would also move the folder itself to the passphrase protector.
+
+Make the backup after `group key created`, when the share exists (a backup made right after `init` holds only the identity). Keep the file and its passphrase in different places: whoever has both holds your share. These commands are not part of the guardian guides, and the guides do not need them.
 
 ## Install-time scripts of dependencies
 

@@ -175,7 +175,22 @@ test("the passphrase errors read in Portuguese too", () => {
   assert.match(errorText("pt", msgs[0]!), /^\/h\/\.warrant\/identity\.json está cifrado com uma senha/);
 });
 
-test("the guardian README documents both variables, the parameters and the Windows permissions", () => {
-  const readme = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../README.md"), "utf8");
-  for (const s of ["WARRANT_PASSPHRASE_FILE", "WARRANT_PASSPHRASE`", "N = 2^17, r = 8, p = 1", "ChaCha20-Poly1305", "icacls", "Off by default"]) assert.ok(readme.includes(s), s);
+test("the docs say how the secret is kept on each system, what it does not protect, and how to back it up", () => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const readme = readFileSync(join(here, "../README.md"), "utf8");
+  for (const s of [
+    "WARRANT_KEYSTORE", "`dpapi`", "`keychain`", "`secret-service`", "`passphrase`", "`off`", "keystore.json",
+    "| Windows |", "| macOS |", "| Linux with a desktop |", "| Linux server", "What it does not protect", "Malware or a person running as your",
+    "WARRANT_PASSPHRASE_FILE", "WARRANT_PASSPHRASE`", "N = 2^17, r = 8, p = 1", "ChaCha20-Poly1305", "icacls",
+    "backup <file>", "restore <file>", "WARRANT_BACKUP_PASSPHRASE_FILE", "With 2 of 3", "systemd-creds", "powershell.exe", "/usr/bin/security", "secret-tool",
+  ]) assert.ok(readme.includes(s), s);
+  assert.doesNotMatch(readme, /Off by default/);
+  const protocol = readFileSync(join(here, "../../../docs/PROTOCOL.md"), "utf8");
+  assert.match(protocol, /## 14\. Secret storage on the guardian's computer/);
+  assert.ok(protocol.includes('"warrant-sealed:1|keystore:" + keyId + "|chacha20-poly1305"'));
+  const threats = readFileSync(join(here, "../../../docs/THREAT_MODEL.md"), "utf8");
+  assert.match(threats, /A guardian's computer is lost, stolen or copied/);
+  assert.match(threats, /Malware running as the guardian's account/);
+  const top = readFileSync(join(here, "../../../README.md"), "utf8");
+  assert.match(top, /encrypted at rest by default/);
 });

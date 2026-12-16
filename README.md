@@ -374,6 +374,16 @@ computer, and prints a guardian card (your `G...` address and your `x25519:...`
 public key). The card is public; nothing in `~/.warrant` ever leaves your
 machine.
 
+The secret in `~/.warrant` is encrypted at rest by default, with nothing to
+type: the data key is held by the keystore of your system (Windows DPAPI, the
+macOS keychain, the Linux Secret Service), and `init` says which one. A copy
+of the folder (a backup, a synced folder, a stolen disk) does not open on
+another account or computer; malware running as your own account can still
+read it. A Linux server without a desktop session asks for a passphrase at a
+terminal, or stops. With 2 of 3, a lost folder does not lose the key. The
+table per system and the optional `backup` and `restore` are in
+[packages/guardian](packages/guardian/README.md).
+
 Every later step, when asked:
 
 ```
@@ -547,7 +557,14 @@ cannot know whether someone else is building the same thing.
     14.6.1 uses only to read `stellar.toml` files (see limit 9 for why that
     version), is held at 5.0.1, the release with the fixes, by an `overrides`
     entry in `package.json`. Warrant never parses TOML.
-20. **Not yet done:** the reference instance with three guardians who are
+20. **A share is as safe as the guardian's account.** `share.json` and
+    `identity.json` are encrypted at rest, the key held by the system keystore
+    (or a passphrase), which protects copies of the folder and other accounts,
+    not malware running as the guardian's own account. The folder is bound to
+    one account on one computer; `npm run guardian -- backup` moves it. The
+    keychain path (macOS) has unit tests and a real test in the CI matrix
+    (macos-latest); it was not run on a Mac by hand.
+21. **Not yet done:** the reference instance with three guardians who are
     different people, the video, and the `pop` step of the guardian command.
 
 ## Repository
