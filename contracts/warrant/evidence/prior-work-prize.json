@@ -1,0 +1,63 @@
+{
+  "takenAt": "2026-12-16T22:08:57.849Z",
+  "note": "npm run prior-work-prize -- --write. Read-only: the escrow's persistent entry vec[Symbol(\"Escrow\")] from the mainnet RPC (getLedgerEntries); the release transaction, its operation and its effects from Horizon. ledger: the RPC's latest ledger at the read. The milestone's amount is in USDC units of 7 decimals (3500000000 = 350 USDC); debited and credited are in USDC, as Horizon gives them.",
+  "network": "mainnet",
+  "networkPassphrase": "Public Global Stellar Network ; September 2015",
+  "rpc": "https://mainnet.sorobanrpc.com",
+  "horizon": "https://horizon.stellar.org",
+  "ledger": 66033523,
+  "escrow": {
+    "contract": "CC7XCUXD2NHDEAFMQ3NPC5346G25HF6RVR2DZHLB6CUFL33XMQAK23XF",
+    "key": "vec[Symbol(\"Escrow\")], persistent",
+    "lastModifiedLedger": 65998911,
+    "liveUntilLedger": 67616895,
+    "title": "Zero-Knowledge & Privacy",
+    "description": "c922dfed-a2a0-4907-a37a-e1718426cb9d",
+    "token": "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75",
+    "releaseSigner": "GC6T6GEPPAWOZXIOK6EMXLZ3DJDU4JBY4BV3ZWAWVSO57Q2Z2KN34RCZ",
+    "milestoneIndex": 1,
+    "milestone": {
+      "amount": "3500000000",
+      "description": "416b8847-8267-4aaf-b230-7c1817009fba",
+      "receiver": "GAXU7BFY5HDIBEBUS2E5C3ZXJYMJMOISVDCMGLXTCHK5QZEHMTRWCRW4",
+      "approved": true,
+      "released": true,
+      "disputed": false,
+      "resolved": false,
+      "status": "pending"
+    }
+  },
+  "release": {
+    "transaction": "5e65ff24fa5a57e217a99ec38c83a2f359821ada3cf3eef057a4e93c9b52075b",
+    "ledger": 65998911,
+    "closedAt": "2026-12-14T22:04:11Z",
+    "successful": true,
+    "source": "GC6T6GEPPAWOZXIOK6EMXLZ3DJDU4JBY4BV3ZWAWVSO57Q2Z2KN34RCZ",
+    "operation": "283463164317163521",
+    "contract": "CC7XCUXD2NHDEAFMQ3NPC5346G25HF6RVR2DZHLB6CUFL33XMQAK23XF",
+    "function": "release_milestone_funds",
+    "signer": "GC6T6GEPPAWOZXIOK6EMXLZ3DJDU4JBY4BV3ZWAWVSO57Q2Z2KN34RCZ",
+    "milestoneIndex": 1,
+    "asset": "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+    "debited": "350.0000000",
+    "credited": [
+      {
+        "effect": "0283463164317163521-0000000002",
+        "account": "GBWWSOATPLIC72ZBOIM7WJCT7VCAHNWW4QUBZ2H4FORMCCIUM5ZVKSZN",
+        "amount": "1.0500000"
+      },
+      {
+        "effect": "0283463164317163521-0000000004",
+        "account": "GAXU7BFY5HDIBEBUS2E5C3ZXJYMJMOISVDCMGLXTCHK5QZEHMTRWCRW4",
+        "amount": "348.9500000"
+      }
+    ]
+  },
+  "links": {
+    "contract": "https://stellar.expert/explorer/public/contract/CC7XCUXD2NHDEAFMQ3NPC5346G25HF6RVR2DZHLB6CUFL33XMQAK23XF",
+    "transaction": "https://stellar.expert/explorer/public/tx/5e65ff24fa5a57e217a99ec38c83a2f359821ada3cf3eef057a4e93c9b52075b",
+    "horizonTransaction": "https://horizon.stellar.org/transactions/5e65ff24fa5a57e217a99ec38c83a2f359821ada3cf3eef057a4e93c9b52075b",
+    "horizonEffects": "https://horizon.stellar.org/operations/283463164317163521/effects",
+    "track": "https://bounties.grantfox.xyz/events/caatinga-bounties/bounties/c922dfed-a2a0-4907-a37a-e1718426cb9d"
+  }
+}

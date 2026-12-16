@@ -46,7 +46,7 @@ const SECRET_KEYS = ["singleKeySecret", "sharesTestOnly", "complianceKeySecret"]
 const INSECURE = "test-vectors/INSECURE";
 const INSECURE_VECTORS = ["testnet-single-key.json", "testnet-quorum-key-id0.json", "testnet-mixed.json"];
 
-/** Everything the testnet runs wrote down: deployments, transaction lists, logs, wasm sums, the phase 2 evidence, the sealed-records run and the recorded demo. */
+/** Everything the runs wrote down: deployments, transaction lists, logs, wasm sums, the evidence (testnet, and the mainnet reads), the sealed-records run and the recorded demo. */
 function recordedText(): string {
   return projectFiles()
     .filter((p) => /^gate\/(deployments|logs)\//.test(p) || /^contracts\/warrant\/evidence\//.test(p) || /^examples\/sealed-records\/evidence\//.test(p) || /^fixtures\/demo\//.test(p) || p === "wasm/SHA256SUMS" || p === "wasm/README.md" || p.startsWith("examples/gate/src/"))
@@ -56,19 +56,30 @@ function recordedText(): string {
 
 const TX_LINK = /https:\/\/stellar\.expert\/explorer\/(\w+)\/tx\/([0-9a-f]+)/g;
 
+/** The mainnet evidence of the prior-work prize, written by `npm run prior-work-prize -- --write`. */
+const PRIZE = "contracts/warrant/evidence/prior-work-prize.json";
+
+/** The mainnet transactions a prize evidence vouches for: its release transaction, only when it was read on mainnet. */
+function mainnetTransactionsOf(doc: { network?: unknown; release?: { transaction?: unknown } }): Set<string> {
+  const tx = doc.release?.transaction;
+  return doc.network === "mainnet" && typeof tx === "string" && /^[0-9a-f]{64}$/.test(tx) ? new Set([tx]) : new Set();
+}
+
+const recordedMainnetTransactions = (): Set<string> => (exists(PRIZE) ? mainnetTransactionsOf(JSON.parse(read(PRIZE)) as Parameters<typeof mainnetTransactionsOf>[0]) : new Set());
+
 /**
- * Every explorer link in `path` points at testnet and at a transaction the runs
- * recorded; every 64-hex hash and every G or C strkey it cites was recorded too.
- * Returns the number of transaction links.
+ * Every explorer link in `body` points at testnet, or at a mainnet transaction
+ * the prize evidence recorded on mainnet, and at a full transaction hash; every
+ * 64-hex hash and every G or C strkey it cites is in `rec`, the recorded text.
  */
-function assertCitesOnlyRecordedData(path: string): number {
-  const body = read(path);
-  const rec = recordedText();
+function citationProblems(body: string, rec: string, mainnet: Set<string>): { problems: string[]; links: number } {
   const problems: string[] = [];
   let links = 0;
   for (const m of body.matchAll(TX_LINK)) {
     links += 1;
-    if (m[1] !== "testnet") problems.push(`${m[0]}: not a testnet link`);
+    if (m[1] === "public") {
+      if (!mainnet.has(m[2]!)) problems.push(`${m[0]}: a mainnet transaction that ${PRIZE} does not record on mainnet`);
+    } else if (m[1] !== "testnet") problems.push(`${m[0]}: not a testnet link`);
     if (m[2]!.length !== 64) problems.push(`${m[0]}: not a full transaction hash`);
   }
   for (const m of body.matchAll(/\b[0-9a-f]{64}\b/g)) {
@@ -77,9 +88,30 @@ function assertCitesOnlyRecordedData(path: string): number {
   for (const m of body.matchAll(/\b[CG][A-Z2-7]{55}\b/g)) {
     if (!rec.includes(m[0])) problems.push(`${m[0]}: strkey not in the recorded runs`);
   }
+  return { problems, links };
+}
+
+/** citationProblems for the file at `path`, against everything recorded. Returns the number of transaction links. */
+function assertCitesOnlyRecordedData(path: string): number {
+  const { problems, links } = citationProblems(read(path), recordedText(), recordedMainnetTransactions());
   assert.deepEqual(problems, [], path);
   return links;
 }
+
+test("a mainnet transaction link is accepted only when the prize evidence records it on mainnet", () => {
+  const tx = "ab".repeat(32);
+  const other = "cd".repeat(32);
+  const link = (net: string, hash: string): string => `[tx](https://stellar.expert/explorer/${net}/tx/${hash})`;
+  assert.deepEqual(citationProblems(link("testnet", tx), tx, new Set()).problems, [], "a recorded testnet transaction");
+  assert.deepEqual(citationProblems(link("public", tx), tx, new Set([tx])).problems, [], "the release transaction of the evidence");
+  assert.equal(citationProblems(link("public", other), `${tx} ${other}`, new Set([tx])).problems.length, 1, "another mainnet transaction, even one recorded elsewhere");
+  assert.equal(citationProblems(link("futurenet", tx), tx, new Set([tx])).problems.length, 1, "neither testnet nor mainnet");
+  assert.equal(mainnetTransactionsOf({ network: "testnet", release: { transaction: tx } }).size, 0, "an evidence read on another network vouches for nothing");
+  assert.equal(mainnetTransactionsOf({ network: "mainnet", release: { transaction: "ab" } }).size, 0, "nor one with a partial hash");
+  const prize = JSON.parse(read(PRIZE)) as { network: string; release: { transaction: string } };
+  assert.equal(prize.network, "mainnet");
+  assert.deepEqual([...recordedMainnetTransactions()], [prize.release.transaction]);
+});
 
 test("gate_readme_cites_only_recorded_transactions", () => {
   assert.ok(assertCitesOnlyRecordedData("examples/gate/README.md") >= 30);
