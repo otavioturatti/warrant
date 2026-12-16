@@ -6,10 +6,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { groupKey, pointFromBytes, pointToBytes, proofFromBytes, toHex, verificationKey } from "@warrant/core";
+
 import { FAST_PROFILE } from "../../chain/testing/memory.js";
+import { openWarrant, scopeFromTransfers } from "../../cli/src/authority-core.js";
 import { classifyItem, computeState, evidenceChecks, setupChecks, warrantChecks, type CheckLine } from "../src/checks.js";
-import type { Snapshot, WarrantRecordJson } from "../src/snapshot.js";
-import { approveWith, evidence, passNotice, publish, scenario } from "./helpers.js";
+import { unhex, type Snapshot, type WarrantRecordJson } from "../src/snapshot.js";
+import { LEGAL, approveWith, evidence, passNotice, publish, scenario } from "./helpers.js";
 
 const fails = (lines: CheckLine[]) => lines.filter((l) => l.verdict === "fail");
 const has = (lines: CheckLine[], verdict: CheckLine["verdict"], re: RegExp) => lines.some((l) => l.verdict === verdict && re.test(l.text));
@@ -213,4 +216,36 @@ test("warrant: a BadProof the contract recorded (challenge_item, gaps branch) is
   wrong.warrants[0]!.violations = [{ guardian: 1, kind: "BadProof", event: g1item.event, slot: 0, recordedAt: s.ledgerTime }];
   wrong.guardians.find((g) => g.index === 1)!.suspended = true;
   assert.ok(has(warrantChecks(wrong, sc.id), "fail", /BadProof/));
+});
+
+test("setup: a key made without a disqualified dealer is recomputed over the dealers left (review C3)", async () => {
+  const s = clone(await (await scenario()).snapshot());
+  const e = s.dkg.find((d) => d.epoch === s.groupKey!.epoch)!;
+  // Dealer 3 left the key (silent past the deadline, before its round 1): its dealing is not on chain.
+  e.dealings = e.dealings.filter((d) => d.dealer !== 3);
+  e.posted = [1, 2];
+  e.disqualified = [3];
+  const pub = e.dealings.map((d) => ({ dealer: d.dealer, commitments: [pointFromBytes(unhex(d.a0)), pointFromBytes(unhex(d.a1))], pok: proofFromBytes(unhex(d.pok)) }));
+  s.groupKey!.key = toHex(pointToBytes(groupKey(pub)));
+  s.groupKey!.verification = [1, 2, 3].map((i) => toHex(pointToBytes(verificationKey(i, pub))));
+  s.registryKey = s.groupKey!.key;
+  const lines = setupChecks(s);
+  assert.deepEqual(fails(lines), []);
+  assert.ok(has(lines, "ok", /group key K = A_10 \+ A_20 = /));
+  assert.ok(has(lines, "info", /dealer 3 left the key/));
+});
+
+test("warrant: the earlier approval of a guardian suspended since does not count, and verify agrees with the pending decision (review A3)", async () => {
+  const sc = await scenario();
+  const items = await scopeFromTransfers(sc.transfers, [{ txHash: sc.t2.event.txHash }]);
+  const w2 = await openWarrant(sc.chain, sc.auth, { items, legalText: LEGAL, noticeIn: 2000, expiresIn: 1500 });
+  await approveWith(sc, "disguise");
+  await sc.chain.approve(sc.ctxs[1]!.identity.keypair, w2.id); // guardian 2, before its violation comes out
+  passNotice(sc);
+  await publish(sc); // guardian 2's rogue bundle: suspended
+  assert.equal((await sc.chain.guardians())[1]!.suspended, true);
+  await sc.chain.approve(sc.ctxs[0]!.identity.keypair, w2.id);
+  assert.equal((await sc.chain.warrant(w2.id))!.decision, "Pending", "the suspended guardian's approval no longer decides");
+  const lines = warrantChecks(await sc.snapshot(), w2.id);
+  assert.deepEqual(fails(lines), []);
 });
