@@ -127,6 +127,24 @@ export function finalShare(
   return k;
 }
 
+/**
+ * The final share over the qualified dealers only (QUAL): dealers the
+ * contract disqualified after a complaint are left out of K, K_i and k_i.
+ * Needs at least t qualified dealers, distinct, and one verifying share from each.
+ */
+export function finalShareQualified(
+  recipient: number,
+  params: DkgParams,
+  qualified: readonly PublicDealing[],
+  received: ReadonlyMap<number, bigint>,
+): bigint {
+  checkParams(params);
+  const dealers = qualified.map((d) => d.dealer);
+  if (qualified.length < params.t || new Set(dealers).size !== dealers.length) throw new Error(`need at least ${params.t} distinct qualified dealers`);
+  if (received.size !== qualified.length || dealers.some((j) => !received.has(j))) throw new Error("need exactly one share from each qualified dealer");
+  return finalShare(recipient, { ...params, n: qualified.length }, qualified, received);
+}
+
 /** K = Σ_j C_j0, from public data. This is what goes into the auditor registry. */
 export function groupKey(dealings: readonly PublicDealing[]): Point {
   return dealings.reduce((acc, d) => acc.add(d.commitments[0]!), IDENTITY);

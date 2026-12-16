@@ -14,13 +14,25 @@ pub const MAX_ENVELOPE: u32 = 16_384;
 /// Largest encrypted DKG share accepted, in bytes.
 pub const MAX_SHARE_CIPHERTEXT: u32 = 256;
 /// Every write keeps the contract instance (and its wasm) alive at least this
-/// long: about 30 days of 5-second ledgers. Trail entries (persistent storage)
-/// are extended to the network maximum instead. The instance is not extended to
+/// long: about 30 days of 5-second ledgers. The instance is not extended to
 /// the maximum because that also pays rent for the whole wasm (measured on
 /// testnet: 286 XLM at deployment); operators extend it explicitly when needed.
 pub const INSTANCE_TTL: u32 = 518_400;
 /// The instance is extended only when its TTL falls below this (about 15 days).
 pub const INSTANCE_TTL_THRESHOLD: u32 = 259_200;
+/// Default TTL of the accountability trail: the network maximum (clamped by the host).
+pub const DEFAULT_TRAIL_TTL: u32 = u32::MAX;
+/// Default TTL of working data (votes, sealed envelopes before publication,
+/// DKG rounds, proof-of-possession rounds): about 30 days, renewed on use.
+pub const DEFAULT_WORKING_TTL: u32 = 518_400;
+/// Shortest working TTL an instance accepts (about one day).
+pub const MIN_WORKING_TTL: u32 = 17_280;
+/// Seconds an accused dealer has to answer a DKG complaint before anyone may
+/// resolve it against the dealer.
+pub const DKG_ANSWER_WINDOW: u64 = 86_400;
+/// Seconds after which a proof-of-possession session nobody finished can be
+/// restarted with fresh nonces.
+pub const POP_SESSION_TIMEOUT: u64 = 3_600;
 
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
@@ -65,7 +77,7 @@ pub enum Error {
     AuthorityNotApproved = 21,
     /// A suspended guardian cannot vote, extend or deliver.
     Suspended = 22,
-    /// Dates outside the profile: notice, expiry or sunset.
+    /// Dates outside the profile: notice or expiry.
     BadTimes = 23,
     /// The warrant expired before this call.
     Expired = 24,
@@ -73,7 +85,7 @@ pub enum Error {
     AlreadyDecided = 25,
     /// The effective notice date has not been reached.
     NoticeNotReached = 26,
-    /// Extension refused: not later, beyond the profile limit or the sunset, or after notice.
+    /// Extension refused: not later, beyond the profile limit, or after notice.
     ExtensionNotAllowed = 27,
     AlreadyRevealed = 28,
     /// The revealed scope does not hash to the committed scope_hash.
@@ -91,7 +103,7 @@ pub enum Error {
     EnvelopeTooLarge = 36,
     /// flag_late called while the warrant is not LATE.
     NotLate = 37,
-    /// Constructor: inconsistent profile or drand parameters.
+    /// Constructor: inconsistent profile.
     BadProfile = 38,
     /// The authority is already active.
     AuthorityActive = 39,
@@ -103,6 +115,30 @@ pub enum Error {
     NoSuchItem = 42,
     /// challenge_item: that item was already found invalid.
     AlreadyChallenged = 43,
+    /// Constructor: the TTL configuration is out of range.
+    BadTtl = 44,
+    /// A complaint from this guardian against that dealer already exists in this epoch.
+    AlreadyComplained = 45,
+    /// No open complaint matches (or it was already resolved).
+    NoComplaint = 46,
+    /// The accused dealer still has time to answer the complaint.
+    AnswerWindowOpen = 47,
+    /// A complaint is still open: nobody can confirm the epoch yet.
+    ComplaintOpen = 48,
+    /// The instance is not in the mode this call needs (v080 or bound).
+    WrongMode = 49,
+    /// No proof-of-possession session is collecting or waiting for this step.
+    PopNotOpen = 50,
+    /// The guardian is not a signer of this session, or already acted in it.
+    NotSigner = 51,
+    /// A nonce commitment was already used in an earlier session.
+    NonceReused = 52,
+    /// The guardian was blamed for a wrong partial response in this epoch.
+    Blamed = 53,
+    /// The session is still within its timeout.
+    PopSessionActive = 54,
+    /// No complete proof of possession exists for this epoch.
+    NoPopProof = 55,
 }
 
 /// A guardian as given to the constructor: its account and its X25519 public key
@@ -124,14 +160,6 @@ pub struct Guardian {
     pub suspended_in: Option<u32>,
 }
 
-#[contracttype]
-#[derive(Copy, Clone, Debug, Eq, PartialEq)]
-pub enum SunsetPolicy {
-    Forbidden,
-    Optional,
-    Required,
-}
-
 /// Legal profile of the instance. All durations are in seconds.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -144,28 +172,56 @@ pub struct Profile {
     pub max_extension: u64,
     /// Tolerance after the effective notice date before the warrant shows LATE.
     pub grace: u64,
-    pub sunset: SunsetPolicy,
-    /// false: the trail goes to a court off chain (no reveal, no publication, no LATE, no sunset).
+    /// false: the trail goes to a court off chain (no reveal, no publication, no LATE).
     pub public_trail: bool,
 }
 
-/// drand chain used for sunset seals (quicknet: period 3 s, genesis 1692803367).
+/// How the auditor key reaches the registry.
+#[contracttype]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub enum RegistryMode {
+    /// OpenZeppelin v0.8.0: this contract holds the `manager` role and calls
+    /// register_key / rotate_key without a proof.
+    V080,
+    /// Registry with the fix for OpenZeppelin issue #983: the id is bound to
+    /// this contract and every key needs a proof of possession, which the
+    /// guardians produce as a threshold Schnorr signature (pop_commit, pop_respond).
+    Bound,
+}
+
+/// Storage lifetimes in ledgers (about 5 s each). `trail` covers the
+/// accountability record (warrants, revealed scopes, published bundles,
+/// violations, extensions, authorities, group keys, DKG status and blame, the
+/// key proof); `working` covers data only needed until the next step (votes on
+/// extensions, sealed envelopes before publication, DKG dealings and shares,
+/// proof-of-possession rounds and nonces), renewed each time the contract uses
+/// it. Persistent entries that run out are archived, not deleted: anyone can
+/// restore them.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Drand {
-    pub chain_hash: BytesN<32>,
-    pub genesis: u64,
-    pub period: u64,
+pub struct TtlConfig {
+    pub trail: u32,
+    pub working: u32,
+}
+
+/// Fixed at deployment, next to the profile.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InstanceOptions {
+    pub mode: RegistryMode,
+    pub ttl: TtlConfig,
 }
 
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Config {
-    /// OpenZeppelin v0.8.0 auditor registry; this contract must hold its `manager` role.
+    /// The auditor registry: OpenZeppelin v0.8.0 (this contract holds `manager`)
+    /// or the registry with the #983 fix (the id is bound to this contract).
     pub registry: Address,
     pub auditor_id: u32,
     pub profile: Profile,
-    pub drand: Drand,
+    pub mode: RegistryMode,
+    pub ttl: TtlConfig,
 }
 
 #[contracttype]
@@ -196,10 +252,29 @@ pub struct Dealing {
 }
 
 #[contracttype]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub enum ComplaintOutcome {
+    /// Waiting for the accused dealer to reveal the share.
+    Open,
+    /// The revealed share does not match the dealer's Feldman commitments, or
+    /// the dealer did not answer in time: the dealer is at fault and leaves the
+    /// set of dealers whose secrets form the key.
+    DealerFault,
+    /// The revealed share matches the commitments: the complaint was false and
+    /// the complainer is at fault. The share is now public and the complainer uses it.
+    FalseComplaint,
+}
+
+/// One complaint per (by, against) pair per epoch.
+#[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Complaint {
     pub by: u32,
     pub against: u32,
+    pub filed_at: u64,
+    pub outcome: ComplaintOutcome,
+    /// f_against(by), revealed by the accused (32-byte big-endian scalar).
+    pub share: Option<BytesN<32>>,
 }
 
 #[contracttype]
@@ -212,9 +287,12 @@ pub struct DkgStatus {
     pub shared: Vec<u32>,
     pub confirmed: Vec<u32>,
     pub complaints: Vec<Complaint>,
+    /// Dealers found at fault (DealerFault): their commitments do not enter K.
+    pub disqualified: Vec<u32>,
 }
 
-/// K = sum of A_j0 and K_i = sum_j (A_j0 + i * A_j1), computed on chain.
+/// K = sum of A_j0 and K_i = sum_j (A_j0 + i * A_j1) over the dealers not
+/// disqualified, computed on chain.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GroupKey {
@@ -296,9 +374,6 @@ pub struct Warrant {
     pub original_notice_at: u64,
     /// Effective notice date, after extensions.
     pub notice_at: u64,
-    pub sunset_at: Option<u64>,
-    /// First drand round at or after sunset_at.
-    pub sunset_round: Option<u64>,
     pub approvals: Vec<u32>,
     pub rejections: Vec<u32>,
     pub decision: Decision,
@@ -404,7 +479,6 @@ pub struct WarrantStatus {
     pub notice_at: u64,
     /// notice_at + grace when the profile has a public trail.
     pub late_after: Option<u64>,
-    pub sunset_at: Option<u64>,
     pub approvals: Vec<u32>,
     pub rejections: Vec<u32>,
     pub delivered: Vec<u32>,
@@ -413,4 +487,64 @@ pub struct WarrantStatus {
     pub unpublished: Vec<u32>,
     pub extensions: u32,
     pub violations: u32,
+}
+
+/// A guardian's nonce commitment for one proof-of-possession session:
+/// D = d*H and E = e*H (FROST round 1).
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PopCommitment {
+    pub guardian: u32,
+    pub d: BytesN<64>,
+    pub e: BytesN<64>,
+}
+
+/// A signer's partial response s_i = d_i + rho_i * e_i + lambda_i * c * k_i mod n.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PopResponse {
+    pub guardian: u32,
+    pub s: BytesN<32>,
+}
+
+/// The threshold proof-of-possession session of a key epoch (bound mode).
+/// The contract is the message board: it fixes the signer set with the first
+/// two commitments, computes every binding factor, R and the challenge c of
+/// the #983 registry, checks each partial response against K_i and blames the
+/// guardian whose response does not verify (that session ends and the next
+/// one runs without it).
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PopState {
+    pub epoch: u32,
+    pub session: u32,
+    pub opened_at: u64,
+    pub commitments: Vec<PopCommitment>,
+    /// Sorted signer indices once two guardians committed.
+    pub signers: Vec<u32>,
+    /// R = sum_i (D_i + rho_i * E_i), once the signer set is fixed.
+    pub r: Option<BytesN<64>>,
+    /// SHA-256(tag || registry || be32(auditor_id) || K || R), as the #983 registry computes it.
+    pub c: Option<BytesN<32>>,
+    pub responses: Vec<PopResponse>,
+    /// Guardians whose partial response failed in this epoch.
+    pub blamed: Vec<u32>,
+    pub done: bool,
+}
+
+/// The aggregated proof of possession of K: (c, s) for the registry and R.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct KeyProof {
+    pub c: BytesN<32>,
+    pub s: BytesN<32>,
+    pub r: BytesN<64>,
+}
+
+/// The proof type of the #983 registry, field for field.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct KeyPossessionProof {
+    pub c: BytesN<32>,
+    pub s: BytesN<32>,
 }

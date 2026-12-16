@@ -13,6 +13,7 @@ import {
   AUTHORITY_POP_DOMAIN,
   H,
   IDENTITY,
+  N,
   authorityCtx,
   be32,
   bundleHash,
@@ -42,8 +43,10 @@ import { DOMAIN, commit, frMod, poseidonWithDomain, spongeSqueeze2, spongeSqueez
 
 import { ContractError } from "../src/errors.js";
 import { TESTNET } from "../src/network.js";
+import { DKG_ANSWER_WINDOW } from "../src/types.js";
 import type {
   Authority,
+  Complaint,
   Config,
   Dealing,
   DeliveryRecord,
@@ -72,7 +75,15 @@ const fail = (code: number, method: string): never => {
 const hex = (b: Uint8Array) => toHex(b);
 const eq = (a: Uint8Array, b: Uint8Array) => hex(a) === hex(b);
 
+/**
+ * sunset "Optional" emulates an instance of an older wasm (phase 2 pins on
+ * testnet) that still accepted a sunset, so the guardian's refusal of such
+ * warrants stays tested. The current contract has no sunset at all.
+ */
 export const FAST_PROFILE: Profile = { name: "transparency", minNotice: 60, maxNotice: 90 * 86400, maxExtension: 30 * 86400, grace: 60, sunset: "Optional", publicTrail: true };
+
+
+type DkgRec = { phase: DkgStatus["phase"]; dealings: Map<number, Dealing>; shared: Set<number>; confirmed: Set<number>; complaints: Complaint[]; disqualified: number[] };
 
 interface WarrantRec extends Warrant {
   envelope: Uint8Array;
@@ -94,7 +105,7 @@ export class MemoryWarrant implements WarrantApi {
   readonly txs: { method: string; by: string; hash: string }[] = [];
   private readonly g: GuardianInfo[];
   private curEpoch = 1;
-  private readonly dkg = new Map<number, { phase: DkgStatus["phase"]; dealings: Map<number, Dealing>; shared: Set<number>; confirmed: Set<number>; complaints: { by: number; against: number }[] }>();
+  private readonly dkg = new Map<number, DkgRec>();
   private gk: GroupKey | null = null;
   private keyTx: string | null = null;
   private readonly authorities = new Map<string, Authority>();
@@ -116,7 +127,7 @@ export class MemoryWarrant implements WarrantApi {
 
   private newEpoch(e: number): void {
     this.curEpoch = e;
-    this.dkg.set(e, { phase: "Collecting", dealings: new Map(), shared: new Set(), confirmed: new Set(), complaints: [] });
+    this.dkg.set(e, { phase: "Collecting", dealings: new Map(), shared: new Set(), confirmed: new Set(), complaints: [], disqualified: [] });
   }
 
   private tx(method: string, by: string): TxResult {
@@ -144,7 +155,7 @@ export class MemoryWarrant implements WarrantApi {
     return this.clock;
   }
   async config(): Promise<Config> {
-    return { registry: "CREGISTRY", auditorId: this.auditorId, profile: this.profile };
+    return { registry: "CREGISTRY", auditorId: this.auditorId, profile: this.profile, mode: "V080", ttl: { trail: 0xffffffff, working: 518_400 } };
   }
   async guardians(): Promise<GuardianInfo[]> {
     return this.g.map((x) => ({ ...x }));
@@ -154,7 +165,15 @@ export class MemoryWarrant implements WarrantApi {
   }
   async dkgStatus(epoch: number): Promise<DkgStatus> {
     const d = this.dkg.get(epoch) ?? fail(14, "dkg_status");
-    return { epoch, phase: d.phase, posted: [...d.dealings.keys()].sort(), shared: [...d.shared].sort(), confirmed: [...d.confirmed].sort(), complaints: d.complaints };
+    return {
+      epoch,
+      phase: d.phase,
+      posted: [...d.dealings.keys()].sort(),
+      shared: [...d.shared].sort(),
+      confirmed: [...d.confirmed].sort(),
+      complaints: structuredClone(d.complaints),
+      disqualified: [...d.disqualified],
+    };
   }
   async dealing(epoch: number, dealer: number): Promise<Dealing | null> {
     return this.dkg.get(epoch)?.dealings.get(dealer) ?? null;
@@ -274,11 +293,12 @@ export class MemoryWarrant implements WarrantApi {
     if (d.phase !== "Collecting") fail(15, m);
     if (d.dealings.size < 3 || d.shared.size < 3) fail(3, m);
     if (d.confirmed.has(i)) fail(17, m);
+    if (d.complaints.some((c) => c.outcome === "Open")) fail(48, m);
     d.confirmed.add(i);
     const t = this.tx(m, signer.publicKey());
-    if (d.confirmed.size === 3) {
+    if ([1, 2, 3].every((j) => d.disqualified.includes(j) || d.confirmed.has(j))) {
       d.phase = "Confirmed";
-      const ds = [1, 2, 3].map((j) => d.dealings.get(j)!);
+      const ds = [1, 2, 3].filter((j) => !d.disqualified.includes(j)).map((j) => d.dealings.get(j)!);
       const K = ds.reduce((acc, x) => acc.add(pointFromBytes(x.a0)), IDENTITY);
       const S1 = ds.reduce((acc, x) => acc.add(pointFromBytes(x.a1)), IDENTITY);
       const verification = [1, 2, 3].map((k) => pointToBytes(K.add(mul(BigInt(k), S1))));
@@ -290,16 +310,56 @@ export class MemoryWarrant implements WarrantApi {
     return t;
   }
 
-  async complain(signer: Keypair, epoch: number, against: number): Promise<TxResult> {
-    const m = "complain";
-    const i = this.guardianIndex(signer.publicKey(), m);
+  private collecting(epoch: number, m: string): DkgRec {
     if (epoch !== this.curEpoch) fail(14, m);
     const d = this.dkg.get(epoch)!;
     if (d.phase !== "Collecting") fail(15, m);
-    if (against < 1 || against > 3) fail(1, m);
-    d.complaints.push({ by: i, against });
-    d.phase = "Failed";
-    this.newEpoch(epoch + 1);
+    return d;
+  }
+
+  async complain(signer: Keypair, epoch: number, against: number): Promise<TxResult> {
+    const m = "complain";
+    const i = this.guardianIndex(signer.publicKey(), m);
+    const d = this.collecting(epoch, m);
+    if (against < 1 || against > 3 || against === i) fail(1, m);
+    if (!d.shared.has(against)) fail(3, m);
+    if (d.confirmed.has(i)) fail(17, m);
+    if (d.complaints.some((c) => c.by === i && c.against === against)) fail(45, m);
+    d.complaints.push({ by: i, against, filedAt: this.clock, outcome: "Open", share: null });
+    return this.tx(m, signer.publicKey());
+  }
+
+  private decide(d: DkgRec, c: Complaint, outcome: Complaint["outcome"], share: Uint8Array | null, epoch: number): void {
+    c.outcome = outcome;
+    c.share = share;
+    if (outcome === "DealerFault" && !d.disqualified.includes(c.against)) {
+      d.disqualified.push(c.against);
+      d.confirmed.clear();
+      if (3 - d.disqualified.length < 2) {
+        d.phase = "Failed";
+        this.newEpoch(epoch + 1);
+      }
+    }
+  }
+
+  async answerComplaint(signer: Keypair, epoch: number, by: number, share: Uint8Array): Promise<TxResult> {
+    const m = "answer_complaint";
+    const against = this.guardianIndex(signer.publicKey(), m);
+    const d = this.collecting(epoch, m);
+    const c = d.complaints.find((x) => x.by === by && x.against === against && x.outcome === "Open") ?? fail(46, m);
+    const dl = d.dealings.get(against)!;
+    const x = share.reduce((acc, b) => (acc << 8n) | BigInt(b), 0n);
+    const ok = x < N && mul(x, H).equals(pointFromBytes(dl.a0).add(mul(BigInt(by), pointFromBytes(dl.a1))));
+    this.decide(d, c, ok ? "FalseComplaint" : "DealerFault", new Uint8Array(share), epoch);
+    return this.tx(m, signer.publicKey());
+  }
+
+  async resolveComplaint(signer: Keypair, epoch: number, by: number, against: number): Promise<TxResult> {
+    const m = "resolve_complaint";
+    const d = this.collecting(epoch, m);
+    const c = d.complaints.find((x) => x.by === by && x.against === against && x.outcome === "Open") ?? fail(46, m);
+    if (this.clock <= c.filedAt + DKG_ANSWER_WINDOW) fail(47, m);
+    this.decide(d, c, "DealerFault", null, epoch);
     return this.tx(m, signer.publicKey());
   }
 
@@ -342,6 +402,7 @@ export class MemoryWarrant implements WarrantApi {
     const now = this.clock;
     const notice = a.noticeAt - now;
     if (!(now < a.expiresAt && a.expiresAt <= a.noticeAt) || notice < this.profile.minNotice || notice > this.profile.maxNotice) fail(23, m);
+    // Legacy instances only (see FAST_PROFILE); the current contract has no sunset argument.
     if (a.sunsetAt !== null && (this.profile.sunset === "Forbidden" || a.sunsetAt < a.noticeAt)) fail(23, m);
     this.warrants.push({
       authority: addr,

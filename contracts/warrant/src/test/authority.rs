@@ -63,7 +63,7 @@ fn a_guardian_approves_warrants_only_from_an_authority_it_endorsed_or_an_active_
     k.dkg();
     k.propose_authority();
     // A pending authority may open a warrant (the guardians review both together).
-    let id = k.open(&[1], DAY, HOUR, None);
+    let id = k.open(&[1], DAY, HOUR);
     assert_eq!(k.c.try_approve(&id, &k.g[2]).unwrap_err(), err(Error::AuthorityNotApproved));
     // Rejecting does not require any endorsement.
     k.c.reject(&id, &k.g[2]);
@@ -76,7 +76,7 @@ fn a_guardian_approves_warrants_only_from_an_authority_it_endorsed_or_an_active_
     let unknown = Address::generate(&k.e);
     let sh = BytesN::from_array(&k.e, &[1; 32]);
     assert_eq!(
-        k.c.try_open_warrant(&unknown, &sh, &sh, &envelope(&k.e, 10), &(k.now() + DAY), &None, &(k.now() + HOUR)).unwrap_err(),
+        k.c.try_open_warrant(&unknown, &sh, &sh, &envelope(&k.e, 10), &(k.now() + DAY), &(k.now() + HOUR)).unwrap_err(),
         err(Error::UnknownAuthority)
     );
 }

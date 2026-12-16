@@ -42,3 +42,17 @@ test("dkg: no production module interpolates or sums the guardians' final shares
     assert.ok(!src.includes("TestOnly"), `${f} references a test-only helper`);
   }
 });
+
+test("finalShareQualified: the share over the dealers left after a disqualification matches K_i over the same dealers", async () => {
+  const { finalShareQualified, groupKey, verificationKey } = await import("../src/index.js");
+  const params: DkgParams = { n: 3, t: 2, ctx: new Uint8Array(32).fill(9) };
+  const ds = [1, 2, 3].map((j) => deal(j, params));
+  const qual = [ds[0]!, ds[2]!];
+  const received = new Map(qual.map((d) => [d.dealer, d.shares.get(2)!]));
+  const k2 = finalShareQualified(2, params, qual.map(publicPart), received);
+  assert.ok(mul(k2, H).equals(verificationKey(2, qual.map(publicPart))));
+  assert.ok(!groupKey(qual.map(publicPart)).equals(groupKey(ds.map(publicPart))));
+  assert.throws(() => finalShareQualified(2, params, [publicPart(ds[0]!)], new Map([[1, ds[0]!.shares.get(2)!]])), /at least 2/);
+  assert.throws(() => finalShareQualified(2, params, qual.map(publicPart), new Map([[1, ds[0]!.shares.get(2)!]])), /one share from each/);
+  assert.throws(() => finalShareQualified(2, params, [publicPart(ds[0]!), publicPart(ds[0]!)], received), /distinct/);
+});

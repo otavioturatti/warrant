@@ -9,7 +9,6 @@ import {
   bundleVal,
   bytesVal,
   native,
-  optionVal,
   scopeVal,
   structVal,
   toAuthority,
@@ -33,9 +32,13 @@ import {
   type GuardianCardValue,
   cardsVal,
   profileVal,
-  drandVal,
+  optionsVal,
+  toKeyProof,
+  toPopState,
+  DEFAULT_TTL,
   type DrandInput,
   type ProfileInput,
+  type TtlInput,
 } from "./scval.js";
 import { invokeContract, ledgerTime, rpcServer, simulateRead, submitOp, type SentTx } from "./tx.js";
 import type {
@@ -50,7 +53,9 @@ import type {
   ExtensionVote,
   GroupKey,
   GuardianInfo,
+  KeyProof,
   OpenWarrantArgs,
+  PopState,
   RevealedScope,
   TxResult,
   Violation,
@@ -193,6 +198,38 @@ export class WarrantClient implements WarrantApi {
     return strip(await this.write(signer, "complain", [u32Val(epoch), addrVal(signer.publicKey()), u32Val(against)]));
   }
 
+  async answerComplaint(signer: Keypair, epoch: number, by: number, share: Uint8Array): Promise<TxResult> {
+    return strip(await this.write(signer, "answer_complaint", [u32Val(epoch), addrVal(signer.publicKey()), u32Val(by), bytesVal(share)]));
+  }
+
+  async resolveComplaint(signer: Keypair, epoch: number, by: number, against: number): Promise<TxResult> {
+    return strip(await this.write(signer, "resolve_complaint", [u32Val(epoch), u32Val(by), u32Val(against)]));
+  }
+
+  /** Bound mode, round 1 of the threshold proof of possession: D = d·H, E = e·H. */
+  async popCommit(signer: Keypair, epoch: number, d: Uint8Array, e: Uint8Array): Promise<TxResult> {
+    return strip(await this.write(signer, "pop_commit", [u32Val(epoch), addrVal(signer.publicKey()), bytesVal(d), bytesVal(e)]));
+  }
+
+  /** Round 2: the partial response. `accepted` is false when the contract found it wrong (the guardian is blamed and a new session opens). */
+  async popRespond(signer: Keypair, epoch: number, s: Uint8Array): Promise<TxResult & { accepted: boolean }> {
+    const t = await this.write(signer, "pop_respond", [u32Val(epoch), addrVal(signer.publicKey()), bytesVal(s)]);
+    return { ...strip(t), accepted: Boolean(scValToNative(t.returnValue!)) };
+  }
+
+  /** Anyone: a new session when the current one stalled for an hour. */
+  async popRestart(signer: Keypair, epoch: number): Promise<TxResult> {
+    return strip(await this.write(signer, "pop_restart", [u32Val(epoch)]));
+  }
+
+  async popState(epoch: number): Promise<PopState | null> {
+    return orNull(this.read("pop_state", [u32Val(epoch)]).then(toPopState), ["PopNotOpen"]);
+  }
+
+  async popProof(epoch: number): Promise<KeyProof | null> {
+    return orNull(this.read("pop_proof", [u32Val(epoch)]).then(toKeyProof), ["NoPopProof"]);
+  }
+
   /** Anyone: writes the confirmed key of `epoch` to the registry when the third confirmation could not (no manager role yet). */
   async finalizeKey(signer: Keypair, epoch: number): Promise<TxResult> {
     return strip(await this.write(signer, "finalize_key", [u32Val(epoch)]));
@@ -207,13 +244,13 @@ export class WarrantClient implements WarrantApi {
   }
 
   async openWarrant(signer: Keypair, a: OpenWarrantArgs): Promise<TxResult & { id: number }> {
+    if (a.sunsetAt !== null) throw new Error("this contract version has no sunsets: sunsetAt must be null");
     const t = await this.write(signer, "open_warrant", [
       addrVal(signer.publicKey()),
       bytesVal(a.scopeHash),
       bytesVal(a.legalBasisHash),
       bytesVal(a.envelope),
       u64Val(a.noticeAt),
-      optionVal(a.sunsetAt, u64Val),
       u64Val(a.expiresAt),
     ]);
     return { ...strip(t), id: Number(scValToNative(t.returnValue!)) };
@@ -272,7 +309,12 @@ export interface DeployArgs {
   auditorId: number;
   cards: GuardianCardValue[];
   profile: ProfileInput;
-  drand: DrandInput;
+  /** V080 (default) or Bound (the #983 registry: the quorum proves possession of K). */
+  mode?: "V080" | "Bound";
+  /** Storage lifetimes; DEFAULT_TTL when absent. */
+  ttl?: TtlInput;
+  /** @deprecated Ignored: the contract no longer stores a drand chain. */
+  drand?: DrandInput;
   salt: Buffer;
 }
 
@@ -281,7 +323,7 @@ export async function deployWarrant(signer: Keypair, a: DeployArgs): Promise<{ c
   const op = Operation.createCustomContract({
     address: new Address(signer.publicKey()),
     wasmHash: Buffer.from(a.wasmHash, "hex"),
-    constructorArgs: [addrVal(a.registry), u32Val(a.auditorId), cardsVal(a.cards), profileVal(a.profile), drandVal(a.drand)],
+    constructorArgs: [addrVal(a.registry), u32Val(a.auditorId), cardsVal(a.cards), profileVal(a.profile), optionsVal({ mode: a.mode ?? "V080", ttl: a.ttl ?? DEFAULT_TTL })],
     salt: a.salt,
   });
   const t = await submitOp(signer, op, "deploy warrant");

@@ -14,35 +14,25 @@ fn open_warrant_checks_dates_against_the_profile() {
     let now = k.now();
     let sh = BytesN::from_array(e, &[1; 32]);
     let env = envelope(e, 100);
-    let open =
-        |notice: u64, sunset: Option<u64>, expires: u64| k.c.try_open_warrant(&k.authority, &sh, &sh, &env, &notice, &sunset, &expires);
+    let open = |notice: u64, expires: u64| k.c.try_open_warrant(&k.authority, &sh, &sh, &env, &notice, &expires);
 
-    assert_eq!(open(now + 59, None, now + 30).unwrap_err(), err(Error::BadTimes), "notice below min_notice");
-    assert_eq!(open(now + 91 * DAY, None, now + HOUR).unwrap_err(), err(Error::BadTimes), "notice above max_notice");
-    assert_eq!(open(now + DAY, None, now + DAY + 1).unwrap_err(), err(Error::BadTimes), "expiry after notice");
-    assert_eq!(open(now + DAY, None, now).unwrap_err(), err(Error::BadTimes), "expiry not in the future");
-    assert_eq!(open(now + DAY, Some(now + DAY - 1), now + HOUR).unwrap_err(), err(Error::BadTimes), "sunset before notice");
+    assert_eq!(open(now + 59, now + 30).unwrap_err(), err(Error::BadTimes), "notice below min_notice");
+    assert_eq!(open(now + 91 * DAY, now + HOUR).unwrap_err(), err(Error::BadTimes), "notice above max_notice");
+    assert_eq!(open(now + DAY, now + DAY + 1).unwrap_err(), err(Error::BadTimes), "expiry after notice");
+    assert_eq!(open(now + DAY, now).unwrap_err(), err(Error::BadTimes), "expiry not in the future");
     assert_eq!(
-        k.c.try_open_warrant(&k.authority, &sh, &sh, &envelope(e, MAX_ENVELOPE + 1), &(now + DAY), &None, &(now + HOUR)).unwrap_err(),
+        k.c.try_open_warrant(&k.authority, &sh, &sh, &envelope(e, MAX_ENVELOPE + 1), &(now + DAY), &(now + HOUR)).unwrap_err(),
         err(Error::EnvelopeTooLarge)
     );
-    assert_eq!(
-        k.c.try_open_warrant(&k.stranger, &sh, &sh, &env, &(now + DAY), &None, &(now + HOUR)).unwrap_err(),
-        err(Error::UnknownAuthority)
-    );
+    assert_eq!(k.c.try_open_warrant(&k.stranger, &sh, &sh, &env, &(now + DAY), &(now + HOUR)).unwrap_err(), err(Error::UnknownAuthority));
 
-    let id = open(now + DAY, Some(now + 2 * DAY + 1), now + HOUR).unwrap().unwrap();
+    let id = open(now + DAY, now + HOUR).unwrap().unwrap();
     assert_eq!(id, 1);
     assert!(k.topics_seen().contains(&"warrant_opened".into()));
     let w = k.c.warrant(&id);
     assert_eq!(w.notice_at, now + DAY);
     assert_eq!(w.original_notice_at, now + DAY);
     assert_eq!(w.epoch, 1);
-    // First quicknet round at or after the sunset: genesis + (round - 1) * 3 >= sunset_at.
-    let s = now + 2 * DAY + 1;
-    let round = w.sunset_round.unwrap();
-    let round_time = QUICKNET_GENESIS + (round - 1) * 3;
-    assert!(round_time >= s && round_time < s + 3);
     assert_eq!(k.c.envelope(&id), env);
     assert_eq!(k.c.warrant_count(), 1);
     assert_eq!(k.c.status(&id).state, WarrantState::Open);
@@ -51,7 +41,7 @@ fn open_warrant_checks_dates_against_the_profile() {
 #[test]
 fn double_approval_is_refused_and_two_approvals_decide() {
     let k = Kit::ready();
-    let id = k.open(&[1, 2], DAY, HOUR, None);
+    let id = k.open(&[1, 2], DAY, HOUR);
     k.c.approve(&id, &k.g[0]);
     assert!(k.topics_seen().contains(&"warrant_vote".into()));
     assert_eq!(k.c.try_approve(&id, &k.g[0]).unwrap_err(), err(Error::AlreadyVoted));
@@ -70,7 +60,7 @@ fn double_approval_is_refused_and_two_approvals_decide() {
 #[test]
 fn two_rejections_close_the_warrant() {
     let k = Kit::ready();
-    let id = k.open(&[1], DAY, HOUR, None);
+    let id = k.open(&[1], DAY, HOUR);
     k.c.approve(&id, &k.g[0]);
     k.c.reject(&id, &k.g[1]);
     k.c.reject(&id, &k.g[2]);
@@ -84,7 +74,7 @@ fn two_rejections_close_the_warrant() {
 #[test]
 fn a_stranger_is_refused_everywhere() {
     let k = Kit::ready();
-    let id = k.open(&[1], DAY, HOUR, None);
+    let id = k.open(&[1], DAY, HOUR);
     let s = &k.stranger;
     let h32 = BytesN::from_array(&k.e, &[1; 32]);
     assert_eq!(k.c.try_approve(&id, s).unwrap_err(), err(Error::NotGuardian));
@@ -98,7 +88,7 @@ fn a_stranger_is_refused_everywhere() {
 fn only_approvers_deliver_and_only_after_two_approvals() {
     let k = Kit::ready();
     let e = &k.e;
-    let id = k.open(&[1], DAY, HOUR, None);
+    let id = k.open(&[1], DAY, HOUR);
     let items = honest_items(e, &[1], 1);
     let bh = k.bundle_hash(id, 1, &items);
     k.c.approve(&id, &k.g[0]);
@@ -121,7 +111,7 @@ fn only_approvers_deliver_and_only_after_two_approvals() {
 #[test]
 fn an_expired_warrant_takes_no_votes_and_no_deliveries() {
     let k = Kit::ready();
-    let id = k.open(&[1], DAY, HOUR, None);
+    let id = k.open(&[1], DAY, HOUR);
     k.c.approve(&id, &k.g[0]);
     k.advance(HOUR);
     // The last second of validity still counts.
@@ -131,7 +121,7 @@ fn an_expired_warrant_takes_no_votes_and_no_deliveries() {
     let bh = k.bundle_hash(id, 1, &items);
     assert_eq!(k.c.try_deliver(&id, &k.g[0], &bh, &envelope(&k.e, 10)).unwrap_err(), err(Error::Expired));
 
-    let id2 = k.open(&[2], DAY, HOUR, None);
+    let id2 = k.open(&[2], DAY, HOUR);
     k.c.approve(&id2, &k.g[0]);
     k.advance(HOUR + 1);
     assert_eq!(k.c.try_approve(&id2, &k.g[1]).unwrap_err(), err(Error::Expired));
@@ -141,11 +131,11 @@ fn an_expired_warrant_takes_no_votes_and_no_deliveries() {
 }
 
 #[test]
-fn an_extension_needs_the_authoritys_request_and_two_matching_votes_within_the_profile_and_the_sunset() {
+fn an_extension_needs_the_authoritys_request_and_two_matching_votes_within_the_profile() {
     let k = Kit::ready();
     let e = &k.e;
     let t0 = k.now();
-    let id = k.open(&[1], DAY, HOUR, Some(20 * DAY));
+    let id = k.open(&[1], DAY, HOUR);
     k.approve_and_deliver(id, &[1]);
     let order_a = BytesN::from_array(e, &[0xa1; 32]);
     let order_b = BytesN::from_array(e, &[0xb2; 32]);
@@ -154,9 +144,9 @@ fn an_extension_needs_the_authoritys_request_and_two_matching_votes_within_the_p
     assert_eq!(k.c.try_extend(&id, &k.g[0], &(t0 + 5 * DAY), &order_a).unwrap_err(), err(Error::ExtensionNotRequested));
     assert_eq!(k.c.extension_request(&id), None);
 
-    // The request is held to the same bounds: later, not past the sunset (or the profile limit, below).
+    // The request is held to the same bounds: later, and within the profile limit.
     assert_eq!(k.c.try_request_extension(&id, &(t0 + DAY), &order_a).unwrap_err(), err(Error::ExtensionNotAllowed));
-    assert_eq!(k.c.try_request_extension(&id, &(t0 + 20 * DAY + 1), &order_a).unwrap_err(), err(Error::ExtensionNotAllowed));
+    assert_eq!(k.c.try_request_extension(&id, &(t0 + 31 * DAY + 1), &order_a).unwrap_err(), err(Error::ExtensionNotAllowed));
     k.c.request_extension(&id, &(t0 + 5 * DAY), &order_a);
     assert_eq!(k.e.auths()[0].0, k.authority, "request_extension is signed by the warrant's authority");
     assert!(k.topics_seen().contains(&"extension_requested".into()));
@@ -207,7 +197,7 @@ fn an_extension_needs_the_authoritys_request_and_two_matching_votes_within_the_p
 
     // Profile limit: original notice + max_extension (30 days).
     let t1 = k.now();
-    let id2 = k.open(&[2], DAY, HOUR, None);
+    let id2 = k.open(&[2], DAY, HOUR);
     assert_eq!(k.c.try_request_extension(&id2, &(t1 + 31 * DAY + 1), &order_a).unwrap_err(), err(Error::ExtensionNotAllowed));
     k.c.request_extension(&id2, &(t1 + 31 * DAY), &order_a);
     k.c.extend(&id2, &k.g[0], &(t1 + 31 * DAY), &order_a);
@@ -222,18 +212,18 @@ fn no_extension_request_on_a_closed_warrant_and_votes_wait_for_the_request_windo
     let order = BytesN::from_array(e, &[0xc3; 32]);
     assert_eq!(k.c.try_request_extension(&99, &(k.now() + 2 * DAY), &order).unwrap_err(), err(Error::UnknownWarrant));
     assert_eq!(k.c.try_extension_request(&99).unwrap_err(), err(Error::UnknownWarrant));
-    let rejected = k.open(&[1], DAY, HOUR, None);
+    let rejected = k.open(&[1], DAY, HOUR);
     k.c.reject(&rejected, &k.g[0]);
     k.c.reject(&rejected, &k.g[1]);
     assert_eq!(k.c.try_request_extension(&rejected, &(k.now() + 2 * DAY), &order).unwrap_err(), err(Error::AlreadyDecided));
-    let pending = k.open(&[2], DAY, HOUR, None);
+    let pending = k.open(&[2], DAY, HOUR);
     k.c.request_extension(&pending, &(k.now() + 2 * DAY), &order);
     k.advance(HOUR + 1);
     assert_eq!(k.c.try_request_extension(&pending, &(k.now() + 2 * DAY), &order).unwrap_err(), err(Error::Expired));
     assert_eq!(k.c.try_extend(&pending, &k.g[0], &(k.now() + 2 * DAY), &order).unwrap_err(), err(Error::Expired));
     // An approved warrant can be extended while its notice date is ahead, even after the request expiry.
     let t = k.now();
-    let approved = k.open(&[3], 2 * DAY, HOUR, None);
+    let approved = k.open(&[3], 2 * DAY, HOUR);
     k.approve_and_deliver(approved, &[3]);
     k.advance(HOUR + 1);
     k.c.request_extension(&approved, &(t + 3 * DAY), &order);
@@ -247,8 +237,8 @@ fn a_suspended_guardian_cannot_vote_extend_endorse_or_deliver() {
     let k = Kit::ready();
     let e = &k.e;
     // Warrant 2 is approved by guardians 1 and 2 before the suspension.
-    let id1 = k.open(&[1], 60, 30, None);
-    let id2 = k.open(&[2], DAY, HOUR, None);
+    let id1 = k.open(&[1], 60, 30);
+    let id2 = k.open(&[2], DAY, HOUR);
     k.c.approve(&id2, &k.g[0]);
     k.c.approve(&id2, &k.g[1]);
     // Warrant 1: guardian 2 commits an out-of-scope item; publication suspends it.
@@ -266,7 +256,7 @@ fn a_suspended_guardian_cannot_vote_extend_endorse_or_deliver() {
     let h32 = BytesN::from_array(e, &[1; 32]);
     assert_eq!(k.c.try_deliver(&id2, &k.g[1], &h32, &envelope(e, 10)).unwrap_err(), err(Error::Suspended), "invariant 6");
     assert_eq!(k.c.try_extend(&id2, &k.g[1], &(k.now() + 2 * DAY), &h32).unwrap_err(), err(Error::Suspended));
-    let id3 = k.open(&[3], DAY, HOUR, None);
+    let id3 = k.open(&[3], DAY, HOUR);
     assert_eq!(k.c.try_approve(&id3, &k.g[1]).unwrap_err(), err(Error::Suspended));
     assert_eq!(k.c.try_reject(&id3, &k.g[1]).unwrap_err(), err(Error::Suspended));
     // Nor endorse a new authority.

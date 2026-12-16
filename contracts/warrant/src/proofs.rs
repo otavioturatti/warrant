@@ -153,6 +153,25 @@ pub fn verify_delivery(
     challenge(e, DELIVERY_DOMAIN, ctx, &[&h_bytes, k_i, u, v, r_e, a, &t1, &t2, &t3]) == c_bytes
 }
 
+/// Feldman check of a revealed DKG share: share*H == A_0 + index*A_1, with
+/// the share a canonical 32-byte big-endian scalar.
+pub fn share_matches(e: &Env, a0: &BytesN<64>, a1: &BytesN<64>, index: u32, share: &BytesN<32>) -> bool {
+    let sb = share.to_array();
+    if sb >= N_BE {
+        return false;
+    }
+    let c = Curve::new(e);
+    let (Some(_), Some(p1)) = (c.decode(a0), c.decode(a1)) else {
+        return false;
+    };
+    let h = c.decode(&BytesN::from_array(e, &H_BYTES)).unwrap();
+    let mut idx = [0u8; 32];
+    idx[28..].copy_from_slice(&index.to_be_bytes());
+    // share*H - index*A_1 == A_0, in one pass.
+    let lhs = c.msm(&[(h, sb), (c.neg(&p1), idx)]);
+    c.to_bytes(&lhs) == *a0
+}
+
 /// The 56-character strkey of an account (G...) or contract (C...) address.
 pub fn strkey(addr: &Address) -> [u8; 56] {
     let s = addr.to_string();

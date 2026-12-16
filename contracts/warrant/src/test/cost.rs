@@ -76,7 +76,7 @@ fn challenge_item_fits_the_transaction_limit_in_wasm() {
     c.run("approve_authority", || k.c.approve_authority(&k.g[0], &k.authority));
     k.c.approve_authority(&k.g[1], &k.authority);
     let all = [1u8, 2, 3, 4, 5, 6, 7, 8];
-    let id = c.run("open_warrant (8 events)", || k.open(&all, DAY, HOUR, None));
+    let id = c.run("open_warrant (8 events)", || k.open(&all, DAY, HOUR));
     c.run("approve", || k.c.approve(&id, &k.g[0]));
     k.c.approve(&id, &k.g[1]);
     let good = real_items(&k, id, 1, &all);
@@ -112,4 +112,43 @@ fn challenge_item_fits_the_transaction_limit_in_wasm() {
     }
     println!("worst challenge_item: {worst} instructions ({}% of the {LIMIT} limit)", worst * 100 / LIMIT);
     assert!(worst <= TARGET, "challenge_item costs {worst}, above the {TARGET} target");
+}
+
+#[test]
+#[ignore = "needs target/wasm32v1-none/release/warrant.wasm (stellar contract build)"]
+fn proof_of_possession_and_dkg_blame_fit_the_transaction_limit_in_wasm() {
+    let k = Kit::with(KitOptions { wasm: Some(wasm()), bound: true, ..KitOptions::default() });
+    k.e.cost_estimate().disable_resource_limits();
+    let e = &k.e;
+    let mut c = Costs { k: &k, rows: StdVec::new() };
+    k.post_round1(1);
+    k.post_round2(1);
+    c.run("complain", || k.c.complain(&1, &k.g[1], &1));
+    let share = BytesN::from_array(e, &be32(&k.fshare(1, 2)));
+    c.run("answer_complaint (Feldman check)", || k.c.answer_complaint(&1, &k.g[0], &2, &share));
+    k.c.confirm_dkg(&1, &k.g[0]);
+    k.c.confirm_dkg(&1, &k.g[1]);
+    c.run("confirm_dkg (third: K, K_i, opens the proof session)", || k.c.confirm_dkg(&1, &k.g[2]));
+    let mut nonces = StdVec::new();
+    for i in [2u32, 3] {
+        let (n, d, ee) = k.pop_nonces(&format!("cost/{i}"));
+        c.run(if i == 2 { "pop_commit" } else { "pop_commit (second: binding factors, R, c)" }, || {
+            k.c.pop_commit(&1, &k.g[i as usize - 1], &d, &ee)
+        });
+        nonces.push((i, n));
+    }
+    for (idx, (i, n)) in nonces.iter().enumerate() {
+        let s = BytesN::from_array(e, &be32(&k.pop_partial(1, *i, n)));
+        let name = if idx == 0 {
+            "pop_respond (partial check)"
+        } else {
+            "pop_respond (partial check, aggregate check, register_key in the #983 registry)"
+        };
+        assert!(c.run(name, || k.c.pop_respond(&1, &k.g[*i as usize - 1], &s)));
+    }
+    assert_eq!(k.reg.get_key(&0), k.c.group_key().key);
+    for (name, cpu) in c.rows.iter() {
+        println!("{name}: {cpu} instructions");
+        assert!(*cpu <= TARGET, "{name} costs {cpu}, above the {TARGET} target");
+    }
 }

@@ -13,7 +13,7 @@ use crate::types::*;
 fn the_hash_reads_return_the_commitments_the_contract_stores() {
     let k = Kit::ready();
     let e = &k.e;
-    let id = k.open(&[1, 2, 3], DAY, HOUR, None);
+    let id = k.open(&[1, 2, 3], DAY, HOUR);
     let stored = k.c.warrant(&id).scope_hash;
     assert_eq!(k.c.scope_hash(&scope(e, &[1, 2, 3]), &salt(e, 3)), stored);
     assert_ne!(k.c.scope_hash(&scope(e, &[1, 3, 2]), &salt(e, 3)), stored, "order is part of the commitment");
@@ -30,7 +30,7 @@ fn the_hash_reads_return_the_commitments_the_contract_stores() {
 fn publication_refuses_more_than_eight_items_before_hashing_them() {
     let k = Kit::ready();
     let e = &k.e;
-    let id = k.open(&[1, 2], DAY, HOUR, None);
+    let id = k.open(&[1, 2], DAY, HOUR);
     k.approve_and_deliver(id, &[1, 2]);
     k.advance(DAY);
     k.reveal(id, &[1, 2]);

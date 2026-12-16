@@ -91,7 +91,7 @@ fn check_invariants(k: &Kit, id: u32, key: &BytesN<64>) {
     if let Some(t) = w.revealed_at {
         assert!(t >= w.notice_at, "I2");
     }
-    // I3: extensions carry two distinct approvers, stay in the profile and before the sunset.
+    // I3: extensions carry two distinct approvers and stay in the profile.
     let mut prev = w.original_notice_at;
     for x in k.c.extensions(&id).iter() {
         assert_eq!(x.approvers.len(), 2, "I3");
@@ -99,9 +99,6 @@ fn check_invariants(k: &Kit, id: u32, key: &BytesN<64>) {
         assert_eq!(x.previous_notice_at, prev, "I3");
         assert!(x.new_notice_at > prev, "I3");
         assert!(x.new_notice_at <= w.original_notice_at + p.max_extension, "I3");
-        if let Some(s) = w.sunset_at {
-            assert!(x.new_notice_at <= s, "I3");
-        }
         prev = x.new_notice_at;
     }
     assert_eq!(prev, w.notice_at, "I3");
@@ -134,13 +131,13 @@ proptest! {
         let k = Kit::ready();
         let e = &k.e;
         let key = k.c.group_key().key;
-        let id = k.open(&SCOPE, DAY, 2 * HOUR, Some(20 * DAY));
+        let id = k.open(&SCOPE, DAY, 2 * HOUR);
         let order = |c: u8| BytesN::from_array(e, &[c % 2; 32]);
         let target = |w: &Warrant, c: u8| match c {
             0 => w.notice_at + DAY,
             1 => w.notice_at + 2 * DAY,
             2 => w.original_notice_at + 31 * DAY,
-            _ => w.sunset_at.unwrap() + 1,
+            _ => w.original_notice_at + 40 * DAY,
         };
         for op in ops {
             let before = k.c.warrant(&id);
@@ -175,7 +172,7 @@ proptest! {
                 Op::Request(c) => {
                     let r = k.c.try_request_extension(&id, &target(&before, c), &order(c));
                     if c >= 2 {
-                        assert!(r.is_err(), "I3: request beyond the profile or the sunset");
+                        assert!(r.is_err(), "I3: request beyond the profile");
                     }
                     if r.is_ok() {
                         assert!(k.now() < before.notice_at, "I3: request after notice");
@@ -189,7 +186,7 @@ proptest! {
                         assert_eq!(r.as_ref().err(), Some(&err(Error::Suspended)), "I6");
                     }
                     if c >= 2 {
-                        assert!(r.is_err(), "I3: extension beyond the profile or the sunset");
+                        assert!(r.is_err(), "I3: extension beyond the profile");
                     }
                     if r.is_ok() {
                         assert!(k.now() < before.notice_at, "I3: extension after notice");

@@ -6,7 +6,7 @@
  */
 
 export type Lang = "en" | "pt";
-export type DkgStep = "round1" | "round2" | "confirm";
+export type DkgStep = "round1" | "round2" | "confirm" | "answer" | "resolve";
 
 export type GuardianEvent =
   | { kind: "dkg-acted"; step: DkgStep; link: string }
@@ -46,8 +46,20 @@ export const when = (unix: number, lang: Lang): string => {
   return lang === "pt" ? s.replace(" UTC", " UTC") : s;
 };
 
-const STEP_EN: Record<DkgStep, string> = { round1: "round 1, commitments", round2: "round 2, sealed shares", confirm: "confirmations" };
-const STEP_PT: Record<DkgStep, string> = { round1: "rodada 1, compromissos", round2: "rodada 2, parcelas cifradas", confirm: "confirmações" };
+const STEP_EN: Record<DkgStep, string> = {
+  round1: "round 1, commitments",
+  round2: "round 2, sealed shares",
+  confirm: "confirmations",
+  answer: "answer to a complaint",
+  resolve: "complaint decision",
+};
+const STEP_PT: Record<DkgStep, string> = {
+  round1: "rodada 1, compromissos",
+  round2: "rodada 2, parcelas cifradas",
+  confirm: "confirmações",
+  answer: "resposta a uma reclamação",
+  resolve: "decisão de uma reclamação",
+};
 
 export function render(lang: Lang, ev: GuardianEvent): string {
   const pt = lang === "pt";
@@ -55,11 +67,19 @@ export function render(lang: Lang, ev: GuardianEvent): string {
     case "dkg-acted":
       if (ev.step === "round1") return pt ? `Rodada 1 da chave dividida enviada (compromissos e prova de conhecimento).\n  ${ev.link}` : `DKG round 1 posted: commitments and proof of knowledge.\n  ${ev.link}`;
       if (ev.step === "round2") return pt ? `Rodada 2 enviada: parcelas cifradas para os outros dois guardiões.\n  ${ev.link}` : `DKG round 2 posted: sealed shares for the other two guardians.\n  ${ev.link}`;
+      if (ev.step === "answer")
+        return pt
+          ? `Reclamação contra você respondida: a parcela foi revelada e o contrato decidiu quem errou.\n  ${ev.link}`
+          : `Complaint against you answered: the share was revealed and the contract decided who was at fault.\n  ${ev.link}`;
+      if (ev.step === "resolve")
+        return pt
+          ? `O guardião acusado não respondeu em um dia: o contrato o tirou da chave.\n  ${ev.link}`
+          : `The accused guardian did not answer within a day: the contract left it out of the key.\n  ${ev.link}`;
       return pt ? `Parcelas recebidas conferidas contra os compromissos e confirmadas.\n  ${ev.link}` : `Shares received, checked against the commitments, and confirmed.\n  ${ev.link}`;
     case "dkg-complaint":
       return pt
-        ? `A parcela do guardião ${ev.against} não confere. Reclamação registrada; a montagem da chave recomeça.\n  ${ev.link}`
-        : `The share from guardian ${ev.against} does not verify. Complaint recorded; the DKG starts again.\n  ${ev.link}`;
+        ? `A parcela do guardião ${ev.against} não confere. Reclamação registrada; ele tem um dia para revelar a parcela, e o contrato decide quem errou.\n  ${ev.link}`
+        : `The share from guardian ${ev.against} does not verify. Complaint recorded; it has a day to reveal the share, and the contract decides who was at fault.\n  ${ev.link}`;
     case "dkg-waiting":
       return pt ? `aguardando os outros guardiões (${STEP_PT[ev.step]})` : `waiting for other guardians (DKG ${STEP_EN[ev.step]})`;
     case "dkg-done":

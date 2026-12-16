@@ -26,14 +26,29 @@ export interface Profile {
   maxNotice: number;
   maxExtension: number;
   grace: number;
+  /**
+   * @deprecated The contract has no sunsets any more (no drand time lock);
+   * the decoder always reports "Forbidden". Kept so older readers compile.
+   */
   sunset: "Forbidden" | "Optional" | "Required";
   publicTrail: boolean;
+}
+
+/** V080: the v0.8.0 registry (set_key, manager role). Bound: the #983 registry (bind_auditor, register_key with a proof of possession). */
+export type RegistryMode = "V080" | "Bound";
+
+/** Storage lifetimes in ledgers: the published trail, and working data renewed on use. */
+export interface TtlConfig {
+  trail: number;
+  working: number;
 }
 
 export interface Config {
   registry: string;
   auditorId: number;
   profile: Profile;
+  mode: RegistryMode;
+  ttl: TtlConfig;
 }
 
 export type DkgPhase = "Collecting" | "Confirmed" | "Failed";
@@ -44,7 +59,43 @@ export interface DkgStatus {
   posted: number[];
   shared: number[];
   confirmed: number[];
-  complaints: { by: number; against: number }[];
+  complaints: Complaint[];
+  /** Dealers found at fault: their commitments do not enter K. */
+  disqualified: number[];
+}
+
+/** Seconds the accused dealer has to answer a complaint before anyone may decide it against it (contract: DKG_ANSWER_WINDOW). */
+export const DKG_ANSWER_WINDOW = 86_400;
+
+/** One complaint per (by, against) pair and epoch; the accused answers by revealing f_against(by). */
+export interface Complaint {
+  by: number;
+  against: number;
+  filedAt: number;
+  outcome: "Open" | "DealerFault" | "FalseComplaint";
+  /** The revealed share, 32 bytes, once answered. */
+  share: Uint8Array | null;
+}
+
+/** The threshold proof-of-possession session of an epoch (bound mode). */
+export interface PopState {
+  epoch: number;
+  session: number;
+  openedAt: number;
+  commitments: { guardian: number; d: Uint8Array; e: Uint8Array }[];
+  signers: number[];
+  r: Uint8Array | null;
+  c: Uint8Array | null;
+  responses: { guardian: number; s: Uint8Array }[];
+  blamed: number[];
+  done: boolean;
+}
+
+/** The aggregated proof the contract checked and handed to the #983 registry. */
+export interface KeyProof {
+  c: Uint8Array;
+  s: Uint8Array;
+  r: Uint8Array;
 }
 
 export interface EncryptedShare {
@@ -87,6 +138,7 @@ export interface Warrant {
   expiresAt: number;
   originalNoticeAt: number;
   noticeAt: number;
+  /** @deprecated Always null: the contract has no sunsets any more. */
   sunsetAt: number | null;
   approvals: number[];
   rejections: number[];
@@ -105,6 +157,7 @@ export interface WarrantStatus {
   decision: Decision;
   noticeAt: number;
   lateAfter: number | null;
+  /** @deprecated Always null: the contract has no sunsets any more. */
   sunsetAt: number | null;
   approvals: number[];
   rejections: number[];
@@ -169,6 +222,7 @@ export interface OpenWarrantArgs {
   legalBasisHash: Uint8Array;
   envelope: Uint8Array;
   noticeAt: number;
+  /** @deprecated Must be null: the contract has no sunsets any more; the client refuses anything else. */
   sunsetAt: number | null;
   expiresAt: number;
 }
@@ -203,7 +257,12 @@ export interface WarrantApi {
   postDkg(signer: Keypair, epoch: number, a0: Uint8Array, a1: Uint8Array, pok: Uint8Array): Promise<TxResult>;
   postDkgShares(signer: Keypair, epoch: number, shares: EncryptedShare[]): Promise<TxResult>;
   confirmDkg(signer: Keypair, epoch: number): Promise<TxResult>;
+  /** One complaint per pair and epoch; the accused must answer within a day. */
   complain(signer: Keypair, epoch: number, against: number): Promise<TxResult>;
+  /** The accused reveals f_me(by); the contract checks it against the Feldman commitments and blames the right side. */
+  answerComplaint(signer: Keypair, epoch: number, by: number, share: Uint8Array): Promise<TxResult>;
+  /** Anyone, after the answer window: an unanswered complaint disqualifies the accused dealer. */
+  resolveComplaint(signer: Keypair, epoch: number, by: number, against: number): Promise<TxResult>;
   proposeAuthority(signer: Keypair, key: Uint8Array, pop: Uint8Array, x25519: Uint8Array, labelHash: Uint8Array): Promise<TxResult>;
   approveAuthority(signer: Keypair, authority: string): Promise<TxResult>;
   openWarrant(signer: Keypair, args: OpenWarrantArgs): Promise<TxResult & { id: number }>;

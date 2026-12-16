@@ -1,0 +1,314 @@
+From 3f10043840a73fbfe613e498dc83b9bb1da6674b Mon Sep 17 00:00:00 2001
+From: otavioturatti <64998205+otavioturatti@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 18:04:00 +0000
+Subject: [PATCH 3/3] docs(confidential): document auditor binding and key
+ proof of possession
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Specify the proof in auditing.md and assign its tag in a new byte-string
+section of domain-separators.md. Name the registry operator in the trust
+assumptions and the compliance roles, state what an auditor client must
+do to build the proof, and switch the example walkthrough to the
+generator H: a key that is not k·H can neither decrypt auditor
+ciphertexts nor prove a clawback.
+
+Refs #983
+---
+ examples/confidential/README.md               | 42 +++++++++++++++----
+ packages/confidential/AGENTS.md               |  3 +-
+ packages/confidential/README.md               |  3 +-
+ packages/confidential/docs/README.md          |  2 +-
+ packages/confidential/docs/compliance.md      |  5 ++-
+ .../confidential/docs/protocol/auditing.md    | 12 +++++-
+ .../docs/protocol/domain-separators.md        | 10 +++++
+ .../docs/protocol/keys-and-commitments.md     |  2 +-
+ .../docs/protocol/proof-system.md             |  2 +-
+ .../docs/protocol/system-model.md             |  5 ++-
+ .../confidential/docs/sdk/auditor-client.md   |  2 +
+ packages/confidential/docs/sdk/crypto-core.md |  2 +-
+ 12 files changed, 71 insertions(+), 19 deletions(-)
+
+diff --git a/examples/confidential/README.md b/examples/confidential/README.md
+index 4097e27..7bf0524 100644
+--- a/examples/confidential/README.md
++++ b/examples/confidential/README.md
+@@ -9,7 +9,7 @@ The suite consists of 5 contracts plus the underlying asset; `permissioned-token
+ | Directory             | Contract                       | Description                                                                                                  |
+ | --------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+ | `verifier/`           | `ConfidentialVerifierContract` | Registry of UltraHonk verification keys, one per circuit; verifies the proof attached to a token operation   |
+-| `auditor/`            | `ConfidentialAuditorContract`  | Registry of Grumpkin auditor public keys, indexed by `auditor_id`                                            |
++| `auditor/`            | `ConfidentialAuditorContract`  | Registry of Grumpkin auditor public keys, indexed by `auditor_id` and owned by each id's auditor             |
+ | `allowlist-policy/`   | `AllowlistPolicyContract`      | `Policy` contract that authorizes only the accounts a `manager` has listed                                   |
+ | `compliant-token/`    | `CompliantTokenContract`       | Confidential token wired with `ComplianceHooks`: freeze, policy and SAC gates, config rotation, and clawback |
+ | `permissioned-token/` | `PermissionedTokenContract`    | Confidential token wired with `PermissionedHooks`: the permissioned profile (designated auditor, approval gate, recovery); not part of the walkthrough below, see [Permissioned Profile](../../packages/confidential/docs/compliance.md#permissioned-profile) |
+@@ -155,23 +155,49 @@ stellar contract deploy --alias auditor \
+ 
+ #### Register an Auditor Key
+ 
+-A key is a 64-byte Grumpkin point, `be(x) || be(y)`, that is on the curve and is not the identity. The key used in this example is the Grumpkin generator `G`:
++The `manager` creates an `auditor_id` by binding it to the auditor's address. From then on only that address registers and rotates the key under the id, so the `manager` cannot take over the accounts bound to it ([Auditor Key Management and Rotation](../../packages/confidential/docs/protocol/auditing.md#auditor-key-management-and-rotation)). In this walkthrough `admin` plays both roles:
++
++```bash
++stellar contract invoke --id auditor --source admin \
++    -- bind_auditor \
++    --auditor_id 0 \
++    --auditor admin \
++    --operator admin
++```
++
++A key is a 64-byte Grumpkin point, `be(x) || be(y)`, equal to `k·H` for the auditor's secret `k`, and is registered with a proof that the registrant knows `k` ([Key proof of possession](../../packages/confidential/docs/protocol/auditing.md#key-proof-of-possession)). The key used in this example is the generator `H` itself:
+ 
+ | Secret Key | Public Key                                                                                                                         |
+ | ---------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+-| `1`        | `083e7911d835097629f0067531fc15cafd79a89beecb39903f69572c636f4a5a1a7f5efaad7f315c25a918f30cc8d7333fccab7ad7c90f14de81bcc528f9935d` |
++| `1`        | `054aa86a73cb8a34525e5bbed6e43ba1198e860f5f3950268f71df4591bde402209dcfbf2cfb57f9f6046f44d71ac6faf87254afc7407c04eb621a6287cac126` |
++
++> **⚠️ Warning:** The secret key behind `H` is `1`, so anyone can decrypt every auditor ciphertext produced under this `auditor_id`, and the proof below uses the public nonce `1`. **Do not use either for any purpose beyond this example.** Generate the auditor's key pair and its proof with an auditor client ([Auditor Client](../../packages/confidential/docs/sdk/auditor-client.md)) instead.
+ 
+-> **⚠️ Warning:** The secret key behind `G` is `1`, so anyone can decrypt every auditor ciphertext produced under this `auditor_id`. **Do not use it for any purpose beyond this example.** Generate the auditor's key pair with an auditor client ([Auditor Client](../../packages/confidential/docs/sdk/auditor-client.md)) and register its public key instead.
++The proof binds the registry's address, so it is computed after the deployment. With `k = 1` and nonce `n = 1` the nonce point is `H` again, and the proof needs only SHA-256:
+ 
+ ```bash
++read PROOF_C PROOF_S < <(python3 - "$(stellar contract alias show auditor)" <<'EOF'
++import hashlib, sys
++q = 0x30644e72e131a029b85045b68181585d97816a916871ca8d3c208c16d87cfd47  # Grumpkin group order
++H = bytes.fromhex("054aa86a73cb8a34525e5bbed6e43ba1198e860f5f3950268f71df4591bde402"
++                  "209dcfbf2cfb57f9f6046f44d71ac6faf87254afc7407c04eb621a6287cac126")
++tag = b"openzeppelin/confidential-token/v1:auditor-key-possession"
++auditor_id = 0
++# c = SHA-256(tag || registry || be32(auditor_id) || K || R), with K = R = H
++c = hashlib.sha256(tag + sys.argv[1].encode() + auditor_id.to_bytes(4, "big") + H + H).digest()
++s = (1 + int.from_bytes(c, "big")) % q  # s = n + c*k mod q
++print(c.hex(), s.to_bytes(32, "big").hex())
++EOF
++)
++
+ stellar contract invoke --id auditor --source admin \
+     -- register_key \
+     --auditor_id 0 \
+-    --point 083e7911d835097629f0067531fc15cafd79a89beecb39903f69572c636f4a5a1a7f5efaad7f315c25a918f30cc8d7333fccab7ad7c90f14de81bcc528f9935d \
+-    --operator admin
++    --point 054aa86a73cb8a34525e5bbed6e43ba1198e860f5f3950268f71df4591bde402209dcfbf2cfb57f9f6046f44d71ac6faf87254afc7407c04eb621a6287cac126 \
++    --proof "{\"c\":\"$PROOF_C\",\"s\":\"$PROOF_S\"}"
+ ```
+ 
+-`rotate_key` replaces a registered key. A rotation invalidates every in-flight proof that committed to the old key ([Auditor Key Management and Rotation](../../packages/confidential/docs/protocol/auditing.md#auditor-key-management-and-rotation)).
++`rotate_key` replaces a registered key with a new one, again with a proof, and only the bound auditor can call it. A rotation invalidates every in-flight proof that committed to the old key ([Auditor Key Management and Rotation](../../packages/confidential/docs/protocol/auditing.md#auditor-key-management-and-rotation)).
+ 
+ ### 5. Deploy the Factory
+ 
+@@ -333,7 +359,7 @@ Repeat for `bob`.
+ 
+ - [ ] Underlying asset issued and its SAC deployed
+ - [ ] Verifier deployed, all six verification keys registered
+-- [ ] Auditor deployed, auditor key registered under the `auditor_id` holders will use
++- [ ] Auditor deployed, the `auditor_id` holders will use bound to its auditor, and the auditor's key registered under it
+ - [ ] Token and allowlist wasms uploaded, factory deployed with their hashes
+ - [ ] Allowlist and token deployed through the factory, token `compliance_config` names the allowlist
+ - [ ] `freezer`, `config_manager`, and `clawback` roles granted on the token
+diff --git a/packages/confidential/AGENTS.md b/packages/confidential/AGENTS.md
+index e2b958e..cb9859e 100644
+--- a/packages/confidential/AGENTS.md
++++ b/packages/confidential/AGENTS.md
+@@ -57,6 +57,7 @@ Each change below spans several files and lands in one PR with all of its sites:
+ - **Adding a circuit.** The package, the `members` list in `circuits/Nargo.toml`, and the hardcoded `CIRCUITS` arrays in both `circuits/scripts/extract_vks.sh` and `circuits/scripts/build_vk_bins.sh`; then regenerate `constraints.baseline` and both VK formats.
+ - **Renaming a package.** Directory `transfer/` is package `circuit_transfer`. Both VK scripts derive `circuit_${name}` and `target/${pkg}.json` from the directory name, and every row of `constraints.baseline` is keyed on the package name.
+ - **Bumping the toolchain.** `NARGO_VERSION` and `BB_VERSION` in `noir.yml` are the source of truth and move together; the VKs are byte-sensitive to bb. Both versions are restated in the comment above `compiler_version` in every package `Nargo.toml` and in `circuits/vks/README.md`; the nargo version in the `constraints.baseline` header; the bb version in `circuits/scripts/check_witness_lookups.sh`, whose blackbox allowlist must be re-confirmed against the new bb, and in `README.md`, which names the bb version the on-chain verifier accepts. The CI installers are pinned by commit with SHA256 verification; bump URL and hash together. `circuits/scripts/check_folded_openings.sh` has to pass under the new bb before anything is regenerated: a failure means the new bb changes which folded blindings open, and its VKs would strand accounts whose blinding lies in `[r, q)`. Then regenerate the baseline and both VK formats.
++- **Generator `H`.** The auditor key proof of possession verifies against `GENERATOR_H` in `src/lib.rs`, a copy of `H` in `circuits/lib/src/lib.nr`. `generator_h_matches_noir_library` in `src/auditor/test.rs` reads `lib.nr` and fails when the two differ, so a change to `H` updates both in the same PR.
+ - **`address_to_field` vectors.** The derivation has no Noir implementation (circuits take `addr_f` as an opaque public input), so `circuits/lib/testdata/address_to_field.json` is guarded only by `address_to_field_matches_testdata_vectors` in `src/test.rs`, which transcribes the hex values as literals rather than reading the JSON. Update both together.
+ 
+ Regenerating `constraints.baseline` with the command in its header overwrites that header, and CI strips comments before diffing, so nothing flags the loss. Restore the header by hand.
+@@ -77,7 +78,7 @@ Most facts now have exactly one owning section and are linked from everywhere el
+ |:---|:---|:---|
+ | `Clawback` is a `T₀` anchor alongside `Merge` | `docs/protocol/wallet-state.md#recovery` | `docs/compliance.md#wallet-and-auditor-consequences`, the role column of `docs/indexer.md#events-in-scope` |
+ | Per-circuit public-input counts | the `Public inputs` heading of each `docs/protocol/operations/*.md`, `docs/compliance.md#circuit` and `docs/compliance.md#recovery-circuit` | header comments of `circuits/*/src/main.nr` |
+-| Domain-separation tag values | `docs/protocol/domain-separators.md` | `circuits/lib/src/lib.nr`, `circuits/lib/testdata/*.json` |
++| Domain-separation tag values | `docs/protocol/domain-separators.md` | `circuits/lib/src/lib.nr`, `circuits/lib/testdata/*.json`, `KEY_POSSESSION_TAG` in `src/auditor/mod.rs` |
+ 
+ The tags are a cross-language wire contract. `docs/protocol/domain-separators.md` is their only authoritative source: it assigns every value, states which layer absorbs each, and states which subset `circuits/lib/src/lib.nr` implements. Changing any assigned value is a new deployment, not an upgrade.
+ 
+diff --git a/packages/confidential/README.md b/packages/confidential/README.md
+index f5eea68..3f325e6 100644
+--- a/packages/confidential/README.md
++++ b/packages/confidential/README.md
+@@ -44,7 +44,8 @@ A single deployment is **three contracts** wired together, each with a deployabl
+ 
+ 1. A `ConfidentialToken` contract.
+ 2. A `ConfidentialAuditor` registry (Grumpkin public keys, indexed by
+-   `auditor_id`; reusable across multiple tokens).
++   `auditor_id`, each id bound to the auditor that alone sets its key;
++   reusable across multiple tokens).
+ 3. A `ConfidentialVerifier` registry (one UltraHonk VK per
+    [`CircuitType`]; reusable across tokens that share the protocol
+    version).
+diff --git a/packages/confidential/docs/README.md b/packages/confidential/docs/README.md
+index 387e053..f97d810 100644
+--- a/packages/confidential/docs/README.md
++++ b/packages/confidential/docs/README.md
+@@ -31,7 +31,7 @@ Table order is reading order.
+ | [protocol/security.md](protocol/security.md) | Griefing resistance, merge safety, balance conservation, privacy properties, revert safety, replay protection |
+ | [protocol/proof-system.md](protocol/proof-system.md) | Circuit set and costs, Noir primitives, verification flow, structured reference string, CAP-80, on-chain point arithmetic |
+ | [protocol/interface.md](protocol/interface.md) | Entry points, payload encoding, authorization model, event schema, read methods |
+-| [protocol/domain-separators.md](protocol/domain-separators.md) | The seventeen Poseidon2 domain tags |
++| [protocol/domain-separators.md](protocol/domain-separators.md) | The seventeen Poseidon2 domain tags and the byte-string tags |
+ 
+ ### Companions
+ 
+diff --git a/packages/confidential/docs/compliance.md b/packages/confidential/docs/compliance.md
+index 6d9360a..548c6ad 100644
+--- a/packages/confidential/docs/compliance.md
++++ b/packages/confidential/docs/compliance.md
+@@ -229,11 +229,12 @@ The contract does not know the targeted account's balance. `C_spend` and `C_rece
+ 
+ - **Token admin** — the access-control authority on the confidential-token contract ([Admin Authority](#admin-authority)). Authorizes the freeze and the two seizure entry points; decides *whether* to seize.
+ - **Auditor** — the holder of the secret key behind the auditor the target's account is bound to (`auditor_id`, [Account Data Model](protocol/account-state.md#account-data-model)) and of the Pedersen openings of the target's `C_spend` and `C_receive`. Produces the proof and thereby decides *how much* and *where to*, both being bound into it ([Circuit](#circuit)).
++- **Auditor registry operator**: the role that binds each `auditor_id` to its auditor's address in the auditor contract ([Auditor Key Management and Rotation](protocol/auditing.md#auditor-key-management-and-rotation)). Decides *which auditor* an id names, once; it cannot register or rotate the key under the id, which takes the bound auditor's authorization and a proof of possession of the new key.
+ - **Issuer (SAC admin)** — when the base asset is a Stellar Asset Contract, the holder of its standardized admin interface (CAP-0046-06). Extracts the pool surplus a `None` settlement leaves behind ([Contract Flow](#contract-flow)) and can freeze independently of the token admin via SAC passthrough ([SAC Authorization Passthrough](#sac-authorization-passthrough)).
+ 
+ The openings alone do not single out the auditor. An account whose history is registration, public deposits, and merges carries zero blinding on both commitments ([Registration](protocol/operations/register.md), [Deposit](protocol/operations/deposit.md), [Merge](protocol/operations/merge.md)), so anyone — the admin included — reconstructs its openings from events. The circuit therefore also binds the witness to the auditor's secret key (CB1, [Circuit](#circuit)). The auditor holds both openings by the standing capability of [Per-Transfer Auditor Ciphertexts](protocol/auditing.md#per-transfer-auditor-ciphertexts), advanced across `Clawback` per [Wallet and Auditor Consequences](#wallet-and-auditor-consequences).
+ 
+-Neither party can act alone: the admin cannot produce the proof, and the auditor cannot pass the admin gate. Deployments typically place the seizure authority under a dedicated role, separate from the freeze role ([Admin Authority](#admin-authority)).
++Neither party can act alone: the admin cannot produce the proof, and the auditor cannot pass the admin gate. Holding the registry role as well does not change this, since the operator cannot move an id's key to one it knows. Deployments typically place the seizure authority under a dedicated role, separate from the freeze role ([Admin Authority](#admin-authority)).
+ 
+ ### Circuit
+ 
+@@ -331,7 +332,7 @@ Neither setter leaves a permissioned deployment without an eligibility gate: `se
+ 
+ ### Designated Auditor
+ 
+-The compliance service can monitor, approve and seize only what it can decrypt, so every account of a permissioned deployment is bound to one auditor. `PermissionedConfig.auditor_id` is fixed by the first `set_permissioned_config` call, which requires the id to resolve in the auditor registry; a later call with another id reverts with `AuditorAlreadySet`. Auditor keys under that id still rotate ([Auditor Key Management and Rotation](protocol/auditing.md#auditor-key-management-and-rotation)), so a change of compliance service is a key rotation. The new key opens nothing of an account's balance before the account's next checkpoint operation ([Decryption capability across rotation](protocol/auditing.md#decryption-capability-across-rotation)), which a frozen account, or one whose owner has lost its key, never reaches. Until then the new service can neither evaluate a rule over the account's balance nor build its clawback or recovery proof, so the outgoing service MUST hand over the openings it holds along with the role.
++The compliance service can monitor, approve and seize only what it can decrypt, so every account of a permissioned deployment is bound to one auditor. `PermissionedConfig.auditor_id` is fixed by the first `set_permissioned_config` call, which requires the id to resolve in the auditor registry; a later call with another id reverts with `AuditorAlreadySet`. Auditor keys under that id still rotate, under the authorization of the address bound to the id ([Auditor Key Management and Rotation](protocol/auditing.md#auditor-key-management-and-rotation)), so a change of compliance service is a key rotation by that address; a deployment that expects to change services binds the id to an address whose control it can hand over, such as a multisig or a smart account. The new key opens nothing of an account's balance before the account's next checkpoint operation ([Decryption capability across rotation](protocol/auditing.md#decryption-capability-across-rotation)), which a frozen account, or one whose owner has lost its key, never reaches. Until then the new service can neither evaluate a rule over the account's balance nor build its clawback or recovery proof, so the outgoing service MUST hand over the openings it holds along with the role.
+ 
+ `register` reverts with `AuditorNotAllowed` for any other id. The binding is checked only there: `PermissionedHooks` fails closed and the id cannot change, so every account registered under it is bound to the designated auditor. An account bound to another auditor exists only where a deployment switched to `PermissionedHooks` after accounts had registered, and the compliance service cannot decrypt its operations. Such a deployment MUST freeze every such account before its first `set_permissioned_config`, while `PermissionedHooks` still rejects every operation, and keep it frozen; the contract cannot enumerate them, so the operator takes them from the `auditor_id` of the `Register` events in the archive. Their balances leave through `clawback` or [Recovery](#recovery).
+ 
+diff --git a/packages/confidential/docs/protocol/auditing.md b/packages/confidential/docs/protocol/auditing.md
+index 71db6b7..77aef37 100644
+--- a/packages/confidential/docs/protocol/auditing.md
++++ b/packages/confidential/docs/protocol/auditing.md
+@@ -76,10 +76,20 @@ The recipient's auditor does not see the sender's balance in any of these operat
+ 
+ ## Auditor Key Management and Rotation
+ 
+-The auditor contract stores Grumpkin public keys as full affine points $$(x, y)$$ indexed by `auditor_id`. The contract validates that every inserted key is canonical, on-curve ($$y^2 \equiv x^3 - 17 \pmod{r}$$), and non-identity at insertion time ([Components](system-model.md#components), [On-Chain Point Arithmetic](proof-system.md#on-chain-point-arithmetic)). Each `auditor_id` MAY maintain a sequence of versions, each carrying its activation ledger, in which case rotation appends a new entry rather than overwriting the previous one. The reference registry shipped in this repository takes the simpler form: it keeps a single current key per `auditor_id`, which `rotate_key` overwrites in place; a versioned, activation-ledger registry is an optional production target.
++The auditor contract stores Grumpkin public keys as full affine points $$(x, y)$$ indexed by `auditor_id`. The key under an id decides who reads the auditor ciphertexts of every account bound to it and who can produce the auditor half of their clawback (CB1, [Circuit](../compliance.md#circuit)), so the registry separates creating an id from controlling its key. The registry operator binds each `auditor_id` once to the address of its auditor, and from then on only that address registers and rotates the key, under its own authorization; the binding cannot be changed. An id that a registry predating the binding filled holds a key and no auditor: its key keeps serving reads, and binding it is the one-time migration that makes it rotatable.
++
++The contract validates that every inserted key is canonical, on-curve ($$y^2 \equiv x^3 - 17 \pmod{r}$$), and non-identity ([Components](system-model.md#components), [On-Chain Point Arithmetic](proof-system.md#on-chain-point-arithmetic)), and that its registrant knows its secret ([Key proof of possession](#key-proof-of-possession)). Each `auditor_id` MAY maintain a sequence of versions, each carrying its activation ledger, in which case rotation appends a new entry rather than overwriting the previous one. The reference registry shipped in this repository takes the simpler form: it keeps a single current key per `auditor_id`, which `rotate_key` overwrites in place; a versioned, activation-ledger registry is an optional production target.
+ 
+ When building public inputs for any operation that produces auditor ciphertexts (transfers, withdrawals, `set_spender`), the contract fetches the relevant auditor keys for the recipient's and/or sender's `auditor_id`. The contract passes the full Grumpkin point as a public input; the circuit constrains the ECDH ciphertexts against that exact point. The contract and the circuit are version-agnostic: they verify against whichever key the auditor contract currently exposes.
+ 
++### Key proof of possession
++
++A registrant that does not know the secret of the key it submits either hands the auditor channel to someone else or closes it to everyone. A key copied from another party's $$\text{PVK}$$, or a public multiple of one, lets that party decrypt the auditor ciphertexts of every account bound to the id ([Why reusing `r_e` is safe](keys-and-commitments.md#why-reusing-r_e-is-safe)); a point nobody can open leaves those accounts unaudited and their clawback unprovable. The registry therefore accepts a key $$K\_{\text{aud}} = k \cdot H$$ only with a Schnorr proof of knowledge of $$k$$, made non-interactive by Fiat-Shamir. The registrant samples a nonce $$n$$ and submits $$(c, s)$$ with
++
++$$R = n \cdot H, \qquad c = \text{SHA256}(\text{tag} \\| \text{registry} \\| \text{be}\_{4}(\text{auditor\\\_id}) \\| K\_{\text{aud}} \\| R), \qquad s = n + c \cdot k \bmod q$$
++
++where $$\text{tag}$$ is the byte string assigned in [Byte-String Tags](domain-separators.md#byte-string-tags), $$\text{registry}$$ is the auditor contract's address as its 56-byte strkey, $$\text{be}\_{4}$$ is the 4-byte big-endian encoding, points are their 64-byte encodings, and $$c$$ and $$s$$ are 32 bytes each. Every field has a fixed width, so the preimage parses one way. The contract computes $$R' = s \cdot H - c \cdot K\_{\text{aud}}$$ in a single double-scalar multiplication, reading both scalars as 256-bit big-endian integers, and accepts iff $$s < q$$ and $$c$$ equals the digest over $$R'$$; otherwise it reverts with `InvalidProof`. The bound on $$s$$ makes the proof non-malleable, and the registry and id in the preimage keep it from being replayed under another id or in another registry.
++
+ ### In-flight proofs across rotation
+ 
+ A proof constructed against version $$v$$ becomes unverifiable the instant the auditor contract activates version $$v+1$$. The $$K\_{\text{aud}}$$ public input the contract fetches at verification no longer matches the value the prover committed to, so UltraHonk verification fails and the invocation **reverts at the proof-verification boundary**. The caller (sender, owner, or spender) reconstructs the proof against the new $$K\_{\text{aud}}$$ and resubmits. The rejection is benign: the contract's spendable balance, receiving balance, and delegation state are unchanged by the reverted call, the operation's salt is freshly sampled on retry ([Revert Safety](security.md#revert-safety)), and an observer cannot correlate the rejected attempt with the resubmission.
+diff --git a/packages/confidential/docs/protocol/domain-separators.md b/packages/confidential/docs/protocol/domain-separators.md
+index 6c2ded7..0831070 100644
+--- a/packages/confidential/docs/protocol/domain-separators.md
++++ b/packages/confidential/docs/protocol/domain-separators.md
+@@ -28,6 +28,16 @@ This table assigns all seventeen values; no other document assigns them. Tag 1 i
+ 
+ **Cross-protocol collision.** Future protocols that share Grumpkin / BN254 / Poseidon2 with this protocol -- e.g. an unrelated payments protocol that uses small-integer Poseidon2 domains -- could in principle pick the same numeric values for unrelated purposes. The protocol assumes that the surrounding inputs to Poseidon2 (key material, structural witnesses) sufficiently disambiguate even in such a case; no Poseidon2 invocation in this protocol is keyed solely on a $$\delta$$ value. If stronger isolation is desired, implementers may instead use the alternate scheme $$\delta\_X = \text{Poseidon2}(0, \text{ASCII}(\text{"openzeppelin/confidential-token/v1:X"}))$$, but this is a deployment-time choice that must be applied uniformly and disclosed in the deployment's circuit-binding documentation.
+ 
++## Byte-String Tags
++
++Inputs hashed with SHA-256 rather than Poseidon2 open with an ASCII tag instead of a $$\delta$$, following the naming of the alternate scheme above. They share no hash function with the $$\delta$$ values, so the two namespaces cannot collide.
++
++| Tag | Value | Absorbed by | Context |
++|:---|:---|:---|:---|
++| `KEY_POSSESSION_TAG` | `openzeppelin/confidential-token/v1:auditor-key-possession` | Contract | Challenge of the auditor key proof of possession ([Key proof of possession](auditing.md#key-proof-of-possession)) |
++
++The value is the exact byte string, with no length prefix or terminator. Every client that registers or rotates an auditor key MUST hardcode it ([Auditor Client](../sdk/auditor-client.md)); changing it changes the proofs the auditor contract accepts, so it takes a new auditor contract.
++
+ ---
+ 
+ Previous: [Interface](interface.md) · Up: [Index](../README.md#protocol)
+diff --git a/packages/confidential/docs/protocol/keys-and-commitments.md b/packages/confidential/docs/protocol/keys-and-commitments.md
+index 8b0ce64..b932003 100644
+--- a/packages/confidential/docs/protocol/keys-and-commitments.md
++++ b/packages/confidential/docs/protocol/keys-and-commitments.md
+@@ -87,7 +87,7 @@ Because $$\sigma$$ is published in the event and $$vk$$ is held by the originato
+ 
+ #### Why reusing `r_e` is safe
+ 
+-A single $$r\_e$$ keys every ECDH channel an operation opens: the recipient's ($$\text{PVK}\_B$$), both auditors' ($$K\_{\text{aud,r}}$$ and $$K\_{\text{aud,s}}$$, [Per-Transfer Auditor Ciphertexts](auditing.md#per-transfer-auditor-ciphertexts)), and, at `set_spender`, the $$dvk\_i$$ escrow to the spender ($$Y\_{\text{op}}$$, [Delegation Key Escrow](operations/set-spender.md#delegation-key-escrow)). Three properties separate them. *Distinct shared scalars*: those four counterparty points are independent Grumpkin points, none derivable from another. *Distinct domains*: each channel absorbs its own tag ([Domain Separation Constants](domain-separators.md) enumerates them), so masks across channels are independent under the PRF assumption on Poseidon ([Threat Model](system-model.md#threat-model)). *Fresh per-operation nonce*: every channel sponge re-absorbs the operation salt, which [Pad freshness](primitives.md#pad-freshness) requires to be fresh. Together they close the standard ECDH key-reuse attack surface. One derivation stands outside the argument: the auditor-side allowance-blinding escrow (S14, $$\delta\_{\text{esc\\\_allow\\\_r\\\_aud}}$$) opens no channel of its own, reusing the sender-auditor shared scalar and absorbing the per-delegation constant $$\text{op}\_i$$ rather than a nonce. Only the distinct-domain leg holds there in its own right; its pad freshness is inherited from $$r\_e$$, hence from the salt ([Spender Allowance Auditing](auditing.md#spender-allowance-auditing)).
++A single $$r\_e$$ keys every ECDH channel an operation opens: the recipient's ($$\text{PVK}\_B$$), both auditors' ($$K\_{\text{aud,r}}$$ and $$K\_{\text{aud,s}}$$, [Per-Transfer Auditor Ciphertexts](auditing.md#per-transfer-auditor-ciphertexts)), and, at `set_spender`, the $$dvk\_i$$ escrow to the spender ($$Y\_{\text{op}}$$, [Delegation Key Escrow](operations/set-spender.md#delegation-key-escrow)). Three properties separate them. *Distinct shared scalars*: those four counterparty points are independent Grumpkin points, none derivable from another. Circuits derive $$\text{PVK}\_B$$ and $$Y\_{\text{op}}$$; for the auditor keys the property rests on the registry's proof of possession, which rejects a key copied or derived from another party's public key ([Key proof of possession](auditing.md#key-proof-of-possession)). *Distinct domains*: each channel absorbs its own tag ([Domain Separation Constants](domain-separators.md) enumerates them), so masks across channels are independent under the PRF assumption on Poseidon ([Threat Model](system-model.md#threat-model)). *Fresh per-operation nonce*: every channel sponge re-absorbs the operation salt, which [Pad freshness](primitives.md#pad-freshness) requires to be fresh. Together they close the standard ECDH key-reuse attack surface. One derivation stands outside the argument: the auditor-side allowance-blinding escrow (S14, $$\delta\_{\text{esc\\\_allow\\\_r\\\_aud}}$$) opens no channel of its own, reusing the sender-auditor shared scalar and absorbing the per-delegation constant $$\text{op}\_i$$ rather than a nonce. Only the distinct-domain leg holds there in its own right; its pad freshness is inherited from $$r\_e$$, hence from the salt ([Spender Allowance Auditing](auditing.md#spender-allowance-auditing)).
+ 
+ ### Anti-Poisoning Constraint
+ 
+diff --git a/packages/confidential/docs/protocol/proof-system.md b/packages/confidential/docs/protocol/proof-system.md
+index 31d41a6..fac011c 100644
+--- a/packages/confidential/docs/protocol/proof-system.md
++++ b/packages/confidential/docs/protocol/proof-system.md
+@@ -191,7 +191,7 @@ Requires `bn254_fr_{add, sub, mul, inv}` host calls (CAP-80, [Dependency: CAP-80
+ 
+ 1. **Proof-constrained points (the dominant case).** Every public input that the corresponding circuit also derives via `multi_scalar_mul` is on-curve by construction -- Noir's embedded-curve operations cannot produce an off-curve Grumpkin point. This covers $$Y$$ (R1), $$\text{PVK}$$ (R3), $$R\_e$$ (T6, O6, W_a1, S_a1), $$C\_{\text{transfer}}$$ (T8, O8), $$C\_{\text{spend}}'$$ (T11, W6, S10), $$C\_a$$ / $$C\_a'$$ (S7, O11), and the ECDH shared secrets. Non-identity is enforced *in-circuit* by explicit nonzero-scalar constraints: $$sk \neq 0$$ and $$vk \neq 0$$ at registration (R4, R5), and $$r\_e \neq 0$$ in every circuit that produces an ephemeral key (W8, T13, S13, O13). Without these constraints an adversary could publish $$Y = \mathcal{O}$$, $$\text{PVK} = \mathcal{O}$$, or $$R\_e = \mathcal{O}$$ and collapse ECDH (every shared secret becomes $$\mathcal{O}$$, every Poseidon mask becomes a constant function of the operation's salt, every ciphertext becomes trivially decryptable).
+ 2. **Points read from prior on-chain state.** $$C\_{\text{spend}}$$, $$C\_{\text{receive}}$$, stored $$Y$$ / $$\text{PVK}$$, and allowance commitments were validated through path (1) when first written. The contract trusts them on subsequent reads.
+-3. **Auditor keys (the only proof-less entry point).** $$K\_{\text{aud}}$$ is registered in the auditor contract by the auditor itself, with no accompanying proof. The auditor contract performs canonical encoding, on-curve ($$y^2 \equiv x^3 - 17 \pmod{r}$$), and non-identity checks at insertion ([Components](system-model.md#components)); the contract trusts the fetched value.
++3. **Auditor keys (the only entry point without a circuit proof).** $$K\_{\text{aud}}$$ is registered in the auditor contract by the auditor bound to its `auditor_id`, under that auditor's authorization and with a Schnorr proof that it knows the secret key ([Key proof of possession](auditing.md#key-proof-of-possession)). The auditor contract performs canonical encoding, on-curve ($$y^2 \equiv x^3 - 17 \pmod{r}$$), and non-identity checks and verifies that proof at insertion ([Components](system-model.md#components)); the contract trusts the fetched value.
+ 
+ **Canonical encoding** ($$x, y \in [0, r)$$ as 32-byte representatives) is enforced **by the contract** at the verifier boundary, not by the Soroban host, which reduces non-canonical inputs rather than rejecting them ([Host deserialiser caveat](primitives.md#host-deserialiser-caveat)). Every prover-supplied scalar and coordinate that reaches the verifier — and therefore every byte string that gets persisted or emitted downstream — is the unique canonical representative of its field element.
+ 
+diff --git a/packages/confidential/docs/protocol/system-model.md b/packages/confidential/docs/protocol/system-model.md
+index 22987dc..31ac0a1 100644
+--- a/packages/confidential/docs/protocol/system-model.md
++++ b/packages/confidential/docs/protocol/system-model.md
+@@ -8,19 +8,20 @@ The system comprises three contracts deployed on Soroban:
+ 
+ **Verifier contract.** An UltraHonk verifier storing one verification key per circuit type. Accepts a circuit identifier, serialized public inputs, and a proof blob; returns success or failure. Builds on top of [NethermindEth/rs-soroban-ultrahonk](https://github.com/NethermindEth/rs-soroban-ultrahonk).
+ 
+-**Auditor contract.** Manages auditor encryption keys independently of the contract. One auditor contract serves multiple token contracts. Stores Grumpkin public keys as full affine points $$(x, y)$$ indexed by `auditor_id`. The contract validates that stored keys are non-identity curve points; a zero or identity key would make ECDH-derived ciphertexts trivially decryptable (since $$\sigma$$ is public). The contract fetches the active auditor key at operation time and passes it as a public input to the relevant circuit.
++**Auditor contract.** Manages auditor encryption keys independently of the contract. One auditor contract serves multiple token contracts. Stores Grumpkin public keys as full affine points $$(x, y)$$ indexed by `auditor_id`, each id bound to the address of its auditor, which alone registers and rotates the key ([Auditor Key Management and Rotation](auditing.md#auditor-key-management-and-rotation)). The contract validates that stored keys are non-identity curve points; a zero or identity key would make ECDH-derived ciphertexts trivially decryptable (since $$\sigma$$ is public). It also requires a proof that the registrant knows each key's secret ([Key proof of possession](auditing.md#key-proof-of-possession)). The contract fetches the active auditor key at operation time and passes it as a public input to the relevant circuit.
+ 
+ ## Threat Model
+ 
+ - The contract execution environment is trusted for correctness but not for privacy: all on-chain state and invocation inputs are public.
+ - Proof verification is sound: a valid proof guarantees the proven statement holds. This depends on the UltraHonk knowledge soundness assumption *and* the integrity of the Structured Reference String ([Structured Reference String](proof-system.md#structured-reference-string)).
+ - The discrete logarithm problem on Grumpkin is hard.
++- SHA-256 behaves as a random oracle where it derives the challenge of the auditor key proof of possession ([Key proof of possession](auditing.md#key-proof-of-possession)).
+ - Poseidon2 ([Poseidon2 Hash](primitives.md#poseidon2-hash)) is a pseudorandom function (PRF) and is preimage-resistant over $$\mathbb{F}\_r$$ at the parameterized round count ($$R\_F = 8$$, $$R\_P = 56$$, 128-bit security target).
+ - Third parties may submit arbitrary transactions, including spam transfers to any registered account.
+ 
+ ## Trust Assumptions
+ 
+-The contract, verifier, and auditor contracts are trusted code. Users trust that the verification keys embedded in the verifier correspond to the correct circuits and were derived from a honestly generated Structured Reference String ([Structured Reference String](proof-system.md#structured-reference-string)). The auditor is trusted to protect its decryption key and exercise access only upon legitimate regulatory request.
++The contract, verifier, and auditor contracts are trusted code. Users trust that the verification keys embedded in the verifier correspond to the correct circuits and were derived from a honestly generated Structured Reference String ([Structured Reference String](proof-system.md#structured-reference-string)). The auditor is trusted to protect its decryption key and exercise access only upon legitimate regulatory request. The auditor registry's operator, the role that binds each `auditor_id` to its auditor's address, is trusted to bind each id to the auditor the deployment intends. A binding is permanent and grants no power over the key afterwards, so the operator cannot redirect the auditor ciphertexts of accounts already bound to an id.
+ 
+ ## Underlying Token Assumptions
+ 
+diff --git a/packages/confidential/docs/sdk/auditor-client.md b/packages/confidential/docs/sdk/auditor-client.md
+index 602e97a..3e5a0c3 100644
+--- a/packages/confidential/docs/sdk/auditor-client.md
++++ b/packages/confidential/docs/sdk/auditor-client.md
+@@ -10,6 +10,8 @@ An implementation MUST squeeze the sender / owner channel three-wide and MUST NO
+ 
+ **Scope MUST be represented, not implied.** The recipient-channel capability is forward-only, reset by merge, and yields no opening of the spendable commitment ([Per-Transfer Auditor Ciphertexts](../protocol/auditing.md#per-transfer-auditor-ciphertexts)). The `lane[2]` opening of the sender channel is forward-only and **standing**: it opens the spendable commitment as of the checkpoint that escrowed it and stays valid through merges provided the client folded in every inbound flow since the previous merge, one account key serving both channels ([Sender-auditor opening capability](../protocol/auditing.md#sender-auditor-opening-capability)). Maintaining it is the client's job: an implementation MUST add the `lane[0]` amount and `lane[1]` $$r\_{\text{transfer}}$$ of every inbound `Transfer` and `SpenderTransfer` to its stored $$(v, r)$$, and MUST treat each `Deposit` as $$(\text{amount}, 0)$$ ([Deposit](../protocol/operations/deposit.md)). On a `RevokeSpender` event it MUST add the $$(v\_a, r\_a)$$ it recorded for that delegation, the fold being public and the addend already escrowed ([Spender Allowance Auditing](../protocol/auditing.md#spender-allowance-auditing)); where it holds no such record it MUST mark the opening unavailable until the next `lane[2]` escrow rather than carry a stale one. Across a key rotation, what an implementation may carry forward and what it MUST treat as unopened are fixed by [Auditor Key Management and Rotation](../protocol/auditing.md#auditor-key-management-and-rotation).
+ 
++**Key registration.** The registry operator binds the auditor's address to its `auditor_id`; the client then registers $$K\_{\text{aud}} = k \cdot H$$ under that id, and later rotates it, from that address, each time with the proof of [Key proof of possession](../protocol/auditing.md#key-proof-of-possession). An implementation MUST sample $$k$$ as a nonzero scalar by [Scalar sampling](crypto-core.md#scalar-sampling): a key whose secret is not below $$r$$ registers, but its secret cannot enter the `Field` witness of the clawback circuit (CB1, [Circuit](../compliance.md#circuit)). It MUST draw a fresh nonzero nonce $$n$$ the same way for every proof and discard it once the proof is built, since two responses under one nonce reveal $$k$$. It MUST reduce $$s = n + c \cdot k$$ modulo $$q$$ to its canonical 32-byte representative, reading $$c$$ as a 256-bit big-endian integer, and MUST compute $$c$$ over the address of the auditor contract that will verify the proof.
++
+ **Clawback witness.** In a deployment that enables seizure ([Clawback](../compliance.md#clawback)), the clawback witness is the auditor secret key together with the pair of openings the client already maintains — the standing sender-channel opening of $$C\_{\text{spend}}$$ and the recipient-channel opening of $$C\_{\text{receive}}$$ ([Roles and Separation](../compliance.md#roles-and-separation), [Circuit](../compliance.md#circuit)). Both blindings are folded and enter the witness as limbs ([Witness Assembly](proving.md#witness-assembly)). An implementation MUST verify both openings against the on-chain commitments before proving, MUST read the account's current `clawback_nonce` into the public inputs ([Circuit](../compliance.md#circuit)), and on a `Clawback` event MUST advance the standing opening by the `Merge` rule and the event's public `amount` ([Wallet and Auditor Consequences](../compliance.md#wallet-and-auditor-consequences)).
+ 
+ **Recovery witness.** In a permissioned deployment ([Recovery](../compliance.md#recovery)), the recover witness is the same pair of openings and a fresh ephemeral scalar. Both blindings are folded and enter the witness as limbs ([Witness Assembly](proving.md#witness-assembly)). An implementation MUST verify both openings against the on-chain commitments before proving, and on a `Recovered` event MUST credit `to` as on a `Transfer` received and reset its standing openings of `from` to $$(0, 0)$$.
+diff --git a/packages/confidential/docs/sdk/crypto-core.md b/packages/confidential/docs/sdk/crypto-core.md
+index dbaa3a5..7a08251 100644
+--- a/packages/confidential/docs/sdk/crypto-core.md
++++ b/packages/confidential/docs/sdk/crypto-core.md
+@@ -75,7 +75,7 @@ The requirement is unpredictability and uniform distribution, not confidentialit
+ 
+ ## Domain separators
+ 
+-The seventeen tag values, the layer that absorbs each, and the sponge mode each is confined to are fixed in [Domain Separation Constants](../protocol/domain-separators.md). An implementation MUST hardcode those values and MUST NOT read any tag at a second arity ([Mode exclusivity](../protocol/primitives.md#mode-exclusivity)).
++The seventeen tag values, the layer that absorbs each, and the sponge mode each is confined to are fixed in [Domain Separation Constants](../protocol/domain-separators.md), as is the byte-string tag of the auditor key proof ([Byte-String Tags](../protocol/domain-separators.md#byte-string-tags)). An implementation MUST hardcode those values and MUST NOT read any tag at a second arity ([Mode exclusivity](../protocol/primitives.md#mode-exclusivity)).
+ 
+ ## Address compression
+ 
+-- 
+2.43.0
+
