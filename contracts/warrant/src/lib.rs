@@ -6,9 +6,11 @@
 //!   a Schnorr proof of knowledge of a_j0, checked here; then its shares,
 //!   encrypted to the other guardians; then confirms. A guardian whose share
 //!   does not verify complains once against that dealer; the dealer answers by
-//!   revealing the share, checked here against its Feldman commitments, and
-//!   the contract blames the dealer (bad share or no answer) or the
-//!   complainer (the share was right). The third confirmation computes
+//!   revealing the share, checked here against its Feldman commitments: a
+//!   bad share or no answer disqualifies the dealer; a matching share closes
+//!   the complaint without blame (the contract cannot see inside the box).
+//!   A guardian silent for DKG_STEP_WINDOW leaves the set of dealers, and two
+//!   confirmations then suffice (dkg_timeout). The last confirmation computes
 //!   K = sum A_j0 and K_i over the dealers not disqualified, on chain.
 //! - Registry, v080 mode: this contract holds `manager` in OpenZeppelin's
 //!   unmodified registry and writes K. Bound mode (registry with the fix for
@@ -185,6 +187,7 @@ fn new_dkg_status(e: &Env, epoch: u32) -> DkgStatus {
         confirmed: Vec::new(e),
         complaints: Vec::new(e),
         disqualified: Vec::new(e),
+        updated_at: now(e),
     }
 }
 
@@ -216,6 +219,47 @@ fn acting_guardian(e: &Env, who: &Address) -> u32 {
         panic_with_error!(e, Error::Suspended);
     }
     i
+}
+
+/// How many of `votes` come from guardians not suspended: a vote cast before
+/// its guardian was suspended no longer decides anything.
+fn counted(e: &Env, votes: &Vec<u32>) -> u32 {
+    let gs = guardians(e);
+    votes.iter().filter(|g| !gs.get(*g - 1).unwrap().suspended).count() as u32
+}
+
+/// X25519 u-coordinates of small order (libsodium's list), compared with the
+/// top bit cleared as X25519 does: a box sealed to one of them has a known
+/// shared secret, or none at all.
+const LOW_ORDER_X25519: [[u8; 32]; 7] = [
+    [0; 32],
+    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    [
+        0xe0, 0xeb, 0x7a, 0x7c, 0x3b, 0x41, 0xb8, 0xae, 0x16, 0x56, 0xe3, 0xfa, 0xf1, 0x9f, 0xc4, 0x6a, 0xda, 0x09, 0x8d, 0xeb, 0x9c, 0x32,
+        0xb1, 0xfd, 0x86, 0x62, 0x05, 0x16, 0x5f, 0x49, 0xb8, 0x00,
+    ],
+    [
+        0x5f, 0x9c, 0x95, 0xbc, 0xa3, 0x50, 0x8c, 0x24, 0xb1, 0xd0, 0xb1, 0x55, 0x9c, 0x83, 0xef, 0x5b, 0x04, 0x44, 0x5c, 0xc4, 0x58, 0x1c,
+        0x8e, 0x86, 0xd8, 0x22, 0x4e, 0xdd, 0xd0, 0x9f, 0x11, 0x57,
+    ],
+    [
+        0xec, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+        0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f,
+    ],
+    [
+        0xed, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+        0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f,
+    ],
+    [
+        0xee, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+        0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f,
+    ],
+];
+
+fn low_order_x25519(key: &BytesN<32>) -> bool {
+    let mut b = key.to_array();
+    b[31] &= 0x7f;
+    LOW_ORDER_X25519.contains(&b)
 }
 
 fn suspend(e: &Env, guardian: u32, warrant: u32) {
@@ -339,15 +383,65 @@ fn decide_complaint(e: &Env, st: &mut DkgStatus, idx: u32, outcome: ComplaintOut
     cp.share = share.clone();
     st.complaints.set(idx, cp.clone());
     DkgBlame { epoch: st.epoch, by: cp.by, against: cp.against, outcome, share }.publish(e);
-    if outcome == ComplaintOutcome::DealerFault && !st.disqualified.contains(cp.against) {
-        st.disqualified.push_back(cp.against);
-        // A share confirmed over the old dealer set is void: everyone confirms again.
-        st.confirmed = Vec::new(e);
-        if GUARDIANS - st.disqualified.len() < THRESHOLD {
-            st.phase = DkgPhase::Failed;
-            let next = st.epoch + 1;
-            DkgFailed { epoch: st.epoch, disqualified: st.disqualified.clone(), next_epoch: next }.publish(e);
-            start_epoch(e, next);
+    if outcome == ComplaintOutcome::DealerFault {
+        disqualify(e, st, cp.against);
+    }
+}
+
+/// Takes dealer `j` out of the key of this epoch. A share confirmed over the
+/// old dealer set is void, so everyone confirms again; with fewer than two
+/// dealers left the epoch fails and the next starts.
+fn disqualify(e: &Env, st: &mut DkgStatus, j: u32) {
+    if st.phase != DkgPhase::Collecting || st.disqualified.contains(j) {
+        return;
+    }
+    st.disqualified.push_back(j);
+    st.confirmed = Vec::new(e);
+    if GUARDIANS - st.disqualified.len() < THRESHOLD {
+        st.phase = DkgPhase::Failed;
+        let next = st.epoch + 1;
+        DkgFailed { epoch: st.epoch, disqualified: st.disqualified.clone(), next_epoch: next }.publish(e);
+        start_epoch(e, next);
+    }
+}
+
+/// Saves the status of a DKG epoch and records the time of this change.
+fn save_dkg(e: &Env, st: &mut DkgStatus) {
+    st.updated_at = now(e);
+    pset(e, &DataKey::Dkg(st.epoch), st);
+}
+
+/// Guardians not disqualified and not in `done`.
+fn missing(e: &Env, st: &DkgStatus, done: &Vec<u32>) -> Vec<u32> {
+    let mut out = Vec::new(e);
+    for j in 1..=GUARDIANS {
+        if !st.disqualified.contains(j) && !done.contains(j) {
+            out.push_back(j);
+        }
+    }
+    out
+}
+
+/// K and K_i over the dealers not disqualified; in v080 mode K goes to the
+/// registry (if the registry refuses, `finalize_key` retries); in bound mode
+/// the first proof-of-possession session opens.
+fn complete_dkg(e: &Env, st: &mut DkgStatus) {
+    let epoch = st.epoch;
+    st.phase = DkgPhase::Confirmed;
+    let gk = compute_group_key(e, epoch, &st.disqualified);
+    iset(e, &DataKey::KeyEpoch, &epoch);
+    if config(e).mode == RegistryMode::Bound {
+        pset(e, &DataKey::GroupKey(epoch), &gk);
+        WarrantContract::open_pop_session(e, epoch, 1, Vec::new(e));
+    } else {
+        match write_key(e, &gk.key, false) {
+            Some(rotated) => {
+                key_written(e, gk, rotated);
+            }
+            None => {
+                KeyPending { epoch, key: gk.key.clone() }.publish(e);
+                pset(e, &DataKey::GroupKey(epoch), &gk);
+            }
         }
     }
 }
@@ -413,7 +507,7 @@ impl WarrantContract {
         }
         let mut stored: Vec<Guardian> = Vec::new(&e);
         for card in guardians.iter() {
-            if card.x25519.to_array() == [0u8; 32] {
+            if low_order_x25519(&card.x25519) {
                 panic_with_error!(&e, Error::BadGuardians);
             }
             for prev in stored.iter() {
@@ -448,6 +542,9 @@ impl WarrantContract {
         if st.posted.contains(j) {
             panic_with_error!(&e, Error::AlreadyPosted);
         }
+        if st.disqualified.contains(j) {
+            panic_with_error!(&e, Error::Disqualified);
+        }
         let c = Curve::new(&e);
         if c.decode(&a0).is_none() || c.decode(&a1).is_none() {
             panic_with_error!(&e, Error::InvalidPoint);
@@ -457,7 +554,7 @@ impl WarrantContract {
         }
         wset(&e, &DataKey::Dealing(epoch, j), &Dealing { a0: a0.clone(), a1: a1.clone(), pok: pok.clone(), shares: Vec::new(&e) });
         st.posted.push_back(j);
-        pset(&e, &DataKey::Dkg(epoch), &st);
+        save_dkg(&e, &mut st);
         bump_instance(&e);
         DkgRound1 { epoch, dealer: j, a0, a1, pok }.publish(&e);
     }
@@ -466,6 +563,9 @@ impl WarrantContract {
     pub fn post_dkg_shares(e: Env, epoch: u32, guardian: Address, shares: Vec<EncryptedShare>) {
         let j = signing_guardian(&e, &guardian);
         let mut st = collecting(&e, epoch);
+        if st.disqualified.contains(j) {
+            panic_with_error!(&e, Error::Disqualified);
+        }
         let mut dealing: Dealing = or_fail(&e, pget(&e, &DataKey::Dealing(epoch, j)), Error::NotPosted);
         if !dealing.shares.is_empty() {
             panic_with_error!(&e, Error::AlreadyPosted);
@@ -489,7 +589,7 @@ impl WarrantContract {
         dealing.shares = shares.clone();
         wset(&e, &DataKey::Dealing(epoch, j), &dealing);
         st.shared.push_back(j);
-        pset(&e, &DataKey::Dkg(epoch), &st);
+        save_dkg(&e, &mut st);
         bump_instance(&e);
         DkgRound2 { epoch, dealer: j, shares }.publish(&e);
     }
@@ -502,11 +602,12 @@ impl WarrantContract {
     /// computes K and K_i; in v080 mode it tries
     /// to write K to the registry (if the registry refuses, for instance
     /// because the `manager` role is not granted yet, `finalize_key` retries);
-    /// in bound mode it opens the first proof-of-possession session.
+    /// in bound mode it opens the first proof-of-possession session. A dealer
+    /// disqualified by `dkg_timeout` before posting both rounds is not waited for.
     pub fn confirm_dkg(e: Env, epoch: u32, guardian: Address) {
         let i = signing_guardian(&e, &guardian);
         let mut st = collecting(&e, epoch);
-        if st.posted.len() < GUARDIANS || st.shared.len() < GUARDIANS {
+        if !missing(&e, &st, &st.posted).is_empty() || !missing(&e, &st, &st.shared).is_empty() {
             panic_with_error!(&e, Error::DkgIncomplete);
         }
         if st.confirmed.contains(i) {
@@ -519,26 +620,10 @@ impl WarrantContract {
         DkgConfirmed { epoch, guardian: i }.publish(&e);
         // Every guardian that is still a qualified dealer must confirm; a
         // disqualified dealer may stay silent (it still holds a share of K).
-        if (1..=GUARDIANS).all(|j| st.disqualified.contains(j) || st.confirmed.contains(j)) {
-            st.phase = DkgPhase::Confirmed;
-            let gk = compute_group_key(&e, epoch, &st.disqualified);
-            iset(&e, &DataKey::KeyEpoch, &epoch);
-            if config(&e).mode == RegistryMode::Bound {
-                pset(&e, &DataKey::GroupKey(epoch), &gk);
-                Self::open_pop_session(&e, epoch, 1, Vec::new(&e));
-            } else {
-                match write_key(&e, &gk.key, false) {
-                    Some(rotated) => {
-                        key_written(&e, gk, rotated);
-                    }
-                    None => {
-                        KeyPending { epoch, key: gk.key.clone() }.publish(&e);
-                        pset(&e, &DataKey::GroupKey(epoch), &gk);
-                    }
-                }
-            }
+        if missing(&e, &st, &st.confirmed).is_empty() {
+            complete_dkg(&e, &mut st);
         }
-        pset(&e, &DataKey::Dkg(epoch), &st);
+        save_dkg(&e, &mut st);
         bump_instance(&e);
     }
 
@@ -564,7 +649,7 @@ impl WarrantContract {
         }
         st.complaints.push_back(Complaint { by, against, filed_at: now(&e), outcome: ComplaintOutcome::Open, share: None });
         touch(&e, &DataKey::Dealing(epoch, against));
-        pset(&e, &DataKey::Dkg(epoch), &st);
+        save_dkg(&e, &mut st);
         bump_instance(&e);
         DkgComplaint { epoch, by, against }.publish(&e);
     }
@@ -572,9 +657,9 @@ impl WarrantContract {
     /// The accused dealer answers a complaint by revealing f_dealer(by) in
     /// clear (32-byte big-endian scalar). The contract checks
     /// share*H == A_0 + by*A_1 against the dealer's round-1 commitments: if it
-    /// holds, the complaint was false (FalseComplaint, the complainer is at
-    /// fault and uses the revealed share); if not, the dealer is at fault
-    /// (DealerFault) and its commitments leave the key.
+    /// holds (ShareRevealed), the complainer uses the revealed share and nobody
+    /// is blamed, since the contract cannot see what the sealed box held; if
+    /// not, the dealer is at fault (DealerFault) and its commitments leave the key.
     pub fn answer_complaint(e: Env, epoch: u32, guardian: Address, by: u32, share: BytesN<32>) {
         let against = signing_guardian(&e, &guardian);
         let mut st = collecting(&e, epoch);
@@ -584,12 +669,12 @@ impl WarrantContract {
         }
         let d: Dealing = or_fail(&e, pget(&e, &DataKey::Dealing(epoch, against)), Error::NotPosted);
         let outcome = if proofs::share_matches(&e, &d.a0, &d.a1, by, &share) {
-            ComplaintOutcome::FalseComplaint
+            ComplaintOutcome::ShareRevealed
         } else {
             ComplaintOutcome::DealerFault
         };
         decide_complaint(&e, &mut st, idx, outcome, Some(share));
-        pset(&e, &DataKey::Dkg(epoch), &st);
+        save_dkg(&e, &mut st);
         bump_instance(&e);
     }
 
@@ -606,8 +691,45 @@ impl WarrantContract {
             panic_with_error!(&e, Error::AnswerWindowOpen);
         }
         decide_complaint(&e, &mut st, idx, ComplaintOutcome::DealerFault, None);
-        pset(&e, &DataKey::Dkg(epoch), &st);
+        save_dkg(&e, &mut st);
         bump_instance(&e);
+    }
+
+    /// Anyone, once the DKG of `epoch` has not changed for DKG_STEP_WINDOW
+    /// seconds and no complaint is open. The guardians that did not take their
+    /// due step leave the set of dealers: first those without round 1, else
+    /// those without round 2. When every dealer posted both rounds, two
+    /// confirmations are enough: the key is made over the dealers still
+    /// qualified, without waiting for the silent one; with fewer than two
+    /// confirmations the guardians that did not confirm leave (and with fewer
+    /// than two dealers left the epoch fails and the next starts). Returns the
+    /// guardians this call disqualified.
+    pub fn dkg_timeout(e: Env, epoch: u32) -> Vec<u32> {
+        let mut st = collecting(&e, epoch);
+        if now(&e) <= st.updated_at.saturating_add(DKG_STEP_WINDOW) {
+            panic_with_error!(&e, Error::DkgActive);
+        }
+        if st.complaints.iter().any(|c| c.outcome == ComplaintOutcome::Open) {
+            panic_with_error!(&e, Error::ComplaintOpen);
+        }
+        let mut silent = missing(&e, &st, &st.posted);
+        if silent.is_empty() {
+            silent = missing(&e, &st, &st.shared);
+        }
+        if silent.is_empty() {
+            if st.confirmed.len() >= THRESHOLD {
+                complete_dkg(&e, &mut st);
+            } else {
+                silent = missing(&e, &st, &st.confirmed);
+            }
+        }
+        for j in silent.iter() {
+            disqualify(&e, &mut st, j);
+        }
+        DkgTimeout { epoch, silent: silent.clone(), key_made: st.phase == DkgPhase::Confirmed }.publish(&e);
+        save_dkg(&e, &mut st);
+        bump_instance(&e);
+        silent
     }
 
     /// Anyone: writes the confirmed key of `epoch` to the registry when the
@@ -677,6 +799,8 @@ impl WarrantContract {
             ps.signers = Vec::from_array(&e, [set[0].0, set[1].0]);
             ps.r = Some(r.clone());
             ps.c = Some(ch.clone());
+            // The signers' time to answer counts from here.
+            ps.opened_at = now(&e);
             PopChallenge { epoch, session: ps.session, signers: ps.signers.clone(), r, c: ch }.publish(&e);
         }
         wset(&e, &DataKey::Pop(epoch), &ps);
@@ -752,13 +876,25 @@ impl WarrantContract {
     }
 
     /// Anyone: a session nobody finished within POP_SESSION_TIMEOUT seconds
-    /// restarts with fresh nonces (no blame: silence cannot be proven).
+    /// (from its opening, or from the moment its signer set was fixed)
+    /// restarts with fresh nonces. A signer that stayed silent while the other
+    /// signer answered on chain is blamed and sits out the rest of the epoch;
+    /// when neither answered nobody is blamed (that looks the same as an outage).
     pub fn pop_restart(e: Env, epoch: u32) {
         let ps = Self::pop_open(&e, epoch);
         if now(&e) <= ps.opened_at.saturating_add(POP_SESSION_TIMEOUT) {
             panic_with_error!(&e, Error::PopSessionActive);
         }
-        Self::open_pop_session(&e, epoch, ps.session + 1, ps.blamed);
+        let mut blamed = ps.blamed.clone();
+        if !ps.responses.is_empty() {
+            for g in ps.signers.iter() {
+                if !ps.responses.iter().any(|r| r.guardian == g) && !blamed.contains(g) {
+                    blamed.push_back(g);
+                    PopSilent { epoch, session: ps.session, guardian: g }.publish(&e);
+                }
+            }
+        }
+        Self::open_pop_session(&e, epoch, ps.session + 1, blamed);
         bump_instance(&e);
     }
 
@@ -775,7 +911,8 @@ impl WarrantContract {
     // -------------------------------------------------------------- authorities
 
     /// An authority registers its Grumpkin key A = a*H with a proof of
-    /// possession over `proofs::authority_ctx(authority)`, checked here.
+    /// possession over `proofs::authority_ctx(authority)`, checked here, and an
+    /// X25519 key of large order for the sealed scope and bundles.
     pub fn propose_authority(e: Env, authority: Address, key: BytesN<64>, pop: BytesN<48>, x25519: BytesN<32>, label_hash: BytesN<32>) {
         authority.require_auth();
         let k = DataKey::Authority(authority.clone());
@@ -784,6 +921,9 @@ impl WarrantContract {
         }
         if Curve::new(&e).decode(&key).is_none() {
             panic_with_error!(&e, Error::InvalidPoint);
+        }
+        if low_order_x25519(&x25519) {
+            panic_with_error!(&e, Error::BadX25519);
         }
         if !proofs::verify_schnorr(&e, AUTHORITY_POP_DOMAIN, &key, &proofs::authority_ctx(&e, &authority), &pop) {
             panic_with_error!(&e, Error::BadProof);
@@ -800,7 +940,8 @@ impl WarrantContract {
         AuthorityProposed { authority, key, x25519, label_hash }.publish(&e);
     }
 
-    /// A guardian endorses an authority; two endorsements make it active.
+    /// A guardian endorses an authority; two endorsements from guardians not
+    /// suspended make it active.
     pub fn approve_authority(e: Env, guardian: Address, authority: Address) {
         let i = acting_guardian(&e, &guardian);
         let mut a = load_authority(&e, &authority);
@@ -812,7 +953,7 @@ impl WarrantContract {
         }
         a.approvals.push_back(i);
         AuthorityApproval { authority: authority.clone(), guardian: i }.publish(&e);
-        if a.approvals.len() >= THRESHOLD {
+        if counted(&e, &a.approvals) >= THRESHOLD {
             a.state = AuthorityState::Active;
             AuthorityActive { authority: authority.clone(), approvers: a.approvals.clone() }.publish(&e);
         }
@@ -881,7 +1022,9 @@ impl WarrantContract {
     }
 
     /// A guardian approves. It must have endorsed the authority, unless the
-    /// authority is already active. Two approvals approve the warrant.
+    /// authority is already active. Two approvals from guardians not suspended
+    /// approve the warrant (an approval cast before its guardian was suspended
+    /// no longer counts).
     pub fn approve(e: Env, id: u32, guardian: Address) {
         let i = acting_guardian(&e, &guardian);
         let mut w = Self::open_for_votes(&e, id, i);
@@ -892,7 +1035,7 @@ impl WarrantContract {
         w.approvals.push_back(i);
         touch(&e, &DataKey::Envelope(id));
         WarrantVote { id, guardian: i, approve: true }.publish(&e);
-        if w.approvals.len() >= THRESHOLD {
+        if counted(&e, &w.approvals) >= THRESHOLD {
             w.decision = Decision::Approved;
             WarrantApproved { id, approvers: w.approvals.clone() }.publish(&e);
         }
@@ -900,13 +1043,13 @@ impl WarrantContract {
         bump_instance(&e);
     }
 
-    /// A guardian refuses. Two refusals close the warrant.
+    /// A guardian refuses. Two refusals from guardians not suspended close the warrant.
     pub fn reject(e: Env, id: u32, guardian: Address) {
         let i = acting_guardian(&e, &guardian);
         let mut w = Self::open_for_votes(&e, id, i);
         w.rejections.push_back(i);
         WarrantVote { id, guardian: i, approve: false }.publish(&e);
-        if w.rejections.len() >= THRESHOLD {
+        if counted(&e, &w.rejections) >= THRESHOLD {
             w.decision = Decision::Rejected;
             WarrantRejected { id, rejecters: w.rejections.clone() }.publish(&e);
         }

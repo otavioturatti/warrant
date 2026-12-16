@@ -42,8 +42,8 @@ pub struct DkgComplaint {
 }
 
 /// A complaint was decided: the dealer revealed a share that matches its
-/// commitments (FalseComplaint, share public) or did not (DealerFault), or did
-/// not answer in time (DealerFault, no share).
+/// commitments (ShareRevealed, share public, nobody blamed) or did not
+/// (DealerFault), or did not answer in time (DealerFault, no share).
 #[contractevent(topics = ["dkg_blame"])]
 pub struct DkgBlame {
     #[topic]
@@ -52,6 +52,17 @@ pub struct DkgBlame {
     pub against: u32,
     pub outcome: ComplaintOutcome,
     pub share: Option<soroban_sdk::BytesN<32>>,
+}
+
+/// dkg_timeout: the DKG stood still for DKG_STEP_WINDOW seconds. `silent` left
+/// the set of dealers; `key_made` says the key was made with the confirmations
+/// at hand.
+#[contractevent(topics = ["dkg_timeout"])]
+pub struct DkgTimeout {
+    #[topic]
+    pub epoch: u32,
+    pub silent: Vec<u32>,
+    pub key_made: bool,
 }
 
 /// Fewer than two dealers remain qualified: the epoch fails and the next starts.
@@ -270,6 +281,15 @@ pub struct PopFault {
     pub session: u32,
     pub guardian: u32,
     pub s: BytesN<32>,
+}
+
+/// pop_restart: a signer stayed silent while the other signer answered; it is blamed.
+#[contractevent(topics = ["pop_silent"])]
+pub struct PopSilent {
+    #[topic]
+    pub epoch: u32,
+    pub session: u32,
+    pub guardian: u32,
 }
 
 /// The aggregated proof (c, s) verified against K and R.
