@@ -176,7 +176,7 @@ async function cmdInit(label: string | undefined, lang: Lang): Promise<void> {
 }
 
 /** One aligned "label: value" line of status or review. */
-const row = (label: string, value: string, width = 15) => say(`  ${`${label}:`.padEnd(width)}${value}`);
+const row = (label: string, value: string, width = 15) => say(`  ${`${label}:`.padEnd(Math.max(width, label.length + 2))}${value}`);
 
 function printStatusHeader(s: Session, lang: Lang): void {
   const pt = lang === "pt";

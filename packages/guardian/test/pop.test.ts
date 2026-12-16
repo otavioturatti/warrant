@@ -239,7 +239,7 @@ test("the proof of possession speaks the run's language, and the phrases the gui
     }
   }
   assert.match(render("pt", { kind: "pop-acted", step: "commit", session: 1, link: "L", silent: [] }), /^Prova de posse da chave, rodada 1/);
-  assert.match(render("pt", { kind: "pop-blamed", session: 1 }), /continua valendo/);
+  assert.match(render("pt", { kind: "pop-blamed" }), /continua valendo/);
 });
 
 test("in V080 mode nothing of the proof runs (the registry takes K at the third confirmation)", async () => {

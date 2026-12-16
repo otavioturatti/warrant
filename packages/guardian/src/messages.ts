@@ -19,7 +19,7 @@ export type GuardianEvent =
   | { kind: "dkg-waiting"; step: DkgStep }
   | { kind: "dkg-done"; key: string; link: string }
   | { kind: "pop-acted"; step: PopStepName; session: number; link: string; silent: number[] }
-  | { kind: "pop-blamed"; session: number }
+  | { kind: "pop-blamed" }
   | { kind: "key-pending" }
   | { kind: "authority-endorsed"; id: number; link: string }
   | { kind: "voted"; id: number; approve: boolean; link: string }
@@ -120,8 +120,8 @@ export function render(lang: Lang, ev: GuardianEvent, contact: string | null = n
         : `Proof of possession session ${ev.session} stood still for more than an hour: a new session is open.${ev.silent.length ? ` Guardian ${ev.silent.join(" and ")} committed and did not answer, and sits out this proof.` : ""}\n  ${ev.link}`;
     case "pop-blamed":
       return pt
-        ? `O contrato deixou você de fora desta prova de posse (resposta errada, ou silêncio depois do compromisso, na sessão ${ev.session}). Os outros dois guardiões a terminam; a sua parte da chave continua valendo para as ordens.`
-        : `The contract left you out of this proof of possession (a wrong response, or silence after your commitment, in session ${ev.session}). The other two guardians finish it; your share still counts for warrants.`;
+        ? "O contrato deixou você de fora desta prova de posse (uma resposta errada, ou silêncio depois do seu compromisso). Os outros dois guardiões a terminam; a sua parte da chave continua valendo para as ordens."
+        : "The contract left you out of this proof of possession (a wrong response, or silence after your commitment). The other two guardians finish it; your share still counts for warrants.";
     case "key-pending":
       return pt
         ? `Prova de posse completa, mas o registro de auditores ainda não aceitou a chave. Avise ${contactFor(lang, contact)}: falta vincular este contrato ao auditor no registro (bind_auditor) e rodar npm run operator -- finalize-key.`

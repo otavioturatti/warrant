@@ -383,7 +383,7 @@ export async function runDkg(ctx: GuardianContext, o: RunOptions): Promise<"done
           continue;
         }
         if (p.kind === "waiting" || p.kind === "blamed") {
-          if (p.kind === "blamed" && !blamedTold) o.emit({ kind: "pop-blamed", session: p.session });
+          if (p.kind === "blamed" && !blamedTold) o.emit({ kind: "pop-blamed" });
           if (p.kind === "blamed") blamedTold = true;
           const step = p.kind === "waiting" ? p.step : "pop2";
           if (lastWait !== step) o.emit({ kind: "dkg-waiting", step });
@@ -392,8 +392,8 @@ export async function runDkg(ctx: GuardianContext, o: RunOptions): Promise<"done
           await sleep(POLL_SECONDS);
           continue;
         }
-        if (p.blamedBefore && !blamedTold && loadTold(ctx.home, ctx.chain.contractId).groupKey !== r.key) {
-          o.emit({ kind: "pop-blamed", session: p.blamedBefore });
+        if (p.leftOut && !blamedTold && loadTold(ctx.home, ctx.chain.contractId).groupKey !== r.key) {
+          o.emit({ kind: "pop-blamed" });
           blamedTold = true;
         }
         if (!p.inRegistry) o.emit({ kind: "key-pending" });
@@ -422,8 +422,8 @@ export type PopOutcome =
   | { kind: "waiting"; step: "pop1" | "pop2"; session: number }
   /** The contract left this guardian out of the current proof (a wrong partial, or silence after committing). */
   | { kind: "blamed"; session: number }
-  /** The proof exists; `blamedBefore` is the session in which this guardian was left out, if it was. */
-  | { kind: "done"; inRegistry: boolean; blamedBefore: number | null };
+  /** The proof exists; `leftOut` when the contract left this guardian out of it. */
+  | { kind: "done"; inRegistry: boolean; leftOut: boolean };
 
 const popCtx = (ctx: GuardianContext, epoch: number, session: number, key: Uint8Array): PopSessionContext => ({
   instance: ctx.instanceBytes,
@@ -453,10 +453,10 @@ export async function popStep(ctx: GuardianContext): Promise<PopOutcome> {
   if (!gk) throw new Error("the DKG is confirmed but the contract has no group key");
   const epoch = gk.epoch;
   const ps = await chain.popState(epoch);
-  const blamedBefore = ps && ps.blamed.includes(me) ? ps.session : null;
+  const leftOut = ps !== null && ps.blamed.includes(me);
   if (await chain.popProof(epoch)) {
     deletePopNonces(home, contract, epoch);
-    return { kind: "done", inRegistry: gk.inRegistry, blamedBefore };
+    return { kind: "done", inRegistry: gk.inRegistry, leftOut };
   }
   if (!ps) return { kind: "waiting", step: "pop1", session: 0 };
   const restart = async (): Promise<PopOutcome | null> => {
