@@ -240,8 +240,14 @@ whole 7-day window and kept the demo token's 15 events and 3 transfers. Earlier 
 4 min 57 s, 4 min 43 s and 4 min 32 s, and `--full` 6 min 07 s and 6 min 14 s.
 In the default demo the key ceremony takes about 1 min 20 s and the countdown
 to the notice date plus its grace about 50 s; in `--full`, the countdown to
-the moved notice date takes about 2 min 10 s. Windows and macOS were not tried
-for these commands yet.
+the moved notice date takes about 2 min 10 s. On Windows 11 (Node 22.17, npm
+11.6, a 10-core laptop), in Windows PowerShell 5.1 with `npm.cmd` and in Git
+Bash, the same day: `npm ci` 26 s, `npm run typecheck` 43 s, `npm test` 2 min
+03 s (214 pass; the 2 tests of Unix file modes are skipped there),
+`npm run doctor` 7 s, `npm run demo` 5 min 06 s,
+`npm run demo -- --offline` 25 s and `npm run verify` 14 s; three guardians in
+three folders also ran the commands of the guardian guides, in Portuguese, from
+`init` to `trail published` on a test instance. macOS was not tried.
 
 What `npm run demo` does, in ten numbered steps with a stellar.expert link for
 every transaction: fund fresh accounts; deploy the auditor registry and the
