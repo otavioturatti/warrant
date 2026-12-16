@@ -1,6 +1,6 @@
 /**
  * Limits of the judge's tools, as tests: testnet hosts only (mainnet read in
- * check-mainnet alone, and it never signs), no secret printed, no share
+ * check-mainnet and costs alone, and they never sign), no secret printed, no share
  * arithmetic outside the dishonest demo guardian, secrets written mode 600.
  */
 
@@ -28,7 +28,8 @@ after(() => {
 });
 
 const SRC = "packages/tools/src";
-const MAINNET_READER = `${SRC}/check-mainnet.ts`;
+/** The only tools that talk to the mainnet: they read and simulate, and never sign or send. */
+const MAINNET_READERS = [`${SRC}/check-mainnet.ts`, `${SRC}/costs-cli.ts`];
 const MAINNET_HOSTS = ["mainnet.sorobanrpc.com", "horizon.stellar.org"];
 
 function files(dir: string): string[] {
@@ -43,28 +44,24 @@ function files(dir: string): string[] {
 
 const text = (f: string) => readFileSync(join(REPO_ROOT, f), "utf8");
 
-test("tools: URLs are testnet hosts and explorer links; mainnet hosts only in check-mainnet", () => {
+test("tools: URLs are testnet hosts and explorer links; mainnet hosts only in check-mainnet and costs", () => {
   const allowed = new Set([...FETCH_HOSTS, ...LINK_HOSTS]);
   for (const f of files(SRC)) {
     for (const m of text(f).matchAll(/https?:\/\/([a-zA-Z0-9.-]+)/g)) {
-      const ok = allowed.has(m[1]!) || (f === MAINNET_READER && MAINNET_HOSTS.includes(m[1]!));
+      const ok = allowed.has(m[1]!) || (MAINNET_READERS.includes(f) && MAINNET_HOSTS.includes(m[1]!));
       assert.ok(ok, `${f} mentions ${m[1]}`);
     }
   }
 });
 
-test("tools: the mainnet passphrase appears only in check-mainnet, which never signs or sends", () => {
+test("tools: the mainnet passphrase appears only in check-mainnet and costs, which never sign or send", () => {
   for (const f of files(SRC)) {
-    if (text(f).includes("Public Global Stellar Network")) assert.equal(f, MAINNET_READER, f);
+    if (text(f).includes("Public Global Stellar Network")) assert.ok(MAINNET_READERS.includes(f), f);
   }
-  const src = (() => {
-    try {
-      return text(MAINNET_READER);
-    } catch {
-      return "";
-    }
-  })();
-  for (const bad of [/\.sign\(/, /sendTransaction/, /submitOp/, /invokeContract/, /Keypair\.fromSecret/, /fundWithFriendbot/]) assert.doesNotMatch(src, bad, `check-mainnet uses ${bad}`);
+  for (const reader of MAINNET_READERS) {
+    const src = text(reader);
+    for (const bad of [/\.sign\(/, /sendTransaction/, /submitOp/, /invokeContract/, /Keypair/, /fundWithFriendbot/]) assert.doesNotMatch(src, bad, `${reader} uses ${bad}`);
+  }
 });
 
 test("tools: no line that prints also touches a secret", () => {
