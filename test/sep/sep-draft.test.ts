@@ -131,14 +131,27 @@ function functions(src: string, re: RegExp): Map<string, Fn> {
 const SEP_FN = /\bfn\s+(\w+)\s*\(([^)]*)\)\s*(?:->\s*([^;{]+?))?\s*;/g;
 const RUST_PUB_FN = /pub fn\s+(\w+)\s*\(([^)]*)\)\s*(?:->\s*([^{]+?))?\s*\{/g;
 
-/** The `#[contractimpl]` block of lib.rs: the contract's exported functions. */
+/**
+ * The `#[contractimpl]` blocks of the contract crate (lib.rs and the modules
+ * dkg.rs, pop.rs, warrants.rs, trail.rs): the contract's exported functions.
+ * Each block ends at the first closing brace at the start of a line.
+ */
 function contractImpl(): string {
-  const src = read("contracts/warrant/src/lib.rs");
-  const start = src.indexOf("#[contractimpl]\nimpl WarrantContract {");
-  // The block ends where the next, private `impl WarrantContract` begins.
-  const end = src.indexOf("\nimpl WarrantContract {", start + "#[contractimpl]".length + 1);
-  assert.ok(start >= 0 && end > start, "lib.rs: cannot find the #[contractimpl] block");
-  return src.slice(start, end);
+  const files = execFileSync("git", ["ls-files", "contracts/warrant/src/*.rs", ":(exclude)contracts/warrant/src/test"], { cwd: ROOT, encoding: "utf8" })
+    .split("\n")
+    .filter((f) => f && exists(f));
+  const head = "#[contractimpl]\nimpl WarrantContract {";
+  const blocks: string[] = [];
+  for (const f of files) {
+    const src = read(f);
+    for (let at = src.indexOf(head); at >= 0; at = src.indexOf(head, at + 1)) {
+      const end = src.indexOf("\n}\n", at);
+      assert.ok(end > at, `${f}: a #[contractimpl] block does not close`);
+      blocks.push(src.slice(at, end));
+    }
+  }
+  assert.ok(blocks.length >= 5, `found ${blocks.length} #[contractimpl] blocks in contracts/warrant/src`);
+  return blocks.join("\n");
 }
 
 type Event = { name: string; topics: string[]; data: string[] };
