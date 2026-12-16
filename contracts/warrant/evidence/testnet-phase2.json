@@ -1,0 +1,471 @@
+{
+  "run": "2026-12-16T0112",
+  "network": "testnet",
+  "note": "Test instance of phase 2, not the reference. Scope transfers are synthetic (not on chain); the contract does not read the token.",
+  "contract": "CCZYXO4H2QNSSOHCOZ3PMCNP7HUJ7QAJMSE5PNGSZSFZGNJVCAINVVJC",
+  "deployTx": "08f3027483f099e4038f9dda607bb3ee05ce177069d541a95d6e121e7fb01df7",
+  "wasmSha256": "cde12b2eacc37868ae4a33d21f728cc993bb83625f572735e1415f41efe62623",
+  "registry": "CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU",
+  "auditorId": 13,
+  "profile": {
+    "name": "transparency",
+    "minNotice": 60,
+    "maxNotice": 7776000,
+    "maxExtension": 2592000,
+    "grace": 60,
+    "sunset": "Forbidden",
+    "publicTrail": true
+  },
+  "guardians": [
+    {
+      "index": 1,
+      "address": "GDWXJHHU5HXLWPJ2N5LEGLJL6IPDW5U2VNNTGCMA23HZQGSWMMYIKHOP"
+    },
+    {
+      "index": 2,
+      "address": "GCWWQEWHXO5YHIDD4ZD6X2DR6V6ZNGB4EDGZ5GNUL7X3IVIG67JSUBXX"
+    },
+    {
+      "index": 3,
+      "address": "GCAS52K6HPBR3WQHMDRDEEB4HPLBTMYJFCTYO5EW74NXTGVHU7BFDJT2"
+    }
+  ],
+  "dkg": {
+    "epoch1": {
+      "phase": "Failed",
+      "complaints": [
+        {
+          "by": 1,
+          "against": 3
+        }
+      ]
+    },
+    "epoch2": {
+      "groupKey": "2a17eb1df869d01a3d7221422c21e66fe7c123db98e4ab80a18e882034816bc108855766c50214bf5c30170bacaeabe822c0197c33f1ef7058197eac8885b58c",
+      "pendingUntilFinalizeKey": true
+    }
+  },
+  "warrants": {
+    "1": {
+      "state": "Published",
+      "extensions": [
+        {
+          "previousNoticeAt": 1797383983,
+          "newNoticeAt": 1797384223,
+          "approvers": [
+            1,
+            3
+          ],
+          "orderHash": "93598d2f07218c7fa7466a0441bd1c60af4dce72431cc10c470a0999974cc076"
+        }
+      ],
+      "violations": [
+        {
+          "guardian": 2,
+          "kind": "OutOfScope",
+          "slot": 1
+        },
+        {
+          "guardian": 2,
+          "kind": "BadProof",
+          "slot": 0
+        }
+      ]
+    },
+    "2": {
+      "state": "Rejected"
+    },
+    "3": {
+      "state": "Late",
+      "lateFlaggedAt": 1797383933
+    }
+  },
+  "costs": {
+    "challengeItem": [
+      {
+        "what": "challenge_item 1 guardian 1 item 0 (valid proof)",
+        "instructions": 255167287,
+        "feeCharged": "79470"
+      },
+      {
+        "what": "challenge_item guardian 2 item 0: BadProof recorded, guardian suspended, 248037898 instructions",
+        "instructions": 248037898,
+        "feeCharged": "2467623"
+      }
+    ],
+    "extension": [
+      {
+        "what": "Extension vote for warrant 1 recorded; waiting for other guardians (a second vote applies it).",
+        "instructions": 1370686,
+        "feeCharged": "1317594"
+      },
+      {
+        "what": "extension applied: notice date moved to 2026-12-16 01:23:43 UTC (warrant 1).",
+        "instructions": 1691811,
+        "feeCharged": "3351483"
+      }
+    ],
+    "publish": [
+      {
+        "what": "reveal_scope 1",
+        "instructions": 1362794,
+        "feeCharged": "4305120"
+      },
+      {
+        "what": "publish_delivery 1 guardian 1",
+        "instructions": 1789884,
+        "feeCharged": "6016879"
+      },
+      {
+        "what": "publish_delivery 1 guardian 2",
+        "instructions": 2281691,
+        "feeCharged": "14304667"
+      }
+    ],
+    "dkg": [
+      {
+        "what": "post_dkg epoch 1 (dealing written by the test)",
+        "instructions": 131819761,
+        "feeCharged": "3860909"
+      },
+      {
+        "what": "post_dkg_shares epoch 1 (wrong share for guardian 1)",
+        "instructions": 1375372,
+        "feeCharged": "3107906"
+      },
+      {
+        "what": "The share from guardian 3 does not verify. Complaint recorded; the DKG starts again.",
+        "instructions": 1353177,
+        "feeCharged": "3425201"
+      },
+      {
+        "what": "group key of epoch 2 written to the registry (auditor id 13)",
+        "instructions": 2357326,
+        "feeCharged": "750595"
+      }
+    ]
+  },
+  "refusedInSimulation": [
+    {
+      "what": "open_warrant with a sunset (profile Forbidden)",
+      "error": "open_warrant: contract error 23 (BadTimes)"
+    }
+  ],
+  "transactions": [
+    {
+      "who": "operator",
+      "what": "uploaded: https://stellar.expert/explorer/testnet/tx/a5ffcd1301d7beaf1a9c4492045acbf4fe037e0cb09048dd3fe1e2017ce7f45b",
+      "hash": "a5ffcd1301d7beaf1a9c4492045acbf4fe037e0cb09048dd3fe1e2017ce7f45b",
+      "instructions": 54134453,
+      "feeCharged": "148774834"
+    },
+    {
+      "who": "operator",
+      "what": "deployed CCZYXO4H2QNSSOHCOZ3PMCNP7HUJ7QAJMSE5PNGSZSFZGNJVCAINVVJC",
+      "hash": "08f3027483f099e4038f9dda607bb3ee05ce177069d541a95d6e121e7fb01df7",
+      "instructions": 1903404,
+      "feeCharged": "493284099"
+    },
+    {
+      "who": "g3",
+      "what": "post_dkg epoch 1 (dealing written by the test)",
+      "hash": "fee111156dcd9601f6b068fb516dba6513a69d4582a4ffb9087cb3045e8734db",
+      "instructions": 131819761,
+      "feeCharged": "3860909"
+    },
+    {
+      "who": "g3",
+      "what": "post_dkg_shares epoch 1 (wrong share for guardian 1)",
+      "hash": "67b0499ab0a2793f07c6e04c6017023c44894b7c8e5d9c543979e619df9d91ed",
+      "instructions": 1375372,
+      "feeCharged": "3107906"
+    },
+    {
+      "who": "g1",
+      "what": "DKG round 1 posted: commitments and proof of knowledge.",
+      "hash": "9c78b1f70a955146689bafb5597b21ab179952f360982c5aec32dbffcc09f797",
+      "instructions": 125878665,
+      "feeCharged": "3859136"
+    },
+    {
+      "who": "g2",
+      "what": "DKG round 1 posted: commitments and proof of knowledge.",
+      "hash": "69ca560940f740828dbd7598c068a49e5aec7713eb7554261efaa3d8ddf9a058",
+      "instructions": 127769245,
+      "feeCharged": "3859706"
+    },
+    {
+      "who": "g2",
+      "what": "DKG round 2 posted: sealed shares for the other two guardians.",
+      "hash": "4e6cf2526b004f5d8a2873906197f25d3ef7af166cad5a02702bce2f708bc909",
+      "instructions": 1368835,
+      "feeCharged": "3107915"
+    },
+    {
+      "who": "g1",
+      "what": "DKG round 2 posted: sealed shares for the other two guardians.",
+      "hash": "6f530c4dc0c1ab9698590a9b0ab9e45e6e3098d9f50495abe95f489b598001c1",
+      "instructions": 1362277,
+      "feeCharged": "3107922"
+    },
+    {
+      "who": "g1",
+      "what": "The share from guardian 3 does not verify. Complaint recorded; the DKG starts again.",
+      "hash": "7abc484ab4f3588baab147e1ec408dcbf743715d33f22ede991af0f2e4c4015f",
+      "instructions": 1353177,
+      "feeCharged": "3425201"
+    },
+    {
+      "who": "g1",
+      "what": "DKG round 1 posted: commitments and proof of knowledge.",
+      "hash": "2eace397e48b40a79e080f3120968e10d30d6b2edd25a2a7adc0296ac698af30",
+      "instructions": 130742952,
+      "feeCharged": "3860586"
+    },
+    {
+      "who": "g3",
+      "what": "DKG round 1 posted: commitments and proof of knowledge.",
+      "hash": "f0f4e6bdd6967aee58e66b03471ff7ee9a2036cd52a7f75162482e6f1603a1b9",
+      "instructions": 126241154,
+      "feeCharged": "3859240"
+    },
+    {
+      "who": "g2",
+      "what": "DKG round 1 posted: commitments and proof of knowledge.",
+      "hash": "217af2bf231a81b387ce30e1bf02e13481fd7e32729c8ed5dacbc87dd41fa6f9",
+      "instructions": 127354501,
+      "feeCharged": "3859578"
+    },
+    {
+      "who": "g2",
+      "what": "DKG round 2 posted: sealed shares for the other two guardians.",
+      "hash": "4074ebc4d01848dba066b60190818da819dda43b9f3c8cb8c61517b66139ac4d",
+      "instructions": 1368034,
+      "feeCharged": "3107912"
+    },
+    {
+      "who": "g3",
+      "what": "DKG round 2 posted: sealed shares for the other two guardians.",
+      "hash": "46f8d28016d8441eb2ace2abc62bab674f1555e2c71a7de3a7cff3ab77bf6c57",
+      "instructions": 1379344,
+      "feeCharged": "3107920"
+    },
+    {
+      "who": "g1",
+      "what": "DKG round 2 posted: sealed shares for the other two guardians.",
+      "hash": "56ee70ed196e4312715ea3a319b9d8ad1d50d87eb292d7aa31da9647edde539f",
+      "instructions": 1362277,
+      "feeCharged": "3107923"
+    },
+    {
+      "who": "g1",
+      "what": "Shares received, checked against the commitments, and confirmed.",
+      "hash": "3bcf0ff01a54ecf6e564dfb75c6d7280ddddf53b1ae49070dcd14616d98e5f9a",
+      "instructions": 1121411,
+      "feeCharged": "84688"
+    },
+    {
+      "who": "g3",
+      "what": "Shares received, checked against the commitments, and confirmed.",
+      "hash": "f6950b920493a14909fd44de02aa7ddf5a543b4e013f6bbed97809d881442165",
+      "instructions": 1139361,
+      "feeCharged": "84696"
+    },
+    {
+      "who": "g2",
+      "what": "Shares received, checked against the commitments, and confirmed.",
+      "hash": "5023454a6f14d7a5a296cb089c5a9dda42c06d42c6887ad3713dd30bc96554c9",
+      "instructions": 6401520,
+      "feeCharged": "5239032"
+    },
+    {
+      "who": "registry admin",
+      "what": "grant_role(manager) to the Warrant contract, after the DKG",
+      "hash": "8464ee82a9139a54c34e0b97cf9bbb72191ee15f8eab198a3a32eb8c1488fb22",
+      "instructions": 866672,
+      "feeCharged": "141653"
+    },
+    {
+      "who": "operator",
+      "what": "group key of epoch 2 written to the registry (auditor id 13)",
+      "hash": "5584eca3654cf318646ada863d3e9c1547f09d5cf8829b8d5fce9d9130cf917b",
+      "instructions": 2357326,
+      "feeCharged": "750595"
+    },
+    {
+      "who": "authority",
+      "what": "propose_authority: proof of possession checked on chain",
+      "hash": "f48e88a349506e9f21852383de4204a6ead944f5a84e5535a92c9e81759b7eeb",
+      "instructions": 132330118,
+      "feeCharged": "4218929"
+    },
+    {
+      "who": "authority",
+      "what": "open_warrant 1",
+      "hash": "fa0606c1b020a739de398e4539adedc54697a62e04aecad3ce6def4cf596ceb6",
+      "instructions": 1648590,
+      "feeCharged": "20483677"
+    },
+    {
+      "who": "g1",
+      "what": "Authority of warrant 1 endorsed (its first warrant).",
+      "hash": "ba2f238b21d895607876f7d52e60d1a6144893df2a0cfb6881dc9523cd364581",
+      "instructions": 1124160,
+      "feeCharged": "85210"
+    },
+    {
+      "who": "g1",
+      "what": "Approval of warrant 1 recorded.",
+      "hash": "b44494257743af0e64a9df1a46532d04cd2f5f1aff25b17b51c849710a2a7996",
+      "instructions": 1279509,
+      "feeCharged": "85303"
+    },
+    {
+      "who": "g2",
+      "what": "approve_authority",
+      "hash": "8bfd5a8f3cdedb04f09275fb82be13569cc8b06b48fc30a7ab983993bae3ed23",
+      "instructions": 1154905,
+      "feeCharged": "85660"
+    },
+    {
+      "who": "g2",
+      "what": "approve 1",
+      "hash": "0d077385071fbc1989bb0e1e379301707f9895d37930ac1bc580de24785c7fa4",
+      "instructions": 1309617,
+      "feeCharged": "85667"
+    },
+    {
+      "who": "g1",
+      "what": "delivery recorded: warrant 1",
+      "hash": "ead82b3d8625fb57f5ad417b7130618543fd86795996141e54225fa297b28232",
+      "instructions": 1500920,
+      "feeCharged": "30860724"
+    },
+    {
+      "who": "g2",
+      "what": "deliver 1 (item 0: V moved by H; item 1: a transfer outside the scope)",
+      "hash": "137c9e4890857c9f00b2b0aa7ab7ac737404efb01ae2e1be33a638c89a5e7e0e",
+      "instructions": 1510655,
+      "feeCharged": "30860730"
+    },
+    {
+      "who": "authority",
+      "what": "extension of warrant 1 requested: new notice date 2026-12-16T01:23:43.000Z, order sha256 93598d2f07218c7fa7466a0441bd1c60af4dce72431cc10c470a0999974cc076",
+      "hash": "a966d71f75b5a4894557cb4a52b848d12b4f10021414f9f2a9ba1503aee844b8",
+      "instructions": 1275110,
+      "feeCharged": "3505641"
+    },
+    {
+      "who": "g3",
+      "what": "Extension vote for warrant 1 recorded; waiting for other guardians (a second vote applies it).",
+      "hash": "70ea19c6cb90755a0807b6f5ea30fd8e4c28745a22a8bd08bec2af973f5f265d",
+      "instructions": 1370686,
+      "feeCharged": "1317594"
+    },
+    {
+      "who": "g1",
+      "what": "extension applied: notice date moved to 2026-12-16 01:23:43 UTC (warrant 1).",
+      "hash": "72ed3d549b58184db3748c2e5d7fdf3212d9e9e347900d879d2bd1240fa6484e",
+      "instructions": 1691811,
+      "feeCharged": "3351483"
+    },
+    {
+      "who": "authority",
+      "what": "open_warrant 2",
+      "hash": "55228e5e011811e763a966659ea751bbd8239d2346e4bdb0b88a4d3d342040ca",
+      "instructions": 1648846,
+      "feeCharged": "20483677"
+    },
+    {
+      "who": "g3",
+      "what": "Rejection of warrant 2 recorded.",
+      "hash": "e8433065e141cf7c2e6aa072ad188136ef17061614ccb88db0dac3f0901315b5",
+      "instructions": 1201497,
+      "feeCharged": "85016"
+    },
+    {
+      "who": "g1",
+      "what": "Rejection of warrant 2 recorded.",
+      "hash": "4651737e38e846484f86a3492dc2034437bf458363351191126a4c7d7209dcfb",
+      "instructions": 1205919,
+      "feeCharged": "85372"
+    },
+    {
+      "who": "authority",
+      "what": "open_warrant 3",
+      "hash": "b65f175612c460cecf5031feabae08375cdc8000aa8aeec62dd2b9b98de05a04",
+      "instructions": 1648846,
+      "feeCharged": "20483677"
+    },
+    {
+      "who": "g1",
+      "what": "Approval of warrant 3 recorded.",
+      "hash": "ece51782dc4ff3a796c5276955dbb8990755238b6f730533e86278ab2f726978",
+      "instructions": 1277757,
+      "feeCharged": "85301"
+    },
+    {
+      "who": "g3",
+      "what": "Approval of warrant 3 recorded.",
+      "hash": "2cd9a5726577de1abf10eb49f3a03876156b24e34df654aff616e74b821d6c1d",
+      "instructions": 1317200,
+      "feeCharged": "85668"
+    },
+    {
+      "who": "g3",
+      "what": "delivery recorded: warrant 3",
+      "hash": "5bd711f19e1226fc8d7e87c05a22293799134c6af82458f15a1bb25c7621407e",
+      "instructions": 1518787,
+      "feeCharged": "30860729"
+    },
+    {
+      "who": "g1",
+      "what": "delivery recorded: warrant 3",
+      "hash": "cf0efffd3d4eaa13e091e3b5eb5ffaf1ea356e3bf5c817c101f476a3fcbaeade",
+      "instructions": 1501721,
+      "feeCharged": "30860727"
+    },
+    {
+      "who": "operator",
+      "what": "warrant 3 flagged LATE on chain",
+      "hash": "f91ecb39888a1b069cfebd63fa499020ccd4eab939e7aa26d1433a9968c39579",
+      "instructions": 1241363,
+      "feeCharged": "84846"
+    },
+    {
+      "who": "authority",
+      "what": "reveal_scope 1",
+      "hash": "678e6296ede0697a8ab462029fdddb6d5ca5ddab6cfc40bde12c76afda713b0d",
+      "instructions": 1362794,
+      "feeCharged": "4305120"
+    },
+    {
+      "who": "authority",
+      "what": "publish_delivery 1 guardian 1",
+      "hash": "2379a34f6f34bfd26a68c682a1d99bdbce70fa8ccbb7b430fe89dd21f70752c5",
+      "instructions": 1789884,
+      "feeCharged": "6016879"
+    },
+    {
+      "who": "authority",
+      "what": "publish_delivery 1 guardian 2",
+      "hash": "8662163cf7fd79f6d474a5622e38ea7e631864d150660345fcc95417f33c5efa",
+      "instructions": 2281691,
+      "feeCharged": "14304667"
+    },
+    {
+      "who": "anyone",
+      "what": "challenge_item 1 guardian 1 item 0 (valid proof)",
+      "hash": "b5dffceb2ad163f04aa34a20be12301dd1b74ac82a8993f8770ecc6d4371a3d3",
+      "instructions": 255167287,
+      "feeCharged": "79470"
+    },
+    {
+      "who": "operator",
+      "what": "challenge_item guardian 2 item 0: BadProof recorded, guardian suspended, 248037898 instructions",
+      "hash": "240c0ad3c8ec132fb9b489d9f74b944a1d70b5b0b8f4f35cd3fb435661e34ed3",
+      "instructions": 248037898,
+      "feeCharged": "2467623"
+    }
+  ]
+}
