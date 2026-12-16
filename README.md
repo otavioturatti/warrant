@@ -67,7 +67,7 @@ npm run test:site         # the page's tests, and its archive compared with the 
 `npm run doctor -- --fix` extends what is about to expire. Times on Linux and
 Windows 11: [docs/EVIDENCE.md](docs/EVIDENCE.md), section 9; macOS was not tried.
 
-On Dec 16, 2026, `npm test` runs 387 tests and `npm run test:repo` runs 56
+On Dec 16, 2026, `npm test` runs 387 tests and `npm run test:repo` runs 61
 repository checks, all passing on Linux and on Windows 11; 4 skip where they need another system's keystore or Unix file modes;
 `cargo test --release` runs 70 contract tests and ignores 3 (the cost runs in wasm and the vector writer).
 
@@ -415,13 +415,13 @@ at `aad1706` (MIT); the OpenZeppelin v0.8.0 wasm, read from Remura's mainnet
 contracts and pinned by hash; the lockfiles' packages ([REUSE.md](REUSE.md)).
 
 [Mandacaru](https://github.com/otavioturatti/mandacaru/tree/0bb5e4031e8e06ebc8bd5c65eab7b78a3d9479ba),
-public, last commit Dec 12, 2026, is the author's earlier project and entry to
-the Zero-Knowledge & Privacy track of the Latam Caatinga Bounties: emergency
-aid on Stellar paid with a Groth16 proof of eligibility. It solves another
-problem; no code from it is reused, and [examples/sealed-records](examples/sealed-records/README.md) uses it only as a scenario.
-`npm run prior-work-check` clones it at that commit and lists every block of 6
-consecutive lines the two repositories share: only the MIT license text and the
-release profile of Stellar's Soroban contract template.
+public, last commit Dec 12, 2026, is the author's earlier project (emergency aid
+on Stellar paid with a Groth16 proof of eligibility). It won the Zero-Knowledge &
+Privacy track of the Latam Caatinga Bounties: GrantFox's escrow for the track on mainnet ([contract](https://stellar.expert/explorer/public/contract/CC7XCUXD2NHDEAFMQ3NPC5346G25HF6RVR2DZHLB6CUFL33XMQAK23XF); its title is the track's name, its description the track's id on GrantFox)
+[released its 350 USDC milestone](https://stellar.expert/explorer/public/tx/5e65ff24fa5a57e217a99ec38c83a2f359821ada3cf3eef057a4e93c9b52075b) on Dec 14, 2026 to the author's wallet `GAXU7BFY5HDIBEBUS2E5C3ZXJYMJMOISVDCMGLXTCHK5QZEHMTRWCRW4` (348.95 USDC after a 1.05 USDC fee);
+`npm run prior-work-prize` reads the escrow and the transaction again and compares them with [the recorded read](contracts/warrant/evidence/prior-work-prize.json).
+It solves another problem; no code from it is reused, and [examples/sealed-records](examples/sealed-records/README.md) uses it only as a scenario.
+`npm run prior-work-check` clones it at that commit and lists every block of 6 consecutive lines the two repositories share: only the MIT license text and the release profile of Stellar's Soroban contract template.
 
 ## Repository
 
@@ -436,7 +436,7 @@ packages/tools/            npm run demo, verify, doctor, check-mainnet, report, 
 examples/gate/, gate/      the gate runs of Dec 15, with their logs and deployment records
 examples/pop/              npm run demo:pop
 examples/sealed-records/   npm run example:records: a sealed register opened one record per warrant
-site/, scripts/            the transparency page and its testnet archive; the build check and npm run prior-work-check
+site/, scripts/            the transparency page and its testnet archive; the build check, npm run prior-work-check and prior-work-prize
 upstream/openzeppelin-983/ our patches for OpenZeppelin issue #983; wasm/oz-983/ the registry built from them
 vendor/confidential-sdk/   brozorec/stellar-confidential-token-sdk at aad1706, MIT, not audited (VENDORED.md)
 wasm/                      the wasm of Remura's mainnet contracts, with SHA256SUMS; wasm/warrant/ the pinned build

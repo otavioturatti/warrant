@@ -26,6 +26,13 @@ separate operators. The fees of these runs are in [COSTS.md](COSTS.md):
 mainnet, in
 [contracts/warrant/evidence/costs-mainnet.json](../contracts/warrant/evidence/costs-mainnet.json).
 
+One mainnet read is not about Warrant: the source of what the README says of
+Mandacaru, the author's earlier project, in "Prior work and pre-existing
+code". `npm run prior-work-prize` reads GrantFox's escrow for the
+Zero-Knowledge & Privacy track of the Latam Caatinga Bounties and the
+transaction that released its milestone, checks them and records them in
+[contracts/warrant/evidence/prior-work-prize.json](../contracts/warrant/evidence/prior-work-prize.json).
+
 ## 1. Dec 15: the gate runs on the OpenZeppelin contracts
 
 Every transaction of these runs, with instruction counts, is listed in

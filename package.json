@@ -41,6 +41,7 @@
     "site:snapshot": "tsx site/src/snapshot-cli.ts",
     "site:build": "tsx site/src/build.ts",
     "prior-work-check": "node scripts/prior-work-check.mjs",
+    "prior-work-prize": "node scripts/prior-work-prize.mjs",
     "gate:stack": "tsx examples/gate/src/deploy-stack.ts",
     "gate:flow": "tsx examples/gate/src/flow.ts",
     "gate:threshold": "tsx examples/gate/src/threshold.ts",
