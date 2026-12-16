@@ -14,7 +14,8 @@
  *   u8(version = 1) || u8(count) || count x box(data key, 92 bytes) || nonce (12) || payload ciphertext || tag (16)
  * The data key is fresh per envelope; slot k is the k-th recipient given to `sealEnvelope`.
  *
- * Not here yet: the drand time-lock copy for sunsets (planned in desenho 3.3).
+ * Every envelope is sealed only to the parties named when it is made; there
+ * is no time-locked copy that opens by itself at a date.
  */
 
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";

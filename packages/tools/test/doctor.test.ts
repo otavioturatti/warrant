@@ -4,9 +4,12 @@
  */
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 
 import { LEDGERS_PER_DAY, doctor, plan, type Facts } from "../src/doctor.js";
+import { REPO_ROOT } from "../src/infra.js";
 
 const day = LEDGERS_PER_DAY;
 
@@ -47,11 +50,9 @@ test("old Node, a wrong network or no RPC fail with what to do", () => {
   assert.deepEqual(down.actions, []);
 });
 
-test("drand relays are reported for information only (sunsets are not in this version)", () => {
-  assert.ok(has(plan(facts({ drand: { ok: true } })).lines, "ok", /drand quicknet relay reachable.*not in this version/));
-  const p = plan(facts({ drand: { ok: false, error: "timeout" } }));
-  assert.ok(has(p.lines, "info", /drand .*timeout.*not needed by the demo.*not in this version/));
-  assert.deepEqual(p.actions, []);
+test("doctor does not probe drand: nothing in this version fetches it", () => {
+  assert.ok(!plan(facts({})).lines.some((l) => /drand/i.test(l.text)));
+  assert.doesNotMatch(readFileSync(join(REPO_ROOT, "packages/tools/src/doctor.ts"), "utf8"), /drand/i);
 });
 
 test("Friendbot down is a warning that points to the offline demo", () => {

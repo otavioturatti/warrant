@@ -46,7 +46,8 @@ test("safety: the root package exposes the guardian command the guides use", () 
   assert.match(scripts.guardian ?? "", /packages\/guardian\/src\/main\.ts/);
 });
 
-test("safety: the only URLs in the command sources are testnet RPC, Horizon, Friendbot, drand, and explorer links", () => {
+test("safety: the only URLs in the command sources are testnet RPC, Horizon, Friendbot and explorer links", () => {
+  assert.deepEqual([...FETCH_HOSTS].sort(), ["friendbot.stellar.org", "horizon-testnet.stellar.org", "soroban-testnet.stellar.org"]);
   const allowed = new Set([...FETCH_HOSTS, ...LINK_HOSTS]);
   for (const f of SRC_DIRS.flatMap(files)) {
     const text = readFileSync(join(ROOT, f), "utf8");

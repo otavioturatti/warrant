@@ -10,6 +10,8 @@
 
 import { readFileSync } from "node:fs";
 
+import { errorMessage } from "@warrant/chain";
+
 import { ROGUE_MODES, type RogueMode } from "./rogue.js";
 
 export interface DemoOptions {
@@ -76,7 +78,7 @@ const ALL: DemoStep[] = [
   { key: "transfers", title: "Three confidential transfers" },
   { key: "warrant", title: "An authority asks for transfer 1" },
   { key: "guardians", title: "The guardians decide" },
-  { key: "open", title: "The authority opens transfer 1, and only transfer 1" },
+  { key: "open", title: "The authority opens transfer 1 (amount and Alice's balance after it), nothing else" },
   { key: "extension", title: "The authority asks for more time; two guardians approve the extension" },
   { key: "notice", title: "Notice date: LATE, then the trail is published" },
   { key: "challenge", title: "Anyone makes the contract check a published delivery proof (challenge_item)" },
@@ -95,4 +97,9 @@ function left(seconds: number): string {
 /** One line of the countdown while the demo waits for the chain clock. */
 export function countdownLine(secondsLeft: number, what: string): string {
   return `  waiting for ${what}: ${left(secondsLeft)} left (ledger clock)`;
+}
+
+/** The line the demo prints when a step fails: the error's own words, never "[object Object]". */
+export function stoppedLine(err: unknown): string {
+  return `stopped: ${errorMessage(err)}`;
 }

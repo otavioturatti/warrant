@@ -17,7 +17,7 @@ import { CIRCUIT_TYPE } from "@warrant/confidential-token-sdk";
 
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 
-/** Our verifier on testnet (desenho 3.2): the five VKs of v0.8.0, manager and admin renounced. */
+/** Our verifier on testnet: the five VKs of v0.8.0, manager and admin renounced. */
 export const DEFAULT_VERIFIER = "CAEYQ5TWWCWHX74KDVMBLUVQY3ZHT7SYXKYVGXWKUQ6VI2FDDAS5HZXS";
 
 export const OZ_WASM = {

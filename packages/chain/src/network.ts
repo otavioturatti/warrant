@@ -15,16 +15,8 @@ export const TESTNET = {
 /** The mainnet passphrase, kept only to refuse it. */
 export const MAINNET_PASSPHRASE = "Public Global Stellar Network ; September 2015";
 
-/** Hosts the commands may fetch from: testnet RPC and Horizon, Friendbot, and the public drand relays. */
-export const FETCH_HOSTS: readonly string[] = [
-  "soroban-testnet.stellar.org",
-  "horizon-testnet.stellar.org",
-  "friendbot.stellar.org",
-  "api.drand.sh",
-  "api2.drand.sh",
-  "api3.drand.sh",
-  "drand.cloudflare.com",
-];
+/** Hosts the commands may fetch from: testnet RPC and Horizon, and Friendbot. */
+export const FETCH_HOSTS: readonly string[] = ["soroban-testnet.stellar.org", "horizon-testnet.stellar.org", "friendbot.stellar.org"];
 
 /** Hosts that only appear in printed links (never fetched). */
 export const LINK_HOSTS: readonly string[] = ["stellar.expert"];

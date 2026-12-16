@@ -94,3 +94,15 @@ test("the recorded real answers in fixtures/mainnet replay clean", { skip: !exis
   const { code, text } = await run(r);
   assert.equal(code, 0, text);
 });
+
+test("step 6 of the plan: the admin gives up the ADMIN role (renounce_admin) after revoking manager from everyone but Warrant, as docs/THREAT_MODEL.md says; its manager role alone is not enough", async () => {
+  const { text } = await run(recording());
+  const step6 = text.split("\n").slice(text.split("\n").findIndex((l) => /^\s*6\. /.test(l))).join("\n");
+  assert.match(step6, /renounce_admin/);
+  assert.match(step6, /revoke_role/);
+  assert.match(step6, /get_role_admin/);
+  assert.ok(step6.includes(ADMIN), "names today's manager (the admin itself)");
+  assert.match(step6, /manager role alone is not enough/i);
+  assert.match(step6, /cannot be undone/i);
+  assert.doesNotMatch(text, /renounces its own manager role \(renounce_role\)\.$/m);
+});

@@ -8,7 +8,7 @@
  *   node --import tsx packages/tools/src/demo/rogue-guardian.ts <warrant id> --mode disguise|label --smuggle <tx hash>:<event index> [--wait 600]
  */
 
-import { RpcTransferLookup, TESTNET, WarrantClient, explorerTx, instancePath, isContractError, loadInstance } from "@warrant/chain";
+import { RpcTransferLookup, TESTNET, WarrantClient, errorMessage, explorerTx, instancePath, isContractError, loadInstance } from "@warrant/chain";
 import { be32, bundleHash, concat, encodeBundle, fromHex, instanceCtx, networkId, pointFromBytes, sealEnvelope } from "@warrant/core";
 
 import { guardianContext, reviewWarrant } from "../../../guardian/src/guardian.js";
@@ -86,6 +86,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((err: unknown) => {
-  process.stderr.write(`error: ${err instanceof Error ? err.message : String(err)}\n`);
+  process.stderr.write(`error: ${errorMessage(err)}\n`);
   process.exitCode = 1;
 });

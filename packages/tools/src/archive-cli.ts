@@ -22,7 +22,7 @@ import { dirname, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import type { rpc } from "@stellar/stellar-sdk";
-import { loadInstance, rpcServer } from "@warrant/chain";
+import { errorMessage, loadInstance, rpcServer } from "@warrant/chain";
 
 import { loadArchive, mergeArchive, type ArchiveFile, type ArchivedEvent } from "../../guardian/src/archive.js";
 import { REPO_ROOT, demoDir } from "./infra.js";
@@ -141,7 +141,7 @@ async function main(): Promise<void> {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().catch((err: unknown) => {
-    process.stderr.write(`error: ${err instanceof Error ? err.message : String(err)}\n`);
+    process.stderr.write(`error: ${errorMessage(err)}\n`);
     process.exitCode = 1;
   });
 }

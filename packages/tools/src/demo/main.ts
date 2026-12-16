@@ -21,15 +21,15 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { createInterface } from "node:readline";
 
-import { Asset, Keypair, Operation, TransactionBuilder, BASE_FEE, nativeToScVal, xdr } from "@stellar/stellar-sdk";
+import { Asset, Keypair, Operation, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import {
-  QUICKNET,
   RpcTransferLookup,
   TESTNET,
   WarrantClient,
   accountExists,
   addrVal,
   bytesVal,
+  errorMessage,
   explorerAccount,
   explorerContract,
   explorerTx,
@@ -41,6 +41,7 @@ import {
   registryKey,
   rpcServer,
   saveInstance,
+  submitClassic,
   u32Val,
   waitForTx,
   type InstanceFile,
@@ -59,7 +60,7 @@ import { renderReport } from "../report.js";
 import { toJsonText } from "../snapshot.js";
 import { bold, checkLine, dim, duration, green, red, shortAddr, tally, xlm, yellow, type Sink } from "../ui.js";
 import { recordFixtures, replay, FIXTURES, REPORT_PAGE } from "./offline.js";
-import { countdownLine, demoSteps, demoTiming, parseDemoOptions, type DemoStep, type StepKey } from "./plan.js";
+import { countdownLine, demoSteps, demoTiming, parseDemoOptions, stoppedLine, type DemoStep, type StepKey } from "./plan.js";
 import { DEMO_PROFILE } from "./profile.js";
 import type { RogueMode } from "./rogue.js";
 import { demoKeys, loadState, runLogPath, saveState, statePath, type DemoState, type RunLine } from "./state.js";
@@ -216,15 +217,7 @@ class Demo {
 // ---------------------------------------------------------------- helpers
 
 async function createAccounts(funder: Keypair, targets: string[], startingBalance: string): Promise<string> {
-  const server = rpcServer();
-  const account = await server.getAccount(funder.publicKey());
-  let b = new TransactionBuilder(account, { fee: String(Number(BASE_FEE) * targets.length), networkPassphrase: TESTNET.passphrase });
-  for (const t of targets) b = b.addOperation(Operation.createAccount({ destination: t, startingBalance }));
-  const tx = b.setTimeout(120).build();
-  tx.sign(funder);
-  const sent = await server.sendTransaction(tx);
-  if (sent.status === "ERROR") throw new Error("create accounts: transaction refused");
-  return (await waitForTx(sent.hash)).hash;
+  return (await submitClassic(funder, targets.map((t) => Operation.createAccount({ destination: t, startingBalance })), "create accounts")).hash;
 }
 
 async function latestLedger(): Promise<number> {
@@ -242,7 +235,7 @@ async function stepAccounts(d: Demo): Promise<void> {
     try {
       await fundWithFriendbot(issuer.publicKey());
     } catch (err) {
-      throw new Error(`Friendbot did not fund the issuer (${(err as Error).message}). Run npm run doctor, or npm run demo -- --offline to see a recorded run.`);
+      throw new Error(`Friendbot did not fund the issuer (${errorMessage(err)}). Run npm run doctor, or npm run demo -- --offline to see a recorded run.`);
     }
   }
   d.say(`  issuer   ${issuer.publicKey()} funded by Friendbot`);
@@ -379,7 +372,7 @@ async function stepAdoption(d: Demo): Promise<void> {
     if (w.tx) d.link(`warrant wasm ${w.action} (sha256 ${w.sha256.slice(0, 16)}...)`, w.tx);
     const cards = [1, 2, 3].map((i) => parseCard(readFileSync(join(d.home.guardian(i), "card.txt"), "utf8")));
     const salt = randomBytes(32);
-    const r = await deployWarrant(issuer, { wasmHash: w.sha256, registry: d.s.registry!, auditorId: 0, cards, profile: PROFILE, drand: QUICKNET, salt });
+    const r = await deployWarrant(issuer, { wasmHash: w.sha256, registry: d.s.registry!, auditorId: 0, cards, profile: PROFILE, salt });
     d.s.contract = r.contractId;
     d.s.deployedLedger = r.tx.ledger;
     d.s.deployTx = r.tx.hash;
@@ -626,7 +619,7 @@ async function stepNotice(d: Demo): Promise<void> {
       const t = await chain.flagLate(d.keys.issuer, id);
       d.link("anyone may record it: flag_late (here the issuer)", t.hash);
     } catch (err) {
-      d.say(dim(`  flag_late: ${(err as Error).message}`));
+      d.say(dim(`  flag_late: ${errorMessage(err)}`));
     }
     d.s.lateFlagged = true;
     d.save();
@@ -784,7 +777,7 @@ async function main(): Promise<void> {
     d.say(dim(`step times: ${Object.entries(d.s.stepMs).map(([k, v]) => `${k}: ${duration(v)}`).join(", ")}`));
   } catch (err) {
     d.finish();
-    d.say(red(`stopped: ${err instanceof Error ? err.message : String(err)}`));
+    d.say(red(stoppedLine(err)));
     d.say(dim("run npm run demo again to continue from here; npm run doctor checks the network"));
     process.exitCode = 1;
   } finally {
@@ -799,6 +792,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((err: unknown) => {
-  process.stderr.write(`error: ${err instanceof Error ? err.message : String(err)}\n`);
+  process.stderr.write(`error: ${errorMessage(err)}\n`);
   process.exitCode = 1;
 });

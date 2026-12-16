@@ -17,19 +17,25 @@
  *     2; guardians 1 and 3 finish it; the contract checks the aggregate
  *     against the registry's own challenge and calls register_key.
  *  5. The registry's manager tries to rotate id 0 to a key of its own, with a
- *     valid proof for that key: refused (only the bound auditor may).
+ *     valid proof for that key: refused (only the bound auditor may). A
+ *     simulation with authorization enforced shows the reason first (the
+ *     host's Error(Auth, InvalidAction) at require_auth of the bound Warrant
+ *     contract; the registry has no error code of its own for this case),
+ *     then the transaction is sent and fails on chain.
  *  6. One warrant end to end on this instance (synthetic scope: the contract
  *     does not read the token), to measure fees and rent with the new TTLs,
  *     and the cost of keeping the Warrant wasm alive for 30 days.
  *
- * Writes contracts/warrant/evidence/testnet-pop.json and .log. Every key is
- * new and funded by Friendbot; the guardian homes live in a temporary folder
- * that is deleted at the end. No secret is printed or written to the evidence.
+ * Writes testnet-pop.json and .log to .warrant-demo/pop (not versioned; see
+ * output.ts); with --record, to contracts/warrant/evidence instead. Every key
+ * is new and funded by Friendbot; the guardian homes live in a temporary
+ * folder that is deleted at the end (kept with --keep). No secret is printed
+ * or written to the evidence.
  */
 
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 
 import { Asset, Keypair, Operation, nativeToScVal, scValToNative, xdr } from "@stellar/stellar-sdk";
 import {
@@ -39,12 +45,14 @@ import {
   addrVal,
   bytesVal,
   deployWarrant,
+  errorMessage,
   fundWithFriendbot,
   invokeContract,
   parseCard,
   parseInstance,
   registryKey,
   rpcServer,
+  simulateEnforced,
   simulateRead,
   structVal,
   submitOp,
@@ -84,6 +92,7 @@ import type { GuardianEvent } from "../../packages/guardian/src/messages.js";
 import { initIdentity } from "../../packages/guardian/src/identity.js";
 import { loadShare } from "../../packages/guardian/src/secrets.js";
 import { REPO_ROOT, codeKey, deployContract, deployVerifier, ensureWasm, extendTtl, sha256hex, wasmBytes } from "../../packages/tools/src/infra.js";
+import { popOutput } from "./output.js";
 
 const REGISTRY_983 = "wasm/oz-983/auditor-registry-26551acc.wasm";
 const REGISTRY_983_SHA = "26551acce3d4dfcbe8273dcb8a00867d141e954ba14e21d461d64d6430af5185";
@@ -160,7 +169,7 @@ async function run(tmp: string): Promise<void> {
     const up = await submitOp(issuer, Operation.uploadContractWasm({ wasm: regWasm }), "upload #983 registry wasm");
     await record("issuer", `#983 registry wasm uploaded (sha256 ${REGISTRY_983_SHA})`, up);
   } catch (err) {
-    say(`  #983 registry wasm already installed (${String(err).slice(0, 80)})`);
+    say(`  #983 registry wasm already installed (${errorMessage(err).slice(0, 80)})`);
   }
   const registry = await deployContract(issuer, REGISTRY_983_SHA, [addrVal(me), addrVal(me)], "deploy #983 registry");
   await record("issuer", `#983 auditor registry deployed: ${registry.contractId} (admin and manager: the issuer)`, { hash: registry.tx, instructions: 0, feeCharged: registry.fee });
@@ -302,14 +311,20 @@ async function run(tmp: string): Promise<void> {
   const c2 = possessionChallenge(registry.contractId, AUDITOR_ID, K2, R2);
   const s2 = modN(t2 + bytesToBigInt(c2) * k2);
   if (!verifyKeyPossession(registry.contractId, AUDITOR_ID, K2, c2, s2)) throw new Error("own proof does not verify");
+  const rotateArgs = [u32Val(AUDITOR_ID), bytesVal(pointToBytes(K2)), structVal({ c: bytesVal(c2), s: bytesVal(scalarToBytes(s2)) })];
+  const sim = await simulateEnforced(issuer.publicKey(), registry.contractId, "rotate_key", rotateArgs);
+  if (sim.ok) throw new Error("the simulation with authorization enforced accepts the manager's rotate_key: the #983 binding did not hold");
+  say(`  simulated with authorization enforced: ${sim.failure.line}`);
+  const boundNamed = sim.failure.messages.some((m) => m.includes(contract));
+  say(`  ${boundNamed ? "that address is this instance's Warrant contract, the bound auditor; " : ""}${sim.failure.contractCode === null ? "the host refused, so there is no registry error code (the #983 codes 3300 to 3306 are for other checks)" : `registry error code ${sim.failure.contractCode}`}`);
   let refused = "";
   try {
-    await invokeContract(issuer, registry.contractId, "rotate_key", [u32Val(AUDITOR_ID), bytesVal(pointToBytes(K2)), structVal({ c: bytesVal(c2), s: bytesVal(scalarToBytes(s2)) })]);
+    await invokeContract(issuer, registry.contractId, "rotate_key", rotateArgs);
   } catch (err) {
-    refused = String(err instanceof Error ? err.message : err).split("\n")[0]!.slice(0, 200);
+    refused = errorMessage(err).split("\n")[0]!.slice(0, 200);
   }
   if (!refused) throw new Error("the manager rotated the key: the #983 binding did not hold");
-  say(`  refused (the registry requires the bound auditor, the Warrant contract, to authorize; the manager cannot): ${refused}`);
+  say(`  sent anyway (the default simulation records authorization instead of checking it): ${refused}`);
   say(`  registry get_key(0) is still K: ${toHex((await registryKey(registry.contractId, AUDITOR_ID))!) === toHex(gk.key)}`);
 
   // ------------------------------------------------------------ 6. one warrant, fees and rent
@@ -381,13 +396,15 @@ async function run(tmp: string): Promise<void> {
       registryKeyEqualsK: true,
       registryCheckRecomputedOffChain: offChain,
     },
-    managerRotation: { refused: true, error: refused },
+    managerRotation: { refused: true, simulatedWithAuthEnforced: sim.failure, error: refused },
     costs,
     transactions: rows,
   };
-  writeFileSync(join(REPO_ROOT, "contracts/warrant/evidence/testnet-pop.json"), `${JSON.stringify(evidence, null, 2)}\n`);
-  writeFileSync(join(REPO_ROOT, "contracts/warrant/evidence/testnet-pop.log"), `${log.join("\n")}\n`);
-  say("\nwrote contracts/warrant/evidence/testnet-pop.json and testnet-pop.log");
+  const out = popOutput(process.argv.slice(2));
+  mkdirSync(out.dir, { recursive: true });
+  writeFileSync(out.json, `${JSON.stringify(evidence, null, 2)}\n`);
+  say(`\nwrote ${relative(REPO_ROOT, out.json)} and ${relative(REPO_ROOT, out.log)}${out.recorded ? " (the versioned evidence)" : " (not versioned; --record replaces contracts/warrant/evidence)"}`);
+  writeFileSync(out.log, `${log.join("\n")}\n`);
 }
 
 /** Fee and instructions of a transaction another component sent. */
@@ -403,6 +420,6 @@ function secureScalarBytes(): Uint8Array {
 }
 
 main().catch((err) => {
-  console.error(err instanceof Error ? err.message : err);
+  console.error(errorMessage(err));
   process.exit(1);
 });

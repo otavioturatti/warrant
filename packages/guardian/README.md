@@ -30,8 +30,31 @@ Every step is decided from the contract's state, so any command can be run again
 
 * **Writes** only in `~/.warrant` (or `WARRANT_HOME`): `identity.json` (testnet account secret, X25519 secret), `instances/<contract>/dkg-epoch<e>.json` (the guardian's DKG polynomial, deleted once the key exists) `instances/<contract>/share.json` (the share `k_i`) and `instances/<contract>/told.json` (which milestones, such as `group key created` and `trail published`, were already shown, so each is said once; nothing secret). All mode 600 in a folder with mode 700 on Linux and macOS; on Windows the folder is in the user's own profile. `card.txt` is the public card.
 * **Reads** `reference/testnet.json` from this repository (which instance; `git pull` updates it). `WARRANT_INSTANCE` points to another file.
-* **Network**: only `soroban-testnet.stellar.org` (RPC), `friendbot.stellar.org` (once, at `init`), and the hosts listed in `packages/chain/src/network.ts` (testnet Horizon and the public drand relays, reserved for the time-lock seal, not used yet). A test (`packages/guardian/test/safety.test.ts`) fails if any other host appears in the sources, if a `package.json` of this repository has an install-time script, or if a print statement touches a secret field.
+* **Network**: only `soroban-testnet.stellar.org` (RPC), `friendbot.stellar.org` (once, at `init`), and testnet Horizon: the hosts listed in `packages/chain/src/network.ts`. A test (`packages/guardian/test/safety.test.ts`) fails if any other host appears in the sources, if a `package.json` of this repository has an install-time script, or if a print statement touches a secret field.
 * It never asks for a password, a wallet or money, and refuses any network that is not the testnet.
+
+## Optional passphrase for the secret files
+
+Off by default, so the commands of the guardian guides do not change and nothing asks for a password. To turn it on, set one of these variables before every `npm run guardian` command:
+
+* `WARRANT_PASSPHRASE_FILE`: the path of a file that holds the passphrase (one final newline is ignored). Keep that file outside `~/.warrant`, for example on a removable drive.
+* `WARRANT_PASSPHRASE`: the passphrase itself. To type it without showing it or leaving it in the shell history:
+  * bash or zsh: `read -rs WARRANT_PASSPHRASE && export WARRANT_PASSPHRASE`
+  * PowerShell: `$env:WARRANT_PASSPHRASE = [System.Net.NetworkCredential]::new('', (Read-Host -AsSecureString 'passphrase')).Password`
+
+With a passphrase set (8 characters or more), every secret file the command writes (`identity.json`, `share.json`, `dkg-epoch<e>.json`, `told.json`) is sealed: scrypt (N = 2^17, r = 8, p = 1, random 16-byte salt) turns the passphrase into a 32-byte key, and ChaCha20-Poly1305 (random 12-byte nonce) encrypts the JSON and authenticates it together with the format, the scrypt parameters and the salt. A clear-text file read while a passphrase is set is sealed in place, so turning encryption on later needs no extra step. `init` says when it is on. The command never prints the passphrase. The code is `packages/guardian/src/passphrase.ts`; the tests are `packages/guardian/test/passphrase.test.ts`.
+
+Without the passphrase, a sealed file stops the command with `<file> is encrypted with a passphrase: set WARRANT_PASSPHRASE_FILE ...`; with a wrong one, `<file> does not open with this passphrase`. There is no recovery: a forgotten passphrase is a lost share (two of the three guardians still work; tell the operator). The files of `npm run authority` and `npm run operator` are not covered: they stay clear text with mode 600.
+
+What it protects: a copy of `~/.warrant` without the passphrase (a backup, a synced folder, a lost disk). What it does not: malware running as your user while the command runs, which can read the variable, the passphrase file or the process memory.
+
+**Windows.** File modes do not apply there, and the command does not change permissions by itself. To leave only your own account on the folder (no inherited access for the Administrators group or the system), run once in PowerShell:
+
+```powershell
+icacls "$env:USERPROFILE\.warrant" /inheritance:r /grant:r "$($env:USERNAME):(OI)(CI)F"
+```
+
+Use your `WARRANT_HOME` instead if you set one. Files already in the folder and new ones inherit that rule. An administrator can still take ownership of the folder, and backup tools that run as the system can no longer read it; the passphrase is what protects the files from the first.
 
 ## Install-time scripts of dependencies
 

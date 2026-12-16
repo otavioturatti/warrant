@@ -15,6 +15,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { errorMessage } from "@warrant/chain";
+
 import { renderReport } from "./report.js";
 import { parseSnapshot, type Snapshot } from "./snapshot.js";
 import { dim } from "./ui.js";
@@ -52,7 +54,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     runReport(argv, liveDeps(), process.cwd())
       .then((c) => (process.exitCode = c))
       .catch((err: unknown) => {
-        process.stderr.write(`error: ${err instanceof Error ? err.message : String(err)}\n`);
+        process.stderr.write(`error: ${errorMessage(err)}\n`);
         process.exitCode = 1;
       });
 }

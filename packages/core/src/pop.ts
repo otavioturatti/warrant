@@ -21,7 +21,7 @@
 
 import { sha256 } from "@noble/hashes/sha2";
 
-import { Fn, H, IDENTITY, N, bytesToBigInt, modN, mul, pointToBytes, scalarToBytes, secureScalar, type Point, type ScalarSource } from "./group.js";
+import { H, IDENTITY, N, ScalarField, bytesToBigInt, modN, mul, pointToBytes, scalarToBytes, secureScalar, type Point, type ScalarSource } from "./group.js";
 import { POP_BINDING_DOMAIN, challenge, isUsablePoint } from "./proofs.js";
 
 /** The #983 registry's challenge tag. */
@@ -116,7 +116,7 @@ export function possessionChallenge(registry: string, auditorId: number, key: Po
 /** lambda_i = j / (j - i) mod n for the signer set {i, j}. */
 export function lagrangePair(i: number, j: number): bigint {
   if (i === j) throw new Error("two distinct signers");
-  return modN(BigInt(j) * Fn.inv(modN(BigInt(j - i))));
+  return modN(BigInt(j) * ScalarField.inv(modN(BigInt(j - i))));
 }
 
 const other = (set: readonly [PopCommitment, PopCommitment], i: number): number => {

@@ -185,6 +185,13 @@ const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
   [/^--(\S+) needs a value$/, (m) => `--${m[1]} precisa de um valor`],
   [/^unexpected argument "(.*)" \(see npm run guardian -- --help\)$/, (m) => `argumento inesperado "${m[1]}" (veja npm run guardian -- --help)`],
   [/^not a duration: "(.*)" \(use 30s, 15m, 2h or 1d\)$/, (m) => `não é uma duração: "${m[1]}" (use 30s, 15m, 2h ou 1d)`],
+  [/^(.+) is encrypted with a passphrase: set WARRANT_PASSPHRASE_FILE to a file that holds it \(or WARRANT_PASSPHRASE\) and run the command again$/, (m) => `${m[1]} está cifrado com uma senha: defina WARRANT_PASSPHRASE_FILE com o caminho de um arquivo que contenha a senha (ou WARRANT_PASSPHRASE) e rode o comando de novo`],
+  [/^(.+) does not open with this passphrase \(a wrong passphrase, or the file was changed\)$/, (m) => `${m[1]} não abre com esta senha (senha errada, ou o arquivo foi alterado)`],
+  [/^set WARRANT_PASSPHRASE_FILE or WARRANT_PASSPHRASE, not both$/, () => "defina WARRANT_PASSPHRASE_FILE ou WARRANT_PASSPHRASE, não as duas"],
+  [/^WARRANT_PASSPHRASE_FILE: cannot read (.+)$/, (m) => `WARRANT_PASSPHRASE_FILE: não consegui ler ${m[1]}`],
+  [/^the passphrase in (WARRANT_PASSPHRASE(?:_FILE)?) is shorter than 8 characters$/, (m) => `a senha em ${m[1]} tem menos de 8 caracteres`],
+  [/^(.+): unsupported scrypt parameters$/, (m) => `${m[1]}: parâmetros de scrypt que esta versão não aceita (senha)`],
+  [/^(.+): not a sealed file this version reads$/, (m) => `${m[1]}: arquivo cifrado com senha num formato que esta versão não lê`],
 ];
 
 /** An error message in the language of the run. */

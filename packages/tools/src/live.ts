@@ -8,6 +8,7 @@ import {
   ContractError,
   RpcTransferLookup,
   WarrantClient,
+  errorMessage,
   rawRpc,
   registryKey,
   rpcServer,
@@ -18,6 +19,7 @@ import {
   type DeliveryItem,
   type DeployedInstance,
   type EventRef,
+  type RawRpc,
   type TransferLookup,
 } from "@warrant/chain";
 import { pointHex, toHex, transferEventToJson } from "@warrant/core";
@@ -87,16 +89,25 @@ export function lookupWithArchive(rpcLookup: TransferLookup, archive: ArchiveTra
   return archive && archive.file.token === token ? new FallbackTransferLookup(rpcLookup, archive, oldestLedger) : rpcLookup;
 }
 
+/** The RPC calls the live reader makes itself: the shared testnet client by default (its reads retry transient failures), a fake one in tests. */
+export interface LivePorts {
+  server: Pick<rpc.Server, "getEvents" | "getTransaction" | "getLatestLedger">;
+  raw: RawRpc;
+}
+
 export class LiveReader implements InstanceReader {
   readonly chain: WarrantClient;
   private readonly lookups = new Map<string, TransferLookup>();
   private readonly txCache = new Map<string, rpc.Api.GetSuccessfulTransactionResponse | null>();
+  private readonly ports: LivePorts;
 
   constructor(
     readonly info: InstanceInfo,
     readonly archive: ArchiveTransferLookup | null = null,
+    ports: Partial<LivePorts> = {},
   ) {
     this.chain = new WarrantClient(info.contract, info.deployedLedger);
+    this.ports = { server: ports.server ?? rpcServer(), raw: ports.raw ?? rawRpc };
   }
 
   /** The token's transfer lookup; without a token id, the contract the transfer transaction called. */
@@ -116,8 +127,8 @@ export class LiveReader implements InstanceReader {
   }
 
   async ledger(): Promise<{ sequence: number; closeTime: number }> {
-    const latest = (await rawRpc("getLatestLedger")) as { sequence: number };
-    const res = (await rawRpc("getLedgers", { startLedger: latest.sequence, pagination: { limit: 1 } })) as { ledgers?: { ledgerCloseTime: string }[] };
+    const latest = (await this.ports.raw("getLatestLedger")) as { sequence: number };
+    const res = (await this.ports.raw("getLedgers", { startLedger: latest.sequence, pagination: { limit: 1 } })) as { ledgers?: { ledgerCloseTime: string }[] };
     return { sequence: latest.sequence, closeTime: Number(res.ledgers?.[0]?.ledgerCloseTime ?? Math.floor(Date.now() / 1000)) };
   }
 
@@ -149,7 +160,7 @@ export class LiveReader implements InstanceReader {
     if (this.txCache.has(hash)) return this.txCache.get(hash)!;
     let r: rpc.Api.GetTransactionResponse;
     try {
-      r = await rpcServer().getTransaction(hash);
+      r = await this.ports.server.getTransaction(hash);
     } catch {
       return null;
     }
@@ -168,7 +179,7 @@ export class LiveReader implements InstanceReader {
   }
 
   async events(fromLedger: number | undefined): Promise<{ events: EventJson[]; gaps: string[] }> {
-    const server = rpcServer();
+    const server = this.ports.server;
     const gaps: string[] = [];
     const filters: rpc.Api.EventFilter[] = [{ type: "contract", contractIds: [this.info.contract] }];
     let start = fromLedger ?? (await server.getLatestLedger()).sequence - 120_000;
@@ -176,7 +187,7 @@ export class LiveReader implements InstanceReader {
     try {
       page = await server.getEvents({ startLedger: start, filters, limit: 200 });
     } catch (err) {
-      const m = RETENTION.exec(err instanceof Error ? err.message : String(err));
+      const m = RETENTION.exec(errorMessage(err));
       if (!m) throw err;
       start = Number(m[1]) + 1;
       gaps.push(`events before ledger ${start} are outside the RPC window (about 7 days); transaction links of older steps are missing`);

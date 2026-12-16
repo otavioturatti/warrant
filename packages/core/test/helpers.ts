@@ -10,7 +10,7 @@
 import { sha256 } from "@noble/hashes/sha2";
 
 import {
-  Fn,
+  ScalarField,
   deal,
   finalShare,
   groupKey,
@@ -67,7 +67,7 @@ export function reconstructSecretTestOnly(shares: ReadonlyMap<number, bigint>): 
   const idx = [...shares.keys()];
   const lambdas = lagrangeAtZero(idx);
   let k = 0n;
-  for (const i of idx) k = Fn.add(k, Fn.mul(lambdas.get(i)!, shares.get(i)!));
+  for (const i of idx) k = ScalarField.add(k, ScalarField.mul(lambdas.get(i)!, shares.get(i)!));
   return k;
 }
 
