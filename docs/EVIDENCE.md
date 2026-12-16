@@ -11,8 +11,8 @@ Two words used below:
 - **Pinned build.** Each Warrant contract build we deployed is recorded in
   [deployments/warrant-wasm.json](../deployments/warrant-wasm.json) under a
   name, with the SHA-256 of its wasm and the commit it was built from, and CI
-  rebuilds it from that commit. `warrant-phase2` and `warrant-phase3` are
-  earlier builds; `warrant-phase4` is the current one.
+  rebuilds it from that commit. `warrant-phase2` to `warrant-phase4` are
+  earlier builds; `warrant-rfc9591` is the current one (section 8).
 - **Gate runs.** The first testnet runs, on Dec 15, 2026, made by the scripts
   in [examples/gate](../examples/gate/README.md) to check, before building the
   rest, that the idea works on the real OpenZeppelin contracts.
@@ -20,7 +20,7 @@ Two words used below:
 In every run below the three guardians were three accounts on one machine:
 driven by one script in the gate runs and in `npm run demo:pop`, and three
 separate processes with separate state folders in the guardian command runs
-(sections 2, 6 and 7) and in `npm run demo`. That shows the protocol, not
+(sections 2, 6, 7 and 8) and in `npm run demo`. That shows the protocol, not
 separate operators. The fees of these runs are in [COSTS.md](COSTS.md):
 `npm run costs` recomputes 96 of their transactions and prices them for the
 mainnet, in
@@ -90,9 +90,9 @@ them, under the group key, but not sent, because the contract never reads the
 token. The bad share and the bad bundle were written by the test with the
 dishonest guardian's own key. Real transfers are opened in the other runs.
 
-## 4. Dec 16: the current build with the #983 registry (`npm run demo:pop`)
+## 4. Dec 16: `warrant-phase4` with the #983 registry (`npm run demo:pop`)
 
-The current build, `warrant-phase4` (89,194 bytes), is `warrant-phase3`
+The build `warrant-phase4` (89,194 bytes) is `warrant-phase3`
 (threshold proof of possession, blame in the DKG, storage lifetimes per
 instance) plus the fixes of the internal review
 ([INTERNAL_REVIEW.md](INTERNAL_REVIEW.md)): a deadline for the DKG, blame for
@@ -121,7 +121,7 @@ share from its own folder. Since then `npm run demo:pop` writes its log to
 evidence file; simulated before it is sent, the manager's `rotate_key` stops
 at the registry's request for the bound contract's authorization.
 
-## 5. Dec 16: the recorded `npm run demo -- --full` on the current build
+## 5. Dec 16: the recorded `npm run demo -- --full` on `warrant-phase4`
 
 Contract `CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW`. The run is
 in [fixtures/demo](../fixtures/demo/README.md), its audit report in
@@ -191,7 +191,24 @@ would need a day of waiting or another build. It is covered by
 `contracts/warrant/src/test/review.rs` and
 `packages/guardian/test/dkg-timeout.test.ts`.
 
-## 8. Why the delivery proof is checked after publication
+## 8. Dec 16: the build with the binding factors of RFC 9591
+
+`warrant-rfc9591` (90,320 bytes, commit `9bf33ffe`) is `warrant-phase4` with
+one change in what it computes: the binding factors of the threshold proof of
+possession are those of RFC 9591, section 4.4, full-size scalars, instead of
+128-bit challenges ([PROTOCOL.md](PROTOCOL.md), section 9). `lib.rs` was also
+split into modules, with no change in behavior. Instances of `warrant-phase3`
+and `warrant-phase4` keep their 128-bit factors: the guardian command reads
+which build an instance runs from its wasm hash and signs with that build's
+rule. Three runs on testnet, each on a fresh registry of our #983 fix:
+
+| What | Evidence |
+|---|---|
+| `npm run demo:pop` on contract `CANLSU7QNENSVI3XRHEHPQOCLBGB4FWZXYX2WMZ2XOTRQHDZ2QLXZMPQ`: guardian 2's wrong partial is refused and blamed (111.7M instructions); guardians 1 and 3 finish in session 2, and the registry accepts the proof (282.9M instructions, 71% of the limit) | [da7a05fa...](https://stellar.expert/explorer/testnet/tx/da7a05fa157f2126396ed81ae6ae389377906d8e77acb3e25926f862fe9627ae), [3c43f56c...](https://stellar.expert/explorer/testnet/tx/3c43f56cdb5f95983ec3fb962a9950b93fadfc67c9fa113a7fe850928450580b); every hash in [testnet-pop-rfc9591.json](../contracts/warrant/evidence/testnet-pop-rfc9591.json) |
+| Three guardian processes (`packages/guardian/test/e2e/pop.e2e.ts`, guardians 1 and 2 with `npm run guardian -- next --wait 15m`, guardian 3 with plain `npm run guardian` in Portuguese) on contract `CA272R7J33WYUKMEDFUHY4ZQK36XF7ZSM3X7CJIXFX7EZPNKR3KSJMOI`: guardians 2 and 3 respond, and the key is in the registry 84 s after the start (284.7M instructions for the last response) | [609d36c1...](https://stellar.expert/explorer/testnet/tx/609d36c11a5e0a4d38e10f61333b261f58dc422b409f1752829979ca20d20697), [be0af397...](https://stellar.expert/explorer/testnet/tx/be0af39770a8fb18fc0f700162260b25383c0281c166c1c47e8dd2c64d1138b6); every hash in [testnet-pop-guardians-rfc9591.json](../contracts/warrant/evidence/testnet-pop-guardians-rfc9591.json) |
+| The commands of both guardian guides in Portuguese, typed as the guides give them, three `WARRANT_HOME` folders and each command its own process, on contract `CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF`: `init`, the key ceremony and the proof of possession (guardians 1 and 2 sign; the last response took 280.7M instructions), a confidential transfer under the key, warrant 1 approved and delivered by guardians 1 and 2, warrant 2 rejected by guardians 2 and 3 from the plain command, the authority's opening (`C_transfer` check OK), and the trail of warrant 1 published at its notice date with no violation; 13 min 38 s in all | proof [8bfcf731...](https://stellar.expert/explorer/testnet/tx/8bfcf731015b085eed671517ff71bc1b47caff2b21f0d86ab12f00866aeb151b), rejections [feb20d57...](https://stellar.expert/explorer/testnet/tx/feb20d57f9771da23528a5c8b62fa27f87d848fac3febd5815d77f983d9832f7) and [d1082236...](https://stellar.expert/explorer/testnet/tx/d10822365e6364c2ba21221d9137032f022d70b5138ba26dbd221b0b7a3430e1), trail [3233053e...](https://stellar.expert/explorer/testnet/tx/3233053eb7772d21a2232276e1388ee7279db96a8eba0c449ca1c13ab62b39c9); every hash in [testnet-guide-cycle-rfc9591.json](../contracts/warrant/evidence/testnet-guide-cycle-rfc9591.json) |
+
+## 9. Why the delivery proof is checked after publication
 
 Checking one encrypted-delivery proof on chain first asked for 412,693,039
 instructions, above the 400M per-transaction limit (Dec 15). Splitting each
@@ -203,7 +220,7 @@ before the notice date. Until someone challenges, the authority checks the
 proofs off chain when it receives them, and `npm run verify` rechecks every
 published one.
 
-## 9. Times measured on Dec 16, 2026
+## 10. Times measured on Dec 16, 2026
 
 On a Linux VM (Node 22.24, 8 cores), in fresh clones of `main`, on the testnet
 with fresh accounts: `npm ci` 7 s (npm's cache was warm), `npm run typecheck`

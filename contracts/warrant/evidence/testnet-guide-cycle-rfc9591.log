@@ -1,0 +1,475 @@
+2026-12-16T21:34:47Z  # guide cycle in Portuguese with the last pin, bound mode, run 2026-12-16T2134
+2026-12-16T21:34:47Z  last pin: warrant-rfc9591 (088fd0054f916a82dfc1528abd29fbfae8daa8d65dc0b5fea411791745c4e208), binding factors rfc9591
+2026-12-16T21:34:47Z  [g1] npm run guardian -- init --label Guardião 1 (teste)
+2026-12-16T21:34:47Z  [g2] npm run guardian -- init
+2026-12-16T21:34:47Z  [g3] npm run guardian -- init
+    [g1] 
+    [g1] > stellar-warrant@0.0.1 guardian
+    [g1] > tsx packages/guardian/src/main.ts init --label Guardião 1 (teste)
+    [g1] 
+    [g2] 
+    [g2] > stellar-warrant@0.0.1 guardian
+    [g2] > tsx packages/guardian/src/main.ts init
+    [g2] 
+    [g3] 
+    [g3] > stellar-warrant@0.0.1 guardian
+    [g3] > tsx packages/guardian/src/main.ts init
+    [g3] 
+    [g3] Identidade de guardião criada em <run>/g3.
+    [g3] Conta de testes criada pelo Friendbot: https://stellar.expert/explorer/testnet/account/GAVLC7G3NITM7ANLINUP4GWYX7MNDPZ3ZD6AB7TWAJL3WGLYSHO7DAUU
+    [g3] 
+    [g3] guardian card
+    [g3]   stellar: GAVLC7G3NITM7ANLINUP4GWYX7MNDPZ3ZD6AB7TWAJL3WGLYSHO7DAUU
+    [g3]   x25519:  x25519:a049d0eca21e57f771712f5f26005af944427f426fc5a22dec3add4676d36a7a
+    [g3]   label:   
+    [g3] 
+    [g3] Este cartão é público: mande para o operador. Não mande nada da pasta .warrant.
+    [g3] Sem nome no cartão (opcional): npm run guardian -- init --label "seu nome ou apelido", ou mande o nome junto com o cartão.
+    [g3] ⠙
+2026-12-16T21:34:56Z  [g3] npm run guardian -- init: exit 0 after 8.7 s
+    [g2] Identidade de guardião criada em <run>/g2.
+    [g2] Conta de testes criada pelo Friendbot: https://stellar.expert/explorer/testnet/account/GBFRDNASQZ4AHM6T5FCLSTGTXJ2BTU74I2ZE266UVU42YWADU6OM6HCM
+    [g2] 
+    [g2] guardian card
+    [g2]   stellar: GBFRDNASQZ4AHM6T5FCLSTGTXJ2BTU74I2ZE266UVU42YWADU6OM6HCM
+    [g2]   x25519:  x25519:8dc4a1a51cfce168ae592cc929c4d2c54aa4d3a0d2e7de2915036d50b3b01e76
+    [g2]   label:   
+    [g2] 
+    [g2] Este cartão é público: mande para o operador. Não mande nada da pasta .warrant.
+    [g2] Sem nome no cartão (opcional): npm run guardian -- init --label "seu nome ou apelido", ou mande o nome junto com o cartão.
+    [g1] Identidade de guardião criada em <run>/g1.
+    [g1] Conta de testes criada pelo Friendbot: https://stellar.expert/explorer/testnet/account/GAO2RBF6W5WM5RV4DME4PXBN7LRSU6MF2PSXL3RJIOFBCUGPMYJ74XPN
+    [g1] 
+    [g1] guardian card
+    [g1]   stellar: GAO2RBF6W5WM5RV4DME4PXBN7LRSU6MF2PSXL3RJIOFBCUGPMYJ74XPN
+    [g1]   x25519:  x25519:461206837a1ef22fef179e159a6b3dcd358cda0c31f33fb07bc2b60f8f36b00b
+    [g1]   label:   Guardião 1 (teste)
+    [g1] 
+    [g1] Este cartão é público: mande para o operador. Não mande nada da pasta .warrant.
+    [g2] ⠙
+2026-12-16T21:34:56Z  [g2] npm run guardian -- init: exit 0 after 9.5 s
+    [g1] ⠙
+2026-12-16T21:34:56Z  [g1] npm run guardian -- init --label Guardião 1 (teste): exit 0 after 9.6 s
+2026-12-16T21:34:56Z    ok: the guardian card
+2026-12-16T21:34:56Z    ok: the guardian card
+2026-12-16T21:34:56Z    ok: the guardian card
+2026-12-16T21:34:56Z    ok: init prints no secret key
+2026-12-16T21:34:56Z    ok: init prints no secret key
+2026-12-16T21:34:56Z    ok: init prints no secret key
+2026-12-16T21:34:56Z  [operator] npm run operator -- init
+    [operator] operator GBF7THPM2EJ7AGIEYSDK5QGB54IEAD4YWQKWMMQOTFSVCBNWJ3CTNOI7: testnet account funded
+2026-12-16T21:34:59Z  [operator] npm run operator -- init: exit 0 after 2.9 s
+2026-12-16T21:35:05Z    [operator] #983 auditor registry deployed: CAEXJGNJV2MW7XXTWA5J5VSDBD6ZJBBM7LYICWF6FIGHFR3G7Q5WZFLU (admin and manager: the operator): https://stellar.expert/explorer/testnet/tx/5ef21755827d8e693a436e7a2ac6e1ab2ee6f7253afe728549588eac8e8591cc
+2026-12-16T21:35:06Z    verifier CAEYQ5TWWCWHX74KDVMBLUVQY3ZHT7SYXKYVGXWKUQ6VI2FDDAS5HZXS (the shared testnet verifier with the five v0.8.0 keys)
+2026-12-16T21:35:11Z    [operator] v0.8.0 confidential token deployed: CCTVBSRX6M7BVNA3WSKWOZPXT2X5LKLOJNMJZ7QDK7YILGHOSZ35Z52F (registry CAEXJGNJV2MW7XXTWA5J5VSDBD6ZJBBM7LYICWF6FIGHFR3G7Q5WZFLU): https://stellar.expert/explorer/testnet/tx/f1c5f3c63db08977b34b29d94b32ec290d6b887100822d4936009309077694d0
+2026-12-16T21:35:11Z  [operator] npm run operator -- deploy --cards <run>/g1/card.txt --cards <run>/g2/card.txt --cards <run>/g3/card.txt --registry CAEXJGNJV2MW7XXTWA5J5VSDBD6ZJBBM7LYICWF6FIGHFR3G7Q5WZFLU --auditor-id 0 --token CCTVBSRX6M7BVNA3WSKWOZPXT2X5LKLOJNMJZ7QDK7YILGHOSZ35Z52F --mode bound --out <run>/instance.json --min-notice 60 --grace 60
+    [operator] warrant wasm 90320 bytes, sha256 088fd0054f916a82dfc1528abd29fbfae8daa8d65dc0b5fea411791745c4e208 (pinned build warrant-rfc9591 (local build))
+    [operator]   already installed on testnet
+    [operator] profile transparency: public trail
+    [operator] deployed CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF (mode Bound)
+    [operator]   https://stellar.expert/explorer/testnet/tx/2152a8c561cdf14a056c9ffad0c0f1d99c69dadaa0777483d0ea06a7a9ab6bb1
+    [operator]   https://stellar.expert/explorer/testnet/contract/CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF
+    [operator] registry bind_auditor(0, CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF, GBF7THPM2EJ7AGIEYSDK5QGB54IEAD4YWQKWMMQOTFSVCBNWJ3CTNOI7): only this contract can now register or rotate the key of id 0, and only with a proof of possession
+    [operator]   https://stellar.expert/explorer/testnet/tx/177792f9bc931914567eb00b317cbb861bd4406bbe7e2989d6ab539b30fcce50
+    [operator] instance file written: <run>/instance.json
+2026-12-16T21:35:20Z  [operator] npm run operator -- deploy --cards <run>/g1/card.txt --cards <run>/g2/card.txt --cards <run>/g3/card.txt --registry CAEXJGNJV2MW7XXTWA5J5VSDBD6ZJBBM7LYICWF6FIGHFR3G7Q5WZFLU --auditor-id 0 --token CCTVBSRX6M7BVNA3WSKWOZPXT2X5LKLOJNMJZ7QDK7YILGHOSZ35Z52F --mode bound --out <run>/instance.json --min-notice 60 --grace 60: exit 0 after 9.4 s
+2026-12-16T21:35:20Z    ok: deployed in bound mode
+2026-12-16T21:35:21Z    ok: the instance runs warrant-rfc9591
+2026-12-16T21:35:21Z    ok: the registry binds auditor id 0 to the instance
+2026-12-16T21:35:21Z  [g1] npm run guardian -- status
+    [g1] 
+    [g1] > stellar-warrant@0.0.1 guardian
+    [g1] > tsx packages/guardian/src/main.ts status
+    [g1] 
+    [g1] Warrant: guardião (testnet)
+    [g1]   pasta:         <run>/g1
+    [g1]   endereço:      GAO2RBF6W5WM5RV4DME4PXBN7LRSU6MF2PSXL3RJIOFBCUGPMYJ74XPN (Guardião 1 (teste))
+    [g1]   instância:     CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF (<run>/instance.json)
+    [g1]                  https://stellar.expert/explorer/testnet/contract/CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF
+    [g1]   você é:        guardião 1 de 3, auditor id 0
+    [g1]   etapa:         dkg
+    [g1]   dkg:           época 1, Collecting; rodada 1 [], rodada 2 [], confirmados []
+    [g1]   ordens:        nenhuma ainda
+    [g1]   próximo passo: npm run guardian -- next --wait 15m
+    [g1] ⠙
+2026-12-16T21:35:23Z  [g1] npm run guardian -- status: exit 0 after 2.5 s
+2026-12-16T21:35:23Z    ok: status shows the instance, guardian 1 of 3 and the dkg stage
+2026-12-16T21:35:23Z  [g1] npm run guardian -- next --wait 15m
+2026-12-16T21:35:23Z  [g2] npm run guardian
+2026-12-16T21:35:23Z  [g3] npm run guardian
+    [g1] 
+    [g1] > stellar-warrant@0.0.1 guardian
+    [g1] > tsx packages/guardian/src/main.ts next --wait 15m
+    [g1] 
+    [g2] 
+    [g2] > stellar-warrant@0.0.1 guardian
+    [g2] > tsx packages/guardian/src/main.ts
+    [g2] 
+    [g3] 
+    [g3] > stellar-warrant@0.0.1 guardian
+    [g3] > tsx packages/guardian/src/main.ts
+    [g3] 
+    [g2] Warrant: guardião (testnet)
+    [g2]   pasta:         <run>/g2
+    [g2]   endereço:      GBFRDNASQZ4AHM6T5FCLSTGTXJ2BTU74I2ZE266UVU42YWADU6OM6HCM
+    [g2]   instância:     CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF (<run>/instance.json)
+    [g2]                  https://stellar.expert/explorer/testnet/contract/CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF
+    [g2]   você é:        guardião 2 de 3, auditor id 0
+    [g2] 
+    [g3] Warrant: guardião (testnet)
+    [g3]   pasta:         <run>/g3
+    [g3]   endereço:      GAVLC7G3NITM7ANLINUP4GWYX7MNDPZ3ZD6AB7TWAJL3WGLYSHO7DAUU
+    [g3]   instância:     CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF (<run>/instance.json)
+    [g3]                  https://stellar.expert/explorer/testnet/contract/CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF
+    [g3]   você é:        guardião 3 de 3, auditor id 0
+    [g3] 
+    [g3] Rodada 1 da chave dividida enviada (compromissos e prova de conhecimento).
+    [g3]   https://stellar.expert/explorer/testnet/tx/1eb931977cf591e02b7bdf59bcc77d994172f3783f91ffec1b5f584e4b9995d0
+    [g3] aguardando os outros guardiões (waiting for other guardians): rodada 1, compromissos
+    [g1] Rodada 1 da chave dividida enviada (compromissos e prova de conhecimento).
+    [g1]   https://stellar.expert/explorer/testnet/tx/dc6e5dec90b524a42ca631fa14b5f5213efb181e1a87d8988f6c84dacf95c390
+    [g1] aguardando os outros guardiões (waiting for other guardians): rodada 1, compromissos
+    [g2] Rodada 1 da chave dividida enviada (compromissos e prova de conhecimento).
+    [g2]   https://stellar.expert/explorer/testnet/tx/bc644529241cc3103d51aa7bffdb958fe94edfb5bb10de14dad999b2920d3938
+    [g3] Rodada 2 enviada: parcelas cifradas para os outros dois guardiões.
+    [g3]   https://stellar.expert/explorer/testnet/tx/2af7510b392fc152be27660d7e3bfb12fac39c056939e6093e29f526de59e526
+    [g3] aguardando os outros guardiões (waiting for other guardians): rodada 2, parcelas cifradas
+    [g1] Rodada 2 enviada: parcelas cifradas para os outros dois guardiões.
+    [g1]   https://stellar.expert/explorer/testnet/tx/61845c15f7fbd48e750f5f9d60bcebfee4872dd88d761af069a70ccc331b19e5
+    [g1] aguardando os outros guardiões (waiting for other guardians): rodada 2, parcelas cifradas
+    [g2] Rodada 2 enviada: parcelas cifradas para os outros dois guardiões.
+    [g2]   https://stellar.expert/explorer/testnet/tx/f8bfb83b60e724bf07d5208b78bbb2895d59d9232f1cf4605c7b6becef0e05b3
+    [g3] Parcelas recebidas conferidas contra os compromissos e confirmadas.
+    [g3]   https://stellar.expert/explorer/testnet/tx/678ecb49530351d2617b5d7dc8d9076f443b289984f266010110fe9d1d4a69e4
+    [g3] aguardando os outros guardiões (waiting for other guardians): confirmações
+    [g1] Parcelas recebidas conferidas contra os compromissos e confirmadas.
+    [g1]   https://stellar.expert/explorer/testnet/tx/92a4863fab69d4061312127ed1bcfb5bcdfc0984965facbb90f1622727534337
+    [g1] aguardando os outros guardiões (waiting for other guardians): confirmações
+    [g2] Parcelas recebidas conferidas contra os compromissos e confirmadas.
+    [g2]   https://stellar.expert/explorer/testnet/tx/d199963b63a0834a1ef204689050b3bc2fa73525947ae358f870c660dad1919a
+    [g2] Prova de posse da chave, rodada 1 (sessão 1): compromissos de nonce enviados.
+    [g2]   https://stellar.expert/explorer/testnet/tx/ed8ecc4f0e129949bb9866dac7288aa0ae6ab5c4e5092d122763f32a95d4b3f6
+    [g2] aguardando os outros guardiões (waiting for other guardians): prova de posse, rodada 1
+    [g1] Prova de posse da chave, rodada 1 (sessão 1): compromissos de nonce enviados.
+    [g1]   https://stellar.expert/explorer/testnet/tx/8f51af4bfad89b1e5f807a598974448b2fec07bdeb97e7f1daf583d20788c81f
+    [g1] Prova de posse da chave, rodada 2 (sessão 1): resposta parcial enviada; o contrato a conferiu com a sua parte pública K_i.
+    [g1]   https://stellar.expert/explorer/testnet/tx/db9dcd2997e0e83aa80d3eb95b38248282e94d8e0c97d00f5b05d2bdd2f30b70
+    [g3] aguardando os outros guardiões (waiting for other guardians): prova de posse, rodada 2
+    [g1] aguardando os outros guardiões (waiting for other guardians): prova de posse, rodada 2
+    [g2] Prova de posse da chave, rodada 2 (sessão 1): resposta parcial enviada; o contrato a conferiu com a sua parte pública K_i.
+    [g2]   https://stellar.expert/explorer/testnet/tx/8bfcf731015b085eed671517ff71bc1b47caff2b21f0d86ab12f00866aeb151b
+    [g2] chave do grupo criada (group key created): 2db2e929...e1b7b441
+    [g2]   https://stellar.expert/explorer/testnet/tx/8bfcf731015b085eed671517ff71bc1b47caff2b21f0d86ab12f00866aeb151b
+    [g2] Nada pendente agora. Rode o mesmo comando quando o operador avisar.
+    [g2] ⠙
+2026-12-16T21:36:40Z  [g2] npm run guardian: exit 0 after 76.4 s
+    [g3] chave do grupo criada (group key created): 2db2e929...e1b7b441
+    [g3]   https://stellar.expert/explorer/testnet/tx/8bfcf731015b085eed671517ff71bc1b47caff2b21f0d86ab12f00866aeb151b
+    [g1] chave do grupo criada (group key created): 2db2e929...e1b7b441
+    [g1]   https://stellar.expert/explorer/testnet/tx/8bfcf731015b085eed671517ff71bc1b47caff2b21f0d86ab12f00866aeb151b
+    [g1] Nada pendente agora. Rode o mesmo comando quando o operador avisar.
+    [g1] ⠙
+2026-12-16T21:36:44Z  [g1] npm run guardian -- next --wait 15m: exit 0 after 80.6 s
+    [g3] Nada pendente agora. Rode o mesmo comando quando o operador avisar.
+    [g3] ⠙
+2026-12-16T21:36:46Z  [g3] npm run guardian: exit 0 after 82.6 s
+2026-12-16T21:36:46Z    ok: chave do grupo criada (group key created)
+2026-12-16T21:36:46Z    ok: chave do grupo criada (group key created)
+2026-12-16T21:36:46Z    ok: chave do grupo criada (group key created)
+2026-12-16T21:36:46Z    ok: someone waited: aguardando os outros guardiões
+2026-12-16T21:36:46Z    ok: the key is in the registry
+2026-12-16T21:36:46Z    ok: registry get_key(0) == K
+2026-12-16T21:36:46Z    ok: the threshold proof passes the registry's own check
+2026-12-16T21:37:26Z    [frank] confidential transfer 55000000 stroops under auditor id 0: https://stellar.expert/explorer/testnet/tx/d925ba72d0724792fa881b53014d199e7dc9baa34f5ebe66c5d5237a7911d147
+2026-12-16T21:37:26Z  [authority] npm run authority -- init --label Example Court, testnet fiction
+    [authority] authority GAYE5AJ7Q5CR2KC2PEW6HV2EONKU4ZYPTX77KGI5FJ7O4GZOABU4I6RL (Example Court, testnet fiction), testnet account funded
+    [authority]   Grumpkin key A (public): 0dfd0fac437efbc43d960f7e7417ca2eef5814749f3bff27835d3f38a9102314043d0245b25bea9f17ede32907d70749a25a0f89da76f9bcbbe682edadd9fe48
+    [authority]   X25519 key (public): cfb2a0ec7efa5f304a4f848684806f64477dc348a736341b2eb262e6f716227b
+2026-12-16T21:37:30Z  [authority] npm run authority -- register --record
+    [authority] propose_authority: proof of possession checked on chain
+    [authority]   https://stellar.expert/explorer/testnet/tx/bb539897993adb68cf102bffdeff8f15eee66a9c3f1ea87c36f633548dd7bd08
+    [authority] label recorded in <run>/instance.json
+2026-12-16T21:37:35Z  [authority] npm run authority -- open --tx d925ba72d0724792fa881b53014d199e7dc9baa34f5ebe66c5d5237a7911d147 --legal Example Court, testnet fiction: order 2026-12-16/guide-1 --notice 600s --expires 570s --record
+    [authority] warrant 1 opened: 1 event(s), scope_hash 3ab62cd8dd19a32a444becbd9574e06d3df6997766d5531e8fb14ed3e69fb8c2, legal basis sha256 44b8df805e7dbd5e52fca2e2fe7546ed559306d0d16420ba24ebde9966e85c9f
+    [authority]   notice at 2026-12-16T21:47:34.000Z, request expires 2026-12-16T21:47:04.000Z
+    [authority]   https://stellar.expert/explorer/testnet/tx/d29cc493a55f16ef96217bd6554312bf251a28a8c99531da24afd8c62f6bba2e
+    [authority] legal basis text recorded in <run>/instance.json
+2026-12-16T21:37:39Z  [authority] npm run authority -- open --tx d925ba72d0724792fa881b53014d199e7dc9baa34f5ebe66c5d5237a7911d147 --legal Example Court, testnet fiction: order 2026-12-16/guide-2 --notice 900s --expires 870s --record
+    [authority] warrant 2 opened: 1 event(s), scope_hash b5000f2041aba7f9ca35d6149a837f2cfda07d24f04c8b9f7bb4540d8d76d21b, legal basis sha256 5e88d0a23cf3fff48e0e7a448ef9cb5ef145694b21a52e334b10ae60bb48b474
+    [authority]   notice at 2026-12-16T21:52:39.000Z, request expires 2026-12-16T21:52:09.000Z
+    [authority]   https://stellar.expert/explorer/testnet/tx/207cfc5e1d5f4f17dfb54ad13e29b9c51660403f545e5f6a7982646c5b203e3b
+    [authority] legal basis text recorded in <run>/instance.json
+2026-12-16T21:37:44Z  warrants 1 and 2 opened
+2026-12-16T21:37:44Z  [g1] npm run guardian -- status
+    [g1] 
+    [g1] > stellar-warrant@0.0.1 guardian
+    [g1] > tsx packages/guardian/src/main.ts status
+    [g1] 
+    [g1] Warrant: guardião (testnet)
+    [g1]   pasta:         <run>/g1
+    [g1]   endereço:      GAO2RBF6W5WM5RV4DME4PXBN7LRSU6MF2PSXL3RJIOFBCUGPMYJ74XPN (Guardião 1 (teste))
+    [g1]   instância:     CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF (<run>/instance.json)
+    [g1]                  https://stellar.expert/explorer/testnet/contract/CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF
+    [g1]   você é:        guardião 1 de 3, auditor id 0
+    [g1]   etapa:         done
+    [g1]   dkg:           época 1, Confirmed; rodada 1 [3,1,2], rodada 2 [3,1,2], confirmados [3,1,2]
+    [g1]   chave:         2db2e92934cd8fcd...e1b7b441, no registro: sim
+    [g1]   sua parte:     guardada, confere com K_i
+    [g1]   prova de posse: completa, conferida pelo registro do #983
+    [g1]   #1 Open      aprovações [] recusas [] entregas [] publicados [] violações 0
+    [g1]   #2 Open      aprovações [] recusas [] entregas [] publicados [] violações 0
+    [g1]   próximo passo: npm run guardian -- review 1
+    [g1] ⠙
+2026-12-16T21:37:49Z  [g1] npm run guardian -- status: exit 0 after 4.8 s
+2026-12-16T21:37:49Z  [g1] npm run guardian -- review 1
+    [g1] 
+    [g1] > stellar-warrant@0.0.1 guardian
+    [g1] > tsx packages/guardian/src/main.ts review 1
+    [g1] 
+    [g1] Ordem 1 (estado Open)
+    [g1]   quem pediu:    Example Court, testnet fiction GAYE5AJ7Q5CR2KC2PEW6HV2EONKU4ZYPTX77KGI5FJ7O4GZOABU4I6RL
+    [g1]   base legal:    sha256 44b8df805e7dbd5e52fca2e2fe7546ed559306d0d16420ba24ebde9966e85c9f
+    [g1]                  "Example Court, testnet fiction: order 2026-12-16/guide-1"
+    [g1]   escopo:        1 transferência(s)
+    [g1]   pedido vence:  2026-12-16 21:47:04 UTC (9 min)
+    [g1]   data de aviso: 2026-12-16 21:47:34 UTC (10 min)
+    [g1]   sunset:        nenhum
+    [g1]   votos:         aprovações [], recusas []
+    [g1]   Conferências automáticas:
+    [g1]     ok     o escopo lacrado abre com a sua chave e confere com o scope_hash 3ab62cd8...9fb8c2
+    [g1]     ok     transferência d925ba72d072...#0: o R_e confere com a transferência na rede (ledger 6286678, de GDJ4RD... para GCOYGR...)
+    [g1]     ok     selo: sem sunset; escopo e pacotes lacrados só para os 3 guardiões e a autoridade
+    [g1]     ok     autoridade cadastrada com prova de posse da chave 0dfd0fac...d9fe48, conferida na rede; estado pendente
+    [g1]     ok     nome da autoridade "Example Court, testnet fiction" confere com o hash na rede
+    [g1]     ok     o texto da base legal está no arquivo da instância e confere com o hash na rede
+    [g1]     ok     datas: o pedido está aberto e vence antes da data de aviso
+    [g1]     ok     a sua parte da chave (época 1) está neste computador
+    [g1] ⠙
+2026-12-16T21:37:53Z  [g1] npm run guardian -- review 1: exit 0 after 4.2 s
+2026-12-16T21:37:53Z    ok: review shows the authority and no failed check
+2026-12-16T21:37:53Z  [g1] npm run guardian -- approve 1
+    [g1] 
+    [g1] > stellar-warrant@0.0.1 guardian
+    [g1] > tsx packages/guardian/src/main.ts approve 1
+    [g1] 
+    [g1] Autoridade da ordem 1 endossada (primeira ordem dela).
+    [g1]   https://stellar.expert/explorer/testnet/tx/d34f3e743515b8945f45f3ad928b1076e48aee1833e49088958834edf269e535
+    [g1] Voto de aprovação da ordem 1 gravado.
+    [g1]   https://stellar.expert/explorer/testnet/tx/519f00bb0d5f97443bccfe7d3edb516c1e8f1283e40914a5b8f1dbc320ef179b
+    [g1] Ordem 1: aguardando a aprovação de outro guardião para entregar. Pode deixar esperando ou rodar o mesmo comando mais tarde.
+2026-12-16T21:38:13Z  [g2] npm run guardian
+    [g2] 
+    [g2] > stellar-warrant@0.0.1 guardian
+    [g2] > tsx packages/guardian/src/main.ts
+    [g2] 
+    [g2] Warrant: guardião (testnet)
+    [g2]   pasta:         <run>/g2
+    [g2]   endereço:      GBFRDNASQZ4AHM6T5FCLSTGTXJ2BTU74I2ZE266UVU42YWADU6OM6HCM
+    [g2]   instância:     CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF (<run>/instance.json)
+    [g2]                  https://stellar.expert/explorer/testnet/contract/CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF
+    [g2]   você é:        guardião 2 de 3, auditor id 0
+    [g2] 
+    [g2] 
+    [g2] Ordem 1 (estado Open)
+    [g2]   quem pediu:    Example Court, testnet fiction GAYE5AJ7Q5CR2KC2PEW6HV2EONKU4ZYPTX77KGI5FJ7O4GZOABU4I6RL
+    [g2]   base legal:    sha256 44b8df805e7dbd5e52fca2e2fe7546ed559306d0d16420ba24ebde9966e85c9f
+    [g2]                  "Example Court, testnet fiction: order 2026-12-16/guide-1"
+    [g2]   escopo:        1 transferência(s)
+    [g2]   pedido vence:  2026-12-16 21:47:04 UTC (9 min)
+    [g2]   data de aviso: 2026-12-16 21:47:34 UTC (9 min)
+    [g2]   sunset:        nenhum
+    [g2]   votos:         aprovações [1], recusas []
+    [g2]   Conferências automáticas:
+    [g2]     ok     o escopo lacrado abre com a sua chave e confere com o scope_hash 3ab62cd8...9fb8c2
+    [g2]     ok     transferência d925ba72d072...#0: o R_e confere com a transferência na rede (ledger 6286678, de GDJ4RD... para GCOYGR...)
+    [g2]     ok     selo: sem sunset; escopo e pacotes lacrados só para os 3 guardiões e a autoridade
+    [g2]     ok     autoridade cadastrada com prova de posse da chave 0dfd0fac...d9fe48, conferida na rede; estado pendente (endossada por 1)
+    [g2]     ok     nome da autoridade "Example Court, testnet fiction" confere com o hash na rede
+    [g2]     ok     o texto da base legal está no arquivo da instância e confere com o hash na rede
+    [g2]     ok     datas: o pedido está aberto e vence antes da data de aviso
+    [g2]     ok     a sua parte da chave (época 1) está neste computador
+    [g2] 
+2026-12-16T21:38:25Z    [g2] answers "s" to "Aprovar esta ordem? (s/n)" for warrant 1
+    [g2] Aprovar esta ordem? (s/n) s
+    [g2] Autoridade da ordem 1 endossada (primeira ordem dela).
+    [g2]   https://stellar.expert/explorer/testnet/tx/310236bc1293664687a03bf6ffdcb774c41983b6ef716f784e3a96899fc6a391
+    [g2] Voto de aprovação da ordem 1 gravado.
+    [g2]   https://stellar.expert/explorer/testnet/tx/d1f7647b555e7a641f061c0fda1bc43da1f077407c8da3d078388fcaeb59bc4e
+    [g1] entrega gravada (delivery recorded): ordem 1
+    [g1]   https://stellar.expert/explorer/testnet/tx/3f4993e696fc081a4b2f4d8466382ff3450f88ad293bf36de285cdf1b2bd280e
+    [g1] ⠙
+2026-12-16T21:38:41Z  [g1] npm run guardian -- approve 1: exit 0 after 47.4 s
+    [g2] entrega gravada (delivery recorded): ordem 1
+    [g2]   https://stellar.expert/explorer/testnet/tx/f8d88b88917283081a8221591a509672c54b1352edf470ba8a6b770f72953db7
+    [g2] 
+    [g2] Ordem 2 (estado Open)
+    [g2]   quem pediu:    Example Court, testnet fiction GAYE5AJ7Q5CR2KC2PEW6HV2EONKU4ZYPTX77KGI5FJ7O4GZOABU4I6RL
+    [g2]   base legal:    sha256 5e88d0a23cf3fff48e0e7a448ef9cb5ef145694b21a52e334b10ae60bb48b474
+    [g2]                  "Example Court, testnet fiction: order 2026-12-16/guide-2"
+    [g2]   escopo:        1 transferência(s)
+    [g2]   pedido vence:  2026-12-16 21:52:09 UTC (13 min)
+    [g2]   data de aviso: 2026-12-16 21:52:39 UTC (14 min)
+    [g2]   sunset:        nenhum
+    [g2]   votos:         aprovações [], recusas []
+    [g2]   Conferências automáticas:
+    [g2]     ok     o escopo lacrado abre com a sua chave e confere com o scope_hash b5000f20...76d21b
+    [g2]     ok     transferência d925ba72d072...#0: o R_e confere com a transferência na rede (ledger 6286678, de GDJ4RD... para GCOYGR...)
+    [g2]     ok     selo: sem sunset; escopo e pacotes lacrados só para os 3 guardiões e a autoridade
+    [g2]     ok     autoridade cadastrada com prova de posse da chave 0dfd0fac...d9fe48, conferida na rede; estado ativa (endossada por 1, 2)
+    [g2]     ok     nome da autoridade "Example Court, testnet fiction" confere com o hash na rede
+    [g2]     ok     o texto da base legal está no arquivo da instância e confere com o hash na rede
+    [g2]     ok     datas: o pedido está aberto e vence antes da data de aviso
+    [g2]     ok     a sua parte da chave (época 1) está neste computador
+    [g2] 
+2026-12-16T21:38:46Z    [g2] answers "n" to "Aprovar esta ordem? (s/n)" for warrant 2
+    [g2] Aprovar esta ordem? (s/n) n
+2026-12-16T21:38:46Z    [g2] answers "s" to "Registrar a RECUSA desta ordem na rede? (s/n)" for warrant 2
+    [g2] Registrar a RECUSA desta ordem na rede? (s/n) s
+    [g2] Recusa da ordem 2 gravada.
+    [g2]   https://stellar.expert/explorer/testnet/tx/feb20d57f9771da23528a5c8b62fa27f87d848fac3febd5815d77f983d9832f7
+    [g2] ⠙
+2026-12-16T21:38:51Z  [g2] npm run guardian: exit 0 after 38.1 s
+2026-12-16T21:38:51Z    ok: entrega gravada (delivery recorded), guardians 1 and 2
+2026-12-16T21:38:51Z    ok: the plain command asked: Aprovar esta ordem? (s/n)
+2026-12-16T21:38:51Z    ok: guardian 2 recorded its rejection of warrant 2
+2026-12-16T21:38:51Z  [g3] npm run guardian
+    [g3] 
+    [g3] > stellar-warrant@0.0.1 guardian
+    [g3] > tsx packages/guardian/src/main.ts
+    [g3] 
+    [g3] Warrant: guardião (testnet)
+    [g3]   pasta:         <run>/g3
+    [g3]   endereço:      GAVLC7G3NITM7ANLINUP4GWYX7MNDPZ3ZD6AB7TWAJL3WGLYSHO7DAUU
+    [g3]   instância:     CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF (<run>/instance.json)
+    [g3]                  https://stellar.expert/explorer/testnet/contract/CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF
+    [g3]   você é:        guardião 3 de 3, auditor id 0
+    [g3] 
+    [g3] 
+    [g3] Ordem 2 (estado Open)
+    [g3]   quem pediu:    Example Court, testnet fiction GAYE5AJ7Q5CR2KC2PEW6HV2EONKU4ZYPTX77KGI5FJ7O4GZOABU4I6RL
+    [g3]   base legal:    sha256 5e88d0a23cf3fff48e0e7a448ef9cb5ef145694b21a52e334b10ae60bb48b474
+    [g3]                  "Example Court, testnet fiction: order 2026-12-16/guide-2"
+    [g3]   escopo:        1 transferência(s)
+    [g3]   pedido vence:  2026-12-16 21:52:09 UTC (13 min)
+    [g3]   data de aviso: 2026-12-16 21:52:39 UTC (14 min)
+    [g3]   sunset:        nenhum
+    [g3]   votos:         aprovações [], recusas [2]
+    [g3]   Conferências automáticas:
+    [g3]     ok     o escopo lacrado abre com a sua chave e confere com o scope_hash b5000f20...76d21b
+    [g3]     ok     transferência d925ba72d072...#0: o R_e confere com a transferência na rede (ledger 6286678, de GDJ4RD... para GCOYGR...)
+    [g3]     ok     selo: sem sunset; escopo e pacotes lacrados só para os 3 guardiões e a autoridade
+    [g3]     ok     autoridade cadastrada com prova de posse da chave 0dfd0fac...d9fe48, conferida na rede; estado ativa (endossada por 1, 2)
+    [g3]     ok     nome da autoridade "Example Court, testnet fiction" confere com o hash na rede
+    [g3]     ok     o texto da base legal está no arquivo da instância e confere com o hash na rede
+    [g3]     ok     datas: o pedido está aberto e vence antes da data de aviso
+    [g3]     ok     a sua parte da chave (época 1) está neste computador
+    [g3] 
+2026-12-16T21:39:00Z    [g3] answers "n" to "Aprovar esta ordem? (s/n)" for warrant 2
+    [g3] Aprovar esta ordem? (s/n) n
+2026-12-16T21:39:00Z    [g3] answers "s" to "Registrar a RECUSA desta ordem na rede? (s/n)" for warrant 2
+    [g3] Registrar a RECUSA desta ordem na rede? (s/n) s
+    [g3] Recusa da ordem 2 gravada.
+    [g3]   https://stellar.expert/explorer/testnet/tx/d10822365e6364c2ba21221d9137032f022d70b5138ba26dbd221b0b7a3430e1
+    [g3] ⠙
+2026-12-16T21:39:06Z  [g3] npm run guardian: exit 0 after 14.5 s
+2026-12-16T21:39:06Z    ok: guardian 3 was asked about warrant 2 and recorded its rejection
+2026-12-16T21:39:06Z    ok: warrant 2 Rejected by guardians 2 and 3
+2026-12-16T21:39:06Z  [authority] npm run authority -- result 1
+    [authority] guardian 1: 1 item(s), proofs valid
+    [authority] guardian 2: 1 item(s), proofs valid
+    [authority] OPENED transfer d925ba72d0724792fa881b53014d199e7dc9baa34f5ebe66c5d5237a7911d147 event 0: amount 55000000 stroops (5.5 XLM), guardians 1 and 2
+    [authority]   C_transfer check OK, channels agree true
+    [authority]   https://stellar.expert/explorer/testnet/tx/d925ba72d0724792fa881b53014d199e7dc9baa34f5ebe66c5d5237a7911d147
+    [authority] result saved to <run>/authority/results/CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF-1.json (mode 600)
+2026-12-16T21:39:09Z    ok: the authority opens warrant 1: amount and C_transfer check OK
+2026-12-16T21:39:09Z  waiting 505 s for the notice date of warrant 1
+2026-12-16T21:39:40Z  waiting 475 s for the notice date of warrant 1
+2026-12-16T21:40:11Z  waiting 445 s for the notice date of warrant 1
+2026-12-16T21:40:42Z  waiting 415 s for the notice date of warrant 1
+2026-12-16T21:41:13Z  waiting 385 s for the notice date of warrant 1
+2026-12-16T21:41:43Z  waiting 355 s for the notice date of warrant 1
+2026-12-16T21:42:14Z  waiting 325 s for the notice date of warrant 1
+2026-12-16T21:42:45Z  waiting 290 s for the notice date of warrant 1
+2026-12-16T21:43:15Z  waiting 260 s for the notice date of warrant 1
+2026-12-16T21:43:46Z  waiting 230 s for the notice date of warrant 1
+2026-12-16T21:44:17Z  waiting 200 s for the notice date of warrant 1
+2026-12-16T21:44:48Z  waiting 170 s for the notice date of warrant 1
+2026-12-16T21:45:18Z  waiting 140 s for the notice date of warrant 1
+2026-12-16T21:45:49Z  waiting 110 s for the notice date of warrant 1
+2026-12-16T21:46:20Z  waiting 75 s for the notice date of warrant 1
+2026-12-16T21:46:50Z  waiting 45 s for the notice date of warrant 1
+2026-12-16T21:47:21Z  waiting 15 s for the notice date of warrant 1
+2026-12-16T21:47:39Z  [g1] npm run guardian -- next
+    [g1] 
+    [g1] > stellar-warrant@0.0.1 guardian
+    [g1] > tsx packages/guardian/src/main.ts next
+    [g1] 
+    [g1] Escopo da ordem 1 revelado na rede.
+    [g1]   https://stellar.expert/explorer/testnet/tx/7cb385938ad23594f8eb331576be0b418d1b1ff389f6e596af3c201a4fe367a2
+    [g1] Pacote do guardião 1 publicado (ordem 1).
+    [g1]   https://stellar.expert/explorer/testnet/tx/5bce4eceb339a28b3ad4ec3f3cdbef879f6f71e1feb05769eb34106bb8491977
+    [g1] Pacote do guardião 2 publicado (ordem 1).
+    [g1]   https://stellar.expert/explorer/testnet/tx/3233053eb7772d21a2232276e1388ee7279db96a8eba0c449ca1c13ab62b39c9
+    [g1] trilha publicada (trail published): ordem 1
+    [g1]   https://stellar.expert/explorer/testnet/tx/3233053eb7772d21a2232276e1388ee7279db96a8eba0c449ca1c13ab62b39c9
+    [g1] Nada pendente agora. Rode o mesmo comando quando o operador avisar.
+    [g1] ⠙
+2026-12-16T21:48:02Z  [g1] npm run guardian -- next: exit 0 after 23.6 s
+2026-12-16T21:48:02Z  [g2] npm run guardian
+    [g2] 
+    [g2] > stellar-warrant@0.0.1 guardian
+    [g2] > tsx packages/guardian/src/main.ts
+    [g2] 
+    [g2] Warrant: guardião (testnet)
+    [g2]   pasta:         <run>/g2
+    [g2]   endereço:      GBFRDNASQZ4AHM6T5FCLSTGTXJ2BTU74I2ZE266UVU42YWADU6OM6HCM
+    [g2]   instância:     CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF (<run>/instance.json)
+    [g2]                  https://stellar.expert/explorer/testnet/contract/CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF
+    [g2]   você é:        guardião 2 de 3, auditor id 0
+    [g2] 
+    [g2] trilha publicada (trail published): ordem 1
+    [g2]   https://stellar.expert/explorer/testnet/contract/CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF
+    [g2] Nada pendente agora. Rode o mesmo comando quando o operador avisar.
+    [g2] ⠙
+2026-12-16T21:48:10Z  [g2] npm run guardian: exit 0 after 7.6 s
+2026-12-16T21:48:10Z  [g3] npm run guardian
+    [g3] 
+    [g3] > stellar-warrant@0.0.1 guardian
+    [g3] > tsx packages/guardian/src/main.ts
+    [g3] 
+    [g3] Warrant: guardião (testnet)
+    [g3]   pasta:         <run>/g3
+    [g3]   endereço:      GAVLC7G3NITM7ANLINUP4GWYX7MNDPZ3ZD6AB7TWAJL3WGLYSHO7DAUU
+    [g3]   instância:     CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF (<run>/instance.json)
+    [g3]                  https://stellar.expert/explorer/testnet/contract/CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF
+    [g3]   você é:        guardião 3 de 3, auditor id 0
+    [g3] 
+    [g3] Nada pendente agora. Rode o mesmo comando quando o operador avisar.
+    [g3] ⠙
+2026-12-16T21:48:20Z  [g3] npm run guardian: exit 0 after 9.6 s
+2026-12-16T21:48:20Z    ok: trilha publicada (trail published)
+2026-12-16T21:48:20Z    ok: guardian 3: Nada pendente agora. Rode o mesmo comando quando o operador avisar.
+2026-12-16T21:48:20Z    ok: warrant 1 Published with 0 violations
+2026-12-16T21:48:20Z    phrase seen: guardian card
+2026-12-16T21:48:20Z    phrase seen: stellar: G
+2026-12-16T21:48:20Z    phrase seen: x25519:  x25519:
+2026-12-16T21:48:20Z    phrase seen: label:
+2026-12-16T21:48:20Z    phrase seen: guardião 1 de 3
+2026-12-16T21:48:20Z    phrase seen: etapa
+2026-12-16T21:48:20Z    phrase seen: dkg
+2026-12-16T21:48:20Z    phrase seen: aguardando os outros guardiões
+2026-12-16T21:48:20Z    phrase seen: waiting for other guardians
+2026-12-16T21:48:20Z    phrase seen: chave do grupo criada
+2026-12-16T21:48:20Z    phrase seen: group key created
+2026-12-16T21:48:20Z    phrase seen: stellar.expert/explorer/testnet/tx/
+2026-12-16T21:48:20Z    phrase seen: Example Court, testnet fiction
+2026-12-16T21:48:20Z    phrase seen: Aprovar esta ordem? (s/n)
+2026-12-16T21:48:20Z    phrase seen: aguardando a aprovação de outro guardião para entregar
+2026-12-16T21:48:20Z    phrase seen: aguardando a aprovação de outro guardião
+2026-12-16T21:48:20Z    phrase seen: entrega gravada
+2026-12-16T21:48:20Z    phrase seen: delivery recorded
+2026-12-16T21:48:20Z    phrase MISSING: pode ser publicada a partir de
+2026-12-16T21:48:20Z    phrase seen: trilha publicada
+2026-12-16T21:48:20Z    phrase seen: trail published
+2026-12-16T21:48:20Z    phrase seen: Nada pendente agora
+2026-12-16T21:48:20Z    phrase seen: Nada pendente agora. Rode o mesmo comando quando o operador avisar.
