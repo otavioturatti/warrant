@@ -233,7 +233,7 @@ Errors: 35, 6, `ScopeNotRevealed` 31, `NoDelivery` 32, `AlreadyPublished` 33, `T
 Events one `scope_violation` per bad item, `guardian_suspended` (first violation of that guardian), `delivery_published`.
 
 `challenge_item(id: u32, guardian: u32, slot: u32) -> bool`
-No auth; anyone, once guardian `guardian`'s bundle is published. Checks the delivery proof of item `slot` (section 5) against `K_i` of the warrant's key epoch, the authority's key `A`, and the item's own `R_e` and event. Returns `true` when it verifies. A proof that does not verify is stored as a `BadProof` violation and suspends the guardian, like `OutOfScope` and `WrongPoint`. Cost: about 238M to 246M instructions in wasm (61% of the 400M limit), with GLV (section 5).
+No auth; anyone, once guardian `guardian`'s bundle is published. Checks the delivery proof of item `slot` (section 5) against `K_i` of the warrant's key epoch, the authority's key `A`, and the item's own `R_e` and event. Returns `true` when it verifies. A proof that does not verify is stored as a `BadProof` violation and suspends the guardian, like `OutOfScope` and `WrongPoint`. Cost: about 238M to 246M instructions in the wasm cost test (61% of the 400M limit), with GLV (section 5); 253.1M on testnet for a valid proof in `npm run demo -- --full` (recorded in `fixtures/demo`).
 Errors: 35, 6, `NoDelivery` 32 (bundle not published), `NoSuchItem` 42, `AlreadyChallenged` 43 (that item is already a `BadProof` violation).
 Events `item_checked` (always); when invalid also `scope_violation` (kind `BadProof`) and `guardian_suspended` (first violation of that guardian).
 

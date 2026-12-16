@@ -1,8 +1,8 @@
 # Threat model
 
-Short version of what Warrant defends against and what it does not. The
-cryptography is in `docs/PROTOCOL.md`. "Built" means implemented and tested in
-this repository; "planned" means specified but not built yet.
+What Warrant defends against and what it does not. The cryptography is in
+`docs/PROTOCOL.md`. "Built" means implemented and tested in this repository;
+"run on testnet" means a recorded transaction shows it.
 
 ## Assets and parties
 
@@ -10,17 +10,18 @@ this repository; "planned" means specified but not built yet.
   channels hide in each confidential transfer, readable with `S = k·R_e`.
 - **Guardians** (3): each holds one share `k_i`. Two can open one event.
 - **Authority**: registers a key with a proof of possession, files warrants,
-  receives encrypted deliveries.
+  asks for extensions, receives encrypted deliveries.
 - **Registry admin**: the admin of the OpenZeppelin v0.8.0 auditor registry
-  that grants Warrant the `manager` role, or, in bound mode, the manager of the
-  registry with the fix for OpenZeppelin #983 that binds the auditor id to the
-  Warrant contract once.
+  that grants Warrant the `manager` role, or, in `Bound` mode, the manager of
+  the registry with our fix for OpenZeppelin #983, which binds the auditor id
+  to the Warrant contract once.
+- **Issuer**: deploys the token and adopts Warrant; keeps the event archive.
 - **Everyone else**: reads the chain.
 
 ## Assumptions
 
 - At most one guardian is malicious. Two colluding guardians are the limit of
-  any 2-of-3 scheme (see below).
+  any 2-of-3 scheme (below).
 - Discrete log and computational Diffie-Hellman are hard on Grumpkin; SHA-256
   behaves as a random oracle for Fiat-Shamir.
 - The Stellar ledger is the broadcast channel and the clock.
@@ -31,35 +32,47 @@ this repository; "planned" means specified but not built yet.
 
 | Threat | What Warrant does | Status | What remains |
 |---|---|---|---|
-| One party reads every transfer with one key | The key is split 2-of-3 by a DKG; the contract checks each proof of knowledge and writes `K` itself; no code sums the shares | Built, run on testnet | Not provable from outside that no one held the whole key |
+| One party reads every transfer with one key | The key is split 2-of-3 by a DKG; the contract checks each proof of knowledge and computes `K` itself; no code sums the shares | Built, run on testnet | Not provable from outside that no one held the whole key |
 | A guardian forges the group key in the DKG (rogue key) | Proof of knowledge of `a_j0` checked on chain in `post_dkg` | Built, run on testnet | Joint-Feldman bias of `K`, without effect on the secrecy of `k` |
+| A guardian deals a bad share | Complaint, then the accused reveals the share and the contract checks it against the Feldman commitments: a bad dealer is disqualified and leaves the key; a false complaint is blamed on the complainer; no answer in a day goes against the dealer | Built, tested (`complain` run on testnet with the phase 2 build) | A dealer that sealed an unreadable share but reveals the right one is not caught: the complaint is ruled false, and the key is still made correctly |
+| A guardian stalls the DKG with complaints | One complaint per pair and epoch, only before the complainer confirms | Built, tested | |
 | Someone registers another person's key as an authority | Proof of possession checked on chain in `propose_authority`; two guardian endorsements | Built, run on testnet | |
 | One guardian opens an event alone | One partial is not `k·R_e`; combination needs two valid partials | Built, tested | |
 | An opening for one event is reused on another | Fresh `r_e` per operation; proofs bound to the event, warrant and guardian | Built, tested | |
-| A guardian delivers an item outside the scope, or labels another event's point as an event in scope | Committed bundle; at publication the contract records `OutOfScope` or `WrongPoint` and suspends the guardian | Built; `WrongPoint` run on testnet | Recorded, not prevented at delivery time |
-| A guardian delivers a wrong partial with an invalid proof | The authority's `verifyDelivery` fails before combining | Built (off chain) | On-chain record needs `challenge_item` (planned); one on-chain check costs 412.7M instructions, above the 400M limit |
-| Guardians and authority sit on the trail | `LATE` state after `notice_at + grace`, recorded by anyone with `flag_late`, naming unpublished guardians; every bundle envelope has a slot for each guardian, so one honest guardian can publish the bundles of the others | Built, run on testnet | Without a public trail, publication depends on an honest guardian. No sunset: nothing opens by itself at a date |
-| Abusive extensions of the notice date | Two guardians must vote the same new date and the same order hash; capped by the profile; stored on chain | Built, tested (not on testnet yet) | The order itself stays off chain (only its hash) |
-| The authority puts a false `R_e` in the scope | Honest guardians check every `R_e` against the real event before approving | Planned in the guardian command | The contract cannot read past events |
-| Two guardians collude outside the contract | Nothing on chain; an opening without an on-chain commitment is not Warrant evidence | Inherent | Undetectable, as in any t-of-n scheme. Mitigation is organizational: guardians in different organizations and machines |
-| The registry admin re-grants `manager` and rotates the key back | Visible on chain; a planned `verify --watch` reports drift | v0.8.0 registry limit | Removed in bound mode (below) |
-| The registry manager swaps the auditor key (#983) | Bound mode: the registry with the #983 fix binds the id to the Warrant contract, and accepts a key only with a Schnorr proof of possession. The guardian quorum produces that proof in two rounds (FROST style) without anyone forming `k`; the contract checks every partial and the aggregate before `register_key` | Built, run on testnet (`npm run demo:pop`: a wrong partial blamed on its guardian, then the key registered; the manager's `rotate_key` with a valid proof of its own key failed on chain) | The #983 fix is not in an OpenZeppelin release yet; with the v0.8.0 registry the row above still applies |
-| A guardian stalls the DKG with complaints | One complaint per pair and epoch, only before confirming; the accused reveals the share and the contract checks it against the Feldman commitments: the dealer is disqualified if it does not match, the complaint is ruled false if it does; an unanswered complaint goes against the dealer after a day | Built, tested | A dealer that sealed an unreadable share but reveals the right one is not caught (the complaint is ruled false, the key is still made) |
+| The authority puts a false `R_e` in the scope | Each guardian's `review` checks every `R_e` against the transfer on chain (or in the archive) before approving | Built, run on testnet | The contract itself cannot read the token |
+| A guardian delivers an item outside the scope, or labels another event's point as an event in scope | Committed bundle; at publication the contract records `OutOfScope` or `WrongPoint` and suspends the guardian | Built, run on testnet (both kinds) | Recorded at publication, not prevented at delivery |
+| A guardian delivers a wrong partial with an invalid proof | The authority's `verifyDelivery` fails before combining; after publication anyone sends `challenge_item` and the contract records `BadProof` and suspends the guardian | Built, run on testnet | Not checked at delivery, on purpose (it would reveal the event before the notice date) |
+| Guardians and authority sit on the trail | `LATE` after `notice_at + grace`, recorded by anyone with `flag_late`, naming the unpublished guardians; any one guardian can publish every bundle | Built, run on testnet | Section "LATE" below |
+| Abusive extensions of the notice date | The authority files a request with the hash of a new order; two guardians must vote the same date and hash; capped by the profile; stored on chain | Built, run on testnet | The order itself stays off chain (only its hash) |
+| Two guardians collude outside the contract | Nothing on chain can see it | Inherent | Section "Collusion" below |
+| The registry admin re-grants `manager` and rotates the key | `npm run verify` fails on a registry key that is not the group key, and `npm run verify -- --watch` reports the change when it happens | v0.8.0 registry limit | Section "Registry admin" below |
+| The registry manager swaps the auditor key (#983) | `Bound` mode: the fixed registry binds the id to the Warrant contract and accepts a key only with a proof of possession, which the quorum produces without forming `k` | Built, run on testnet (`npm run demo:pop`) | The fix is not in an OpenZeppelin release |
 | A nonce reused in the proof of possession leaks a share | The contract refuses any nonce point it has seen before in the epoch; the TypeScript signer marks nonces used and refuses a second response | Built, tested | The signer must keep nonces secret and use a CSPRNG |
 | Static Diffie-Hellman oracle on a guardian's share | Answers only for `R_e` of events in an approved warrant, at most 8 per warrant | Built | Argument, not a formal proof |
+| The RPC forgets a transfer before a guardian reviews it | `npm run archive` keeps the token's events and signed envelopes; `review` and `verify -- --archive` read it | Built, tested (the archive-only path with a fake RPC) | Section "RPC window" below |
 | Metadata of a warrant | Scope and number of events are sealed (padded to 8) until the notice date | Built | Existence, authority and timing of a warrant are public on purpose |
 | Test secrets in the repository | Only in `test-vectors/INSECURE/`, for a test group that protects nothing | By design | |
 
-## Out of scope
+## Collusion
 
-- Weaknesses of the OpenZeppelin v0.8.0 stack itself (its audit coverage and
-  the non-ZK UltraHonk flavour, stellar-contracts#996).
-- Transfers encrypted to an old single key before adoption: they stay readable
-  by whoever holds that key.
-- Clawback and auditor-side disclosure proofs for accounts under a Warrant key
-  (they need one prover holding `k`); mixed mode keeps them under another
-  `auditor_id`.
-- Legal validity of a warrant. Profiles are illustrative, not legal advice.
+Two guardians who send each other their shares, or their partials, outside the
+contract can open any transfer under the key, and nothing on chain can see it.
+That is the limit of every t-of-n scheme. What Warrant adds is narrower: an
+opening that did not go through a warrant has no on-chain commitment, no
+approval and no trail, so it is not Warrant evidence, and a court can ask for
+the trail. The mitigation is organizational: guardians in different
+organizations, jurisdictions and machines, with no reporting line between
+them (`docs/ADOPTION.md`). The demo and the recorded runs use three accounts on
+one machine; they show the protocol, not that separation.
+
+## LATE
+
+The notice date is a promise the contract cannot force: there is no time lock,
+so nothing opens by itself. If the authority and the guardians stay silent,
+anyone can call `flag_late` after `notice_at + grace`; the warrant then shows
+`LATE` on chain, with the guardians whose bundles are unpublished, and stays so.
+`LATE` makes silence visible and attributable; it does not publish anything.
+One honest guardian, or the authority, is enough to publish the whole trail.
 
 ## Why a bundle is not sealed so that other guardians can read the partials
 
@@ -74,3 +87,49 @@ its own `k_i·R_e` (Lagrange) and open the transfer alone, before the authority
 and before the notice date: after the first delivery, 2-of-3 would become
 1-of-3. So the partials stay encrypted to the authority, and only the sealed
 items travel to the other guardians.
+
+## RPC window
+
+The contract never reads the token, so a guardian checks each `R_e` against
+the transfer event through the RPC, which keeps events for about 7 days. A
+warrant about an older transfer could not be reviewed. `npm run archive` reads
+the window the RPC still has and appends the token's events, with the signed
+envelope of each transfer, to a file that carries its SHA-256 and the hash of
+its previous version. The guardian's `review` and
+`npm run verify -- --archive <file>` read it for what the RPC no longer has,
+and check each archived transfer against its signed transaction: a tampered or
+swapped entry fails. What the archive cannot do: prove it is complete (an
+omitted event only gives "not found", never a false match), or fill a day
+nobody ran it, more than a week back; it reports such a gap. There is no
+external anchor of its hash yet, and someone (the issuer, or the operator of
+an instance) has to run it every day.
+
+## Registry admin
+
+With the OpenZeppelin v0.8.0 registry, adoption is a `grant_role` of `manager`
+to the Warrant contract. The registry's admin keeps the power to re-grant
+`manager` to anyone and have them rotate the key of the id away from the
+quorum, unless it renounces its admin role. Future transfers would then be
+encrypted to the new key. This cannot be prevented from Warrant's side. It is
+visible: the rotation is an on-chain event, `npm run verify` fails when the
+registry key is not the group key, and `npm run verify -- --watch` prints the
+change as it happens. Transfers made before the rotation stay under the
+quorum key.
+
+Our fix for OpenZeppelin #983 removes this in `Bound` mode: the manager binds
+the id to the Warrant contract once (`bind_auditor`), after which only that
+contract can register or rotate the key, and only with a proof of possession.
+On testnet the manager's own `rotate_key`, with a valid proof for a key it
+holds, was refused (`npm run demo:pop`). Until OpenZeppelin ships such a fix,
+the v0.8.0 limit applies to every live deployment.
+
+## Out of scope
+
+- Weaknesses of the OpenZeppelin v0.8.0 stack itself (its audit coverage and
+  the non-ZK UltraHonk flavour, stellar-contracts#996).
+- Transfers encrypted to an old single key before adoption: they stay readable
+  by whoever holds that key.
+- Clawback and auditor-side disclosure proofs for accounts under a Warrant key
+  (they need one prover holding `k`); mixed mode keeps them under another
+  `auditor_id`.
+- Legal validity of a warrant. Profiles are illustrative, not legal advice.

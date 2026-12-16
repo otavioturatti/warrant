@@ -5,8 +5,9 @@ license, and where it came from. Warrant itself is MIT (see `LICENSE`).
 
 ## Written for this project during the event
 
-All project code and documentation (`contracts/warrant`, `contracts/grumpkin-bench`,
-`packages/`, `examples/`, `test/`, `docs/`, the CI workflow) was written from
+All project code and documentation (`contracts/warrant`, `contracts/warrant-diff`,
+`contracts/grumpkin-bench`, `packages/`, `examples/`, `test/`, `docs/`,
+`upstream/`, the CI workflow) was written from
 December 15, 2026, inside the Stellar Hacks: Full Orbit build period. The git
 history shows it: the first commit is dated 2026-12-15 17:27 UTC.
 
@@ -40,7 +41,7 @@ SDK's `auditTransfer`.
 
 ## Dependencies
 
-- **npm** (`package-lock.json`, 86 installed packages): direct dependencies are
+- **npm** (`package-lock.json`, 90 installed packages): direct dependencies are
   `@noble/curves` and `@noble/hashes` (MIT), `@stellar/stellar-sdk` 14.6.1
   (Apache-2.0), and, for development, `tsx` (MIT), `typescript` (Apache-2.0) and
   `@types/node` (MIT). The full tree, including the SDK's `@aztec/bb.js` and
@@ -50,7 +51,13 @@ SDK's `auditTransfer`.
 - **Rust** (`contracts/*/Cargo.lock`): `soroban-sdk` 30.0.0 (Apache-2.0) for
   the Warrant contract; `soroban-sdk` 28.0.0 (Apache-2.0) and OpenZeppelin
   `stellar-contract-utils` 0.8.0 (MIT) for the cost bench; `serde_json`, `hex`,
-  `num-bigint`, `sha2` and `proptest` for tests only (MIT OR Apache-2.0).
+  `num-bigint`, `sha2` and `proptest` for tests only (MIT OR Apache-2.0);
+  arkworks (`ark-grumpkin`, `ark-ec`, `ark-ff` 0.6, MIT OR Apache-2.0) only in
+  the test crate `contracts/warrant-diff`, as the reference the contract's
+  arithmetic is compared with.
+- **npm override**: `toml` is held at 5.0.1 (MIT) through `overrides` in
+  `package.json`, the release with the fixes for the advisories on 5.0.0;
+  `@stellar/stellar-sdk` 14.6.1 uses it only to read `stellar.toml` files.
 
 ## Not copied, on purpose
 
@@ -65,11 +72,17 @@ SDK's `auditTransfer`.
   elliptic curves, and X25519 with HKDF and ChaCha20-Poly1305. Every
   implementation of them here is ours (see `docs/PROTOCOL.md`).
 
-## Planned reuse (not in the repository yet)
+## Our patches for OpenZeppelin, and what they build
 
-- `tlock-js` (Apache-2.0 OR MIT) for the optional drand sunset seal. If it ships,
-  its IBE encryption function will be copied with the randomness `sigma` as a
-  parameter, marked as a modified copy, and listed here.
-- Our proposed fix for OpenZeppelin issue #983 (auditor binding and proof of
-  possession) is our own work on OpenZeppelin's MIT code. It is developed in a
-  separate clone, not in this repository; the README states its status.
+| What | Where | Source | License |
+|---|---|---|---|
+| Our fix for OpenZeppelin stellar-contracts issue #983 (auditor binding and proof of possession), three `git format-patch` files | `upstream/openzeppelin-983/` | Written by the project's author during the event, on top of OpenZeppelin stellar-contracts commit `a3725b841f2209cb686e7597258b71e852c928f1`; offered on the issue on Dec 15, 2026; not merged upstream. The context lines of the patches are OpenZeppelin's text | MIT, like the OpenZeppelin code it changes |
+| The auditor registry built from those patches (wasm) | `wasm/oz-983/` | `stellar contract build` of OpenZeppelin's auditor example with the patches applied (stellar-cli 30.0.1); sha256 in `wasm/oz-983/SHA256SUMS` | MIT |
+
+The threshold proof of possession that answers that registry follows the
+two-round structure of FROST (Komlo and Goldberg, 2020): credited, not copied;
+the implementation in `contracts/warrant/src/pop.rs` and
+`packages/core/src/pop.ts` is ours.
+
+Nothing else is planned for reuse. The drand time lock (`tlock-js`) is not
+used: sunset dates were cut from this version.

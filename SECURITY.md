@@ -5,9 +5,10 @@
 Warrant is a hackathon prototype that runs on the Stellar **testnet only**. It
 has not been audited. Do not use it to protect real funds, real accounts or
 real personal data. The cryptography is ours, built from known techniques and
-tested against the OpenZeppelin SDK, but no external cryptographer has
-reviewed it yet. `docs/THREAT_MODEL.md` lists what it defends against and what
-it does not.
+tested against the OpenZeppelin SDK and, for the contract's arithmetic,
+against arkworks on random inputs (`contracts/warrant-diff`), but no external
+cryptographer has reviewed it yet. `docs/THREAT_MODEL.md` lists what it
+defends against and what it does not.
 
 ## Reporting a vulnerability
 
@@ -25,18 +26,29 @@ commit hash) and what you think the impact is. You will get an answer within
 
 ## In scope
 
-- `contracts/warrant`: the Soroban contract (DKG checks, warrants, votes,
-  deliveries, extensions, reveals, violations, `LATE`).
-- `packages/core`: DKG, proofs, threshold combination, encrypted delivery,
-  sealed envelopes and the opening of OpenZeppelin auditor ciphertexts.
-- The guardian command and the CLIs, once they are in the repository.
+- `contracts/warrant`: the Soroban contract (DKG checks and blame, the
+  threshold proof of possession in `Bound` mode, warrants, votes, deliveries,
+  extensions, reveals, violations, `challenge_item`, `LATE`, storage
+  lifetimes).
+- `packages/core`: DKG, proofs, threshold combination, the threshold proof of
+  possession, encrypted delivery, sealed envelopes and the opening of
+  OpenZeppelin auditor ciphertexts.
+- `packages/guardian` (the command each guardian runs, with its allowed hosts,
+  file permissions and archive reader), `packages/cli` (`npm run authority`
+  and `npm run operator`) and `packages/tools` (`npm run demo`, `verify`,
+  `doctor`, `report`, `check-mainnet`, `archive`).
 - The encodings shared between Rust and TypeScript (`contracts/warrant/INTERFACE.md`).
+- Our patches for OpenZeppelin #983 in `upstream/openzeppelin-983`, as far as
+  Warrant relies on them; a flaw in them also belongs upstream once they are
+  proposed there.
 
 Especially welcome: a way for fewer than two guardians to open an event, a
-delivery that passes `verifyDelivery` but carries a wrong partial, a scope or
-bundle that hashes the same in a different way on the two sides, a path that
-lets a suspended guardian act, or anything that lets a warrant skip the notice
-date or the `LATE` state.
+delivery that passes `verifyDelivery` or `challenge_item` but carries a wrong
+partial, a threshold proof of possession that passes for a key nobody holds
+shares of, a scope or bundle that hashes the same in a different way on the
+two sides, a path that lets a suspended or disqualified guardian act, a way to
+make an archived transfer pass review when it is not the signed one, or
+anything that lets a warrant skip the notice date or the `LATE` state.
 
 ## Not vulnerabilities
 
@@ -46,9 +58,9 @@ date or the `LATE` state.
 - **Two guardians colluding outside the contract** can open what they want
   without leaving a trace. That is the limit of every t-of-n scheme and is
   stated in the README and the threat model.
-- **The admin of an OpenZeppelin v0.8.0 auditor registry** can grant itself the
+- **The admin of an OpenZeppelin v0.8.0 auditor registry** can grant the
   `manager` role again and rotate the key. This is how that registry works;
-  the planned `verify --watch` reports the drift, and our proposed fix for OpenZeppelin issue #983
-  removes it.
+  `npm run verify -- --watch` reports the change, and `Bound` mode with our
+  proposed fix for OpenZeppelin issue #983 removes it.
 - Weaknesses of the OpenZeppelin v0.8.0 stack itself belong upstream:
   https://github.com/OpenZeppelin/stellar-contracts/security

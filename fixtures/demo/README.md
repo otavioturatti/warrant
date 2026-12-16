@@ -1,8 +1,10 @@
-# A recorded run of `npm run demo`
+# A recorded run of `npm run demo -- --full`
 
 `npm run demo -- --offline` uses these files when there is no network or no
-Friendbot. They come from one real run on the Stellar testnet (the date is in
-`run.json`), copied with `npm run demo -- --record`:
+Friendbot. They come from one real run of `npm run demo -- --full` on the
+Stellar testnet on Dec 16, 2026 (the default story plus an extension approved
+by two guardians and a `challenge_item`; the date is in `run.json`), copied
+with `npm run demo -- --record`:
 
 | File | What it is |
 |---|---|
@@ -20,6 +22,6 @@ Nothing here is secret. The demo's keys, the guardians' shares and the
 authority's key stay in `.warrant-demo/`, which git ignores. `evidence.json`
 opens one testnet transfer on purpose: its amount is what the demo prints.
 
-To refresh: `npm run demo -- --fresh`, then `npm run demo -- --record`, which
+To refresh: `npm run demo -- --fresh --full`, then `npm run demo -- --record`, which
 also rewrites the example report [docs/report/index.html](../../docs/report/index.html).
 The code is in [packages/tools/src/demo](../../packages/tools/src/demo/main.ts).

@@ -59,8 +59,8 @@
       "bytes": 63077,
       "stellarCli": "30.0.1",
       "network": "testnet",
-      "contracts": ["CCZYXO4H2QNSSOHCOZ3PMCNP7HUJ7QAJMSE5PNGSZSFZGNJVCAINVVJC", "CDS7SK34B43VMABOLIOEKWRJ4CC5Z4ZVLBXTMJ5QPG3RW2KS6BN35ZSQ"],
-      "note": "Extension requested by the authority, challenge_item with GLV, sunsets refused by new instances. Phase 2 test instance (auditor id 13): contracts/warrant/evidence/testnet-phase2.json. The contract source is unchanged since this commit; npm run demo and npm run doctor deploy this build from wasm/warrant/; the second contract is the recorded demo (fixtures/demo)."
+      "contracts": ["CCZYXO4H2QNSSOHCOZ3PMCNP7HUJ7QAJMSE5PNGSZSFZGNJVCAINVVJC"],
+      "note": "Extension requested by the authority, challenge_item with GLV, sunsets refused by new instances. Phase 2 test instance (auditor id 13): contracts/warrant/evidence/testnet-phase2.json. Its recorded demo (instance CDS7SK34B43VMABOLIOEKWRJ4CC5Z4ZVLBXTMJ5QPG3RW2KS6BN35ZSQ) is in fixtures/demo at commit 251e26f; since phase 3, npm run demo deploys warrant-phase3."
     },
     {
       "name": "warrant-phase3",
@@ -71,8 +71,8 @@
       "bytes": 84933,
       "stellarCli": "30.0.1",
       "network": "testnet",
-      "contracts": ["CDL4NEF3YPGJB3T6IIATMAWTJMKKNCTY6H6I4SFGFVTEG53XZ3FKLGXQ", "CAPHWCUSJBL4BNQVIHWWUEF2B4KIU3VVFQQSNZXDSKYGNA2RLAC2TXBW", "CAWNY2Q3EYZ4LGOGQVPYUIP4H4T5JSL556DSKX65BBGBESE445Z6GNFV"],
-      "note": "Threshold proof of possession for the #983 registry (bound mode), verifiable DKG blame, storage lifetimes per instance, no sunset. The first contract is the npm run demo:pop instance (bound to the #983 registry CBU6XIRXLI444I5REDF7LCJBHAW32C3CIWB3XGGJVUU4CMDCZFYQHXYH), the second a V080 instance deployed only to measure the deploy cost (contracts/warrant/evidence/testnet-pop.json), the third a full npm run demo on this build (10 steps, 25 facts ok and the 2 expected warnings, evidence package ACCEPTED; not recorded into fixtures/demo). npm run demo and npm run doctor deploy this build from wasm/warrant/."
+      "contracts": ["CDL4NEF3YPGJB3T6IIATMAWTJMKKNCTY6H6I4SFGFVTEG53XZ3FKLGXQ", "CAPHWCUSJBL4BNQVIHWWUEF2B4KIU3VVFQQSNZXDSKYGNA2RLAC2TXBW", "CAWNY2Q3EYZ4LGOGQVPYUIP4H4T5JSL556DSKX65BBGBESE445Z6GNFV", "CDDFHVSCXTJGKJ5TV2CL3FJGGQEWSYRTGFTMBBF2VEK2RHUDOFWEKOJ5"],
+      "note": "Threshold proof of possession for the #983 registry (bound mode), verifiable DKG blame, storage lifetimes per instance, no sunset. The first contract is the npm run demo:pop instance (bound to the #983 registry CBU6XIRXLI444I5REDF7LCJBHAW32C3CIWB3XGGJVUU4CMDCZFYQHXYH), the second a V080 instance deployed only to measure the deploy cost (contracts/warrant/evidence/testnet-pop.json), the third a full npm run demo on this build (10 steps, 25 facts ok and the 2 expected warnings, evidence package ACCEPTED; not recorded), the fourth the npm run demo -- --full run recorded in fixtures/demo (28 facts: 26 ok and the 2 expected warnings, ACCEPTED). npm run demo and npm run doctor deploy this build from wasm/warrant/."
     },
     {
       "name": "grumpkin-bench",

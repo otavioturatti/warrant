@@ -66,12 +66,19 @@ When it opens, any item a guardian slipped into its committed delivery outside
 the scope, or under another event's point, becomes an on-chain violation, and
 that guardian is suspended. After that, anyone can have the contract check a
 published delivery proof; an invalid one becomes a `BadProof` violation. The
-token contract does not change.
+token contract does not change. A guardian whose DKG share does not verify is
+named, and the contract decides on chain who was at fault. With the auditor
+registry from our fix for OpenZeppelin #983, the guardians also prove to the
+registry that they hold the key, without assembling it.
 
 Built from known pieces (Feldman DKG, Schnorr and Chaum-Pedersen proofs,
-ElGamal on Grumpkin), credited in [Prior art](#prior-art). The cryptography is
-in [docs/PROTOCOL.md](docs/PROTOCOL.md); the threat model in
-[docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
+ElGamal on Grumpkin, two-round threshold Schnorr in the style of FROST),
+credited in [Prior art](#prior-art). The cryptography is in
+[docs/PROTOCOL.md](docs/PROTOCOL.md); the threat model in
+[docs/THREAT_MODEL.md](docs/THREAT_MODEL.md); what an issuer needs to decide
+(guardians, who pays, clawback, secrecy, the archive, adoption on a live
+deployment) in [docs/ADOPTION.md](docs/ADOPTION.md); measured fees in
+[docs/COSTS.md](docs/COSTS.md).
 
 ## What runs on testnet today
 
@@ -111,7 +118,7 @@ log in `gate/logs/8-guardian-e2e.log`, every hash in
 | Warrant 2 left silent and flagged `LATE` on chain; warrant 3 rejected by two guardians | [d41541a5...](https://stellar.expert/explorer/testnet/tx/d41541a55f1a55d30fe2fa60df4963da61e6a2459aff61e19359dc05e5ea6fdc) |
 | The interactive mode in Portuguese: two guardians answered `s` to "Aprovar esta ordem? (s/n)" for warrant 5 and delivered; later the same command, with no input, published the trail | [0c686db7...](https://stellar.expert/explorer/testnet/tx/0c686db77a13da7dbecce918831ecf711da3e8ad20baa89b58869c68617fb9e6) |
 
-On Dec 16, 2026 (UTC) the current contract build (pin `warrant-phase2` in
+On Dec 16, 2026 (UTC) the phase 2 build (pin `warrant-phase2` in
 [deployments/warrant-wasm.json](deployments/warrant-wasm.json)) ran the parts
 the first runs had not reached, on a fresh test instance,
 `CCZYXO4H2QNSSOHCOZ3PMCNP7HUJ7QAJMSE5PNGSZSFZGNJVCAINVVJC` (auditor id 13 of the
@@ -122,7 +129,7 @@ and fee in
 
 | What | Evidence |
 |---|---|
-| A guardian whose DKG share does not verify is named in a complaint and the epoch starts again (`complain`) | [7abc484a...](https://stellar.expert/explorer/testnet/tx/7abc484ab4f3588baab147e1ec408dcbf743715d33f22ede991af0f2e4c4015f) |
+| A guardian whose DKG share does not verify is named in a complaint (`complain`); in that build the epoch started again, the current build decides who was at fault (below) | [7abc484a...](https://stellar.expert/explorer/testnet/tx/7abc484ab4f3588baab147e1ec408dcbf743715d33f22ede991af0f2e4c4015f) |
 | The key waits while the contract is not yet a manager of the registry; anyone writes it later (`finalize_key`, `npm run operator -- finalize-key`) | [5584eca3...](https://stellar.expert/explorer/testnet/tx/5584eca3654cf318646ada863d3e9c1547f09d5cf8829b8d5fce9d9130cf917b) |
 | The authority asks to move a notice date under a new order (`npm run authority -- extend`); two guardians approve the same date and order hash (`npm run guardian -- extend`), and the second vote applies it | request [a966d71f...](https://stellar.expert/explorer/testnet/tx/a966d71f75b5a4894557cb4a52b848d12b4f10021414f9f2a9ba1503aee844b8); votes [70ea19c6...](https://stellar.expert/explorer/testnet/tx/70ea19c6cb90755a0807b6f5ea30fd8e4c28745a22a8bd08bec2af973f5f265d), [72ed3d54...](https://stellar.expert/explorer/testnet/tx/72ed3d549b58184db3748c2e5d7fdf3212d9e9e347900d879d2bd1240fa6484e) |
 | At the new date the scope is revealed; an item outside it becomes an `OutOfScope` violation and that guardian is suspended | reveal [678e6296...](https://stellar.expert/explorer/testnet/tx/678e6296ede0697a8ab462029fdddb6d5ca5ddab6cfc40bde12c76afda713b0d); publish [8662163c...](https://stellar.expert/explorer/testnet/tx/8662163cf7fd79f6d474a5622e38ea7e631864d150660345fcc95417f33c5efa) |
@@ -135,10 +142,41 @@ In that run the scoped transfers were synthetic: built the way the SDK builds
 them, under the group key, but not sent, because the contract never reads the
 token. The bad share and the bad bundle were written by the test with the
 dishonest guardian's own key. Real transfers are opened in the runs above and
-in `npm run demo`, which deploys the same build: its recorded run (contract
-`CDS7SK34B43VMABOLIOEKWRJ4CC5Z4ZVLBXTMJ5QPG3RW2KS6BN35ZSQ`, Dec 16) is in
-[fixtures/demo](fixtures/demo/README.md), and its audit report in
-[docs/report/index.html](docs/report/index.html).
+in `npm run demo`.
+
+The current build (pin `warrant-phase3`, 84,933 bytes) adds the threshold proof
+of possession, blame in the DKG and storage lifetimes per instance. On Dec 16,
+2026 (UTC), `npm run demo:pop` ran it against the auditor registry built from
+our fix for OpenZeppelin #983 ([wasm/oz-983](wasm/oz-983/README.md), patches in
+[upstream/openzeppelin-983](upstream/openzeppelin-983/README.md)), on a fresh
+Warrant instance in `Bound` mode,
+`CDL4NEF3YPGJB3T6IIATMAWTJMKKNCTY6H6I4SFGFVTEG53XZ3FKLGXQ` (every hash,
+instruction count and fee in
+[contracts/warrant/evidence/testnet-pop.json](contracts/warrant/evidence/testnet-pop.json)):
+
+| What | Evidence |
+|---|---|
+| The registry's manager binds auditor id 0 to the Warrant contract once (`bind_auditor`); from then on only that contract can register or rotate the key, and only with a proof | [c54e72ba...](https://stellar.expert/explorer/testnet/tx/c54e72bab8d729e90277885e60b85636cede90517ee9d7720f440ce187c2c7e7) |
+| In a threshold Schnorr session (two rounds, FROST style, the contract as message board), guardian 2 sends a wrong partial response on purpose: refused, guardian 2 blamed, a new session opens without it | [d65db148...](https://stellar.expert/explorer/testnet/tx/d65db14800413487fc3a39cc3347581cfec93359d286069b72f8cdf8bdc760d7) |
+| Guardians 1 and 3 finish: the contract checks the last partial and the aggregate, then calls the registry's `register_key` with the proof (260.0M instructions); `get_key(0)` returns the group key, which nobody assembled | [a62c59df...](https://stellar.expert/explorer/testnet/tx/a62c59dfee6b01858242ce4014f852a1607849ed67b852691acd8dab6278ffd6) |
+| The registry's manager tries `rotate_key` on id 0 with a valid proof for a key of its own: the transaction fails on chain | [1e9f69a6...](https://stellar.expert/explorer/testnet/tx/1e9f69a62a28e31a9cd54b9f3a02646ad1d143c36fd9424b1508fea0639c7a1d) |
+
+In that run one script drove the three guardians, each reading only its own
+share from its own folder; the guardian command has no `pop` step yet.
+
+The recorded run of `npm run demo -- --full` on the current build (contract
+`CDDFHVSCXTJGKJ5TV2CL3FJGGQEWSYRTGFTMBBF2VEK2RHUDOFWEKOJ5`, Dec 16) is in
+[fixtures/demo](fixtures/demo/README.md), with its audit report in
+[docs/report/index.html](docs/report/index.html):
+
+| What | Evidence |
+|---|---|
+| Adoption during the key ceremony: one `grant_role` from the issuer, then the contract writes the group key into the unmodified v0.8.0 registry (`rotate_key` of auditor id 0) | [e25ce3c2...](https://stellar.expert/explorer/testnet/tx/e25ce3c2ccfb1789f89342472a694c4852fac559053c2f45598b01fbc7c2f869), [3854f371...](https://stellar.expert/explorer/testnet/tx/3854f37162781a8ec3ceed2f2a27f707b93c5b52d4615680c3f1caa4b058a2fa) |
+| A real confidential transfer of the token (25 XLM), opened by the authority from two guardians' deliveries, equal to the sender's wallet and to `C_transfer` | [f44e0c17...](https://stellar.expert/explorer/testnet/tx/f44e0c17852fbbce219039256cb0a60cc25e0c8a929669ff9afae567b2726980) |
+| The authority asks to move the notice date under a new order; guardians 3 and 1 approve it with `npm run guardian -- extend` | [a1b9a965...](https://stellar.expert/explorer/testnet/tx/a1b9a965576b978b731fbbc254bb546842c3a7929cbd3d7945453fb0a707077d) |
+| Nobody publishes at the new date: `LATE` recorded by anyone | [3bad97c7...](https://stellar.expert/explorer/testnet/tx/3bad97c7598e4faa4d5f168fcd0210532e5535a89e5d1881667246597fa99717) |
+| Publication: guardian 2's smuggled item becomes a `WrongPoint` violation and guardian 2 is suspended | [715a84e8...](https://stellar.expert/explorer/testnet/tx/715a84e8d303b707efe7a25a7d9c5d967e12bb29e5d7898e5f8779d39e514f60) |
+| Bob has the contract check guardian 1's published delivery proof (`challenge_item`): valid, 253.1M instructions | [cd7770ce...](https://stellar.expert/explorer/testnet/tx/cd7770ce9db2d1fd2374a24891b2081ec84df90247a6a1d987caad09a0008d8b) |
 
 Checking one encrypted-delivery proof on chain first asked for 412,693,039
 instructions, above the 400M per-transaction limit (Dec 15). Splitting each
@@ -170,33 +208,32 @@ npm run typecheck
 npm run doctor            # read-only: Node, testnet RPC, Friendbot, our verifier, the life (TTL) of every contract the demo uses
 npm run demo              # the whole story on testnet with fresh accounts, about 5 minutes, resumable
 npm run demo -- --full    # the same, plus an extension approved by two guardians and challenge_item, about 6 minutes
-npm run demo -- --offline # no network: replays a recorded run (about 18 s; with --fast about 2 s) and recomputes every check here
+npm run demo -- --offline # no network: replays the recorded --full run (about 17 s; with --fast about 2 s) and recomputes every check
 npm run verify            # read-only: recomputes the setup and every warrant of the demo instance from chain data
 npm run report            # writes warrant-report.html, one file that opens offline
 npm run check-mainnet     # read-only: Remura's mainnet contracts, who controls their auditor key, the adoption plan
 npm run archive           # read-only: saves the token's events beyond the RPC's 7-day window (run it daily)
+npm run demo:pop          # the quorum proves possession of its key to the registry of our #983 fix, about 6 minutes
 ```
 
 `npm run doctor` only reads. `npm run doctor -- --fix` renews the life (TTL)
 of what is about to expire, or redeploys what is gone, and first prints what it
 will sign and with which account (the demo's issuer, testnet XLM).
 
-Measured on Dec 16, 2026 on our VM (Linux, Node 22.24), on the testnet with
-fresh accounts: `npm run demo` took 4 min 57 s, 4 min 43 s and 4 min 32 s in
-three runs (the key ceremony of the three guardians takes about 1 min 20 s of it, and
-the countdown to the notice date plus its grace about 50 s); run again right
-after, it took 21 s and sent no transaction, because it only shows the
-finished result. `npm run demo -- --full` took 6 min 07 s and 6 min 14 s, all
-checks green (about 2 min 10 s of it is the countdown to the moved notice date).
-`npm run archive` took 2 s for one demo token.
-`npm run demo -- --offline` took 18 s, because it replays the recorded lines
-at reading speed (`--fast`: 2 s), `npm run doctor` 4 s. The recorded run in
-[fixtures/demo](fixtures/demo/README.md) is an earlier, longer version of the
-demo (7 min 05 s, before the notice wait was shortened); its transactions are
-the ones [docs/COSTS.md](docs/COSTS.md) measures. In a fresh clone of that
-version `npm run verify` took 9 s, `npm run report` 8 s and
-`npm run check-mainnet` 6 s (`npm ci` took 2 s there because npm's cache was
-already warm). Windows and macOS were not tried for these commands yet.
+Measured on Dec 16, 2026 in a fresh clone on our VM (Linux, Node 22.24, 8
+cores), on the testnet with fresh accounts: `npm ci` 2 s (npm's cache was
+warm), `npm run typecheck` 14 s, `npm test` 22 s, `npm run doctor` 4 s,
+`npm run demo` 4 min 42 s, `npm run demo -- --full` 6 min 19 s,
+`npm run demo -- --offline` 17 s (it replays the recorded lines at reading
+speed; `--fast`: 2 s), `npm run verify` 10 s, `npm run report` 10 s,
+`npm run check-mainnet` 6 s, `npm run archive` 1 s and `npm run demo:pop`
+6 min 07 s. A finished `--full` demo run again took 23 s and sent no transaction: it
+only shows the result. Earlier the same day, on the same VM, `npm run demo` took
+4 min 57 s, 4 min 43 s and 4 min 32 s, and `--full` 6 min 07 s and 6 min 14 s.
+In the default demo the key ceremony takes about 1 min 20 s and the countdown
+to the notice date plus its grace about 50 s; in `--full`, the countdown to
+the moved notice date takes about 2 min 10 s. Windows and macOS were not tried
+for these commands yet.
 
 What `npm run demo` does, in ten numbered steps with a stellar.expert link for
 every transaction: fund fresh accounts; deploy the auditor registry and the
@@ -215,18 +252,29 @@ the ledger clock, 80 s after the warrant opens) and record `LATE`;
 publish the trail, where the contract records guardian 2's `WrongPoint`
 violation and suspends it; then recompute everything with the independent
 verifier, check the authority's evidence package and write the report. Run it
-again after an interruption and it continues where it stopped. The example
-report of a recorded run is [docs/report/index.html](docs/report/index.html);
-measured fees are in [docs/COSTS.md](docs/COSTS.md). With
+again after an interruption and it continues where it stopped. With
 `npm run demo -- --rogue label`, guardian 2 smuggles an item with an
 out-of-scope label instead, and the contract records `OutOfScope`. With
-`npm run demo -- --full`, after the opening the authority asks to move the
-notice date under a new order, guardian 3 comes online and approves it with
-`npm run guardian -- extend`, guardian 1 approves too and the second vote
-applies it; after the trail is published, Bob sends `challenge_item` on
-guardian 1's published item and the contract recomputes its delivery proof on
-chain. Both happen on the same real token transfers as the rest of the demo
-(the scope is built from the token's events on the testnet).
+`npm run demo -- --full` (twelve steps), after the opening the authority asks
+to move the notice date under a new order, guardian 3 comes online and
+approves it with `npm run guardian -- extend`, guardian 1 approves too and the
+second vote applies it; after the trail is published, Bob sends
+`challenge_item` on guardian 1's published item and the contract recomputes
+its delivery proof on chain. Both happen on the same real token transfers as
+the rest of the demo (the scope is built from the token's events on the
+testnet). The recorded `--full` run, its report and its fees are in
+[fixtures/demo](fixtures/demo/README.md),
+[docs/report/index.html](docs/report/index.html) and
+[docs/COSTS.md](docs/COSTS.md).
+
+`npm run demo:pop` deploys the auditor registry built from our fix for
+OpenZeppelin #983 next to a v0.8.0 verifier and token, a Warrant instance in
+`Bound` mode, binds auditor id 0 to it, runs the DKG with the guardian code,
+then the two-round threshold proof of possession with guardian 2 sending a
+wrong partial on purpose (refused and blamed), registers the key through the
+registry's own check, shows the registry's manager failing to rotate it, and
+runs one warrant to measure fees. It writes its evidence to
+`contracts/warrant/evidence/testnet-pop.json`.
 
 `npm test` includes an offline run of three guardians (three state folders),
 an authority and three warrants against an in-memory contract that follows
@@ -234,12 +282,12 @@ an authority and three warrants against an in-memory contract that follows
 opening compared field by field to the SDK's `auditTransfer`. The `gate:*`
 scripts in [examples/gate](examples/gate/README.md) rerun the Dec 15 testnet
 runs with fresh Friendbot accounts. The contract tests need Rust 1.100.1 and
-run with `cargo test` in `contracts/warrant`.
+run with `cargo test --release` in `contracts/warrant`; the differential tests
+against arkworks, in `contracts/warrant-diff`.
 
-**Not runnable yet:** the proof of possession that our fix for OpenZeppelin
-issue #983 asks of a new auditor key. The quorum can produce it (the protocol is
-in [docs/PROTOCOL.md](docs/PROTOCOL.md), section 9), but no command of this
-repository runs it today, so none is listed here.
+**In construction:** a `pop` step in the guardian command. Today the threshold
+proof of possession runs only in `npm run demo:pop`, where one script drives
+the three guardians.
 
 **Not in this version:** sunset dates. The drand time lock that would open a
 trail for anyone at a sunset date was cut. New instances refuse a sunset when a
@@ -253,7 +301,8 @@ are unpublished.
   on their own computer. It is deployed when their cards arrive; until then
   [reference/testnet.json](reference/testnet.json) has no contract, and
   `npm run verify -- --reference` says so;
-- the video.
+- the video;
+- the `pop` step in the guardian command (**In construction**, above).
 
 ## Claims and how to check each one
 
@@ -266,11 +315,13 @@ are unpublished.
 | Deliveries are correct without revealing the share | `verifyDelivery` in `packages/core`, shared vectors with the Rust code; `npm run verify -- --warrant <id>` rechecks every published item of any warrant | Works |
 | An invalid published delivery proof becomes an on-chain violation | `challenge_item` transactions above (one valid, one recorded as `BadProof`); contract tests | Works |
 | An out-of-scope item, or an in-scope label with another event's point, becomes an on-chain violation | `WrongPoint` and `OutOfScope` transactions above; `npm run demo` (and `--rogue label`); contract tests for both kinds | Works |
-| A trail nobody publishes shows on chain as late | `flag_late` transactions above; `npm run demo` step 9 | Works |
-| Notice can be extended only by a new order the authority files and two guardians approve, recorded on chain | `request_extension` and the two `extend` votes above; contract and command tests | Works |
-| Institutional accounts can keep a standing compliance key while retail accounts sit behind warrants, in the same token | Mixed-mode transaction above; `testnet-mixed` test; `npm run demo` step 8 (Carol's transfer under the compliance desk) | Works |
-| A sunset date is refused, not silently ignored | `npm run authority -- open --sunset ...` refuses; the contract refuses it too (`BadTimes`, listed in the phase 2 evidence) | Works (sunsets themselves are not in this version) |
-| The quorum key passes the proof of possession required by our fix for OpenZeppelin #983 | Nothing to run yet: the protocol is in [docs/PROTOCOL.md](docs/PROTOCOL.md), section 9 | Specified, not built |
+| A trail nobody publishes shows on chain as late | `flag_late` transactions above; `npm run demo` step 9 (step 10 with `--full`) | Works |
+| Notice can be extended only by a new order the authority files and two guardians approve, recorded on chain | `request_extension` and the `extend` votes above; `npm run demo -- --full` step 9; contract and command tests | Works |
+| Institutional accounts can keep a standing compliance key while retail accounts sit behind warrants, in the same token | Mixed-mode transaction above; `testnet-mixed` test; `npm run demo` steps 5 and 8 (Carol's transfer under the compliance desk) | Works |
+| A sunset date is refused, not silently ignored | `npm run authority -- open --sunset ...` refuses; the current contract has no sunset parameter at all (the phase 2 build refused one with `BadTimes`, listed in its evidence) | Works (sunsets themselves are not in this version) |
+| The quorum key passes the proof of possession required by our fix for OpenZeppelin #983, and nobody assembles the key for it | `npm run demo:pop` on testnet (the transactions above); contract tests in `src/test/pop.rs`, TypeScript tests in `packages/core/test/pop.test.ts`, shared vectors `pop-v1.json`; [docs/PROTOCOL.md](docs/PROTOCOL.md), section 9 | Works (the guardian command has no `pop` step yet) |
+| A dealer whose DKG share does not verify is identified on chain, and a false complaint is blamed on the complainer | Contract tests in `src/test/dkg.rs` (both outcomes, no answer in a day) and `packages/guardian/test/complaint.test.ts`; [docs/PROTOCOL.md](docs/PROTOCOL.md), section 3 | Works in tests (on testnet only the complaint itself, with the phase 2 build) |
+| The contract's own Grumpkin arithmetic agrees with a reference library | `cargo test --release` in `contracts/warrant-diff`: random inputs against arkworks (`ark-grumpkin`) | Works |
 | Nobody ever held the whole key | **Not provable from outside.** No production code path sums shares (test plus source scan) | Stated, not proven |
 | The token did not change | The token wasm hash is the one on mainnet and in the OpenZeppelin v0.8.0 build | Works |
 
@@ -380,7 +431,9 @@ cannot know whether someone else is building the same thing.
 3. Adoption on a live mainnet deployment without changing a contract
    (**proven** on testnet with byte-identical wasm and the `manager` role), and
    compatibility with the fix we built for OpenZeppelin #983, where the quorum
-   produces the proof of possession (**in construction**).
+   produces the proof of possession without assembling the key (**run on
+   testnet** with `npm run demo:pop`; the guardian command has no `pop` step
+   yet).
 4. A guardian's committed deviation inside a delivery becomes a violation
    recorded on chain (**run on testnet** for `WrongPoint`, `OutOfScope` and,
    through `challenge_item`, an invalid proof as `BadProof`).
@@ -396,21 +449,27 @@ cannot know whether someone else is building the same thing.
 2. **Guardians in the recorded runs and in `npm run demo`** are three accounts
    on one machine: driven by one script in the gate runs, three separate
    processes with separate state folders in the guardian command runs and the
-   demo. Physical separation comes from the reference instance and its three
-   guardians, which does not exist yet.
+   demo; one script with three state folders in `npm run demo:pop`. Physical
+   separation comes from the reference instance and its three guardians, which
+   does not exist yet.
 3. **The authority is fictional.** Legal profiles will be illustrative, not
    legal advice.
 4. **Delivery proofs are not checked at delivery.** Checking there would put
    the scoped event on chain before the notice date. The authority checks them
    off chain when it receives them; after publication, `challenge_item` checks
-   any item on chain (about 255M of the 400M instruction limit) and records an
+   any item on chain (253.1M of the 400M instruction limit on the current
+   build) and records an
    invalid one as `BadProof`. The contract checks scope labels and points,
    hashes, timing and votes on its own.
 5. **Shares sent outside the contract are undetectable**, as in any t-of-n
    scheme. An opening derived from them has no on-chain commitment and is not
    Warrant evidence.
-6. **No proactive share refresh and no blame in the DKG.** A bad share restarts
-   the epoch.
+6. **No proactive share refresh.** A bad DKG share is blamed on chain: the
+   dealer is disqualified and leaves the key, or a false complaint is blamed on
+   the complainer; only with fewer than two qualified dealers does the epoch
+   start again. A dealer that sealed an unreadable share but reveals the right
+   one is ruled the victim of a false complaint (the key is still right). The
+   answer and the decision ran in tests, not yet on testnet.
 7. **Clawback, auditor-side disclosure proofs (D-auditor) and continuous
    monitoring are not supported** for accounts under a Warrant key: those
    circuits need one prover holding the whole key. Mixed mode keeps them under
@@ -453,21 +512,26 @@ cannot know whether someone else is building the same thing.
     recommends rejecting a warrant that asks for one. Publication at the
     notice date depends on one honest guardian or the authority; `LATE` makes
     silence visible on chain.
-18. **Fees are mostly rent.** Between 98.8% and 99.9% of each Warrant fee is
-    rent, because the contract extends every record it writes to the
-    network's maximum TTL ([docs/COSTS.md](docs/COSTS.md)).
+18. **Fees are mostly rent.** Between 94.0% and 99.9% of each Warrant fee
+    is rent. The trail is paid to the network's maximum TTL when it is
+    written; working data lives about 30 days and is renewed when used. That
+    cut an honest warrant of one transfer from 9.9368257 XLM on the phase 2
+    build to 4.050902 XLM, but the larger wasm costs more to keep alive:
+    84.2268013 XLM per 30 days, shared by every instance of the build
+    ([docs/COSTS.md](docs/COSTS.md)).
 19. **`npm audit` is clean** since Dec 16: `toml`, which `@stellar/stellar-sdk`
     14.6.1 uses only to read `stellar.toml` files (see limit 9 for why that
     version), is held at 5.0.1, the release with the fixes, by an `overrides`
     entry in `package.json`. Warrant never parses TOML.
 20. **Not yet done:** the reference instance with three guardians who are
-    different people, and the video.
+    different people, the video, and the `pop` step of the guardian command.
 
 ## Repository
 
 ```
 contracts/warrant/         Soroban contract, soroban-sdk 30.0.0 (interface: contracts/warrant/INTERFACE.md;
                            testnet evidence of the Dec 16 run: contracts/warrant/evidence/)
+contracts/warrant-diff/    test only: the contract's Grumpkin arithmetic and proofs against arkworks, on random inputs
 contracts/grumpkin-bench/  cost bench of Grumpkin with OpenZeppelin v0.8.0 arithmetic
 packages/core/             DKG, proofs, threshold combination, encrypted delivery, sealed envelopes, opening
 packages/chain/            typed client of the Warrant contract, transaction sending, host allowlist, in-memory contract for tests
@@ -477,12 +541,15 @@ packages/tools/            npm run demo, verify, doctor, check-mainnet, report a
 fixtures/                  a recorded demo run, recorded mainnet answers and a token event archive, for --offline and the tests
 reference/testnet.json     which contract the guardians of the reference instance use
 examples/gate/             the Dec 15 testnet runs, with every transaction
+examples/pop/              npm run demo:pop: the threshold proof of possession on the #983 registry
+upstream/openzeppelin-983/ our patches for OpenZeppelin issue #983, with their status, tests and cost
 vendor/confidential-sdk/   OpenZeppelin confidential-token SDK at aad1706, MIT: src/ and circuits/ unchanged; package.json renamed (@warrant/confidential-token-sdk, private) and dist/ versioned, see VENDORED.md
-wasm/                      OpenZeppelin v0.8.0 wasm fetched from mainnet, with SHA256SUMS; wasm/warrant/ the pinned Warrant build
+wasm/                      OpenZeppelin v0.8.0 wasm fetched from mainnet, with SHA256SUMS; wasm/warrant/ the pinned Warrant build;
+                           wasm/oz-983/ the auditor registry built from our #983 patches
 deployments/               every contract wasm we deployed, pinned to its commit
 gate/                      logs and deployment records of the testnet runs
 test-vectors/INSECURE/     vectors that publish test secrets, on purpose
-docs/                      PROTOCOL.md, THREAT_MODEL.md, COSTS.md, report/ (example audit report)
+docs/                      PROTOCOL.md, THREAT_MODEL.md, ADOPTION.md, COSTS.md, report/ (example audit report)
 test/                      repository checks (links, recorded hashes, no secrets outside INSECURE)
 ```
 
@@ -493,9 +560,11 @@ rebuilds each one with `stellar contract build` (stellar-cli 30.0.1, Rust
 deployed hash. A documentation comment changes the contract spec and therefore
 the wasm hash, which is why deployments are pinned to commits.
 
-**Checks on every push** ([.github/workflows/ci.yml](.github/workflows/ci.yml)):
-`cargo fmt --check`, `cargo clippy -- -D warnings` and `cargo test` for both
-contracts; `npm ci`, `tsc`, the Node tests of the core, the chain client and
+**Checks in CI** ([.github/workflows/ci.yml](.github/workflows/ci.yml)). The
+workflow has not run on GitHub yet, because the repository is not public yet;
+on Dec 16 every step below was run by hand in a fresh clone.
+`cargo fmt --check`, `cargo clippy -- -D warnings` and `cargo test` for the
+contract, the differential tests and the cost bench; `npm ci`, `tsc`, the Node tests of the core, the chain client and
 the guardian command (including its safety checks: allowed hosts only, no
 install scripts, no secret printed), the repository checks, and line coverage
 of at least 85% on `packages/core`; the offline replay of the recorded demo

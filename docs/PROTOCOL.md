@@ -1,14 +1,14 @@
 # Warrant protocol
 
 This document describes the cryptography of Warrant as it is implemented in
-`packages/core` (TypeScript) and `contracts/warrant` (Rust, Soroban), and marks
-what is specified but not built yet. Byte layouts of every on-chain type,
-event and error are in `contracts/warrant/INTERFACE.md`; this document gives
-the reasons behind them.
+`packages/core` (TypeScript) and `contracts/warrant` (Rust, Soroban). Byte
+layouts of every on-chain type, event and error are in
+`contracts/warrant/INTERFACE.md`; this document gives the reasons behind them.
 
 Status words used below: **implemented** (code and tests in this repository),
-**run on testnet** (a recorded transaction exists, see `examples/gate/README.md`),
-**specified** (not built yet).
+**run on testnet** (a recorded transaction exists: `examples/gate/README.md`,
+`contracts/warrant/evidence/` or the recorded demo in `fixtures/demo/`). Every
+mechanism below is implemented; the ones not run on testnet say so.
 
 ## 1. Notation and the OpenZeppelin auditor format
 
@@ -44,8 +44,8 @@ interpolation in the exponent, so `k` itself never has to exist.
 
 ## 2. Fiat-Shamir challenge
 
-All proofs below use one challenge function (implemented, identical in
-`packages/core/src/proofs.ts` and `contracts/warrant/src/proofs.rs`):
+All of Warrant's own proofs use one challenge function (implemented, identical
+in `packages/core/src/proofs.ts` and `contracts/warrant/src/proofs.rs`):
 
 ```
 challenge(domain, ctx, P_1..P_k) = first 16 bytes, as a big-endian integer, of
@@ -59,7 +59,9 @@ distinct challenges always differ modulo `q`, which is what special soundness
 needs (section 5).
 
 Domains in use: `WARRANT_DKG_POK_V1`, `WARRANT_AUTHORITY_POP_V1`,
-`WARRANT_DLEQ_V1`, `WARRANT_DELIVERY_V1`.
+`WARRANT_DLEQ_V1`, `WARRANT_DELIVERY_V1`, and `WARRANT_POP_BINDING_V1` for the
+binding factors of the threshold proof of possession (section 9). The challenge
+of that proof itself is the registry's, a full 256-bit SHA-256 (section 9).
 
 ## 3. Distributed key generation (implemented, run on testnet)
 
@@ -83,8 +85,8 @@ check: z < q and c == challenge(WARRANT_DKG_POK_V1, ctx_j, [H, A_j0, z·H - c·A
 ```
 
 **The contract checks this proof on chain** before storing the dealing
-(125.7M to 132.9M instructions measured on testnet, a third of the 400M
-limit). Without it, a guardian who posts last could choose
+(129.1M to 132.4M instructions in the `npm run demo:pop` run, a third of the
+400M limit). Without it, a guardian who posts last could choose
 `A_j0 = X - Σ A_others` for a point `X` of its choice and own the group key.
 With it, that guardian would have to know the discrete log of its `A_j0`.
 
@@ -92,22 +94,46 @@ With it, that guardian would have to know the discrete log of its `A_j0`.
 to guardian `i`'s X25519 key (section 8) and posts the sealed boxes.
 
 **Confirmation, `confirm_dkg`.** Guardian `i` opens each share from chain,
-checks `f_j(i)·H == A_j0 + i·A_j1`, keeps `k_i = Σ_j f_j(i) mod q` encrypted at
-rest, and confirms. A share that does not verify leads to `complain`: the epoch
-fails and the next one starts from round 1. This version assigns no blame.
+checks `f_j(i)·H == A_j0 + i·A_j1`, keeps `k_i = Σ_j f_j(i) mod q` (over the
+qualified dealers) encrypted at rest, and confirms.
 
-**Group key.** On the third confirmation the contract computes, from public
-data only,
+**Blame, `complain`, `answer_complaint`, `resolve_complaint` (implemented and
+tested; `complain` ran on testnet with the phase 2 build, the answer and the
+decision only in tests).**
+A share that does not verify, or does not open, leads to a complaint
+`(by, against)`, filed once per pair and epoch and only before the complainer
+confirms, so a guardian cannot stall the DKG by complaining again and again.
+The accused reveals `f_against(by)` in clear; the contract checks
+`share·H == A_0 + by·A_1` against the accused's round 1 (about 114M
+instructions):
+
+- if it holds, the complaint was false: the complainer is blamed and uses the
+  revealed share;
+- if not, the dealer is disqualified and leaves the key: `K` and every `K_i`
+  are computed over the remaining dealers (QUAL);
+- after `DKG_ANSWER_WINDOW` (one day) without an answer, anyone decides the
+  complaint against the dealer.
+
+A disqualification voids the confirmations made before it (a share confirmed
+with the old set no longer holds), and a disqualified dealer does not have to
+confirm. With fewer than two qualified dealers the epoch fails and the next one
+starts from round 1. One case is not caught: a dealer that sealed an unreadable
+share but reveals the right one is ruled the victim of a false complaint. The
+key still comes out right; only the label can be unfair to the complainer.
+
+**Group key.** Once every guardian that is not a disqualified dealer has
+confirmed, the contract computes, from public data only,
 
 ```
-K   = Σ_j A_j0                       (= k·H, with k = Σ_j a_j0 never computed)
-K_i = Σ_j (A_j0 + i·A_j1)            (= k_i·H, the verification key of guardian i)
+K   = Σ_{j in QUAL} A_j0                    (= k·H, with k = Σ a_j0 never computed)
+K_i = Σ_{j in QUAL} (A_j0 + i·A_j1)         (= k_i·H, the verification key of guardian i)
 ```
 
-and writes `K` into the OpenZeppelin v0.8.0 auditor registry with
-`register_key` or `rotate_key`, as the registry's `manager`. The registry is
-not modified; the contract only needs the `manager` role. Third confirmation
-on testnet: 6.7M instructions.
+In `V080` mode it writes `K` into the OpenZeppelin v0.8.0 auditor registry
+with `register_key` or `rotate_key`, as the registry's `manager`. The registry
+is not modified; the contract only needs the `manager` role, and if the role
+arrives later `finalize_key` writes the key then (run on testnet). In `Bound`
+mode it opens the threshold proof of possession of section 9 instead.
 
 **Nobody computes `k`.** No production function interpolates or sums the final
 shares `k_i`; a test scans the source of `packages/core/src` for such a
@@ -118,7 +144,7 @@ function. The test helpers that rebuild `k` to compare with the SDK live in
 (Gennaro, Jarecki, Krawczyk and Rabin), here by forcing restarts until `K` has
 some property. It does not reveal `k`. We accept it and state it.
 
-## 4. Partial decryption and threshold combination (implemented)
+## 4. Partial decryption and threshold combination (implemented, run on testnet)
 
 For an event with point `R_e`, guardian `i` computes the partial
 `D_i = k_i·R_e`. Any two partials combine to the auditor's point:
@@ -156,12 +182,12 @@ is used in tests, in the differential checks and by the first contract
 skeleton, which did publish two clear partials on testnet and so showed the
 problem (see `examples/gate/README.md`, `gate:warrant`).
 
-## 5. Encrypted delivery with a public proof (implemented; checked off chain)
+## 5. Encrypted delivery with a public proof (implemented, run on testnet)
 
 **Authority key.** An authority registers a Grumpkin key `A = a·H` with a
 Schnorr proof of possession of `a` under domain `WARRANT_AUTHORITY_POP_V1` and
 `ctx = instance || strkey(authority)`. **The contract checks it on chain** in
-`propose_authority` (128.7M to 129.5M instructions measured), so nobody can
+`propose_authority` (128.7M to 133.4M instructions measured), so nobody can
 register someone else's key as an authority. Two guardians endorse it.
 
 **Delivery.** Guardian `i` delivers `D_i` to the authority as an ElGamal
@@ -198,13 +224,23 @@ its `R_e` and the guardian, so a proof cannot be replayed elsewhere.
 Rust and TypeScript implementations agree on the shared vectors
 (`packages/core/test/vectors/delivery-v1.json`, read by both test suites).
 
-**Why the contract does not check it.** One on-chain check of this proof asks
-for 412,693,039 instructions in simulation, above the 400M limit; the
-submission was refused on testnet. The contract therefore stores a commitment
-to each delivery and checks scope labels and points when the trail is
-published (section 6). The authority checks every proof before combining, and
-a planned `verify` command will let anyone recheck them. A multi-step
-on-chain challenge (`challenge_item`) is specified, not built.
+**Where the proof is checked.** The authority checks every proof before
+combining (`verifyDelivery`), and `npm run verify -- --warrant <id>` rechecks
+every published one off chain. On chain, `challenge_item(id, guardian, slot)`
+lets anyone have the contract check one published item; an invalid proof is
+stored as a `BadProof` violation and suspends the guardian. The first on-chain
+attempt asked for 412,693,039 instructions in simulation, above the 400M
+limit, and was refused on testnet. Splitting each scalar with the GLV
+endomorphism of Grumpkin (`contracts/warrant/src/glv.rs`) and one Straus
+multi-scalar multiplication brought it down. Measured on testnet:
+`challenge_item` took 255.2M (valid) and 248.0M (`BadProof`) on the phase 2 build;
+`challenge_item` took 253.1M on a valid proof on the current build, 63% of the limit, in `npm run demo -- --full` (recorded in `fixtures/demo`).
+
+**Why not at delivery.** At `deliver` the items are sealed. Checking the proof
+there would put the event and its `R_e` on chain before the notice date and
+tell the target which transfer is under a warrant. So `deliver` stores a
+commitment (section 6) and the proof is checkable on chain only after
+publication.
 
 ## 6. Scopes, bundles and on-chain violations (implemented, run on testnet)
 
@@ -225,9 +261,11 @@ TypeScript compute them the same way (`packages/core/src/wire.ts`,
 payloads are padded to 8 slots, so an envelope's size does not reveal how
 many events a warrant covers.
 
-Before approving, each guardian should open the scope and check every `R_e`
-against the real event on chain, because the contract cannot read past
-events. The guardian command's `review` does this (in construction).
+Before approving, each guardian opens the scope and checks every `R_e` against
+the real event on chain, because the contract cannot read past events. The
+guardian command's `review` does this ("R_e matches the transfer on chain"),
+from the RPC or, for transfers older than the RPC keeps, from the archive that
+`npm run archive` writes (section 10).
 
 At the notice date, `reveal_scope` checks the scope against `scope_hash`, and
 `publish_delivery` checks each published bundle against its `bundle_hash`.
@@ -241,24 +279,40 @@ Both are stored and suspend the guardian, who can no longer vote, endorse,
 extend or deliver. `WrongPoint` catches the realistic disguise: a guardian
 labels an item as an event in scope but computes it on the point of another
 event, so the authority would open something the warrant does not name. On
-testnet, guardian 2 did exactly that in the second warrant of `gate:cycle` and
-was suspended by `publish_delivery`.
+testnet, guardian 2 does exactly that in `npm run demo` and is suspended by
+`publish_delivery`. Publication stores the items and drops the sealed copy of
+the bundle; the commitment stays in the trail.
 
-What publication does not catch on chain: an item with the right label and
-point but an invalid proof. The authority sees it at once, because
-`verifyDelivery` fails before combining; recording it on chain is the job of
-the planned `challenge_item`.
+What publication does not catch: an item with the right label and point but
+an invalid proof. The authority sees it at once, because `verifyDelivery`
+fails before combining, and `challenge_item` records it on chain as `BadProof`
+(section 5).
 
-## 7. Notice, extensions, LATE (implemented)
+## 7. Notice, extensions, LATE (implemented, run on testnet)
 
-Every warrant has a notice date. Before it, nothing is revealed on chain. Two
-guardians can extend it, both voting for the same new date and the same hash of
-a new court order, within the profile's limit and never past the sunset; each
-extension is stored with the order hash. If the profile has a public trail and
-`notice_at + grace` passes with no reveal, the warrant's status is `LATE`, and
-anyone can record that with `flag_late`. The optional sunset stores the drand
-round of the sunset date; the time-locked copy of the envelopes is
-**specified, not built** (`sealing.ts` has no drand code yet).
+Every warrant has a notice date, within the instance profile's
+`[min_notice, max_notice]`. Before it, nothing about the scope is revealed on
+chain: only the scope hash, the hash of the legal basis, the dates and the
+votes.
+
+**Extension.** The authority asks to move the notice date under a new court
+order with `request_extension(id, new_notice_at, order_hash)`; only the
+SHA-256 of the order's text goes on chain. Two guardians that are not
+suspended vote `extend` with exactly the same date and hash, after checking the
+text they received against the hash; the second matching vote applies it. The
+new date must be later than the current one and at most
+`original notice + max_extension`, and an extension is only possible before
+the current notice date. Each applied extension is stored with its order hash.
+`npm run demo -- --full` runs this on testnet.
+
+**LATE.** If the profile has a public trail and `notice_at + grace` passes with
+no reveal, the warrant's status is `LATE`, and anyone can record that with
+`flag_late`, which names the guardians whose bundles are unpublished.
+
+**No sunset.** There is no sunset date and no time lock in this version: the
+contract has no sunset policy, `open_warrant` takes no sunset date, and
+nothing opens by itself. Publication at the notice date depends on one honest
+guardian or the authority; `LATE` makes silence visible.
 
 ## 8. Sealed boxes and envelopes (implemented)
 
@@ -276,36 +330,99 @@ DKG shares; contract and scope hash for a scope; contract, warrant and guardian
 for a bundle), so a box moved elsewhere does not open. Exact `info` strings and
 slot orders are in `contracts/warrant/INTERFACE.md`, section 6.
 
-## 9. Threshold proof of possession for the fixed registry (specified, not built)
+Every bundle envelope has a slot for each guardian and one for the authority,
+so any guardian can publish the bundles of the others at the notice date. The
+partials inside stay encrypted to the authority: a guardian who could read
+another guardian's `k_j·R_e` would combine it with its own and open the event
+alone (`docs/THREAT_MODEL.md`).
 
-Our proposed fix for OpenZeppelin issue #983 binds each `auditor_id` to an
-auditor address and makes `register_key` and `rotate_key` require a Schnorr
-proof of possession of the key:
+## 9. Threshold proof of possession for the #983 registry (implemented, run on testnet)
+
+Our proposed fix for OpenZeppelin issue #983
+([upstream/openzeppelin-983](../upstream/openzeppelin-983/README.md), built as
+`wasm/oz-983`) binds each `auditor_id` to one auditor address and accepts a key
+`K` for it only with a Schnorr proof `(c, s)`:
 
 ```
-R = n·H
-c = SHA-256("openzeppelin/confidential-token/v1:auditor-key-possession" || strkey(registry) || be32(auditor_id) || K || R)
-s = n + c·k mod q,   s < q
-check: s·H == R + c·K
+c = SHA-256("openzeppelin/confidential-token/v1:auditor-key-possession"
+            || strkey(registry) (56 ASCII bytes) || be32(auditor_id) || K || R)
+the registry checks s < q and c == SHA-256(... || s·H - c·K), c read as a 256-bit integer
 ```
 
-The quorum can produce this proof without assembling `k`, in three rounds over
-the ledger and one session at a time (a two-guardian set `I`):
+In `Bound` mode the registry's manager calls `bind_auditor(auditor_id,
+warrant, manager)` once, and from then on only the Warrant contract can
+register or rotate that id's key. Nobody has `k`, so two guardians sign in two
+rounds, in the style of FROST (Komlo and Goldberg), with the contract as the
+message board (`contracts/warrant/src/pop.rs`, `packages/core/src/pop.ts`):
 
-1. each guardian `i` in `I` commits `h_i = SHA-256(R_i)` with `R_i = n_i·H`;
-2. each reveals `R_i`; the contract checks it against `h_i` and sets `R = Σ R_i`;
-3. the contract computes `c`; each guardian sends `s_i = n_i + c·λ_i·k_i mod q`;
-   the contract sums `s = Σ s_i mod q` and calls `register_key(id, K, {c, s})`
-   as the bound auditor.
+1. **`pop_commit`.** Each of two signers posts `D_i = d_i·H` and `E_i = e_i·H`
+   with fresh secret nonces. With the signer set `{a, b}`, `a < b`, fixed by
+   the second commitment, everyone derives the 128-bit binding factors
 
-`s·H = Σ n_i·H + c·(Σ λ_i·k_i)·H = R + c·K`, so the registry accepts it. A bad
-`s_i` is identified by `s_i·H == R_i + c·λ_i·K_i`. Committing to the nonces
-before revealing them, and running one session at a time, avoids the known
-attacks on concurrent threshold Schnorr sessions; there is no formal proof in
-this version. The fixed registry's own check measured 81.0M instructions in
-OpenZeppelin's test environment, not on testnet.
+   ```
+   rho_i = challenge(WARRANT_POP_BINDING_V1, ctx_i, [K, D_a, E_a, D_b, E_b])
+   ctx_i = instance || be32(epoch) || be32(session) || strkey(registry)
+           || be32(auditor_id) || be32(i) || be32(a) || be32(b)
+   R = (D_a + rho_a·E_a) + (D_b + rho_b·E_b)
+   ```
 
-## 10. Why the group key cannot be the witness of D-auditor or clawback
+   and `c` as above. The contract stores them.
+2. **`pop_respond`.** Each signer posts `s_i = d_i + rho_i·e_i + λ_i·c·k_i mod q`,
+   with `λ_i = j / (j - i)`. The contract checks
+   `s_i·H == D_i + rho_i·E_i + c·λ_i·K_i` (multiplied through by `j - i`, one
+   five-term multi-scalar multiplication with GLV halves). A wrong partial is
+   blamed on its guardian, and a new session starts without it. With both
+   partials, `s = s_a + s_b mod q`; the contract checks `s·H - c·K == R`, then
+   calls `register_key` (or `rotate_key`) with `(c, s)`, and the registry runs
+   its own check.
+
+`s·H = Σ (d_i + rho_i·e_i)·H + c·(Σ λ_i·k_i)·H = R + c·K`, so the registry
+accepts it. The binding factor ties each nonce pair to the whole set of
+commitments, the session and the key, so a signer cannot choose its nonce after
+seeing the other's (the attack two-round FROST prevents). A nonce point seen
+before in the epoch is refused on chain, and the TypeScript signer refuses to
+answer twice with the same nonces. A session nobody finishes within an hour
+can be restarted by anyone (`pop_restart`). Shared vectors:
+`packages/core/test/vectors/pop-v1.json`, checked by both test suites.
+
+**On testnet** (`npm run demo:pop`, every hash in
+`contracts/warrant/evidence/testnet-pop.json`): guardian 2 sent a wrong partial
+on purpose and the contract refused it and blamed guardian 2 (95.8M
+instructions); guardians 1 and 3 finished session 2; the last response, with
+the partial check, the aggregate check and the registry's `register_key`, took
+260.0M instructions, 65% of the limit; `get_key(0)` returns `K`; and the
+registry's manager, trying `rotate_key` with a valid proof of a key of its own,
+was refused on chain. In that run the three guardians were driven by one
+script, each reading only its own share from its own folder; the guardian
+command has no `pop` step yet.
+
+## 10. Storage lifetimes and the RPC window (implemented, run on testnet)
+
+Every persistent entry the contract writes has one of two lifetimes, chosen at
+deployment (`InstanceOptions.ttl`, in ledgers, capped by the network maximum):
+
+- **trail** (default: the network maximum): what accountability rests on, the
+  DKG record, the group key and its proof of possession, authorities,
+  warrants, revealed scopes, published deliveries, violations and applied
+  extensions;
+- **working** (default 518,400 ledgers, about 30 days; at least 17,280, about a
+  day): data that only matters until it is used, the dealings with their sealed
+  shares, the scope envelope, delivery envelopes before publication, extension
+  requests and pending votes, and the proof-of-possession sessions. Every read
+  or write that uses a working entry renews it.
+
+An entry that expires is archived by the network, not deleted, and anyone can
+restore it, so a short working lifetime moves rent to whoever needs the entry
+again and never loses a record. Measured effect on fees: `docs/COSTS.md`.
+
+The contract never reads the token. Guardians and verifiers read transfer
+events from the RPC, which keeps them for about 7 days. `npm run archive`
+copies the token's events, and the signed envelope of each transfer, into a
+file with its SHA-256 and the hash of its previous version; the guardian's
+`review` and `npm run verify -- --archive <file>` use it for what the RPC no
+longer has, and check every archived transfer against its signed transaction.
+
+## 11. Why the group key cannot be the witness of D-auditor or clawback
 
 The OpenZeppelin circuits for auditor-side disclosure proofs (D-auditor) and
 for clawback take the auditor's secret key as a **private witness of one
@@ -322,75 +439,31 @@ either reconstructing `k`, which Warrant refuses by design, or a multi-party
 prover for an UltraHonk circuit, which is out of scope. So clawback and
 auditor-side D-auditor proofs are not supported for accounts under a Warrant
 key. Mixed mode keeps them available under another `auditor_id` of the same
-token, with a standing key (run on testnet, see `gate:mixed`).
+token, with a standing key (run on testnet, see `gate:mixed`; `npm run demo`
+shows it with a compliance desk).
 
-## 11. What is not proven
+## 12. Testing the arithmetic against a reference library
+
+The contract has its own Grumpkin arithmetic (Jacobian coordinates, GLV, Straus
+multi-scalar multiplication), because the OpenZeppelin utilities did not fit
+the instruction limit. `contracts/warrant-diff`, a test-only crate, links the
+contract as a library and compares it on random inputs (proptest) with
+arkworks (`ark-grumpkin` 0.6): doubling and addition in Jacobian coordinates
+(including `P + P` and `P + (-P)`), double-and-add, the Straus MSM, the GLV
+split and the endomorphism. It also checks that DLEQ, Schnorr and threshold
+possession proofs made by a prover written on arkworks, with a SHA-256
+transcript written from this document, pass the contract's verifiers and fail
+when altered. Run: `cargo test --release` in `contracts/warrant-diff`.
+
+## 13. What is not proven
 
 - That nobody ever held the whole key. No production code path sums shares
   (test plus source scan), but this cannot be shown from outside.
-- Formal security of the threshold proof of possession (section 9) and of the
-  static Diffie-Hellman oracle a guardian offers: each answer `k_i·X` is only
-  given for an `X` that is the `R_e` of a real event named in an approved
-  warrant, at most 8 per warrant. A malicious sender chooses its own `R_e`,
-  but needs an approved warrant to get an answer. This is an argument, not a
-  proof.
-- Delivery proofs on chain (section 5) and the drand sunset copy (section 7).
+- Formal security of the threshold proof of possession (section 9): it follows
+  the two-round FROST structure, with one session at a time and nonces refused
+  on reuse, but there is no proof for this variant.
+- The static Diffie-Hellman oracle a guardian offers: each answer `k_i·X` is
+  only given for an `X` that is the `R_e` of a real event named in an approved
+  warrant, at most 8 per warrant. A malicious sender chooses its own `R_e`, but
+  needs an approved warrant to get an answer. This is an argument, not a proof.
 - An external review of any of the above.
-
-## Threshold proof of possession for the #983 registry (bound mode)
-
-The auditor registry with the fix for OpenZeppelin issue #983
-(wasm/oz-983, upstream/openzeppelin-983) accepts a key `K` for a bound auditor
-id only with a Schnorr proof `(c, s)`:
-
-    c = SHA-256("openzeppelin/confidential-token/v1:auditor-key-possession"
-                || strkey(registry) (56 ASCII bytes) || be32(auditor_id) || K || R)
-    the registry checks s < n and c == SHA-256(... || s·H - c·K)
-
-with `c` read as a 256-bit big-endian integer. Nobody has `k`, so the
-guardians sign in two rounds, FROST style, with the Warrant contract as the
-message board (contracts/warrant/src/pop.rs, packages/core/src/pop.ts):
-
-1. Each of two signers posts `D_i = d_i·H` and `E_i = e_i·H` (`pop_commit`). With
-   the signer set `{a, b}`, `a < b`, fixed, everyone derives the 128-bit binding
-   factors
-
-       rho_i = challenge("WARRANT_POP_BINDING_V1", ctx_i, [K, D_a, E_a, D_b, E_b])
-       ctx_i = instance || be32(epoch) || be32(session) || strkey(registry)
-               || be32(auditor_id) || be32(i) || be32(a) || be32(b)
-
-   and `R = (D_a + rho_a·E_a) + (D_b + rho_b·E_b)`, then `c` as above.
-2. Each signer posts `s_i = d_i + rho_i·e_i + lambda_i·c·k_i mod n`, with
-   `lambda_i = j / (j - i)` (`pop_respond`). The contract checks
-   `s_i·H == D_i + rho_i·E_i + c·lambda_i·K_i` (after multiplying by `j - i`, one
-   five-term MSM with GLV halves). A wrong partial is blamed on its guardian and
-   a new session starts without it. With both partials, `s = s_a + s_b mod n`,
-   and `s·H - c·K = R`: the contract checks that, then calls `register_key`
-   (or `rotate_key`) with `(c, s)`.
-
-The binding factor ties each nonce pair to the whole set of commitments, the
-session and the key, so a signer cannot choose its nonce after seeing the
-other's (the attack that two-round FROST prevents). A nonce point seen before
-is refused on chain, and the TypeScript signer refuses to answer twice with the
-same nonces. Shared vectors: packages/core/test/vectors/pop-v1.json, checked by
-both the TypeScript tests and the contract tests. Costs in wasm: the partial
-check about 93M instructions, the last response with the aggregate check and
-the registry call about 257M.
-
-## Verifiable blame in the DKG
-
-A complaint `(by, against)` is filed once per pair and epoch. The accused
-reveals `f_against(by)` in clear (`answer_complaint`); the contract checks
-`share·H == A_0 + by·A_1` (about 114M instructions). If it matches the complaint
-is false and the complainer uses the revealed share; if not, the dealer is
-disqualified and the key is made over the remaining dealers (QUAL). After a day
-without an answer anyone decides it against the dealer (`resolve_complaint`).
-With fewer than two qualified dealers the epoch fails and a new one starts.
-
-## Differential tests
-
-contracts/warrant-diff links the contract as a library and compares, on random
-inputs (proptest), its Jacobian doubling and addition, double-and-add, Straus
-MSM, GLV split and endomorphism with arkworks (`ark-grumpkin` 0.6), and checks
-that DLEQ, Schnorr and threshold possession proofs made by a prover written on
-arkworks with an independent SHA-256 transcript pass the contract's verifiers.
