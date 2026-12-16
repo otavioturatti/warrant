@@ -1,0 +1,5111 @@
+/* Warrant transparency page: built by npm run site:build from site/src (MIT). Third-party code keeps its license comments. */
+"use strict";
+(() => {
+  // site/src/shim/buffer.ts
+  var HexBuffer = class _HexBuffer extends Uint8Array {
+    static from(value, encoding) {
+      if (typeof value === "string") {
+        if (encoding !== "hex") throw new Error("only hex strings are supported here");
+        const out2 = new _HexBuffer(value.length / 2);
+        for (let i = 0; i < out2.length; i += 1) out2[i] = parseInt(value.slice(2 * i, 2 * i + 2), 16);
+        return out2;
+      }
+      const bytes2 = value;
+      const out = new _HexBuffer(bytes2.length);
+      out.set(bytes2);
+      return out;
+    }
+    static isBuffer(v) {
+      return v instanceof _HexBuffer;
+    }
+    toString(encoding) {
+      if (encoding === "hex") return Array.from(this, (x) => x.toString(16).padStart(2, "0")).join("");
+      return super.toString();
+    }
+  };
+
+  // site/src/archive.ts
+  var ARCHIVE_KIND = "warrant-transparency-archive";
+  var ARCHIVE_VERSION = 1;
+  function eventsOf(r) {
+    return r.snapshot?.events ?? r.events ?? [];
+  }
+  function parseArchive(value) {
+    const a = value;
+    if (!a || typeof a !== "object" || a.kind !== ARCHIVE_KIND) throw new Error("not a Warrant transparency archive");
+    if (a.version !== ARCHIVE_VERSION) throw new Error(`archive version ${String(a.version)}, expected ${ARCHIVE_VERSION}`);
+    if (a.network !== "testnet") throw new Error("not a testnet archive");
+    if (!a.records || typeof a.records !== "object" || !a.reference) throw new Error("archive without records");
+    return a;
+  }
+
+  // site/src/compare.ts
+  function canonical(v) {
+    if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
+    if (v !== null && typeof v === "object") {
+      const o = v;
+      return `{${Object.keys(o).sort().map((k) => `${JSON.stringify(k)}:${canonical(o[k])}`).join(",")}}`;
+    }
+    return JSON.stringify(v) ?? "null";
+  }
+  var eventIdentity = (e) => `${e.txHash}|${e.name}|${canonical(e.topics)}|${canonical(e.data)}`;
+  function compareEvents(archived, archivedFrom, archivedTo, live, liveFrom) {
+    const lo = Math.max(archivedFrom, liveFrom);
+    const liveCount = /* @__PURE__ */ new Map();
+    for (const e of live) if (e.ledger >= lo && e.ledger <= archivedTo) liveCount.set(eventIdentity(e), (liveCount.get(eventIdentity(e)) ?? 0) + 1);
+    const archCount = /* @__PURE__ */ new Map();
+    for (const e of archived) if (e.ledger >= lo && e.ledger <= archivedTo) archCount.set(eventIdentity(e), (archCount.get(eventIdentity(e)) ?? 0) + 1);
+    let matched = 0;
+    let archiveOnly = 0;
+    const missingOnChain = [];
+    const left = new Map(liveCount);
+    for (const e of archived) {
+      if (e.ledger < liveFrom) {
+        archiveOnly += 1;
+        continue;
+      }
+      if (e.ledger > archivedTo) continue;
+      const k = eventIdentity(e);
+      const n2 = left.get(k) ?? 0;
+      if (n2 > 0) {
+        left.set(k, n2 - 1);
+        matched += 1;
+      } else missingOnChain.push(e);
+    }
+    const archLeft = new Map(archCount);
+    const missingInArchive = [];
+    for (const e of live) {
+      if (e.ledger < lo || e.ledger > archivedTo) continue;
+      const k = eventIdentity(e);
+      const n2 = archLeft.get(k) ?? 0;
+      if (n2 > 0) archLeft.set(k, n2 - 1);
+      else missingInArchive.push(e);
+    }
+    return { matched, archiveOnly, newSinceArchive: live.filter((e) => e.ledger > archivedTo).length, missingOnChain, missingInArchive };
+  }
+  function permanentFacts(r) {
+    const f = /* @__PURE__ */ new Map();
+    const put = (k, v) => {
+      if (v !== null && v !== void 0) f.set(k, typeof v === "string" ? v : canonical(v));
+    };
+    put("wasm", r.wasmSha256);
+    put("mode", r.mode);
+    if (r.boundTo !== void 0) put("registry binds the auditor id to", r.boundTo);
+    const s = r.snapshot;
+    if (s) {
+      put("registry", s.registry);
+      put("auditor id", s.auditorId);
+      put("profile", { ...s.profile, sunset: void 0 });
+      for (const g of s.guardians) {
+        put(`guardian ${g.index} address`, g.address);
+        put(`guardian ${g.index} X25519 key`, g.x25519);
+        if (g.suspended) put(`guardian ${g.index} suspended in warrant`, g.suspendedIn);
+      }
+      for (const d2 of s.dkg) {
+        put(`key ceremony epoch ${d2.epoch} disqualified`, d2.phase === "Collecting" ? null : d2.disqualified);
+        for (const x of d2.dealings) put(`key ceremony epoch ${d2.epoch} dealer ${x.dealer}`, { a0: x.a0, a1: x.a1, pok: x.pok });
+        if (d2.phase !== "Collecting") put(`key ceremony epoch ${d2.epoch} outcome`, d2.phase);
+      }
+      if (s.groupKey) {
+        put("group key", { epoch: s.groupKey.epoch, key: s.groupKey.key });
+        s.groupKey.verification.forEach((k, i) => put(`verification key K_${i + 1}`, k));
+      }
+      for (const a of s.authorities) {
+        put(`authority ${a.address} key`, { key: a.key, x25519: a.x25519, labelHash: a.labelHash });
+        if (a.state === "Active") put(`authority ${a.address} active`, true);
+        for (const g of a.approvals) put(`authority ${a.address} endorsed by guardian ${g}`, true);
+      }
+      for (const wj of s.warrants) {
+        const w = wj.warrant;
+        const p = `warrant ${wj.id}`;
+        put(`${p} request`, { authority: w.authority, epoch: w.epoch, scopeHash: w.scopeHash, legalBasisHash: w.legalBasisHash, openedAt: w.openedAt, expiresAt: w.expiresAt, originalNoticeAt: w.originalNoticeAt });
+        for (const g of w.approvals) put(`${p} approved by guardian ${g}`, true);
+        for (const g of w.rejections) put(`${p} rejected by guardian ${g}`, true);
+        if (w.decision !== "Pending") put(`${p} decision`, w.decision);
+        for (const d2 of wj.deliveries) put(`${p} delivery of guardian ${d2.guardian}`, { bundleHash: d2.bundleHash, deliveredAt: d2.deliveredAt });
+        for (const pub of wj.published) put(`${p} published bundle of guardian ${pub.guardian}`, pub.items);
+        if (wj.scope) put(`${p} revealed scope`, wj.scope);
+        if (w.lateFlaggedAt !== null) put(`${p} LATE recorded at`, w.lateFlaggedAt);
+        wj.violations.forEach((v, i) => put(`${p} violation ${i + 1}`, v));
+        wj.extensions.forEach((e, i) => put(`${p} extension ${i + 1}`, e));
+      }
+    } else if (r.older) {
+      const o = r.older;
+      put("registry", o.registry);
+      put("auditor id", o.auditorId);
+      put("public trail", o.publicTrail);
+      for (const g of o.guardians) {
+        put(`guardian ${g.index} address`, g.address);
+        if (g.suspended) put(`guardian ${g.index} suspended in warrant`, g.suspendedIn);
+      }
+      put("group key", o.groupKey);
+      for (const w of o.warrants) {
+        const p = `warrant ${w.id}`;
+        put(`${p} request`, { authority: w.authority, scopeHash: w.scopeHash, legalBasisHash: w.legalBasisHash, openedAt: w.openedAt, expiresAt: w.expiresAt, originalNoticeAt: w.originalNoticeAt });
+        for (const g of w.approvals) put(`${p} approved by guardian ${g}`, true);
+        for (const g of w.rejections) put(`${p} rejected by guardian ${g}`, true);
+        if (w.decision && w.decision !== "Pending") put(`${p} decision`, w.decision);
+        for (const g of w.delivered) put(`${p} delivery of guardian ${g}`, true);
+        for (const g of w.published) put(`${p} published bundle of guardian ${g}`, true);
+        if (w.revealedAt !== null) put(`${p} revealed at`, w.revealedAt);
+        if (w.lateFlaggedAt !== null) put(`${p} LATE recorded at`, w.lateFlaggedAt);
+        w.violations.forEach((v, i) => put(`${p} violation ${i + 1}`, v));
+      }
+    }
+    return f;
+  }
+  var shortValue = (v) => v.length > 40 ? `${v.slice(0, 18)}...${v.slice(-12)}` : v;
+  function compareRecords(archived, live) {
+    const events = compareEvents(eventsOf(archived), archived.eventsFrom, archived.readAt.ledger, eventsOf(live), live.eventsFrom);
+    const differences = [];
+    for (const e of events.missingOnChain) differences.push(`event ${e.name} in transaction ${e.txHash.slice(0, 8)}... (ledger ${e.ledger}) is archived but not on chain`);
+    for (const e of events.missingInArchive) differences.push(`event ${e.name} in transaction ${e.txHash.slice(0, 8)}... (ledger ${e.ledger}) is on chain but not in the archive`);
+    const newFacts = [];
+    const changed = [];
+    let factsCompared = 0;
+    let factsMatched = 0;
+    const stateLive = live.format !== "unreadable";
+    if (stateLive && archived.format !== "unreadable") {
+      const a = permanentFacts(archived);
+      const l = permanentFacts(live);
+      for (const [k, v] of a) {
+        factsCompared += 1;
+        const w = l.get(k);
+        if (w === v) factsMatched += 1;
+        else differences.push(w === void 0 ? `${k}: archived as ${shortValue(v)}, missing on chain` : `${k}: archived as ${shortValue(v)}, chain says ${shortValue(w)}`);
+      }
+      for (const k of l.keys()) if (!a.has(k)) newFacts.push(k);
+      const ak = archived.snapshot?.registryKey ?? archived.older?.registryKey ?? null;
+      const lk = live.snapshot?.registryKey ?? live.older?.registryKey ?? null;
+      if (ak !== lk) changed.push(`registry key: ${ak ? shortValue(ak) : "none"} in the archive, ${lk ? shortValue(lk) : "none"} now`);
+      const states = (r) => new Map(r.snapshot?.warrants.map((w) => [w.id, w.status.state]) ?? r.older?.warrants.map((w) => [w.id, w.state ?? "?"]) ?? []);
+      const as = states(archived);
+      for (const [id, st] of states(live)) if (as.has(id) && as.get(id) !== st) changed.push(`warrant ${id}: ${as.get(id)} in the archive, ${st} now`);
+    }
+    const agreement = differences.length > 0 ? "differs" : stateLive && archived.format !== "unreadable" ? "match" : "events-only";
+    return { agreement, factsCompared, factsMatched, differences, newFacts, changed, events };
+  }
+
+  // site/src/dom.ts
+  var doc = null;
+  function useDocument(d2) {
+    doc = d2;
+  }
+  function d() {
+    if (!doc) throw new Error("no document");
+    return doc;
+  }
+  function append(parent, children) {
+    if (children === null || children === void 0 || children === false) return;
+    if (Array.isArray(children)) {
+      for (const c of children) append(parent, c);
+      return;
+    }
+    parent.appendChild(typeof children === "string" || typeof children === "number" ? d().createTextNode(String(children)) : children);
+  }
+  function h(tag, attrs = null, ...children) {
+    const el = d().createElement(tag);
+    for (const [k, v] of Object.entries(attrs ?? {})) {
+      if (v === null || v === void 0 || v === false) continue;
+      if (typeof v === "function") el.addEventListener(k.replace(/^on/, ""), v);
+      else el.setAttribute(k, v === true ? "" : String(v));
+    }
+    append(el, children);
+    return el;
+  }
+  function replace(parent, ...children) {
+    while (parent.firstChild) parent.removeChild(parent.firstChild);
+    append(parent, children);
+  }
+
+  // site/src/shim/node-crypto.ts
+  var unavailable = (what) => () => {
+    throw new Error(`${what} is not part of the transparency page`);
+  };
+  var createCipheriv = unavailable("createCipheriv");
+  var createDecipheriv = unavailable("createDecipheriv");
+  var hkdfSync = unavailable("hkdfSync");
+  var createHash = unavailable("createHash");
+
+  // vendor/confidential-sdk/dist/crypto/constants.js
+  var FR_MODULUS = 0x30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000001n;
+  var FP_MODULUS = 0x30644e72e131a029b85045b68181585d97816a916871ca8d3c208c16d87cfd47n;
+  var G_X = 0x083e7911d835097629f0067531fc15cafd79a89beecb39903f69572c636f4a5an;
+  var G_Y = 0x1a7f5efaad7f315c25a918f30cc8d7333fccab7ad7c90f14de81bcc528f9935dn;
+  var H_X = 0x054aa86a73cb8a34525e5bbed6e43ba1198e860f5f3950268f71df4591bde402n;
+  var H_Y = 0x209dcfbf2cfb57f9f6046f44d71ac6faf87254afc7407c04eb621a6287cac126n;
+  var POSEIDON2_IV_BASE = 1n << 64n;
+
+  // vendor/confidential-sdk/dist/crypto/field.js
+  function toBytes32BE(x) {
+    if (x < 0n || x >= 1n << 256n) {
+      throw new RangeError(`value out of 256-bit range: ${x}`);
+    }
+    const out = new Uint8Array(32);
+    let v = x;
+    for (let i = 31; i >= 0; i--) {
+      out[i] = Number(v & 0xffn);
+      v >>= 8n;
+    }
+    return out;
+  }
+  function fromBytesBE(b) {
+    let v = 0n;
+    for (const byte of b)
+      v = v << 8n | BigInt(byte);
+    return v;
+  }
+
+  // node_modules/@noble/curves/node_modules/@noble/hashes/esm/utils.js
+  /*! noble-hashes - MIT License (c) 2022 Paul Miller (paulmillr.com) */
+  function isBytes(a) {
+    return a instanceof Uint8Array || ArrayBuffer.isView(a) && a.constructor.name === "Uint8Array";
+  }
+  function anumber(n2) {
+    if (!Number.isSafeInteger(n2) || n2 < 0)
+      throw new Error("positive integer expected, got " + n2);
+  }
+  function abytes(b, ...lengths) {
+    if (!isBytes(b))
+      throw new Error("Uint8Array expected");
+    if (lengths.length > 0 && !lengths.includes(b.length))
+      throw new Error("Uint8Array expected of length " + lengths + ", got length=" + b.length);
+  }
+  var hasHexBuiltin = /* @__PURE__ */ (() => (
+    // @ts-ignore
+    typeof Uint8Array.from([]).toHex === "function" && typeof Uint8Array.fromHex === "function"
+  ))();
+  var hexes = /* @__PURE__ */ Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0"));
+  function bytesToHex(bytes2) {
+    abytes(bytes2);
+    if (hasHexBuiltin)
+      return bytes2.toHex();
+    let hex2 = "";
+    for (let i = 0; i < bytes2.length; i++) {
+      hex2 += hexes[bytes2[i]];
+    }
+    return hex2;
+  }
+  var asciis = { _0: 48, _9: 57, A: 65, F: 70, a: 97, f: 102 };
+  function asciiToBase16(ch) {
+    if (ch >= asciis._0 && ch <= asciis._9)
+      return ch - asciis._0;
+    if (ch >= asciis.A && ch <= asciis.F)
+      return ch - (asciis.A - 10);
+    if (ch >= asciis.a && ch <= asciis.f)
+      return ch - (asciis.a - 10);
+    return;
+  }
+  function hexToBytes(hex2) {
+    if (typeof hex2 !== "string")
+      throw new Error("hex string expected, got " + typeof hex2);
+    if (hasHexBuiltin)
+      return Uint8Array.fromHex(hex2);
+    const hl = hex2.length;
+    const al = hl / 2;
+    if (hl % 2)
+      throw new Error("hex string expected, got unpadded hex of length " + hl);
+    const array = new Uint8Array(al);
+    for (let ai = 0, hi = 0; ai < al; ai++, hi += 2) {
+      const n1 = asciiToBase16(hex2.charCodeAt(hi));
+      const n2 = asciiToBase16(hex2.charCodeAt(hi + 1));
+      if (n1 === void 0 || n2 === void 0) {
+        const char = hex2[hi] + hex2[hi + 1];
+        throw new Error('hex string expected, got non-hex character "' + char + '" at index ' + hi);
+      }
+      array[ai] = n1 * 16 + n2;
+    }
+    return array;
+  }
+  function concatBytes(...arrays) {
+    let sum = 0;
+    for (let i = 0; i < arrays.length; i++) {
+      const a = arrays[i];
+      abytes(a);
+      sum += a.length;
+    }
+    const res = new Uint8Array(sum);
+    for (let i = 0, pad = 0; i < arrays.length; i++) {
+      const a = arrays[i];
+      res.set(a, pad);
+      pad += a.length;
+    }
+    return res;
+  }
+
+  // node_modules/@noble/curves/esm/utils.js
+  /*! noble-curves - MIT License (c) 2022 Paul Miller (paulmillr.com) */
+  var _0n = /* @__PURE__ */ BigInt(0);
+  var _1n = /* @__PURE__ */ BigInt(1);
+  function _abool2(value, title = "") {
+    if (typeof value !== "boolean") {
+      const prefix = title && `"${title}"`;
+      throw new Error(prefix + "expected boolean, got type=" + typeof value);
+    }
+    return value;
+  }
+  function _abytes2(value, length, title = "") {
+    const bytes2 = isBytes(value);
+    const len = value?.length;
+    const needsLen = length !== void 0;
+    if (!bytes2 || needsLen && len !== length) {
+      const prefix = title && `"${title}" `;
+      const ofLen = needsLen ? ` of length ${length}` : "";
+      const got = bytes2 ? `length=${len}` : `type=${typeof value}`;
+      throw new Error(prefix + "expected Uint8Array" + ofLen + ", got " + got);
+    }
+    return value;
+  }
+  function hexToNumber(hex2) {
+    if (typeof hex2 !== "string")
+      throw new Error("hex string expected, got " + typeof hex2);
+    return hex2 === "" ? _0n : BigInt("0x" + hex2);
+  }
+  function bytesToNumberBE(bytes2) {
+    return hexToNumber(bytesToHex(bytes2));
+  }
+  function bytesToNumberLE(bytes2) {
+    abytes(bytes2);
+    return hexToNumber(bytesToHex(Uint8Array.from(bytes2).reverse()));
+  }
+  function numberToBytesBE(n2, len) {
+    return hexToBytes(n2.toString(16).padStart(len * 2, "0"));
+  }
+  function numberToBytesLE(n2, len) {
+    return numberToBytesBE(n2, len).reverse();
+  }
+  function ensureBytes(title, hex2, expectedLength) {
+    let res;
+    if (typeof hex2 === "string") {
+      try {
+        res = hexToBytes(hex2);
+      } catch (e) {
+        throw new Error(title + " must be hex string or Uint8Array, cause: " + e);
+      }
+    } else if (isBytes(hex2)) {
+      res = Uint8Array.from(hex2);
+    } else {
+      throw new Error(title + " must be hex string or Uint8Array");
+    }
+    const len = res.length;
+    if (typeof expectedLength === "number" && len !== expectedLength)
+      throw new Error(title + " of length " + expectedLength + " expected, got " + len);
+    return res;
+  }
+  function bitLen(n2) {
+    let len;
+    for (len = 0; n2 > _0n; n2 >>= _1n, len += 1)
+      ;
+    return len;
+  }
+  var bitMask = (n2) => (_1n << BigInt(n2)) - _1n;
+  function _validateObject(object, fields, optFields = {}) {
+    if (!object || typeof object !== "object")
+      throw new Error("expected valid options object");
+    function checkField(fieldName, expectedType, isOpt) {
+      const val = object[fieldName];
+      if (isOpt && val === void 0)
+        return;
+      const current = typeof val;
+      if (current !== expectedType || val === null)
+        throw new Error(`param "${fieldName}" is invalid: expected ${expectedType}, got ${current}`);
+    }
+    Object.entries(fields).forEach(([k, v]) => checkField(k, v, false));
+    Object.entries(optFields).forEach(([k, v]) => checkField(k, v, true));
+  }
+  function memoized(fn) {
+    const map = /* @__PURE__ */ new WeakMap();
+    return (arg, ...args) => {
+      const val = map.get(arg);
+      if (val !== void 0)
+        return val;
+      const computed = fn(arg, ...args);
+      map.set(arg, computed);
+      return computed;
+    };
+  }
+
+  // node_modules/@noble/curves/esm/abstract/modular.js
+  /*! noble-curves - MIT License (c) 2022 Paul Miller (paulmillr.com) */
+  var _0n2 = BigInt(0);
+  var _1n2 = BigInt(1);
+  var _2n = /* @__PURE__ */ BigInt(2);
+  var _3n = /* @__PURE__ */ BigInt(3);
+  var _4n = /* @__PURE__ */ BigInt(4);
+  var _5n = /* @__PURE__ */ BigInt(5);
+  var _7n = /* @__PURE__ */ BigInt(7);
+  var _8n = /* @__PURE__ */ BigInt(8);
+  var _9n = /* @__PURE__ */ BigInt(9);
+  var _16n = /* @__PURE__ */ BigInt(16);
+  function mod(a, b) {
+    const result = a % b;
+    return result >= _0n2 ? result : b + result;
+  }
+  function invert(number, modulo) {
+    if (number === _0n2)
+      throw new Error("invert: expected non-zero number");
+    if (modulo <= _0n2)
+      throw new Error("invert: expected positive modulus, got " + modulo);
+    let a = mod(number, modulo);
+    let b = modulo;
+    let x = _0n2, y = _1n2, u = _1n2, v = _0n2;
+    while (a !== _0n2) {
+      const q = b / a;
+      const r = b % a;
+      const m = x - u * q;
+      const n2 = y - v * q;
+      b = a, a = r, x = u, y = v, u = m, v = n2;
+    }
+    const gcd = b;
+    if (gcd !== _1n2)
+      throw new Error("invert: does not exist");
+    return mod(x, modulo);
+  }
+  function assertIsSquare(Fp2, root, n2) {
+    if (!Fp2.eql(Fp2.sqr(root), n2))
+      throw new Error("Cannot find square root");
+  }
+  function sqrt3mod4(Fp2, n2) {
+    const p1div4 = (Fp2.ORDER + _1n2) / _4n;
+    const root = Fp2.pow(n2, p1div4);
+    assertIsSquare(Fp2, root, n2);
+    return root;
+  }
+  function sqrt5mod8(Fp2, n2) {
+    const p5div8 = (Fp2.ORDER - _5n) / _8n;
+    const n22 = Fp2.mul(n2, _2n);
+    const v = Fp2.pow(n22, p5div8);
+    const nv = Fp2.mul(n2, v);
+    const i = Fp2.mul(Fp2.mul(nv, _2n), v);
+    const root = Fp2.mul(nv, Fp2.sub(i, Fp2.ONE));
+    assertIsSquare(Fp2, root, n2);
+    return root;
+  }
+  function sqrt9mod16(P) {
+    const Fp_ = Field(P);
+    const tn = tonelliShanks(P);
+    const c1 = tn(Fp_, Fp_.neg(Fp_.ONE));
+    const c2 = tn(Fp_, c1);
+    const c3 = tn(Fp_, Fp_.neg(c1));
+    const c4 = (P + _7n) / _16n;
+    return (Fp2, n2) => {
+      let tv1 = Fp2.pow(n2, c4);
+      let tv2 = Fp2.mul(tv1, c1);
+      const tv3 = Fp2.mul(tv1, c2);
+      const tv4 = Fp2.mul(tv1, c3);
+      const e1 = Fp2.eql(Fp2.sqr(tv2), n2);
+      const e2 = Fp2.eql(Fp2.sqr(tv3), n2);
+      tv1 = Fp2.cmov(tv1, tv2, e1);
+      tv2 = Fp2.cmov(tv4, tv3, e2);
+      const e3 = Fp2.eql(Fp2.sqr(tv2), n2);
+      const root = Fp2.cmov(tv1, tv2, e3);
+      assertIsSquare(Fp2, root, n2);
+      return root;
+    };
+  }
+  function tonelliShanks(P) {
+    if (P < _3n)
+      throw new Error("sqrt is not defined for small field");
+    let Q = P - _1n2;
+    let S = 0;
+    while (Q % _2n === _0n2) {
+      Q /= _2n;
+      S++;
+    }
+    let Z = _2n;
+    const _Fp = Field(P);
+    while (FpLegendre(_Fp, Z) === 1) {
+      if (Z++ > 1e3)
+        throw new Error("Cannot find square root: probably non-prime P");
+    }
+    if (S === 1)
+      return sqrt3mod4;
+    let cc = _Fp.pow(Z, Q);
+    const Q1div2 = (Q + _1n2) / _2n;
+    return function tonelliSlow(Fp2, n2) {
+      if (Fp2.is0(n2))
+        return n2;
+      if (FpLegendre(Fp2, n2) !== 1)
+        throw new Error("Cannot find square root");
+      let M = S;
+      let c = Fp2.mul(Fp2.ONE, cc);
+      let t = Fp2.pow(n2, Q);
+      let R = Fp2.pow(n2, Q1div2);
+      while (!Fp2.eql(t, Fp2.ONE)) {
+        if (Fp2.is0(t))
+          return Fp2.ZERO;
+        let i = 1;
+        let t_tmp = Fp2.sqr(t);
+        while (!Fp2.eql(t_tmp, Fp2.ONE)) {
+          i++;
+          t_tmp = Fp2.sqr(t_tmp);
+          if (i === M)
+            throw new Error("Cannot find square root");
+        }
+        const exponent = _1n2 << BigInt(M - i - 1);
+        const b = Fp2.pow(c, exponent);
+        M = i;
+        c = Fp2.sqr(b);
+        t = Fp2.mul(t, c);
+        R = Fp2.mul(R, b);
+      }
+      return R;
+    };
+  }
+  function FpSqrt(P) {
+    if (P % _4n === _3n)
+      return sqrt3mod4;
+    if (P % _8n === _5n)
+      return sqrt5mod8;
+    if (P % _16n === _9n)
+      return sqrt9mod16(P);
+    return tonelliShanks(P);
+  }
+  var FIELD_FIELDS = [
+    "create",
+    "isValid",
+    "is0",
+    "neg",
+    "inv",
+    "sqrt",
+    "sqr",
+    "eql",
+    "add",
+    "sub",
+    "mul",
+    "pow",
+    "div",
+    "addN",
+    "subN",
+    "mulN",
+    "sqrN"
+  ];
+  function validateField(field2) {
+    const initial = {
+      ORDER: "bigint",
+      MASK: "bigint",
+      BYTES: "number",
+      BITS: "number"
+    };
+    const opts = FIELD_FIELDS.reduce((map, val) => {
+      map[val] = "function";
+      return map;
+    }, initial);
+    _validateObject(field2, opts);
+    return field2;
+  }
+  function FpPow(Fp2, num2, power) {
+    if (power < _0n2)
+      throw new Error("invalid exponent, negatives unsupported");
+    if (power === _0n2)
+      return Fp2.ONE;
+    if (power === _1n2)
+      return num2;
+    let p = Fp2.ONE;
+    let d2 = num2;
+    while (power > _0n2) {
+      if (power & _1n2)
+        p = Fp2.mul(p, d2);
+      d2 = Fp2.sqr(d2);
+      power >>= _1n2;
+    }
+    return p;
+  }
+  function FpInvertBatch(Fp2, nums2, passZero = false) {
+    const inverted = new Array(nums2.length).fill(passZero ? Fp2.ZERO : void 0);
+    const multipliedAcc = nums2.reduce((acc, num2, i) => {
+      if (Fp2.is0(num2))
+        return acc;
+      inverted[i] = acc;
+      return Fp2.mul(acc, num2);
+    }, Fp2.ONE);
+    const invertedAcc = Fp2.inv(multipliedAcc);
+    nums2.reduceRight((acc, num2, i) => {
+      if (Fp2.is0(num2))
+        return acc;
+      inverted[i] = Fp2.mul(acc, inverted[i]);
+      return Fp2.mul(acc, num2);
+    }, invertedAcc);
+    return inverted;
+  }
+  function FpLegendre(Fp2, n2) {
+    const p1mod2 = (Fp2.ORDER - _1n2) / _2n;
+    const powered = Fp2.pow(n2, p1mod2);
+    const yes = Fp2.eql(powered, Fp2.ONE);
+    const zero = Fp2.eql(powered, Fp2.ZERO);
+    const no = Fp2.eql(powered, Fp2.neg(Fp2.ONE));
+    if (!yes && !zero && !no)
+      throw new Error("invalid Legendre symbol result");
+    return yes ? 1 : zero ? 0 : -1;
+  }
+  function nLength(n2, nBitLength) {
+    if (nBitLength !== void 0)
+      anumber(nBitLength);
+    const _nBitLength = nBitLength !== void 0 ? nBitLength : n2.toString(2).length;
+    const nByteLength = Math.ceil(_nBitLength / 8);
+    return { nBitLength: _nBitLength, nByteLength };
+  }
+  function Field(ORDER, bitLenOrOpts, isLE = false, opts = {}) {
+    if (ORDER <= _0n2)
+      throw new Error("invalid field: expected ORDER > 0, got " + ORDER);
+    let _nbitLength = void 0;
+    let _sqrt = void 0;
+    let modFromBytes = false;
+    let allowedLengths = void 0;
+    if (typeof bitLenOrOpts === "object" && bitLenOrOpts != null) {
+      if (opts.sqrt || isLE)
+        throw new Error("cannot specify opts in two arguments");
+      const _opts = bitLenOrOpts;
+      if (_opts.BITS)
+        _nbitLength = _opts.BITS;
+      if (_opts.sqrt)
+        _sqrt = _opts.sqrt;
+      if (typeof _opts.isLE === "boolean")
+        isLE = _opts.isLE;
+      if (typeof _opts.modFromBytes === "boolean")
+        modFromBytes = _opts.modFromBytes;
+      allowedLengths = _opts.allowedLengths;
+    } else {
+      if (typeof bitLenOrOpts === "number")
+        _nbitLength = bitLenOrOpts;
+      if (opts.sqrt)
+        _sqrt = opts.sqrt;
+    }
+    const { nBitLength: BITS, nByteLength: BYTES } = nLength(ORDER, _nbitLength);
+    if (BYTES > 2048)
+      throw new Error("invalid field: expected ORDER of <= 2048 bytes");
+    let sqrtP;
+    const f = Object.freeze({
+      ORDER,
+      isLE,
+      BITS,
+      BYTES,
+      MASK: bitMask(BITS),
+      ZERO: _0n2,
+      ONE: _1n2,
+      allowedLengths,
+      create: (num2) => mod(num2, ORDER),
+      isValid: (num2) => {
+        if (typeof num2 !== "bigint")
+          throw new Error("invalid field element: expected bigint, got " + typeof num2);
+        return _0n2 <= num2 && num2 < ORDER;
+      },
+      is0: (num2) => num2 === _0n2,
+      // is valid and invertible
+      isValidNot0: (num2) => !f.is0(num2) && f.isValid(num2),
+      isOdd: (num2) => (num2 & _1n2) === _1n2,
+      neg: (num2) => mod(-num2, ORDER),
+      eql: (lhs, rhs) => lhs === rhs,
+      sqr: (num2) => mod(num2 * num2, ORDER),
+      add: (lhs, rhs) => mod(lhs + rhs, ORDER),
+      sub: (lhs, rhs) => mod(lhs - rhs, ORDER),
+      mul: (lhs, rhs) => mod(lhs * rhs, ORDER),
+      pow: (num2, power) => FpPow(f, num2, power),
+      div: (lhs, rhs) => mod(lhs * invert(rhs, ORDER), ORDER),
+      // Same as above, but doesn't normalize
+      sqrN: (num2) => num2 * num2,
+      addN: (lhs, rhs) => lhs + rhs,
+      subN: (lhs, rhs) => lhs - rhs,
+      mulN: (lhs, rhs) => lhs * rhs,
+      inv: (num2) => invert(num2, ORDER),
+      sqrt: _sqrt || ((n2) => {
+        if (!sqrtP)
+          sqrtP = FpSqrt(ORDER);
+        return sqrtP(f, n2);
+      }),
+      toBytes: (num2) => isLE ? numberToBytesLE(num2, BYTES) : numberToBytesBE(num2, BYTES),
+      fromBytes: (bytes2, skipValidation = true) => {
+        if (allowedLengths) {
+          if (!allowedLengths.includes(bytes2.length) || bytes2.length > BYTES) {
+            throw new Error("Field.fromBytes: expected " + allowedLengths + " bytes, got " + bytes2.length);
+          }
+          const padded = new Uint8Array(BYTES);
+          padded.set(bytes2, isLE ? 0 : padded.length - bytes2.length);
+          bytes2 = padded;
+        }
+        if (bytes2.length !== BYTES)
+          throw new Error("Field.fromBytes: expected " + BYTES + " bytes, got " + bytes2.length);
+        let scalar = isLE ? bytesToNumberLE(bytes2) : bytesToNumberBE(bytes2);
+        if (modFromBytes)
+          scalar = mod(scalar, ORDER);
+        if (!skipValidation) {
+          if (!f.isValid(scalar))
+            throw new Error("invalid field element: outside of range 0..ORDER");
+        }
+        return scalar;
+      },
+      // TODO: we don't need it here, move out to separate fn
+      invertBatch: (lst) => FpInvertBatch(f, lst),
+      // We can't move this out because Fp6, Fp12 implement it
+      // and it's unclear what to return in there.
+      cmov: (a, b, c) => c ? b : a
+    });
+    return Object.freeze(f);
+  }
+
+  // node_modules/@noble/curves/esm/abstract/curve.js
+  /*! noble-curves - MIT License (c) 2022 Paul Miller (paulmillr.com) */
+  var _0n3 = BigInt(0);
+  var _1n3 = BigInt(1);
+  function negateCt(condition, item) {
+    const neg = item.negate();
+    return condition ? neg : item;
+  }
+  function normalizeZ(c, points) {
+    const invertedZs = FpInvertBatch(c.Fp, points.map((p) => p.Z));
+    return points.map((p, i) => c.fromAffine(p.toAffine(invertedZs[i])));
+  }
+  function validateW(W, bits) {
+    if (!Number.isSafeInteger(W) || W <= 0 || W > bits)
+      throw new Error("invalid window size, expected [1.." + bits + "], got W=" + W);
+  }
+  function calcWOpts(W, scalarBits) {
+    validateW(W, scalarBits);
+    const windows = Math.ceil(scalarBits / W) + 1;
+    const windowSize = 2 ** (W - 1);
+    const maxNumber = 2 ** W;
+    const mask = bitMask(W);
+    const shiftBy = BigInt(W);
+    return { windows, windowSize, mask, maxNumber, shiftBy };
+  }
+  function calcOffsets(n2, window2, wOpts) {
+    const { windowSize, mask, maxNumber, shiftBy } = wOpts;
+    let wbits = Number(n2 & mask);
+    let nextN = n2 >> shiftBy;
+    if (wbits > windowSize) {
+      wbits -= maxNumber;
+      nextN += _1n3;
+    }
+    const offsetStart = window2 * windowSize;
+    const offset = offsetStart + Math.abs(wbits) - 1;
+    const isZero = wbits === 0;
+    const isNeg = wbits < 0;
+    const isNegF = window2 % 2 !== 0;
+    const offsetF = offsetStart;
+    return { nextN, offset, isZero, isNeg, isNegF, offsetF };
+  }
+  function validateMSMPoints(points, c) {
+    if (!Array.isArray(points))
+      throw new Error("array expected");
+    points.forEach((p, i) => {
+      if (!(p instanceof c))
+        throw new Error("invalid point at index " + i);
+    });
+  }
+  function validateMSMScalars(scalars, field2) {
+    if (!Array.isArray(scalars))
+      throw new Error("array of scalars expected");
+    scalars.forEach((s, i) => {
+      if (!field2.isValid(s))
+        throw new Error("invalid scalar at index " + i);
+    });
+  }
+  var pointPrecomputes = /* @__PURE__ */ new WeakMap();
+  var pointWindowSizes = /* @__PURE__ */ new WeakMap();
+  function getW(P) {
+    return pointWindowSizes.get(P) || 1;
+  }
+  function assert0(n2) {
+    if (n2 !== _0n3)
+      throw new Error("invalid wNAF");
+  }
+  var wNAF = class {
+    // Parametrized with a given Point class (not individual point)
+    constructor(Point, bits) {
+      this.BASE = Point.BASE;
+      this.ZERO = Point.ZERO;
+      this.Fn = Point.Fn;
+      this.bits = bits;
+    }
+    // non-const time multiplication ladder
+    _unsafeLadder(elm, n2, p = this.ZERO) {
+      let d2 = elm;
+      while (n2 > _0n3) {
+        if (n2 & _1n3)
+          p = p.add(d2);
+        d2 = d2.double();
+        n2 >>= _1n3;
+      }
+      return p;
+    }
+    /**
+     * Creates a wNAF precomputation window. Used for caching.
+     * Default window size is set by `utils.precompute()` and is equal to 8.
+     * Number of precomputed points depends on the curve size:
+     * 2^(𝑊−1) * (Math.ceil(𝑛 / 𝑊) + 1), where:
+     * - 𝑊 is the window size
+     * - 𝑛 is the bitlength of the curve order.
+     * For a 256-bit curve and window size 8, the number of precomputed points is 128 * 33 = 4224.
+     * @param point Point instance
+     * @param W window size
+     * @returns precomputed point tables flattened to a single array
+     */
+    precomputeWindow(point, W) {
+      const { windows, windowSize } = calcWOpts(W, this.bits);
+      const points = [];
+      let p = point;
+      let base = p;
+      for (let window2 = 0; window2 < windows; window2++) {
+        base = p;
+        points.push(base);
+        for (let i = 1; i < windowSize; i++) {
+          base = base.add(p);
+          points.push(base);
+        }
+        p = base.double();
+      }
+      return points;
+    }
+    /**
+     * Implements ec multiplication using precomputed tables and w-ary non-adjacent form.
+     * More compact implementation:
+     * https://github.com/paulmillr/noble-secp256k1/blob/47cb1669b6e506ad66b35fe7d76132ae97465da2/index.ts#L502-L541
+     * @returns real and fake (for const-time) points
+     */
+    wNAF(W, precomputes, n2) {
+      if (!this.Fn.isValid(n2))
+        throw new Error("invalid scalar");
+      let p = this.ZERO;
+      let f = this.BASE;
+      const wo = calcWOpts(W, this.bits);
+      for (let window2 = 0; window2 < wo.windows; window2++) {
+        const { nextN, offset, isZero, isNeg, isNegF, offsetF } = calcOffsets(n2, window2, wo);
+        n2 = nextN;
+        if (isZero) {
+          f = f.add(negateCt(isNegF, precomputes[offsetF]));
+        } else {
+          p = p.add(negateCt(isNeg, precomputes[offset]));
+        }
+      }
+      assert0(n2);
+      return { p, f };
+    }
+    /**
+     * Implements ec unsafe (non const-time) multiplication using precomputed tables and w-ary non-adjacent form.
+     * @param acc accumulator point to add result of multiplication
+     * @returns point
+     */
+    wNAFUnsafe(W, precomputes, n2, acc = this.ZERO) {
+      const wo = calcWOpts(W, this.bits);
+      for (let window2 = 0; window2 < wo.windows; window2++) {
+        if (n2 === _0n3)
+          break;
+        const { nextN, offset, isZero, isNeg } = calcOffsets(n2, window2, wo);
+        n2 = nextN;
+        if (isZero) {
+          continue;
+        } else {
+          const item = precomputes[offset];
+          acc = acc.add(isNeg ? item.negate() : item);
+        }
+      }
+      assert0(n2);
+      return acc;
+    }
+    getPrecomputes(W, point, transform) {
+      let comp = pointPrecomputes.get(point);
+      if (!comp) {
+        comp = this.precomputeWindow(point, W);
+        if (W !== 1) {
+          if (typeof transform === "function")
+            comp = transform(comp);
+          pointPrecomputes.set(point, comp);
+        }
+      }
+      return comp;
+    }
+    cached(point, scalar, transform) {
+      const W = getW(point);
+      return this.wNAF(W, this.getPrecomputes(W, point, transform), scalar);
+    }
+    unsafe(point, scalar, transform, prev) {
+      const W = getW(point);
+      if (W === 1)
+        return this._unsafeLadder(point, scalar, prev);
+      return this.wNAFUnsafe(W, this.getPrecomputes(W, point, transform), scalar, prev);
+    }
+    // We calculate precomputes for elliptic curve point multiplication
+    // using windowed method. This specifies window size and
+    // stores precomputed values. Usually only base point would be precomputed.
+    createCache(P, W) {
+      validateW(W, this.bits);
+      pointWindowSizes.set(P, W);
+      pointPrecomputes.delete(P);
+    }
+    hasCache(elm) {
+      return getW(elm) !== 1;
+    }
+  };
+  function mulEndoUnsafe(Point, point, k1, k2) {
+    let acc = point;
+    let p1 = Point.ZERO;
+    let p2 = Point.ZERO;
+    while (k1 > _0n3 || k2 > _0n3) {
+      if (k1 & _1n3)
+        p1 = p1.add(acc);
+      if (k2 & _1n3)
+        p2 = p2.add(acc);
+      acc = acc.double();
+      k1 >>= _1n3;
+      k2 >>= _1n3;
+    }
+    return { p1, p2 };
+  }
+  function pippenger(c, fieldN, points, scalars) {
+    validateMSMPoints(points, c);
+    validateMSMScalars(scalars, fieldN);
+    const plength = points.length;
+    const slength = scalars.length;
+    if (plength !== slength)
+      throw new Error("arrays of points and scalars must have equal length");
+    const zero = c.ZERO;
+    const wbits = bitLen(BigInt(plength));
+    let windowSize = 1;
+    if (wbits > 12)
+      windowSize = wbits - 3;
+    else if (wbits > 4)
+      windowSize = wbits - 2;
+    else if (wbits > 0)
+      windowSize = 2;
+    const MASK = bitMask(windowSize);
+    const buckets = new Array(Number(MASK) + 1).fill(zero);
+    const lastBits = Math.floor((fieldN.BITS - 1) / windowSize) * windowSize;
+    let sum = zero;
+    for (let i = lastBits; i >= 0; i -= windowSize) {
+      buckets.fill(zero);
+      for (let j = 0; j < slength; j++) {
+        const scalar = scalars[j];
+        const wbits2 = Number(scalar >> BigInt(i) & MASK);
+        buckets[wbits2] = buckets[wbits2].add(points[j]);
+      }
+      let resI = zero;
+      for (let j = buckets.length - 1, sumI = zero; j > 0; j--) {
+        sumI = sumI.add(buckets[j]);
+        resI = resI.add(sumI);
+      }
+      sum = sum.add(resI);
+      if (i !== 0)
+        for (let j = 0; j < windowSize; j++)
+          sum = sum.double();
+    }
+    return sum;
+  }
+  function createField(order, field2, isLE) {
+    if (field2) {
+      if (field2.ORDER !== order)
+        throw new Error("Field.ORDER must match order: Fp == p, Fn == n");
+      validateField(field2);
+      return field2;
+    } else {
+      return Field(order, { isLE });
+    }
+  }
+  function _createCurveFields(type, CURVE, curveOpts = {}, FpFnLE) {
+    if (FpFnLE === void 0)
+      FpFnLE = type === "edwards";
+    if (!CURVE || typeof CURVE !== "object")
+      throw new Error(`expected valid ${type} CURVE object`);
+    for (const p of ["p", "n", "h"]) {
+      const val = CURVE[p];
+      if (!(typeof val === "bigint" && val > _0n3))
+        throw new Error(`CURVE.${p} must be positive bigint`);
+    }
+    const Fp2 = createField(CURVE.p, curveOpts.Fp, FpFnLE);
+    const Fn = createField(CURVE.n, curveOpts.Fn, FpFnLE);
+    const _b = type === "weierstrass" ? "b" : "d";
+    const params = ["Gx", "Gy", "a", _b];
+    for (const p of params) {
+      if (!Fp2.isValid(CURVE[p]))
+        throw new Error(`CURVE.${p} must be valid field element of CURVE.Fp`);
+    }
+    CURVE = Object.freeze(Object.assign({}, CURVE));
+    return { CURVE, Fp: Fp2, Fn };
+  }
+
+  // node_modules/@noble/curves/esm/abstract/weierstrass.js
+  /*! noble-curves - MIT License (c) 2022 Paul Miller (paulmillr.com) */
+  var divNearest = (num2, den) => (num2 + (num2 >= 0 ? den : -den) / _2n2) / den;
+  function _splitEndoScalar(k, basis, n2) {
+    const [[a1, b1], [a2, b2]] = basis;
+    const c1 = divNearest(b2 * k, n2);
+    const c2 = divNearest(-b1 * k, n2);
+    let k1 = k - c1 * a1 - c2 * a2;
+    let k2 = -c1 * b1 - c2 * b2;
+    const k1neg = k1 < _0n4;
+    const k2neg = k2 < _0n4;
+    if (k1neg)
+      k1 = -k1;
+    if (k2neg)
+      k2 = -k2;
+    const MAX_NUM = bitMask(Math.ceil(bitLen(n2) / 2)) + _1n4;
+    if (k1 < _0n4 || k1 >= MAX_NUM || k2 < _0n4 || k2 >= MAX_NUM) {
+      throw new Error("splitScalar (endomorphism): failed, k=" + k);
+    }
+    return { k1neg, k1, k2neg, k2 };
+  }
+  var _0n4 = BigInt(0);
+  var _1n4 = BigInt(1);
+  var _2n2 = BigInt(2);
+  var _3n2 = BigInt(3);
+  var _4n2 = BigInt(4);
+  function _normFnElement(Fn, key) {
+    const { BYTES: expected } = Fn;
+    let num2;
+    if (typeof key === "bigint") {
+      num2 = key;
+    } else {
+      let bytes2 = ensureBytes("private key", key);
+      try {
+        num2 = Fn.fromBytes(bytes2);
+      } catch (error) {
+        throw new Error(`invalid private key: expected ui8a of size ${expected}, got ${typeof key}`);
+      }
+    }
+    if (!Fn.isValidNot0(num2))
+      throw new Error("invalid private key: out of range [1..N-1]");
+    return num2;
+  }
+  function weierstrassN(params, extraOpts = {}) {
+    const validated = _createCurveFields("weierstrass", params, extraOpts);
+    const { Fp: Fp2, Fn } = validated;
+    let CURVE = validated.CURVE;
+    const { h: cofactor, n: CURVE_ORDER } = CURVE;
+    _validateObject(extraOpts, {}, {
+      allowInfinityPoint: "boolean",
+      clearCofactor: "function",
+      isTorsionFree: "function",
+      fromBytes: "function",
+      toBytes: "function",
+      endo: "object",
+      wrapPrivateKey: "boolean"
+    });
+    const { endo } = extraOpts;
+    if (endo) {
+      if (!Fp2.is0(CURVE.a) || typeof endo.beta !== "bigint" || !Array.isArray(endo.basises)) {
+        throw new Error('invalid endo: expected "beta": bigint and "basises": array');
+      }
+    }
+    const lengths = getWLengths(Fp2, Fn);
+    function assertCompressionIsSupported() {
+      if (!Fp2.isOdd)
+        throw new Error("compression is not supported: Field does not have .isOdd()");
+    }
+    function pointToBytes2(_c, point, isCompressed) {
+      const { x, y } = point.toAffine();
+      const bx = Fp2.toBytes(x);
+      _abool2(isCompressed, "isCompressed");
+      if (isCompressed) {
+        assertCompressionIsSupported();
+        const hasEvenY = !Fp2.isOdd(y);
+        return concatBytes(pprefix(hasEvenY), bx);
+      } else {
+        return concatBytes(Uint8Array.of(4), bx, Fp2.toBytes(y));
+      }
+    }
+    function pointFromBytes2(bytes2) {
+      _abytes2(bytes2, void 0, "Point");
+      const { publicKey: comp, publicKeyUncompressed: uncomp } = lengths;
+      const length = bytes2.length;
+      const head = bytes2[0];
+      const tail = bytes2.subarray(1);
+      if (length === comp && (head === 2 || head === 3)) {
+        const x = Fp2.fromBytes(tail);
+        if (!Fp2.isValid(x))
+          throw new Error("bad point: is not on curve, wrong x");
+        const y2 = weierstrassEquation(x);
+        let y;
+        try {
+          y = Fp2.sqrt(y2);
+        } catch (sqrtError) {
+          const err = sqrtError instanceof Error ? ": " + sqrtError.message : "";
+          throw new Error("bad point: is not on curve, sqrt error" + err);
+        }
+        assertCompressionIsSupported();
+        const isYOdd = Fp2.isOdd(y);
+        const isHeadOdd = (head & 1) === 1;
+        if (isHeadOdd !== isYOdd)
+          y = Fp2.neg(y);
+        return { x, y };
+      } else if (length === uncomp && head === 4) {
+        const L = Fp2.BYTES;
+        const x = Fp2.fromBytes(tail.subarray(0, L));
+        const y = Fp2.fromBytes(tail.subarray(L, L * 2));
+        if (!isValidXY(x, y))
+          throw new Error("bad point: is not on curve");
+        return { x, y };
+      } else {
+        throw new Error(`bad point: got length ${length}, expected compressed=${comp} or uncompressed=${uncomp}`);
+      }
+    }
+    const encodePoint = extraOpts.toBytes || pointToBytes2;
+    const decodePoint = extraOpts.fromBytes || pointFromBytes2;
+    function weierstrassEquation(x) {
+      const x2 = Fp2.sqr(x);
+      const x3 = Fp2.mul(x2, x);
+      return Fp2.add(Fp2.add(x3, Fp2.mul(x, CURVE.a)), CURVE.b);
+    }
+    function isValidXY(x, y) {
+      const left = Fp2.sqr(y);
+      const right = weierstrassEquation(x);
+      return Fp2.eql(left, right);
+    }
+    if (!isValidXY(CURVE.Gx, CURVE.Gy))
+      throw new Error("bad curve params: generator point");
+    const _4a3 = Fp2.mul(Fp2.pow(CURVE.a, _3n2), _4n2);
+    const _27b2 = Fp2.mul(Fp2.sqr(CURVE.b), BigInt(27));
+    if (Fp2.is0(Fp2.add(_4a3, _27b2)))
+      throw new Error("bad curve params: a or b");
+    function acoord(title, n2, banZero = false) {
+      if (!Fp2.isValid(n2) || banZero && Fp2.is0(n2))
+        throw new Error(`bad point coordinate ${title}`);
+      return n2;
+    }
+    function aprjpoint(other) {
+      if (!(other instanceof Point))
+        throw new Error("ProjectivePoint expected");
+    }
+    function splitEndoScalarN(k) {
+      if (!endo || !endo.basises)
+        throw new Error("no endo");
+      return _splitEndoScalar(k, endo.basises, Fn.ORDER);
+    }
+    const toAffineMemo = memoized((p, iz) => {
+      const { X, Y, Z } = p;
+      if (Fp2.eql(Z, Fp2.ONE))
+        return { x: X, y: Y };
+      const is0 = p.is0();
+      if (iz == null)
+        iz = is0 ? Fp2.ONE : Fp2.inv(Z);
+      const x = Fp2.mul(X, iz);
+      const y = Fp2.mul(Y, iz);
+      const zz = Fp2.mul(Z, iz);
+      if (is0)
+        return { x: Fp2.ZERO, y: Fp2.ZERO };
+      if (!Fp2.eql(zz, Fp2.ONE))
+        throw new Error("invZ was invalid");
+      return { x, y };
+    });
+    const assertValidMemo = memoized((p) => {
+      if (p.is0()) {
+        if (extraOpts.allowInfinityPoint && !Fp2.is0(p.Y))
+          return;
+        throw new Error("bad point: ZERO");
+      }
+      const { x, y } = p.toAffine();
+      if (!Fp2.isValid(x) || !Fp2.isValid(y))
+        throw new Error("bad point: x or y not field elements");
+      if (!isValidXY(x, y))
+        throw new Error("bad point: equation left != right");
+      if (!p.isTorsionFree())
+        throw new Error("bad point: not in prime-order subgroup");
+      return true;
+    });
+    function finishEndo(endoBeta, k1p, k2p, k1neg, k2neg) {
+      k2p = new Point(Fp2.mul(k2p.X, endoBeta), k2p.Y, k2p.Z);
+      k1p = negateCt(k1neg, k1p);
+      k2p = negateCt(k2neg, k2p);
+      return k1p.add(k2p);
+    }
+    class Point {
+      /** Does NOT validate if the point is valid. Use `.assertValidity()`. */
+      constructor(X, Y, Z) {
+        this.X = acoord("x", X);
+        this.Y = acoord("y", Y, true);
+        this.Z = acoord("z", Z);
+        Object.freeze(this);
+      }
+      static CURVE() {
+        return CURVE;
+      }
+      /** Does NOT validate if the point is valid. Use `.assertValidity()`. */
+      static fromAffine(p) {
+        const { x, y } = p || {};
+        if (!p || !Fp2.isValid(x) || !Fp2.isValid(y))
+          throw new Error("invalid affine point");
+        if (p instanceof Point)
+          throw new Error("projective point not allowed");
+        if (Fp2.is0(x) && Fp2.is0(y))
+          return Point.ZERO;
+        return new Point(x, y, Fp2.ONE);
+      }
+      static fromBytes(bytes2) {
+        const P = Point.fromAffine(decodePoint(_abytes2(bytes2, void 0, "point")));
+        P.assertValidity();
+        return P;
+      }
+      static fromHex(hex2) {
+        return Point.fromBytes(ensureBytes("pointHex", hex2));
+      }
+      get x() {
+        return this.toAffine().x;
+      }
+      get y() {
+        return this.toAffine().y;
+      }
+      /**
+       *
+       * @param windowSize
+       * @param isLazy true will defer table computation until the first multiplication
+       * @returns
+       */
+      precompute(windowSize = 8, isLazy = true) {
+        wnaf.createCache(this, windowSize);
+        if (!isLazy)
+          this.multiply(_3n2);
+        return this;
+      }
+      // TODO: return `this`
+      /** A point on curve is valid if it conforms to equation. */
+      assertValidity() {
+        assertValidMemo(this);
+      }
+      hasEvenY() {
+        const { y } = this.toAffine();
+        if (!Fp2.isOdd)
+          throw new Error("Field doesn't support isOdd");
+        return !Fp2.isOdd(y);
+      }
+      /** Compare one point to another. */
+      equals(other) {
+        aprjpoint(other);
+        const { X: X1, Y: Y1, Z: Z1 } = this;
+        const { X: X2, Y: Y2, Z: Z2 } = other;
+        const U1 = Fp2.eql(Fp2.mul(X1, Z2), Fp2.mul(X2, Z1));
+        const U2 = Fp2.eql(Fp2.mul(Y1, Z2), Fp2.mul(Y2, Z1));
+        return U1 && U2;
+      }
+      /** Flips point to one corresponding to (x, -y) in Affine coordinates. */
+      negate() {
+        return new Point(this.X, Fp2.neg(this.Y), this.Z);
+      }
+      // Renes-Costello-Batina exception-free doubling formula.
+      // There is 30% faster Jacobian formula, but it is not complete.
+      // https://eprint.iacr.org/2015/1060, algorithm 3
+      // Cost: 8M + 3S + 3*a + 2*b3 + 15add.
+      double() {
+        const { a, b } = CURVE;
+        const b3 = Fp2.mul(b, _3n2);
+        const { X: X1, Y: Y1, Z: Z1 } = this;
+        let X3 = Fp2.ZERO, Y3 = Fp2.ZERO, Z3 = Fp2.ZERO;
+        let t0 = Fp2.mul(X1, X1);
+        let t1 = Fp2.mul(Y1, Y1);
+        let t2 = Fp2.mul(Z1, Z1);
+        let t3 = Fp2.mul(X1, Y1);
+        t3 = Fp2.add(t3, t3);
+        Z3 = Fp2.mul(X1, Z1);
+        Z3 = Fp2.add(Z3, Z3);
+        X3 = Fp2.mul(a, Z3);
+        Y3 = Fp2.mul(b3, t2);
+        Y3 = Fp2.add(X3, Y3);
+        X3 = Fp2.sub(t1, Y3);
+        Y3 = Fp2.add(t1, Y3);
+        Y3 = Fp2.mul(X3, Y3);
+        X3 = Fp2.mul(t3, X3);
+        Z3 = Fp2.mul(b3, Z3);
+        t2 = Fp2.mul(a, t2);
+        t3 = Fp2.sub(t0, t2);
+        t3 = Fp2.mul(a, t3);
+        t3 = Fp2.add(t3, Z3);
+        Z3 = Fp2.add(t0, t0);
+        t0 = Fp2.add(Z3, t0);
+        t0 = Fp2.add(t0, t2);
+        t0 = Fp2.mul(t0, t3);
+        Y3 = Fp2.add(Y3, t0);
+        t2 = Fp2.mul(Y1, Z1);
+        t2 = Fp2.add(t2, t2);
+        t0 = Fp2.mul(t2, t3);
+        X3 = Fp2.sub(X3, t0);
+        Z3 = Fp2.mul(t2, t1);
+        Z3 = Fp2.add(Z3, Z3);
+        Z3 = Fp2.add(Z3, Z3);
+        return new Point(X3, Y3, Z3);
+      }
+      // Renes-Costello-Batina exception-free addition formula.
+      // There is 30% faster Jacobian formula, but it is not complete.
+      // https://eprint.iacr.org/2015/1060, algorithm 1
+      // Cost: 12M + 0S + 3*a + 3*b3 + 23add.
+      add(other) {
+        aprjpoint(other);
+        const { X: X1, Y: Y1, Z: Z1 } = this;
+        const { X: X2, Y: Y2, Z: Z2 } = other;
+        let X3 = Fp2.ZERO, Y3 = Fp2.ZERO, Z3 = Fp2.ZERO;
+        const a = CURVE.a;
+        const b3 = Fp2.mul(CURVE.b, _3n2);
+        let t0 = Fp2.mul(X1, X2);
+        let t1 = Fp2.mul(Y1, Y2);
+        let t2 = Fp2.mul(Z1, Z2);
+        let t3 = Fp2.add(X1, Y1);
+        let t4 = Fp2.add(X2, Y2);
+        t3 = Fp2.mul(t3, t4);
+        t4 = Fp2.add(t0, t1);
+        t3 = Fp2.sub(t3, t4);
+        t4 = Fp2.add(X1, Z1);
+        let t5 = Fp2.add(X2, Z2);
+        t4 = Fp2.mul(t4, t5);
+        t5 = Fp2.add(t0, t2);
+        t4 = Fp2.sub(t4, t5);
+        t5 = Fp2.add(Y1, Z1);
+        X3 = Fp2.add(Y2, Z2);
+        t5 = Fp2.mul(t5, X3);
+        X3 = Fp2.add(t1, t2);
+        t5 = Fp2.sub(t5, X3);
+        Z3 = Fp2.mul(a, t4);
+        X3 = Fp2.mul(b3, t2);
+        Z3 = Fp2.add(X3, Z3);
+        X3 = Fp2.sub(t1, Z3);
+        Z3 = Fp2.add(t1, Z3);
+        Y3 = Fp2.mul(X3, Z3);
+        t1 = Fp2.add(t0, t0);
+        t1 = Fp2.add(t1, t0);
+        t2 = Fp2.mul(a, t2);
+        t4 = Fp2.mul(b3, t4);
+        t1 = Fp2.add(t1, t2);
+        t2 = Fp2.sub(t0, t2);
+        t2 = Fp2.mul(a, t2);
+        t4 = Fp2.add(t4, t2);
+        t0 = Fp2.mul(t1, t4);
+        Y3 = Fp2.add(Y3, t0);
+        t0 = Fp2.mul(t5, t4);
+        X3 = Fp2.mul(t3, X3);
+        X3 = Fp2.sub(X3, t0);
+        t0 = Fp2.mul(t3, t1);
+        Z3 = Fp2.mul(t5, Z3);
+        Z3 = Fp2.add(Z3, t0);
+        return new Point(X3, Y3, Z3);
+      }
+      subtract(other) {
+        return this.add(other.negate());
+      }
+      is0() {
+        return this.equals(Point.ZERO);
+      }
+      /**
+       * Constant time multiplication.
+       * Uses wNAF method. Windowed method may be 10% faster,
+       * but takes 2x longer to generate and consumes 2x memory.
+       * Uses precomputes when available.
+       * Uses endomorphism for Koblitz curves.
+       * @param scalar by which the point would be multiplied
+       * @returns New point
+       */
+      multiply(scalar) {
+        const { endo: endo2 } = extraOpts;
+        if (!Fn.isValidNot0(scalar))
+          throw new Error("invalid scalar: out of range");
+        let point, fake;
+        const mul2 = (n2) => wnaf.cached(this, n2, (p) => normalizeZ(Point, p));
+        if (endo2) {
+          const { k1neg, k1, k2neg, k2 } = splitEndoScalarN(scalar);
+          const { p: k1p, f: k1f } = mul2(k1);
+          const { p: k2p, f: k2f } = mul2(k2);
+          fake = k1f.add(k2f);
+          point = finishEndo(endo2.beta, k1p, k2p, k1neg, k2neg);
+        } else {
+          const { p, f } = mul2(scalar);
+          point = p;
+          fake = f;
+        }
+        return normalizeZ(Point, [point, fake])[0];
+      }
+      /**
+       * Non-constant-time multiplication. Uses double-and-add algorithm.
+       * It's faster, but should only be used when you don't care about
+       * an exposed secret key e.g. sig verification, which works over *public* keys.
+       */
+      multiplyUnsafe(sc) {
+        const { endo: endo2 } = extraOpts;
+        const p = this;
+        if (!Fn.isValid(sc))
+          throw new Error("invalid scalar: out of range");
+        if (sc === _0n4 || p.is0())
+          return Point.ZERO;
+        if (sc === _1n4)
+          return p;
+        if (wnaf.hasCache(this))
+          return this.multiply(sc);
+        if (endo2) {
+          const { k1neg, k1, k2neg, k2 } = splitEndoScalarN(sc);
+          const { p1, p2 } = mulEndoUnsafe(Point, p, k1, k2);
+          return finishEndo(endo2.beta, p1, p2, k1neg, k2neg);
+        } else {
+          return wnaf.unsafe(p, sc);
+        }
+      }
+      multiplyAndAddUnsafe(Q, a, b) {
+        const sum = this.multiplyUnsafe(a).add(Q.multiplyUnsafe(b));
+        return sum.is0() ? void 0 : sum;
+      }
+      /**
+       * Converts Projective point to affine (x, y) coordinates.
+       * @param invertedZ Z^-1 (inverted zero) - optional, precomputation is useful for invertBatch
+       */
+      toAffine(invertedZ) {
+        return toAffineMemo(this, invertedZ);
+      }
+      /**
+       * Checks whether Point is free of torsion elements (is in prime subgroup).
+       * Always torsion-free for cofactor=1 curves.
+       */
+      isTorsionFree() {
+        const { isTorsionFree } = extraOpts;
+        if (cofactor === _1n4)
+          return true;
+        if (isTorsionFree)
+          return isTorsionFree(Point, this);
+        return wnaf.unsafe(this, CURVE_ORDER).is0();
+      }
+      clearCofactor() {
+        const { clearCofactor } = extraOpts;
+        if (cofactor === _1n4)
+          return this;
+        if (clearCofactor)
+          return clearCofactor(Point, this);
+        return this.multiplyUnsafe(cofactor);
+      }
+      isSmallOrder() {
+        return this.multiplyUnsafe(cofactor).is0();
+      }
+      toBytes(isCompressed = true) {
+        _abool2(isCompressed, "isCompressed");
+        this.assertValidity();
+        return encodePoint(Point, this, isCompressed);
+      }
+      toHex(isCompressed = true) {
+        return bytesToHex(this.toBytes(isCompressed));
+      }
+      toString() {
+        return `<Point ${this.is0() ? "ZERO" : this.toHex()}>`;
+      }
+      // TODO: remove
+      get px() {
+        return this.X;
+      }
+      get py() {
+        return this.X;
+      }
+      get pz() {
+        return this.Z;
+      }
+      toRawBytes(isCompressed = true) {
+        return this.toBytes(isCompressed);
+      }
+      _setWindowSize(windowSize) {
+        this.precompute(windowSize);
+      }
+      static normalizeZ(points) {
+        return normalizeZ(Point, points);
+      }
+      static msm(points, scalars) {
+        return pippenger(Point, Fn, points, scalars);
+      }
+      static fromPrivateKey(privateKey) {
+        return Point.BASE.multiply(_normFnElement(Fn, privateKey));
+      }
+    }
+    Point.BASE = new Point(CURVE.Gx, CURVE.Gy, Fp2.ONE);
+    Point.ZERO = new Point(Fp2.ZERO, Fp2.ONE, Fp2.ZERO);
+    Point.Fp = Fp2;
+    Point.Fn = Fn;
+    const bits = Fn.BITS;
+    const wnaf = new wNAF(Point, extraOpts.endo ? Math.ceil(bits / 2) : bits);
+    Point.BASE.precompute(8);
+    return Point;
+  }
+  function pprefix(hasEvenY) {
+    return Uint8Array.of(hasEvenY ? 2 : 3);
+  }
+  function getWLengths(Fp2, Fn) {
+    return {
+      secretKey: Fn.BYTES,
+      publicKey: 1 + Fp2.BYTES,
+      publicKeyUncompressed: 1 + 2 * Fp2.BYTES,
+      publicKeyHasPrefix: true,
+      signature: 2 * Fn.BYTES
+    };
+  }
+
+  // node_modules/@zkpassport/poseidon2/dist/esm/core/field.js
+  var F1Field = class {
+    constructor(prime) {
+      this.zero = BigInt(0);
+      this.one = BigInt(1);
+      this.prime = prime;
+    }
+    e(x) {
+      if (typeof x === "bigint") {
+        return x % this.prime;
+      } else {
+        return BigInt(x) % this.prime;
+      }
+    }
+    add(x, y) {
+      return (x + y) % this.prime;
+    }
+    sub(x, y) {
+      return (this.prime + x - y) % this.prime;
+    }
+    mul(x, y) {
+      return x * y % this.prime;
+    }
+    square(x) {
+      return x * x % this.prime;
+    }
+    div(x, y) {
+      return x / y % this.prime;
+    }
+  };
+
+  // node_modules/@zkpassport/poseidon2/dist/esm/core/poseidon2.js
+  var Poseidon2 = class {
+    constructor(params, primeField) {
+      this.params = params;
+      this.primeField = primeField;
+    }
+    getT() {
+      return this.params.t;
+    }
+    sbox(input) {
+      return input.map((x) => this.sboxP(x));
+    }
+    sboxP(input) {
+      const input2 = this.primeField.square(input);
+      if (this.params.d == 3) {
+        return this.primeField.mul(input2, input);
+      } else if (this.params.d == 5) {
+        return this.primeField.mul(this.primeField.square(input2), input);
+      } else if (this.params.d == 7) {
+        return this.primeField.mul(this.primeField.square(input2), this.primeField.mul(input2, input));
+      } else {
+        throw new Error("Invalid d paramter, must be 3, 5 or 7");
+      }
+    }
+    matmulExternal(input) {
+      const t = this.params.t;
+      if (t == 2) {
+        const sum = this.primeField.add(input[0], input[1]);
+        input[0] = this.primeField.add(input[0], sum);
+        input[1] = this.primeField.add(input[1], sum);
+      } else if (t == 3) {
+        const sum = this.primeField.add(this.primeField.add(input[0], input[1]), input[2]);
+        input[0] = this.primeField.add(input[0], sum);
+        input[1] = this.primeField.add(input[1], sum);
+        input[2] = this.primeField.add(input[2], sum);
+      } else if (t == 4 || t == 8 || t == 12 || t == 16 || t == 20 || t == 24) {
+        const t4 = t / 4;
+        for (let i = 0; i < t4; i++) {
+          const startIndex = i * 4;
+          let t_0 = input[startIndex];
+          t_0 = this.primeField.add(t_0, input[startIndex + 1]);
+          let t_1 = input[startIndex + 2];
+          t_1 = this.primeField.add(t_1, input[startIndex + 3]);
+          let t_2 = input[startIndex + 1];
+          t_2 = this.primeField.add(t_2, t_2);
+          t_2 = this.primeField.add(t_2, t_1);
+          let t_3 = input[startIndex + 3];
+          t_3 = this.primeField.add(t_3, t_3);
+          t_3 = this.primeField.add(t_3, t_0);
+          let t_4 = t_1;
+          t_4 = this.primeField.add(t_4, t_4);
+          t_4 = this.primeField.add(t_4, t_4);
+          t_4 = this.primeField.add(t_4, t_3);
+          let t_5 = t_0;
+          t_5 = this.primeField.add(t_5, t_5);
+          t_5 = this.primeField.add(t_5, t_5);
+          t_5 = this.primeField.add(t_5, t_2);
+          let t_6 = t_3;
+          t_6 = this.primeField.add(t_6, t_5);
+          let t_7 = t_2;
+          t_7 = this.primeField.add(t_7, t_4);
+          input[startIndex] = t_6;
+          input[startIndex + 1] = t_5;
+          input[startIndex + 2] = t_7;
+          input[startIndex + 3] = t_4;
+        }
+        if (t > 4) {
+          const stored = [
+            this.primeField.zero,
+            this.primeField.zero,
+            this.primeField.zero,
+            this.primeField.zero
+          ];
+          for (let l = 0; l < 4; l++) {
+            stored[l] = input[l];
+            for (let j = 1; j < t4; j++) {
+              stored[l] = this.primeField.add(stored[l], input[4 * j + l]);
+            }
+          }
+          for (let i = 0; i < input.length; i++) {
+            input[i] = this.primeField.add(input[i], stored[i % 4]);
+          }
+        }
+      } else {
+        throw new Error("Invalid t parameter, must be 2, 3, 4, 8, 12, 16, 20 or 24");
+      }
+      return input;
+    }
+    matmulInternal(input) {
+      const t = this.params.t;
+      if (t == 2) {
+        const sum = this.primeField.add(input[0], input[1]);
+        input[0] = this.primeField.add(input[0], sum);
+        input[1] = this.primeField.add(this.primeField.add(input[1], input[1]), sum);
+      } else if (t == 3) {
+        const sum = this.primeField.add(this.primeField.add(input[0], input[1]), input[2]);
+        input[0] = this.primeField.add(input[0], sum);
+        input[1] = this.primeField.add(input[1], sum);
+        input[2] = this.primeField.add(this.primeField.add(input[2], input[2]), sum);
+      } else if (t == 4 || t == 8 || t == 12 || t == 16 || t == 20 || t == 24) {
+        let sum = input[0];
+        for (let i = 1; i < t; i++) {
+          sum = this.primeField.add(sum, input[i]);
+        }
+        for (let i = 0; i < input.length; i++) {
+          input[i] = this.primeField.add(this.primeField.mul(this.params.mat_internal_diag_m_1[i], input[i]), sum);
+        }
+      } else {
+        throw new Error("Invalid t parameter, must be 2, 3, 4, 8, 12, 16, 20 or 24");
+      }
+      return input;
+    }
+    permute(input) {
+      const t = this.params.t;
+      if (input.length != t) {
+        throw new Error("Invalid input length");
+      }
+      let current_state = input;
+      this.matmulExternal(current_state);
+      for (let r = 0; r < this.params.rounds_f_beginning; r++) {
+        current_state = this.addRc(current_state, this.params.round_constants[r]);
+        current_state = this.sbox(current_state);
+        this.matmulExternal(current_state);
+      }
+      const p_end = this.params.rounds_f_beginning + this.params.rounds_p;
+      for (let r = this.params.rounds_f_beginning; r < p_end; r++) {
+        current_state[0] = this.primeField.add(current_state[0], this.params.round_constants[r][0]);
+        current_state[0] = this.sboxP(current_state[0]);
+        this.matmulInternal(current_state);
+      }
+      for (let r = p_end; r < this.params.rounds; r++) {
+        current_state = this.addRc(current_state, this.params.round_constants[r]);
+        current_state = this.sbox(current_state);
+        this.matmulExternal(current_state);
+      }
+      return current_state;
+    }
+    addRc(input, rc) {
+      return input.map((a, i) => this.primeField.add(a, rc[i]));
+    }
+  };
+
+  // node_modules/@zkpassport/poseidon2/dist/esm/core/poseidon2params.js
+  function getPoseidon2Params(t, d2, rounds_f, rounds_p, mat_internal_diag_m_1, mat_internal, round_constants) {
+    const r = rounds_f / 2;
+    const rounds = rounds_f + rounds_p;
+    return {
+      t,
+      d: d2,
+      rounds_f_beginning: r,
+      rounds_p,
+      rounds_f_end: r,
+      rounds,
+      mat_internal_diag_m_1,
+      _mat_internal: mat_internal,
+      round_constants
+    };
+  }
+
+  // node_modules/@zkpassport/poseidon2/dist/esm/bn254/constants.js
+  var MAT_DIAG4_M_1 = [
+    BigInt("0x10dc6e9c006ea38b04b1e03b4bd9490c0d03f98929ca1d7fb56821fd19d3b6e7"),
+    BigInt("0x0c28145b6a44df3e0149b3d0a30b3bb599df9756d4dd9b84a86b38cfb45a740b"),
+    BigInt("0x00544b8338791518b2c7645a50392798b21f75bb60e3596170067d00141cac15"),
+    BigInt("0x222c01175718386f2e2e82eb122789e352e105a3b8fa852613bc534433ee428b")
+  ];
+  var MAT_INTERNAL4 = [
+    [
+      BigInt("0x10dc6e9c006ea38b04b1e03b4bd9490c0d03f98929ca1d7fb56821fd19d3b6e8"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000001"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000001"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000001")
+    ],
+    [
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000001"),
+      BigInt("0x0c28145b6a44df3e0149b3d0a30b3bb599df9756d4dd9b84a86b38cfb45a740c"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000001"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000001")
+    ],
+    [
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000001"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000001"),
+      BigInt("0x00544b8338791518b2c7645a50392798b21f75bb60e3596170067d00141cac16"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000001")
+    ],
+    [
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000001"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000001"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000001"),
+      BigInt("0x222c01175718386f2e2e82eb122789e352e105a3b8fa852613bc534433ee428c")
+    ]
+  ];
+  var RC4 = [
+    [
+      BigInt("0x19b849f69450b06848da1d39bd5e4a4302bb86744edc26238b0878e269ed23e5"),
+      BigInt("0x265ddfe127dd51bd7239347b758f0a1320eb2cc7450acc1dad47f80c8dcf34d6"),
+      BigInt("0x199750ec472f1809e0f66a545e1e51624108ac845015c2aa3dfc36bab497d8aa"),
+      BigInt("0x157ff3fe65ac7208110f06a5f74302b14d743ea25067f0ffd032f787c7f1cdf8")
+    ],
+    [
+      BigInt("0x2e49c43c4569dd9c5fd35ac45fca33f10b15c590692f8beefe18f4896ac94902"),
+      BigInt("0x0e35fb89981890520d4aef2b6d6506c3cb2f0b6973c24fa82731345ffa2d1f1e"),
+      BigInt("0x251ad47cb15c4f1105f109ae5e944f1ba9d9e7806d667ffec6fe723002e0b996"),
+      BigInt("0x13da07dc64d428369873e97160234641f8beb56fdd05e5f3563fa39d9c22df4e")
+    ],
+    [
+      BigInt("0x0c009b84e650e6d23dc00c7dccef7483a553939689d350cd46e7b89055fd4738"),
+      BigInt("0x011f16b1c63a854f01992e3956f42d8b04eb650c6d535eb0203dec74befdca06"),
+      BigInt("0x0ed69e5e383a688f209d9a561daa79612f3f78d0467ad45485df07093f367549"),
+      BigInt("0x04dba94a7b0ce9e221acad41472b6bbe3aec507f5eb3d33f463672264c9f789b")
+    ],
+    [
+      BigInt("0x0a3f2637d840f3a16eb094271c9d237b6036757d4bb50bf7ce732ff1d4fa28e8"),
+      BigInt("0x259a666f129eea198f8a1c502fdb38fa39b1f075569564b6e54a485d1182323f"),
+      BigInt("0x28bf7459c9b2f4c6d8e7d06a4ee3a47f7745d4271038e5157a32fdf7ede0d6a1"),
+      BigInt("0x0a1ca941f057037526ea200f489be8d4c37c85bbcce6a2aeec91bd6941432447")
+    ],
+    [
+      BigInt("0x0c6f8f958be0e93053d7fd4fc54512855535ed1539f051dcb43a26fd926361cf"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x123106a93cd17578d426e8128ac9d90aa9e8a00708e296e084dd57e69caaf811"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x26e1ba52ad9285d97dd3ab52f8e840085e8fa83ff1e8f1877b074867cd2dee75"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x1cb55cad7bd133de18a64c5c47b9c97cbe4d8b7bf9e095864471537e6a4ae2c5"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x1dcd73e46acd8f8e0e2c7ce04bde7f6d2a53043d5060a41c7143f08e6e9055d0"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x011003e32f6d9c66f5852f05474a4def0cda294a0eb4e9b9b12b9bb4512e5574"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x2b1e809ac1d10ab29ad5f20d03a57dfebadfe5903f58bafed7c508dd2287ae8c"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x2539de1785b735999fb4dac35ee17ed0ef995d05ab2fc5faeaa69ae87bcec0a5"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x0c246c5a2ef8ee0126497f222b3e0a0ef4e1c3d41c86d46e43982cb11d77951d"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x192089c4974f68e95408148f7c0632edbb09e6a6ad1a1c2f3f0305f5d03b527b"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x1eae0ad8ab68b2f06a0ee36eeb0d0c058529097d91096b756d8fdc2fb5a60d85"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x179190e5d0e22179e46f8282872abc88db6e2fdc0dee99e69768bd98c5d06bfb"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x29bb9e2c9076732576e9a81c7ac4b83214528f7db00f31bf6cafe794a9b3cd1c"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x225d394e42207599403efd0c2464a90d52652645882aac35b10e590e6e691e08"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x064760623c25c8cf753d238055b444532be13557451c087de09efd454b23fd59"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x10ba3a0e01df92e87f301c4b716d8a394d67f4bf42a75c10922910a78f6b5b87"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x0e070bf53f8451b24f9c6e96b0c2a801cb511bc0c242eb9d361b77693f21471c"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x1b94cd61b051b04dd39755ff93821a73ccd6cb11d2491d8aa7f921014de252fb"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x1d7cb39bafb8c744e148787a2e70230f9d4e917d5713bb050487b5aa7d74070b"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x2ec93189bd1ab4f69117d0fe980c80ff8785c2961829f701bb74ac1f303b17db"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x2db366bfdd36d277a692bb825b86275beac404a19ae07a9082ea46bd83517926"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x062100eb485db06269655cf186a68532985275428450359adc99cec6960711b8"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x0761d33c66614aaa570e7f1e8244ca1120243f92fa59e4f900c567bf41f5a59b"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x20fc411a114d13992c2705aa034e3f315d78608a0f7de4ccf7a72e494855ad0d"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x25b5c004a4bdfcb5add9ec4e9ab219ba102c67e8b3effb5fc3a30f317250bc5a"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x23b1822d278ed632a494e58f6df6f5ed038b186d8474155ad87e7dff62b37f4b"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x22734b4c5c3f9493606c4ba9012499bf0f14d13bfcfcccaa16102a29cc2f69e0"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x26c0c8fe09eb30b7e27a74dc33492347e5bdff409aa3610254413d3fad795ce5"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x070dd0ccb6bd7bbae88eac03fa1fbb26196be3083a809829bbd626df348ccad9"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x12b6595bdb329b6fb043ba78bb28c3bec2c0a6de46d8c5ad6067c4ebfd4250da"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x248d97d7f76283d63bec30e7a5876c11c06fca9b275c671c5e33d95bb7e8d729"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x1a306d439d463b0816fc6fd64cc939318b45eb759ddde4aa106d15d9bd9baaaa"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x28a8f8372e3c38daced7c00421cb4621f4f1b54ddc27821b0d62d3d6ec7c56cf"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x0094975717f9a8a8bb35152f24d43294071ce320c829f388bc852183e1e2ce7e"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x04d5ee4c3aa78f7d80fde60d716480d3593f74d4f653ae83f4103246db2e8d65"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x2a6cf5e9aa03d4336349ad6fb8ed2269c7bef54b8822cc76d08495c12efde187"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x2304d31eaab960ba9274da43e19ddeb7f792180808fd6e43baae48d7efcba3f3"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x03fd9ac865a4b2a6d5e7009785817249bff08a7e0726fcb4e1c11d39d199f0b0"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x00b7258ded52bbda2248404d55ee5044798afc3a209193073f7954d4d63b0b64"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x159f81ada0771799ec38fca2d4bf65ebb13d3a74f3298db36272c5ca65e92d9a"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x1ef90e67437fbc8550237a75bc28e3bb9000130ea25f0c5471e144cf4264431f"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x1e65f838515e5ff0196b49aa41a2d2568df739bc176b08ec95a79ed82932e30d"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x2b1b045def3a166cec6ce768d079ba74b18c844e570e1f826575c1068c94c33f"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x0832e5753ceb0ff6402543b1109229c165dc2d73bef715e3f1c6e07c168bb173"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x02f614e9cedfb3dc6b762ae0a37d41bab1b841c2e8b6451bc5a8e3c390b6ad16"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x0e2427d38bd46a60dd640b8e362cad967370ebb777bedff40f6a0be27e7ed705"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x0493630b7c670b6deb7c84d414e7ce79049f0ec098c3c7c50768bbe29214a53a"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x22ead100e8e482674decdab17066c5a26bb1515355d5461a3dc06cc85327cea9"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x25b3e56e655b42cdaae2626ed2554d48583f1ae35626d04de5084e0b6d2a6f16"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x1e32752ada8836ef5837a6cde8ff13dbb599c336349e4c584b4fdc0a0cf6f9d0"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x2fa2a871c15a387cc50f68f6f3c3455b23c00995f05078f672a9864074d412e5"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x2f569b8a9a4424c9278e1db7311e889f54ccbf10661bab7fcd18e7c7a7d83505"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x044cb455110a8fdd531ade530234c518a7df93f7332ffd2144165374b246b43d"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x227808de93906d5d420246157f2e42b191fe8c90adfe118178ddc723a5319025"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x02fcca2934e046bc623adead873579865d03781ae090ad4a8579d2e7a6800355"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x0ef915f0ac120b876abccceb344a1d36bad3f3c5ab91a8ddcbec2e060d8befac"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000"),
+      BigInt("0x0000000000000000000000000000000000000000000000000000000000000000")
+    ],
+    [
+      BigInt("0x1797130f4b7a3e1777eb757bc6f287f6ab0fb85f6be63b09f3b16ef2b1405d38"),
+      BigInt("0x0a76225dc04170ae3306c85abab59e608c7f497c20156d4d36c668555decc6e5"),
+      BigInt("0x1fffb9ec1992d66ba1e77a7b93209af6f8fa76d48acb664796174b5326a31a5c"),
+      BigInt("0x25721c4fc15a3f2853b57c338fa538d85f8fbba6c6b9c6090611889b797b9c5f")
+    ],
+    [
+      BigInt("0x0c817fd42d5f7a41215e3d07ba197216adb4c3790705da95eb63b982bfcaf75a"),
+      BigInt("0x13abe3f5239915d39f7e13c2c24970b6df8cf86ce00a22002bc15866e52b5a96"),
+      BigInt("0x2106feea546224ea12ef7f39987a46c85c1bc3dc29bdbd7a92cd60acb4d391ce"),
+      BigInt("0x21ca859468a746b6aaa79474a37dab49f1ca5a28c748bc7157e1b3345bb0f959")
+    ],
+    [
+      BigInt("0x05ccd6255c1e6f0c5cf1f0df934194c62911d14d0321662a8f1a48999e34185b"),
+      BigInt("0x0f0e34a64b70a626e464d846674c4c8816c4fb267fe44fe6ea28678cb09490a4"),
+      BigInt("0x0558531a4e25470c6157794ca36d0e9647dbfcfe350d64838f5b1a8a2de0d4bf"),
+      BigInt("0x09d3dca9173ed2faceea125157683d18924cadad3f655a60b72f5864961f1455")
+    ],
+    [
+      BigInt("0x0328cbd54e8c0913493f866ed03d218bf23f92d68aaec48617d4c722e5bd4335"),
+      BigInt("0x2bf07216e2aff0a223a487b1a7094e07e79e7bcc9798c648ee3347dd5329d34b"),
+      BigInt("0x1daf345a58006b736499c583cb76c316d6f78ed6a6dffc82111e11a63fe412df"),
+      BigInt("0x176563472456aaa746b694c60e1823611ef39039b2edc7ff391e6f2293d2c404")
+    ]
+  ];
+
+  // node_modules/@zkpassport/poseidon2/dist/esm/bn254/instance.js
+  var bn254Field = new F1Field(BigInt("21888242871839275222246405745257275088548364400416034343698204186575808495617"));
+  var instance = null;
+  function getPoseidon2BN254() {
+    if (!instance) {
+      instance = new Poseidon2(getPoseidon2Params(4, 5, 8, 56, MAT_DIAG4_M_1, MAT_INTERNAL4, RC4), bn254Field);
+    }
+    return instance;
+  }
+
+  // node_modules/@zkpassport/poseidon2/dist/esm/bn254/hash.js
+  var F = getPoseidon2BN254().primeField;
+  var permute = getPoseidon2BN254().permute.bind(getPoseidon2BN254());
+  var Mode;
+  (function(Mode3) {
+    Mode3[Mode3["ABSORB"] = 0] = "ABSORB";
+    Mode3[Mode3["SQUEEZE"] = 1] = "SQUEEZE";
+  })(Mode || (Mode = {}));
+
+  // node_modules/@zkpassport/poseidon2/dist/esm/bn254/hash-async.js
+  var F2 = getPoseidon2BN254().primeField;
+  var permute2 = getPoseidon2BN254().permute.bind(getPoseidon2BN254());
+  var Mode2;
+  (function(Mode3) {
+    Mode3[Mode3["ABSORB"] = 0] = "ABSORB";
+    Mode3[Mode3["SQUEEZE"] = 1] = "SQUEEZE";
+  })(Mode2 || (Mode2 = {}));
+
+  // node_modules/@zkpassport/poseidon2/dist/esm/bn254/index.js
+  var F3 = getPoseidon2BN254().primeField;
+
+  // vendor/confidential-sdk/dist/crypto/grumpkin.js
+  var Fr = Field(FR_MODULUS);
+  var Fp = Field(FP_MODULUS);
+  var Grumpkin = weierstrassN({
+    p: FR_MODULUS,
+    n: FP_MODULUS,
+    h: 1n,
+    a: 0n,
+    b: Fr.create(-17n),
+    Gx: G_X,
+    Gy: G_Y
+  }, {
+    Fp: Fr,
+    Fn: Fp,
+    allowInfinityPoint: true
+  });
+  var G = Grumpkin.BASE;
+  var H = Grumpkin.fromAffine({ x: H_X, y: H_Y });
+  var IDENTITY = Grumpkin.ZERO;
+  function scalarMul(scalar, p) {
+    let s = scalar % FP_MODULUS;
+    if (s < 0n)
+      s += FP_MODULUS;
+    if (s === 0n)
+      return Grumpkin.ZERO;
+    return p.multiply(s);
+  }
+  function pointToBytes(p) {
+    const out = new Uint8Array(64);
+    if (p.is0())
+      return out;
+    const { x, y } = p.toAffine();
+    out.set(toBytes32BE(x), 0);
+    out.set(toBytes32BE(y), 32);
+    return out;
+  }
+  function pointFromBytes(b) {
+    if (b.length !== 64)
+      throw new Error(`expected 64 bytes, got ${b.length}`);
+    let allZero = true;
+    for (const byte of b) {
+      if (byte !== 0) {
+        allZero = false;
+        break;
+      }
+    }
+    if (allZero)
+      return Grumpkin.ZERO;
+    const x = fromBytesBE(b.subarray(0, 32));
+    const y = fromBytesBE(b.subarray(32, 64));
+    return Grumpkin.fromAffine({ x, y });
+  }
+
+  // node_modules/@noble/hashes/esm/utils.js
+  /*! noble-hashes - MIT License (c) 2022 Paul Miller (paulmillr.com) */
+  function isBytes2(a) {
+    return a instanceof Uint8Array || ArrayBuffer.isView(a) && a.constructor.name === "Uint8Array";
+  }
+  function abytes2(b, ...lengths) {
+    if (!isBytes2(b))
+      throw new Error("Uint8Array expected");
+    if (lengths.length > 0 && !lengths.includes(b.length))
+      throw new Error("Uint8Array expected of length " + lengths + ", got length=" + b.length);
+  }
+  function aexists(instance2, checkFinished = true) {
+    if (instance2.destroyed)
+      throw new Error("Hash instance has been destroyed");
+    if (checkFinished && instance2.finished)
+      throw new Error("Hash#digest() has already been called");
+  }
+  function aoutput(out, instance2) {
+    abytes2(out);
+    const min = instance2.outputLen;
+    if (out.length < min) {
+      throw new Error("digestInto() expects output buffer of length at least " + min);
+    }
+  }
+  function clean(...arrays) {
+    for (let i = 0; i < arrays.length; i++) {
+      arrays[i].fill(0);
+    }
+  }
+  function createView(arr) {
+    return new DataView(arr.buffer, arr.byteOffset, arr.byteLength);
+  }
+  function rotr(word, shift) {
+    return word << 32 - shift | word >>> shift;
+  }
+  function utf8ToBytes2(str) {
+    if (typeof str !== "string")
+      throw new Error("string expected");
+    return new Uint8Array(new TextEncoder().encode(str));
+  }
+  function toBytes(data2) {
+    if (typeof data2 === "string")
+      data2 = utf8ToBytes2(data2);
+    abytes2(data2);
+    return data2;
+  }
+  var Hash = class {
+  };
+  function createHasher(hashCons) {
+    const hashC = (msg) => hashCons().update(toBytes(msg)).digest();
+    const tmp = hashCons();
+    hashC.outputLen = tmp.outputLen;
+    hashC.blockLen = tmp.blockLen;
+    hashC.create = () => hashCons();
+    return hashC;
+  }
+
+  // node_modules/@noble/hashes/esm/_md.js
+  function setBigUint64(view, byteOffset, value, isLE) {
+    if (typeof view.setBigUint64 === "function")
+      return view.setBigUint64(byteOffset, value, isLE);
+    const _32n = BigInt(32);
+    const _u32_max = BigInt(4294967295);
+    const wh = Number(value >> _32n & _u32_max);
+    const wl = Number(value & _u32_max);
+    const h2 = isLE ? 4 : 0;
+    const l = isLE ? 0 : 4;
+    view.setUint32(byteOffset + h2, wh, isLE);
+    view.setUint32(byteOffset + l, wl, isLE);
+  }
+  function Chi(a, b, c) {
+    return a & b ^ ~a & c;
+  }
+  function Maj(a, b, c) {
+    return a & b ^ a & c ^ b & c;
+  }
+  var HashMD = class extends Hash {
+    constructor(blockLen, outputLen, padOffset, isLE) {
+      super();
+      this.finished = false;
+      this.length = 0;
+      this.pos = 0;
+      this.destroyed = false;
+      this.blockLen = blockLen;
+      this.outputLen = outputLen;
+      this.padOffset = padOffset;
+      this.isLE = isLE;
+      this.buffer = new Uint8Array(blockLen);
+      this.view = createView(this.buffer);
+    }
+    update(data2) {
+      aexists(this);
+      data2 = toBytes(data2);
+      abytes2(data2);
+      const { view, buffer, blockLen } = this;
+      const len = data2.length;
+      for (let pos = 0; pos < len; ) {
+        const take = Math.min(blockLen - this.pos, len - pos);
+        if (take === blockLen) {
+          const dataView = createView(data2);
+          for (; blockLen <= len - pos; pos += blockLen)
+            this.process(dataView, pos);
+          continue;
+        }
+        buffer.set(data2.subarray(pos, pos + take), this.pos);
+        this.pos += take;
+        pos += take;
+        if (this.pos === blockLen) {
+          this.process(view, 0);
+          this.pos = 0;
+        }
+      }
+      this.length += data2.length;
+      this.roundClean();
+      return this;
+    }
+    digestInto(out) {
+      aexists(this);
+      aoutput(out, this);
+      this.finished = true;
+      const { buffer, view, blockLen, isLE } = this;
+      let { pos } = this;
+      buffer[pos++] = 128;
+      clean(this.buffer.subarray(pos));
+      if (this.padOffset > blockLen - pos) {
+        this.process(view, 0);
+        pos = 0;
+      }
+      for (let i = pos; i < blockLen; i++)
+        buffer[i] = 0;
+      setBigUint64(view, blockLen - 8, BigInt(this.length * 8), isLE);
+      this.process(view, 0);
+      const oview = createView(out);
+      const len = this.outputLen;
+      if (len % 4)
+        throw new Error("_sha2: outputLen should be aligned to 32bit");
+      const outLen = len / 4;
+      const state = this.get();
+      if (outLen > state.length)
+        throw new Error("_sha2: outputLen bigger than state");
+      for (let i = 0; i < outLen; i++)
+        oview.setUint32(4 * i, state[i], isLE);
+    }
+    digest() {
+      const { buffer, outputLen } = this;
+      this.digestInto(buffer);
+      const res = buffer.slice(0, outputLen);
+      this.destroy();
+      return res;
+    }
+    _cloneInto(to) {
+      to || (to = new this.constructor());
+      to.set(...this.get());
+      const { blockLen, buffer, length, finished, destroyed, pos } = this;
+      to.destroyed = destroyed;
+      to.finished = finished;
+      to.length = length;
+      to.pos = pos;
+      if (length % blockLen)
+        to.buffer.set(buffer);
+      return to;
+    }
+    clone() {
+      return this._cloneInto();
+    }
+  };
+  var SHA256_IV = /* @__PURE__ */ Uint32Array.from([
+    1779033703,
+    3144134277,
+    1013904242,
+    2773480762,
+    1359893119,
+    2600822924,
+    528734635,
+    1541459225
+  ]);
+
+  // node_modules/@noble/hashes/esm/sha2.js
+  var SHA256_K = /* @__PURE__ */ Uint32Array.from([
+    1116352408,
+    1899447441,
+    3049323471,
+    3921009573,
+    961987163,
+    1508970993,
+    2453635748,
+    2870763221,
+    3624381080,
+    310598401,
+    607225278,
+    1426881987,
+    1925078388,
+    2162078206,
+    2614888103,
+    3248222580,
+    3835390401,
+    4022224774,
+    264347078,
+    604807628,
+    770255983,
+    1249150122,
+    1555081692,
+    1996064986,
+    2554220882,
+    2821834349,
+    2952996808,
+    3210313671,
+    3336571891,
+    3584528711,
+    113926993,
+    338241895,
+    666307205,
+    773529912,
+    1294757372,
+    1396182291,
+    1695183700,
+    1986661051,
+    2177026350,
+    2456956037,
+    2730485921,
+    2820302411,
+    3259730800,
+    3345764771,
+    3516065817,
+    3600352804,
+    4094571909,
+    275423344,
+    430227734,
+    506948616,
+    659060556,
+    883997877,
+    958139571,
+    1322822218,
+    1537002063,
+    1747873779,
+    1955562222,
+    2024104815,
+    2227730452,
+    2361852424,
+    2428436474,
+    2756734187,
+    3204031479,
+    3329325298
+  ]);
+  var SHA256_W = /* @__PURE__ */ new Uint32Array(64);
+  var SHA256 = class extends HashMD {
+    constructor(outputLen = 32) {
+      super(64, outputLen, 8, false);
+      this.A = SHA256_IV[0] | 0;
+      this.B = SHA256_IV[1] | 0;
+      this.C = SHA256_IV[2] | 0;
+      this.D = SHA256_IV[3] | 0;
+      this.E = SHA256_IV[4] | 0;
+      this.F = SHA256_IV[5] | 0;
+      this.G = SHA256_IV[6] | 0;
+      this.H = SHA256_IV[7] | 0;
+    }
+    get() {
+      const { A, B, C, D, E, F: F4, G: G2, H: H2 } = this;
+      return [A, B, C, D, E, F4, G2, H2];
+    }
+    // prettier-ignore
+    set(A, B, C, D, E, F4, G2, H2) {
+      this.A = A | 0;
+      this.B = B | 0;
+      this.C = C | 0;
+      this.D = D | 0;
+      this.E = E | 0;
+      this.F = F4 | 0;
+      this.G = G2 | 0;
+      this.H = H2 | 0;
+    }
+    process(view, offset) {
+      for (let i = 0; i < 16; i++, offset += 4)
+        SHA256_W[i] = view.getUint32(offset, false);
+      for (let i = 16; i < 64; i++) {
+        const W15 = SHA256_W[i - 15];
+        const W2 = SHA256_W[i - 2];
+        const s0 = rotr(W15, 7) ^ rotr(W15, 18) ^ W15 >>> 3;
+        const s1 = rotr(W2, 17) ^ rotr(W2, 19) ^ W2 >>> 10;
+        SHA256_W[i] = s1 + SHA256_W[i - 7] + s0 + SHA256_W[i - 16] | 0;
+      }
+      let { A, B, C, D, E, F: F4, G: G2, H: H2 } = this;
+      for (let i = 0; i < 64; i++) {
+        const sigma1 = rotr(E, 6) ^ rotr(E, 11) ^ rotr(E, 25);
+        const T1 = H2 + sigma1 + Chi(E, F4, G2) + SHA256_K[i] + SHA256_W[i] | 0;
+        const sigma0 = rotr(A, 2) ^ rotr(A, 13) ^ rotr(A, 22);
+        const T2 = sigma0 + Maj(A, B, C) | 0;
+        H2 = G2;
+        G2 = F4;
+        F4 = E;
+        E = D + T1 | 0;
+        D = C;
+        C = B;
+        B = A;
+        A = T1 + T2 | 0;
+      }
+      A = A + this.A | 0;
+      B = B + this.B | 0;
+      C = C + this.C | 0;
+      D = D + this.D | 0;
+      E = E + this.E | 0;
+      F4 = F4 + this.F | 0;
+      G2 = G2 + this.G | 0;
+      H2 = H2 + this.H | 0;
+      this.set(A, B, C, D, E, F4, G2, H2);
+    }
+    roundClean() {
+      clean(SHA256_W);
+    }
+    destroy() {
+      this.set(0, 0, 0, 0, 0, 0, 0, 0);
+      clean(this.buffer);
+    }
+  };
+  var sha256 = /* @__PURE__ */ createHasher(() => new SHA256());
+
+  // packages/core/src/group.ts
+  var N = FP_MODULUS;
+  function modN(x) {
+    const r = x % N;
+    return r < 0n ? r + N : r;
+  }
+  function mul(scalar, p) {
+    if (p.is0()) return IDENTITY;
+    return scalarMul(modN(scalar), p);
+  }
+  function toHex(b) {
+    return HexBuffer.from(b).toString("hex");
+  }
+  function fromHex(h2) {
+    const clean2 = h2.startsWith("0x") ? h2.slice(2) : h2;
+    if (!/^[0-9a-fA-F]*$/.test(clean2) || clean2.length % 2 !== 0) throw new Error(`bad hex: ${h2}`);
+    return new Uint8Array(HexBuffer.from(clean2, "hex"));
+  }
+
+  // packages/core/src/proofs.ts
+  var POK_DOMAIN = "WARRANT_DKG_POK_V1";
+  var TWO_128 = 1n << 128n;
+  function be32(n2) {
+    const out = new Uint8Array(4);
+    new DataView(out.buffer).setUint32(0, n2, false);
+    return out;
+  }
+  function challenge(domain, ctx, points) {
+    const d2 = new TextEncoder().encode(domain);
+    const parts = [be32(d2.length), d2, be32(ctx.length), ctx, ...points.map((p) => pointToBytes(p))];
+    const total = parts.reduce((s, p) => s + p.length, 0);
+    const buf = new Uint8Array(total);
+    let off = 0;
+    for (const p of parts) {
+      buf.set(p, off);
+      off += p.length;
+    }
+    const digest = sha256(buf);
+    let c = 0n;
+    for (let i = 0; i < 16; i += 1) c = c << 8n | BigInt(digest[i]);
+    return c;
+  }
+  function proofFromBytes(b) {
+    if (b.length !== 48) throw new Error(`expected 48 bytes, got ${b.length}`);
+    let c = 0n;
+    for (let i = 0; i < 16; i += 1) c = c << 8n | BigInt(b[i]);
+    let z = 0n;
+    for (let i = 16; i < 48; i += 1) z = z << 8n | BigInt(b[i]);
+    return { c, z };
+  }
+  function wellFormed(p) {
+    return p.c >= 0n && p.c < TWO_128 && p.z >= 0n && p.z < N;
+  }
+  function isUsablePoint(p) {
+    try {
+      p.assertValidity();
+    } catch {
+      return false;
+    }
+    return !p.is0();
+  }
+  function verifySchnorr(domain, proof, X, ctx) {
+    if (!wellFormed(proof) || !isUsablePoint(X)) return false;
+    const T = mul(proof.z, H).subtract(mul(proof.c, X));
+    return challenge(domain, ctx, [H, X, T]) === proof.c;
+  }
+  function verifyPok(proof, X, ctx) {
+    return verifySchnorr(POK_DOMAIN, proof, X, ctx);
+  }
+
+  // packages/core/src/dkg.ts
+  function pokCtx(ctx, dealer) {
+    const out = new Uint8Array(ctx.length + 4);
+    out.set(ctx, 0);
+    new DataView(out.buffer).setUint32(ctx.length, dealer, false);
+    return out;
+  }
+  function evalCommitments(commitments, x) {
+    let acc = IDENTITY;
+    for (let k = commitments.length - 1; k >= 0; k -= 1) acc = mul(x, acc).add(commitments[k]);
+    return acc;
+  }
+  function verifyDealing(pub, params) {
+    if (pub.commitments.length !== params.t) return false;
+    for (const c of pub.commitments) {
+      try {
+        c.assertValidity();
+      } catch {
+        return false;
+      }
+      if (c.is0()) return false;
+    }
+    return verifyPok(pub.pok, pub.commitments[0], pokCtx(params.ctx, pub.dealer));
+  }
+  function groupKey(dealings) {
+    return dealings.reduce((acc, d2) => acc.add(d2.commitments[0]), IDENTITY);
+  }
+  function verificationKey(index, dealings) {
+    return dealings.reduce((acc, d2) => acc.add(evalCommitments(d2.commitments, BigInt(index))), IDENTITY);
+  }
+
+  // packages/core/src/delivery.ts
+  var DELIVERY_DOMAIN = "WARRANT_DELIVERY_V1";
+  var TWO_1282 = 1n << 128n;
+  function indexedCtx(ctx, index) {
+    const out = new Uint8Array(ctx.length + 4);
+    out.set(ctx, 0);
+    new DataView(out.buffer).setUint32(ctx.length, index, false);
+    return out;
+  }
+  function verifyDelivery(d2, Ki, rE, A, ctx) {
+    const { c, z1, z2 } = d2.proof;
+    if (c < 0n || c >= TWO_1282 || z1 < 0n || z1 >= N || z2 < 0n || z2 >= N) return false;
+    if (![Ki, rE, A, d2.U, d2.V].every(isUsablePoint)) return false;
+    const T1 = mul(z1, H).subtract(mul(c, Ki));
+    const T2 = mul(z2, H).subtract(mul(c, d2.U));
+    const T3 = mul(z1, rE).add(mul(z2, A)).subtract(mul(c, d2.V));
+    return challenge(DELIVERY_DOMAIN, indexedCtx(ctx, d2.index), [H, Ki, d2.U, d2.V, rE, A, T1, T2, T3]) === c;
+  }
+  function deliveryProofFromBytes(b) {
+    if (b.length !== 80) throw new Error(`expected 80 bytes, got ${b.length}`);
+    const read = (from, to) => {
+      let x = 0n;
+      for (let i = from; i < to; i += 1) x = x << 8n | BigInt(b[i]);
+      return x;
+    };
+    return { c: read(0, 16), z1: read(16, 48), z2: read(48, 80) };
+  }
+
+  // packages/core/src/wire.ts
+  var SCOPE_TAG = "WARRANT_SCOPE_V1";
+  var BUNDLE_TAG = "WARRANT_BUNDLE_V1";
+  var utf8 = (s) => new TextEncoder().encode(s);
+  function be322(n2) {
+    if (!Number.isInteger(n2) || n2 < 0 || n2 > 4294967295) throw new Error(`not a u32: ${n2}`);
+    const out = new Uint8Array(4);
+    new DataView(out.buffer).setUint32(0, n2, false);
+    return out;
+  }
+  function concat(...parts) {
+    const out = new Uint8Array(parts.reduce((s, p) => s + p.length, 0));
+    let off = 0;
+    for (const p of parts) {
+      out.set(p, off);
+      off += p.length;
+    }
+    return out;
+  }
+  function fixed(b, len, what) {
+    if (b.length !== len) throw new Error(`${what}: expected ${len} bytes, got ${b.length}`);
+    return b;
+  }
+  function strkey(address) {
+    if (!/^[GC][A-Z2-7]{55}$/.test(address)) throw new Error(`not a G or C strkey: ${address}`);
+    return utf8(address);
+  }
+  function networkId(passphrase) {
+    return sha256(utf8(passphrase));
+  }
+  function instanceCtx(netId, contractId) {
+    return concat(fixed(netId, 32, "network id"), strkey(contractId));
+  }
+  function dkgCtx(instance2, epoch) {
+    return concat(instance2, be322(epoch));
+  }
+  function deliveryCtx(instance2, warrant, event, rE) {
+    return concat(instance2, be322(warrant), fixed(event.txHash, 32, "tx hash"), be322(event.eventIndex), fixed(rE, 64, "R_e"));
+  }
+  function scopeItemBytes(it) {
+    return concat(fixed(it.event.txHash, 32, "tx hash"), be322(it.event.eventIndex), fixed(it.rE, 64, "R_e"));
+  }
+  function deliveryItemBytes(it) {
+    return concat(scopeItemBytes(it), fixed(it.u, 64, "U"), fixed(it.v, 64, "V"), fixed(it.proof, 80, "proof"));
+  }
+  function scopeHash(items, salt) {
+    return sha256(concat(utf8(SCOPE_TAG), fixed(salt, 32, "salt"), be322(items.length), ...items.map(scopeItemBytes)));
+  }
+  function bundleHash(warrant, guardian, items) {
+    return sha256(concat(utf8(BUNDLE_TAG), be322(warrant), be322(guardian), be322(items.length), ...items.map(deliveryItemBytes)));
+  }
+
+  // packages/core/src/sealing.ts
+  var TAG = 16;
+  var NONCE = 12;
+  var BOX_OVERHEAD = 32 + NONCE + TAG;
+
+  // packages/tools/src/snapshot.ts
+  var SNAPSHOT_VERSION = 1;
+  var hex = (b) => toHex(b);
+  var unhex = (h2) => fromHex(h2);
+  var eventRefJson = (e) => ({ txHash: hex(e.txHash), eventIndex: e.eventIndex });
+  var eventRefOf = (e) => ({ txHash: unhex(e.txHash), eventIndex: e.eventIndex });
+  var eventKey = (e) => `${e.txHash}#${e.eventIndex}`;
+  var scopeItemJson = (s) => ({ event: eventRefJson(s.event), rE: hex(s.rE) });
+  var scopeItemOf = (s) => ({ event: eventRefOf(s.event), rE: unhex(s.rE) });
+  var deliveryItemJson = (d2) => ({ event: eventRefJson(d2.event), rE: hex(d2.rE), u: hex(d2.u), v: hex(d2.v), proof: hex(d2.proof) });
+  var deliveryItemOf = (d2) => ({ event: eventRefOf(d2.event), rE: unhex(d2.rE), u: unhex(d2.u), v: unhex(d2.v), proof: unhex(d2.proof) });
+  var guardianJson = (g, label) => ({
+    index: g.index,
+    address: g.address,
+    x25519: hex(g.x25519),
+    suspended: g.suspended,
+    suspendedIn: g.suspendedIn,
+    ...label ? { label } : {}
+  });
+  var dealingJson = (dealer, d2) => ({ dealer, a0: hex(d2.a0), a1: hex(d2.a1), pok: hex(d2.pok), shares: d2.shares.length });
+  var groupKeyJson = (g) => ({ epoch: g.epoch, key: hex(g.key), verification: g.verification.map(hex), inRegistry: g.inRegistry, rotated: g.rotated });
+  var authorityJson = (address, a, label) => ({
+    address,
+    key: hex(a.key),
+    x25519: hex(a.x25519),
+    labelHash: hex(a.labelHash),
+    state: a.state,
+    approvals: [...a.approvals],
+    ...label ? { label } : {}
+  });
+  var warrantRecordJson = (w) => ({ ...w, scopeHash: hex(w.scopeHash), legalBasisHash: hex(w.legalBasisHash) });
+  var revealedScopeJson = (s) => ({ items: s.items.map(scopeItemJson), salt: hex(s.salt), revealedAt: s.revealedAt });
+  var violationJson = (v) => ({ guardian: v.guardian, kind: v.kind, event: eventRefJson(v.event), slot: v.slot, recordedAt: v.recordedAt });
+
+  // site/src/merge.ts
+  function withEvents(r, events, eventsFrom) {
+    if (r.snapshot) return { ...r, eventsFrom, snapshot: { ...r.snapshot, events } };
+    return { ...r, eventsFrom, events };
+  }
+  function mergeRecord(prev, fresh) {
+    if (!prev) return { record: fresh, conflicts: [] };
+    const cmp = compareRecords(prev, fresh);
+    const conflicts = [...cmp.differences];
+    const older = eventsOf(prev).filter((e) => e.ledger < fresh.eventsFrom);
+    const events = [...older, ...eventsOf(fresh)];
+    const eventsFrom = older.length > 0 || prev.eventsFrom < fresh.eventsFrom ? Math.min(prev.eventsFrom, fresh.eventsFrom) : fresh.eventsFrom;
+    if (fresh.format === "unreadable" && prev.format !== "unreadable") {
+      const kept = {
+        ...prev,
+        readAt: fresh.readAt,
+        liveUntilLedger: null,
+        stateFrom: prev.stateFrom ?? prev.readAt.iso,
+        gaps: [.../* @__PURE__ */ new Set([...prev.gaps.filter((g) => !g.startsWith("the instance entry")), `the instance entry is no longer live on the ledger; its state is the one read on ${prev.stateFrom ?? prev.readAt.iso}`])]
+      };
+      return { record: withEvents(kept, events, eventsFrom), conflicts };
+    }
+    let record = withEvents(fresh, events, eventsFrom);
+    if (record.snapshot && prev.snapshot) {
+      const have = new Set(record.snapshot.transfers.map((t) => eventKey(t.event)));
+      const keep = prev.snapshot.transfers.filter((t) => !have.has(eventKey(t.event)));
+      if (keep.length > 0) {
+        const transfers = [...record.snapshot.transfers, ...keep];
+        const kept = new Set(keep.map((t) => eventKey(t.event)));
+        const gaps = record.snapshot.gaps.filter((g) => ![...kept].some((k) => g.includes(k)));
+        record = { ...record, snapshot: { ...record.snapshot, transfers, gaps } };
+      }
+    }
+    return { record, conflicts };
+  }
+
+  // site/src/model.ts
+  var data = (e) => e.data !== null && typeof e.data === "object" && !Array.isArray(e.data) ? e.data : {};
+  var n = (v) => typeof v === "number" ? v : typeof v === "string" && /^\d+$/.test(v) ? Number(v) : null;
+  var list = (v) => Array.isArray(v) ? v.map(n).filter((x) => x !== null) : [];
+  var enumName = (v) => Array.isArray(v) && typeof v[0] === "string" ? v[0] : typeof v === "string" ? v : null;
+  var topicId = (e) => n(e.topics[0]);
+  var shortHash = (h2) => h2.length > 16 ? `${h2.slice(0, 8)}...${h2.slice(-6)}` : h2;
+  var utc = (t) => new Date(t * 1e3).toISOString().replace("T", " ").replace(/\.\d+Z$/, " UTC");
+  var and = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
+  var guardians = (xs) => xs.length === 1 ? `guardian ${xs[0]}` : `guardians ${and(xs)}`;
+  var VIOLATION_TEXT = {
+    WrongPoint: "an item labelled as a transfer of the scope but computed on another transfer's point: a partial of a transfer the warrant does not name",
+    OutOfScope: "an item for a transfer outside the warrant's scope",
+    BadProof: "an item whose delivery proof does not verify"
+  };
+  function describe(e, names) {
+    const d2 = data(e);
+    const id = topicId(e);
+    const g = n(d2.guardian);
+    switch (e.name) {
+      case "dkg_round1":
+        return { text: `Guardian ${n(e.topics[1]) ?? "?"} posts its key-ceremony commitments; the contract checks its proof of knowledge (epoch ${id ?? "?"})`, tone: "neutral" };
+      case "dkg_round2":
+        return { text: `Guardian ${n(e.topics[1]) ?? "?"} posts its shares, each sealed to one other guardian (epoch ${id ?? "?"})`, tone: "neutral" };
+      case "dkg_confirmed":
+        return { text: `Guardian ${n(e.topics[1]) ?? "?"} checks its shares against the commitments and confirms (epoch ${id ?? "?"})`, tone: "neutral" };
+      case "dkg_complaint":
+        return { text: `Guardian ${n(d2.by) ?? "?"} complains on chain: the share from guardian ${n(d2.against) ?? "?"} does not verify`, tone: "warn" };
+      case "dkg_blame": {
+        const outcome = enumName(d2.outcome);
+        return outcome === "DealerFault" ? { text: `Guardian ${n(d2.against) ?? "?"} is disqualified: its revealed share does not match its commitments`, tone: "bad" } : { text: `Guardian ${n(d2.against) ?? "?"} reveals the share in question; it matches its commitments, so nobody is blamed`, tone: "neutral" };
+      }
+      case "dkg_failed":
+        return { text: `Key ceremony epoch ${id ?? "?"} fails${list(d2.disqualified).length ? ` (${guardians(list(d2.disqualified))} disqualified)` : ""}; epoch ${n(d2.next_epoch) ?? "?"} starts`, tone: "warn" };
+      case "dkg_timeout":
+        return { text: `Silent past the deadline: ${guardians(list(d2.silent))} disqualified${d2.key_made === true ? "; the key is made from the confirmations there are" : ""}`, tone: "warn" };
+      case "key_set":
+        return { text: `The group key goes into the registry for auditor id ${n(d2.auditor_id) ?? "?"}${d2.rotated === true ? ", replacing the previous key" : ""}: new transfers are encrypted to the quorum`, tone: "ok" };
+      case "key_pending":
+        return { text: "Key ceremony complete; the registry does not accept the key yet (the contract is not its manager yet), and anyone can write it later", tone: "neutral" };
+      case "pop_session":
+        return { text: `Proof of possession: session ${n(d2.session) ?? "?"} opens`, tone: "neutral" };
+      case "pop_commit":
+        return { text: `Guardian ${g ?? "?"} commits its nonces (session ${n(d2.session) ?? "?"})`, tone: "neutral" };
+      case "pop_challenge":
+        return { text: `Signers fixed: ${guardians(list(d2.signers))}; the registry's challenge is computed (session ${n(d2.session) ?? "?"})`, tone: "neutral" };
+      case "pop_response":
+        return { text: `Guardian ${g ?? "?"}'s partial response checks out (session ${n(d2.session) ?? "?"})`, tone: "neutral" };
+      case "pop_fault":
+        return { text: `Guardian ${g ?? "?"}'s partial response is wrong: refused, the guardian is blamed, and a new session opens without it`, tone: "bad" };
+      case "pop_complete":
+        return { text: "The two partial responses add up to a valid proof of possession; the registry accepts the key with it", tone: "ok" };
+      case "pop_silent":
+        return { text: `Guardian ${g ?? "?"} committed and never responded: blamed, and a new session opens without it`, tone: "bad" };
+      case "authority_proposed":
+        return { text: `${names.authority(String(e.topics[0]))} registers as an authority; the contract checks its proof of possession of its key`, tone: "neutral" };
+      case "authority_approval":
+        return { text: `Guardian ${g ?? "?"} endorses ${names.authority(String(e.topics[0]))}`, tone: "neutral" };
+      case "authority_active":
+        return { text: `${names.authority(String(e.topics[0]))} is active: endorsed by ${guardians(list(d2.approvers))}`, tone: "neutral" };
+      case "warrant_opened":
+        return { text: `${typeof d2.authority === "string" ? names.authority(d2.authority) : "An authority"} opens warrant ${id ?? "?"}: the scope is sealed under its hash; notice date ${n(d2.notice_at) !== null ? utc(n(d2.notice_at)) : "?"}`, tone: "neutral" };
+      case "warrant_vote":
+        return d2.approve === false ? { text: `Guardian ${g ?? "?"} votes to reject`, tone: "neutral" } : { text: `Guardian ${g ?? "?"} votes to approve`, tone: "neutral" };
+      case "warrant_approved":
+        return { text: `Approved by ${guardians(list(d2.approvers))}: two of three`, tone: "neutral" };
+      case "warrant_rejected":
+        return { text: `Rejected by ${guardians(list(d2.rejecters))}: two of three`, tone: "neutral" };
+      case "delivery_committed":
+        return { text: `Guardian ${g ?? "?"} delivers its encrypted partial and commits to it (commitment ${typeof d2.bundle_hash === "string" ? shortHash(d2.bundle_hash) : "?"})`, tone: "neutral" };
+      case "extension_requested":
+        return { text: `The authority asks to move the notice date to ${n(d2.new_notice_at) !== null ? utc(n(d2.new_notice_at)) : "?"} under a new order (its hash is on chain)`, tone: "neutral" };
+      case "extension_vote":
+        return { text: `Guardian ${g ?? "?"} votes to move the notice date`, tone: "neutral" };
+      case "notice_extended":
+        return { text: `Notice date moved from ${n(d2.previous_notice_at) !== null ? utc(n(d2.previous_notice_at)) : "?"} to ${n(d2.new_notice_at) !== null ? utc(n(d2.new_notice_at)) : "?"}, approved by ${guardians(list(d2.approvers))}`, tone: "neutral" };
+      case "warrant_late": {
+        const un = list(d2.unpublished);
+        return { text: `LATE recorded: nothing was published by the notice date plus its grace${un.length ? `; unpublished deliveries of ${guardians(un)}` : ""}`, tone: "warn" };
+      }
+      case "scope_revealed":
+        return { text: `Scope revealed: ${n(d2.items) ?? "?"} transfer(s), accepted because it hashes to the scope hash committed at opening`, tone: "ok" };
+      case "delivery_published": {
+        const v = n(d2.violations) ?? 0;
+        return { text: `Guardian ${g ?? "?"}'s delivery published: ${n(d2.items) ?? "?"} item(s), checked against its commitment; ${v === 0 ? "no violation" : `${v} violation(s)`}`, tone: v === 0 ? "ok" : "bad" };
+      }
+      case "scope_violation": {
+        const kind = enumName(d2.kind) ?? "violation";
+        return { text: `Violation recorded: ${kind} by guardian ${g ?? "?"}, item ${n(d2.slot) ?? "?"}: ${VIOLATION_TEXT[kind] ?? "see the contract's interface"}`, tone: "bad" };
+      }
+      case "item_checked":
+        return d2.valid === true ? { text: `On request, the contract checks guardian ${g ?? "?"}'s delivery proof for item ${n(d2.slot) ?? "?"}: valid`, tone: "ok" } : { text: `On request, the contract checks guardian ${g ?? "?"}'s delivery proof for item ${n(d2.slot) ?? "?"}: invalid, recorded as BadProof`, tone: "bad" };
+      case "guardian_suspended":
+        return { text: `Guardian ${id ?? "?"} is suspended for its violation in warrant ${n(d2.warrant) ?? "?"}: it can no longer vote, endorse, extend or deliver`, tone: "bad" };
+      default:
+        return { text: `Contract event ${e.name}`, tone: "neutral" };
+    }
+  }
+  var WARRANT_EVENTS = /* @__PURE__ */ new Set(["warrant_opened", "warrant_vote", "warrant_approved", "warrant_rejected", "delivery_committed", "extension_requested", "extension_vote", "notice_extended", "warrant_late", "scope_revealed", "delivery_published", "scope_violation", "item_checked"]);
+  function warrantOf(e) {
+    if (WARRANT_EVENTS.has(e.name)) return topicId(e);
+    if (e.name === "guardian_suspended") return n(data(e).warrant);
+    return null;
+  }
+  function step(e, names) {
+    const d2 = describe(e, names);
+    return { key: eventIdentity(e), at: e.closedAt, ledger: e.ledger, txHash: e.txHash, text: d2.text, tone: d2.tone, event: e.name };
+  }
+  function normalize(r) {
+    const s = r.snapshot;
+    if (s) {
+      return {
+        registry: s.registry,
+        auditorId: s.auditorId,
+        publicTrail: s.profile.publicTrail,
+        profileName: s.profile.name,
+        grace: s.profile.grace,
+        guardians: s.guardians.map((g) => ({ index: g.index, address: g.address, label: g.label ?? null, suspended: g.suspended, suspendedIn: g.suspendedIn })),
+        groupKey: s.groupKey?.key ?? null,
+        keyEpoch: s.groupKey?.epoch ?? null,
+        confirmedBy: s.dkg.find((d2) => d2.epoch === s.groupKey?.epoch)?.confirmed ?? [],
+        registryKey: s.registryKey,
+        labels: { ...s.labels ?? {}, ...Object.fromEntries(s.authorities.filter((a) => a.label).map((a) => [a.address, a.label])) },
+        warrants: s.warrants.map(
+          (w) => ({
+            id: w.id,
+            authority: w.warrant.authority,
+            scopeHash: w.warrant.scopeHash,
+            legalBasisHash: w.warrant.legalBasisHash,
+            legalText: w.legalText ?? null,
+            openedAt: w.warrant.openedAt,
+            expiresAt: w.warrant.expiresAt,
+            noticeAt: w.warrant.noticeAt,
+            originalNoticeAt: w.warrant.originalNoticeAt,
+            approvals: w.warrant.approvals,
+            rejections: w.warrant.rejections,
+            delivered: w.warrant.delivered,
+            published: w.warrant.published,
+            revealedAt: w.warrant.revealedAt,
+            lateFlaggedAt: w.warrant.lateFlaggedAt,
+            state: w.status.state,
+            lateAfter: w.status.lateAfter,
+            violations: w.violations,
+            extensions: w.extensions,
+            scopeItems: w.scope ? w.scope.items.length : null
+          })
+        )
+      };
+    }
+    const o = r.older;
+    return {
+      registry: o?.registry ?? null,
+      auditorId: o?.auditorId ?? null,
+      publicTrail: o?.publicTrail ?? null,
+      profileName: o?.profileName ?? null,
+      grace: o?.grace ?? null,
+      guardians: (o?.guardians ?? []).map((g) => ({ ...g, label: null })),
+      groupKey: o?.groupKey ?? null,
+      keyEpoch: null,
+      confirmedBy: [],
+      registryKey: o?.registryKey ?? null,
+      labels: {},
+      warrants: (o?.warrants ?? []).map(
+        (w) => ({
+          ...w,
+          legalText: null,
+          lateAfter: w.noticeAt !== null && o?.grace !== null && o?.grace !== void 0 && o.publicTrail ? w.noticeAt + o.grace : null,
+          extensions: null,
+          scopeItems: null
+        })
+      )
+    };
+  }
+  var TONE_OF_STATE = { Open: "neutral", Approved: "neutral", Delivered: "neutral", Rejected: "neutral", Expired: "neutral", Late: "warn", Revealed: "ok", Published: "ok" };
+  function instanceView(r, o) {
+    const s = normalize(r);
+    const labels = { ...s.labels, ...o.labels ?? {} };
+    const names = { authority: (a) => labels[a] ? `${labels[a]} (${shortHash(a)})` : `Authority ${shortHash(a)}` };
+    const events = eventsOf(r);
+    const pin = r.wasmSha256 ? o.pins.find((p) => p.sha256 === r.wasmSha256) : void 0;
+    const blamed = new Set(events.filter((e) => e.name === "pop_fault" || e.name === "pop_silent").map((e) => n(data(e).guardian)));
+    const ceremony = events.filter((e) => warrantOf(e) === null).map((e) => step(e, names));
+    const keySet = [...events].reverse().find((e) => e.name === "key_set");
+    const keyEpoch = s.keyEpoch ?? (keySet ? topicId(keySet) : null);
+    const confirmedBy = [...s.confirmedBy.length ? s.confirmedBy : events.filter((e) => e.name === "dkg_confirmed" && keyEpoch !== null && topicId(e) === keyEpoch).map((e) => n(e.topics[1])).filter((x) => x !== null)].sort((a, b) => a - b);
+    const warrantIds = /* @__PURE__ */ new Set([...s.warrants.map((w) => w.id), ...events.map(warrantOf).filter((x) => x !== null)]);
+    const warrants = [...warrantIds].sort((a, b) => a - b).map((id) => {
+      const w = s.warrants.find((x) => x.id === id);
+      const evs = events.filter((e) => warrantOf(e) === id);
+      const opened = evs.find((e) => e.name === "warrant_opened");
+      const od = opened ? data(opened) : {};
+      const approvals = w?.approvals ?? evs.filter((e) => e.name === "warrant_vote" && data(e).approve !== false).map((e) => n(data(e).guardian));
+      const rejections = w?.rejections ?? evs.filter((e) => e.name === "warrant_vote" && data(e).approve === false).map((e) => n(data(e).guardian));
+      const delivered = w?.delivered ?? evs.filter((e) => e.name === "delivery_committed").map((e) => n(data(e).guardian));
+      const published = w?.published ?? evs.filter((e) => e.name === "delivery_published").map((e) => n(data(e).guardian));
+      const violationEvents = evs.filter((e) => e.name === "scope_violation");
+      const violations = (w?.violations.length ? w.violations.map((v) => ({ guardian: v.guardian, kind: v.kind, slot: v.slot })) : violationEvents.map((e) => ({ guardian: n(data(e).guardian) ?? 0, kind: enumName(data(e).kind) ?? "?", slot: n(data(e).slot) ?? 0 }))).map((v) => ({
+        ...v,
+        explanation: VIOLATION_TEXT[v.kind] ?? "",
+        txHash: violationEvents.find((e) => n(data(e).guardian) === v.guardian && n(data(e).slot) === v.slot && enumName(data(e).kind) === v.kind)?.txHash ?? null
+      }));
+      const lateEvent = evs.find((e) => e.name === "warrant_late");
+      const lateFlaggedAt = w?.lateFlaggedAt ?? null;
+      const state = w?.state ?? (rejections.length >= 2 ? "Rejected" : published.length > 0 ? "Published" : evs.some((e) => e.name === "scope_revealed") ? "Revealed" : lateEvent ? "Late" : delivered.length >= 2 ? "Delivered" : approvals.length >= 2 ? "Approved" : "Open");
+      const revealed = evs.find((e) => e.name === "scope_revealed");
+      const extensionEvents = evs.filter((e) => e.name === "notice_extended");
+      const extensions = (w?.extensions ?? extensionEvents.map((e) => ({ previousNoticeAt: n(data(e).previous_notice_at) ?? 0, newNoticeAt: n(data(e).new_notice_at) ?? 0, approvers: list(data(e).approvers), orderHash: "", recordedAt: 0 }))).map((x) => ({
+        from: x.previousNoticeAt,
+        to: x.newNoticeAt,
+        approvers: x.approvers,
+        txHash: extensionEvents.find((e) => n(data(e).new_notice_at) === x.newNoticeAt)?.txHash ?? null
+      }));
+      const authority = w?.authority ?? (typeof od.authority === "string" ? od.authority : null);
+      const legalBasisHash = w?.legalBasisHash ?? (typeof od.legal_basis_hash === "string" ? od.legal_basis_hash : null);
+      const rows = [1, 2, 3].map((i) => ({
+        index: i,
+        vote: approvals.includes(i) ? "approved" : rejections.includes(i) ? "rejected" : null,
+        delivered: delivered.includes(i),
+        published: published.includes(i),
+        violations: violations.filter((v) => v.guardian === i).map((v) => v.kind)
+      }));
+      const tone = violations.length > 0 ? "bad" : TONE_OF_STATE[state] ?? "neutral";
+      return {
+        id,
+        state,
+        tone,
+        authority,
+        authorityLabel: authority ? labels[authority] ?? null : null,
+        legalBasisHash,
+        legalText: w?.legalText ?? (legalBasisHash ? o.documents?.[legalBasisHash] ?? null : null),
+        scopeHash: w?.scopeHash ?? (typeof od.scope_hash === "string" ? od.scope_hash : null),
+        openedAt: w?.openedAt ?? (opened ? Math.floor(Date.parse(opened.closedAt) / 1e3) : null),
+        expiresAt: w?.expiresAt ?? n(od.expires_at),
+        noticeAt: w?.noticeAt ?? n(od.notice_at),
+        originalNoticeAt: w?.originalNoticeAt ?? n(od.notice_at),
+        lateAfter: w?.lateAfter ?? null,
+        guardians: rows,
+        openable: delivered.length >= 2,
+        scopeItems: w?.scopeItems ?? (revealed ? n(data(revealed).items) : null),
+        revealedAt: w?.revealedAt ?? (revealed ? Math.floor(Date.parse(revealed.closedAt) / 1e3) : null),
+        violations,
+        checks: evs.filter((e) => e.name === "item_checked").map((e) => ({ guardian: n(data(e).guardian) ?? 0, slot: n(data(e).slot) ?? 0, valid: data(e).valid === true, txHash: e.txHash })),
+        extensions,
+        late: lateFlaggedAt !== null || lateEvent || state === "Late" ? { flaggedAt: lateFlaggedAt ?? (lateEvent ? Math.floor(Date.parse(lateEvent.closedAt) / 1e3) : null), txHash: lateEvent?.txHash ?? null } : null,
+        steps: evs.map((e) => step(e, names))
+      };
+    });
+    return {
+      contract: r.contract,
+      format: r.format,
+      readAt: r.readAt,
+      stateFrom: r.stateFrom ?? null,
+      build: { name: pin?.name ?? null, commit: pin?.commit ?? null, sha256: r.wasmSha256 },
+      mode: r.mode,
+      registry: s.registry,
+      auditorId: s.auditorId,
+      registryHoldsGroupKey: s.groupKey && s.registryKey !== void 0 ? s.registryKey === s.groupKey : null,
+      boundToThis: r.mode === "Bound" && r.boundTo !== void 0 ? r.boundTo === r.contract : null,
+      publicTrail: s.publicTrail,
+      profileName: s.profileName,
+      grace: s.grace,
+      guardians: s.guardians.map((g) => ({ ...g, popBlamed: blamed.has(g.index) })),
+      keyEpoch,
+      confirmedBy,
+      keySetTx: keySet?.txHash ?? null,
+      ceremony,
+      warrants,
+      liveUntilLedger: r.liveUntilLedger,
+      gaps: [...r.gaps, ...r.snapshot?.gaps ?? []]
+    };
+  }
+
+  // packages/chain/src/errors.ts
+  var ERROR_NAMES = {
+    1: "NotGuardian",
+    2: "AlreadyPosted",
+    3: "DkgIncomplete",
+    4: "InvalidPoint",
+    5: "KeyNotSet",
+    6: "UnknownWarrant",
+    7: "AlreadyVoted",
+    8: "NotApproved",
+    9: "NotApprover",
+    10: "AlreadyDelivered",
+    11: "BadProof",
+    12: "KeyAlreadySet",
+    13: "BadGuardians",
+    14: "WrongEpoch",
+    15: "DkgClosed",
+    16: "NotPosted",
+    17: "AlreadyConfirmed",
+    18: "BadShares",
+    19: "UnknownAuthority",
+    20: "AuthorityExists",
+    21: "AuthorityNotApproved",
+    22: "Suspended",
+    23: "BadTimes",
+    24: "Expired",
+    25: "AlreadyDecided",
+    26: "NoticeNotReached",
+    27: "ExtensionNotAllowed",
+    28: "AlreadyRevealed",
+    29: "ScopeMismatch",
+    30: "TooManyItems",
+    31: "ScopeNotRevealed",
+    32: "NoDelivery",
+    33: "AlreadyPublished",
+    34: "BundleMismatch",
+    35: "NoPublicTrail",
+    36: "EnvelopeTooLarge",
+    37: "NotLate",
+    38: "BadProfile",
+    39: "AuthorityActive",
+    40: "AlreadyFlagged",
+    41: "ExtensionNotRequested",
+    42: "NoSuchItem",
+    43: "AlreadyChallenged",
+    44: "BadTtl",
+    45: "AlreadyComplained",
+    46: "NoComplaint",
+    47: "AnswerWindowOpen",
+    48: "ComplaintOpen",
+    49: "WrongMode",
+    50: "PopNotOpen",
+    51: "NotSigner",
+    52: "NonceReused",
+    53: "Blamed",
+    54: "PopSessionActive",
+    55: "NoPopProof",
+    56: "DkgActive",
+    57: "Disqualified",
+    58: "BadX25519"
+  };
+
+  // site/src/shim/stellar-sdk.ts
+  var unavailable2 = (what) => () => {
+    throw new Error(`${what} is not part of the transparency page`);
+  };
+  var Address = new Proxy(unavailable2("Address"), { get: () => unavailable2("Address") });
+  var nativeToScVal = unavailable2("nativeToScVal");
+  var scValToNative = unavailable2("scValToNative");
+  var xdr = new Proxy({}, { get: () => new Proxy(unavailable2("xdr"), { get: () => unavailable2("xdr") }) });
+
+  // packages/chain/src/scval.ts
+  var QUICKNET = {
+    chainHash: new Uint8Array(HexBuffer.from("52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971", "hex")),
+    genesis: 1692803367,
+    period: 3
+  };
+  var bytes = (v) => {
+    if (v instanceof Uint8Array) return new Uint8Array(v);
+    throw new Error(`expected bytes, got ${typeof v}`);
+  };
+  var num = (v) => {
+    if (typeof v === "number") return v;
+    if (typeof v === "bigint") return Number(v);
+    throw new Error(`expected a number, got ${typeof v}`);
+  };
+  var opt = (v, f) => v === null || v === void 0 ? null : f(v);
+  var nums = (v) => v.map(num);
+  var enumName2 = (v) => {
+    if (Array.isArray(v) && typeof v[0] === "string") return v[0];
+    if (typeof v === "string") return v;
+    throw new Error(`expected an enum, got ${JSON.stringify(v)}`);
+  };
+  var obj = (v) => {
+    if (v === null || typeof v !== "object") throw new Error("expected a struct");
+    return v;
+  };
+  var toEventRef = (v) => {
+    const o = obj(v);
+    return { txHash: bytes(o.tx_hash), eventIndex: num(o.event_index) };
+  };
+  var toScopeItem = (v) => {
+    const o = obj(v);
+    return { event: toEventRef(o.event), rE: bytes(o.r_e) };
+  };
+  var toDeliveryItem = (v) => {
+    const o = obj(v);
+    return { event: toEventRef(o.event), rE: bytes(o.r_e), u: bytes(o.u), v: bytes(o.v), proof: bytes(o.proof) };
+  };
+  function toGuardians(v) {
+    return v.map((g, i) => {
+      const o = obj(g);
+      return { index: i + 1, address: String(o.address), x25519: bytes(o.x25519), suspended: Boolean(o.suspended), suspendedIn: opt(o.suspended_in, num) };
+    });
+  }
+  function toConfig(v) {
+    const o = obj(v);
+    const p = obj(o.profile);
+    const t = obj(o.ttl);
+    return {
+      registry: String(o.registry),
+      auditorId: num(o.auditor_id),
+      profile: {
+        name: String(p.name),
+        minNotice: num(p.min_notice),
+        maxNotice: num(p.max_notice),
+        maxExtension: num(p.max_extension),
+        grace: num(p.grace),
+        sunset: "Forbidden",
+        publicTrail: Boolean(p.public_trail)
+      },
+      mode: enumName2(o.mode),
+      ttl: { trail: num(t.trail), working: num(t.working) }
+    };
+  }
+  function toDkgStatus(v) {
+    const o = obj(v);
+    return {
+      epoch: num(o.epoch),
+      phase: enumName2(o.phase),
+      posted: nums(o.posted),
+      shared: nums(o.shared),
+      confirmed: nums(o.confirmed),
+      complaints: o.complaints.map(toComplaint),
+      disqualified: nums(o.disqualified),
+      updatedAt: num(o.updated_at)
+    };
+  }
+  function toComplaint(v) {
+    const o = obj(v);
+    return { by: num(o.by), against: num(o.against), filedAt: num(o.filed_at), outcome: enumName2(o.outcome), share: opt(o.share, bytes) };
+  }
+  function toDealing(v) {
+    const o = obj(v);
+    return {
+      a0: bytes(o.a0),
+      a1: bytes(o.a1),
+      pok: bytes(o.pok),
+      shares: o.shares.map((s) => ({ to: num(obj(s).to), ciphertext: bytes(obj(s).ciphertext) }))
+    };
+  }
+  function toGroupKey(v) {
+    const o = obj(v);
+    return { epoch: num(o.epoch), key: bytes(o.key), verification: o.verification.map(bytes), inRegistry: Boolean(o.in_registry), rotated: Boolean(o.rotated) };
+  }
+  function toAuthority(v) {
+    const o = obj(v);
+    return { key: bytes(o.key), x25519: bytes(o.x25519), labelHash: bytes(o.label_hash), state: enumName2(o.state), approvals: nums(o.approvals) };
+  }
+  function toWarrant(v) {
+    const o = obj(v);
+    return {
+      authority: String(o.authority),
+      epoch: num(o.epoch),
+      scopeHash: bytes(o.scope_hash),
+      legalBasisHash: bytes(o.legal_basis_hash),
+      openedAt: num(o.opened_at),
+      expiresAt: num(o.expires_at),
+      originalNoticeAt: num(o.original_notice_at),
+      noticeAt: num(o.notice_at),
+      sunsetAt: opt(o.sunset_at, num),
+      approvals: nums(o.approvals),
+      rejections: nums(o.rejections),
+      decision: enumName2(o.decision),
+      delivered: nums(o.delivered),
+      published: nums(o.published),
+      revealedAt: opt(o.revealed_at, num),
+      lateFlaggedAt: opt(o.late_flagged_at, num)
+    };
+  }
+  function toWarrantStatus(v) {
+    const o = obj(v);
+    return {
+      id: num(o.id),
+      state: enumName2(o.state),
+      decision: enumName2(o.decision),
+      noticeAt: num(o.notice_at),
+      lateAfter: opt(o.late_after, num),
+      sunsetAt: opt(o.sunset_at, num),
+      approvals: nums(o.approvals),
+      rejections: nums(o.rejections),
+      delivered: nums(o.delivered),
+      published: nums(o.published),
+      unpublished: nums(o.unpublished),
+      extensions: num(o.extensions),
+      violations: num(o.violations)
+    };
+  }
+  function toDelivery(v) {
+    const o = obj(v);
+    return { bundleHash: bytes(o.bundle_hash), envelope: bytes(o.envelope), deliveredAt: num(o.delivered_at) };
+  }
+  function toRevealedScope(v) {
+    const o = obj(v);
+    return { items: o.items.map(toScopeItem), salt: bytes(o.salt), revealedAt: num(o.revealed_at) };
+  }
+  var toDeliveryItems = (v) => v.map(toDeliveryItem);
+  function toViolations(v) {
+    return v.map((x) => {
+      const o = obj(x);
+      return { guardian: num(o.guardian), kind: enumName2(o.kind), event: toEventRef(o.event), slot: num(o.slot), recordedAt: num(o.recorded_at) };
+    });
+  }
+
+  // packages/tools/src/collect.ts
+  async function collect(reader, info2, opts = {}) {
+    const chain = reader.chain;
+    const gaps = [];
+    const { sequence, closeTime } = await reader.ledger();
+    const wasm = await chain.wasmHash() ?? info2.wasmSha256;
+    const config = await chain.config();
+    const guardians2 = (await chain.guardians()).map((g) => guardianJson(g, info2.guardianLabels?.[g.index]));
+    const epoch = await chain.epoch();
+    const dkg = [];
+    for (let e = 1; e <= epoch; e += 1) {
+      const st = await chain.dkgStatus(e);
+      const dealings = [];
+      for (let j = 1; j <= 3; j += 1) {
+        const d2 = await chain.dealing(e, j);
+        if (d2) dealings.push(dealingJson(j, d2));
+      }
+      dkg.push({ ...st, dealings });
+    }
+    const gk = await chain.groupKey();
+    const registryKey = await reader.registryKey(info2.registry, info2.auditorId);
+    const { events, gaps: eventGaps } = await reader.events(info2.deployedLedger);
+    gaps.push(...eventGaps);
+    const count = await chain.warrantCount();
+    const warrants = [];
+    const authorityAddrs = new Set(events.filter((e) => e.name === "authority_proposed").map((e) => String(e.topics[0])));
+    const wantTransfers = /* @__PURE__ */ new Map();
+    for (const t of opts.transfers ?? []) wantTransfers.set(eventKey(t.event), t);
+    for (let id = 1; id <= count; id += 1) {
+      const w = await chain.warrant(id);
+      authorityAddrs.add(w.authority);
+      const status = await chain.status(id);
+      const deliveries = [];
+      for (const g of w.delivered) {
+        const d2 = await chain.delivery(id, g);
+        if (d2) deliveries.push({ guardian: g, bundleHash: hex(d2.bundleHash), envelope: hex(d2.envelope), deliveredAt: d2.deliveredAt });
+      }
+      const scope = await chain.scope(id);
+      const published = [];
+      for (const g of w.published) {
+        const items = await reader.published(id, g);
+        if (items) published.push({ guardian: g, items: items.map(deliveryItemJson) });
+      }
+      for (const it of scope?.items ?? []) if (!wantTransfers.has(eventKey(eventRefJson(it.event)))) wantTransfers.set(eventKey(eventRefJson(it.event)), { event: eventRefJson(it.event) });
+      for (const p of published) for (const it of p.items) if (!wantTransfers.has(eventKey(it.event))) wantTransfers.set(eventKey(it.event), { event: it.event });
+      const legalHash = hex(w.legalBasisHash);
+      warrants.push({
+        id,
+        warrant: warrantRecordJson(w),
+        status,
+        deliveries,
+        scope: scope ? revealedScopeJson(scope) : null,
+        published,
+        violations: (await chain.violations(id)).map(violationJson),
+        extensions: await reader.extensions(id),
+        ...info2.documents?.[legalHash] ? { legalText: info2.documents[legalHash] } : {}
+      });
+    }
+    const authorities = [];
+    for (const a of authorityAddrs) {
+      const rec = await chain.authority(a);
+      if (rec) authorities.push(authorityJson(a, rec, info2.labels?.[a]));
+    }
+    const transfers = [];
+    for (const t of wantTransfers.values()) {
+      const found = await reader.transfer(eventRefOf(t.event));
+      if (found) transfers.push({ ...found, ...t.label ? { label: t.label } : {} });
+      else gaps.push(`transfer ${t.event.txHash}#${t.event.eventIndex} not readable (older than the RPC window?)`);
+    }
+    const known = new Map((opts.knownTxs ?? []).map((t) => [t.hash, t]));
+    const hashes = /* @__PURE__ */ new Set([...events.map((e) => e.txHash), ...known.keys(), ...info2.deployTx ? [info2.deployTx] : []]);
+    let txs = [];
+    if (opts.readTxs !== false) {
+      const read = await reader.txs([...hashes]);
+      const byHash = new Map(read.map((t) => [t.hash, t]));
+      txs = [...hashes].map((h2) => {
+        const r = byHash.get(h2);
+        const k = known.get(h2);
+        return r ? { ...r, ...k?.who ? { who: k.who } : {}, ...k?.label ? { label: k.label } : {} } : void 0;
+      }).filter((t) => t !== void 0);
+      for (const h2 of hashes) if (!byHash.has(h2)) gaps.push(`transaction ${h2} not readable (older than the RPC window?)`);
+    }
+    txs.sort((a, b) => a.ledger - b.ledger || a.hash.localeCompare(b.hash));
+    return {
+      version: SNAPSHOT_VERSION,
+      network: "testnet",
+      takenAt: new Date(closeTime * 1e3).toISOString(),
+      ledger: sequence,
+      ledgerTime: closeTime,
+      contract: info2.contract,
+      ...info2.deployedLedger !== void 0 ? { deployedLedger: info2.deployedLedger } : {},
+      ...info2.deployTx ? { deployTx: info2.deployTx } : {},
+      ...wasm ? { wasmSha256: wasm } : {},
+      registry: info2.registry,
+      auditorId: info2.auditorId,
+      token: info2.token,
+      profile: config.profile,
+      guardians: guardians2,
+      epoch,
+      dkg,
+      groupKey: gk ? groupKeyJson(gk) : null,
+      registryKey: registryKey ? hex(registryKey) : null,
+      authorities,
+      warrants,
+      transfers,
+      events,
+      txs,
+      ...info2.labels && Object.keys(info2.labels).length > 0 ? { labels: { ...info2.labels } } : {},
+      gaps
+    };
+  }
+
+  // site/src/rpc.ts
+  var TESTNET_RPC = "https://soroban-testnet.stellar.org";
+  var RpcError = class extends Error {
+    constructor(message, code = null, transient = false) {
+      super(message);
+      this.code = code;
+      this.transient = transient;
+      this.name = "RpcError";
+    }
+    code;
+    transient;
+  };
+  var BUSY = /queue is full|busy|try again|timed? ?out|rate limit|too many/i;
+  function makeRpc(o = {}) {
+    const url = o.url ?? TESTNET_RPC;
+    const doFetch = o.fetch ?? ((...a) => fetch(...a));
+    const attempts = o.attempts ?? 4;
+    const timeoutMs = o.timeoutMs ?? 2e4;
+    const sleep = o.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+    let id = 0;
+    const once = async (method, params) => {
+      const ctl = typeof AbortController === "function" ? new AbortController() : null;
+      const timer = ctl ? setTimeout(() => ctl.abort(), timeoutMs) : null;
+      let res;
+      try {
+        res = await doFetch(url, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: id += 1, method, ...params ? { params } : {} }),
+          ...ctl ? { signal: ctl.signal } : {}
+        });
+      } catch (err) {
+        throw new RpcError(`${method}: the RPC could not be reached (${err instanceof Error ? err.message : String(err)})`, null, true);
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+      if (!res.ok) throw new RpcError(`${method}: the RPC answered HTTP ${res.status}`, res.status, res.status === 429 || res.status >= 500);
+      const body = await res.json();
+      if (body.error !== void 0) {
+        const msg = body.error.message ?? JSON.stringify(body.error);
+        throw new RpcError(`${method}: ${msg}`, body.error.code ?? null, BUSY.test(msg));
+      }
+      return body.result;
+    };
+    return async (method, params) => {
+      let last;
+      for (let a = 1; a <= attempts; a += 1) {
+        try {
+          return await once(method, params);
+        } catch (err) {
+          last = err;
+          if (!(err instanceof RpcError) || !err.transient || a === attempts) throw err;
+          await sleep(Math.min(8e3, 500 * 2 ** (a - 1)));
+        }
+      }
+      throw last;
+    };
+  }
+  async function pool(tasks, limit) {
+    const out = new Array(tasks.length);
+    let next = 0;
+    const worker = async () => {
+      while (next < tasks.length) {
+        const i = next++;
+        out[i] = await tasks[i]();
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker));
+    return out;
+  }
+
+  // site/src/xdr.ts
+  var B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  var B64_INDEX = new Map([...B64].map((c, i) => [c, i]));
+  function fromBase64(s) {
+    const clean2 = s.replace(/[\s=]/g, "");
+    const out = new Uint8Array(Math.floor(clean2.length * 3 / 4));
+    let bits = 0;
+    let acc = 0;
+    let o = 0;
+    for (const c of clean2) {
+      const v = B64_INDEX.get(c);
+      if (v === void 0) throw new Error(`not base64: ${c}`);
+      acc = acc << 6 | v;
+      bits += 6;
+      if (bits >= 8) {
+        bits -= 8;
+        out[o++] = acc >> bits & 255;
+      }
+    }
+    return out.subarray(0, o);
+  }
+  function toBase64(b) {
+    let s = "";
+    for (let i = 0; i < b.length; i += 3) {
+      const n2 = b[i] << 16 | (b[i + 1] ?? 0) << 8 | (b[i + 2] ?? 0);
+      s += B64[n2 >> 18 & 63] + B64[n2 >> 12 & 63];
+      s += i + 1 < b.length ? B64[n2 >> 6 & 63] : "=";
+      s += i + 2 < b.length ? B64[n2 & 63] : "=";
+    }
+    return s;
+  }
+  var toHex2 = (b) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  var B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  function crc16xmodem(data2) {
+    let crc = 0;
+    for (const byte of data2) {
+      crc ^= byte << 8;
+      for (let i = 0; i < 8; i += 1) crc = crc & 32768 ? (crc << 1 ^ 4129) & 65535 : crc << 1 & 65535;
+    }
+    return crc;
+  }
+  function base32(data2) {
+    let out = "";
+    let bits = 0;
+    let acc = 0;
+    for (const byte of data2) {
+      acc = acc << 8 | byte;
+      bits += 8;
+      while (bits >= 5) {
+        bits -= 5;
+        out += B32[acc >> bits & 31];
+      }
+      acc &= (1 << bits) - 1;
+    }
+    if (bits > 0) out += B32[acc << 5 - bits & 31];
+    return out;
+  }
+  function unbase32(s) {
+    const out = [];
+    let bits = 0;
+    let acc = 0;
+    for (const c of s) {
+      const v = B32.indexOf(c);
+      if (v < 0) throw new Error(`not base32: ${c}`);
+      acc = acc << 5 | v;
+      bits += 5;
+      if (bits >= 8) {
+        bits -= 8;
+        out.push(acc >> bits & 255);
+      }
+      acc &= (1 << bits) - 1;
+    }
+    return new Uint8Array(out);
+  }
+  var VERSION = { G: 6 << 3, C: 2 << 3, M: 12 << 3, B: 1 << 3, L: 11 << 3 };
+  function encodeStrKey(version, payload) {
+    const body = new Uint8Array(1 + payload.length);
+    body[0] = version;
+    body.set(payload, 1);
+    const crc = crc16xmodem(body);
+    const full = new Uint8Array(body.length + 2);
+    full.set(body);
+    full[body.length] = crc & 255;
+    full[body.length + 1] = crc >> 8;
+    return base32(full);
+  }
+  function decodeStrKey(s) {
+    const raw = unbase32(s);
+    if (raw.length < 3) throw new Error(`not a strkey: ${s}`);
+    const body = raw.subarray(0, raw.length - 2);
+    const crc = crc16xmodem(body);
+    if (raw[raw.length - 2] !== (crc & 255) || raw[raw.length - 1] !== crc >> 8) throw new Error(`bad strkey checksum: ${s}`);
+    if (encodeStrKey(body[0], body.subarray(1)) !== s) throw new Error(`not a canonical strkey: ${s}`);
+    return { version: body[0], payload: body.slice(1) };
+  }
+  var TAGS = ["bool", "void", "error", "u32", "i32", "u64", "i64", "timepoint", "duration", "u128", "i128", "u256", "i256", "bytes", "string", "symbol", "vec", "map", "address", "instance", "instanceKey", "nonceKey"];
+  var XdrReader = class {
+    constructor(b) {
+      this.b = b;
+      this.view = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    }
+    b;
+    o = 0;
+    view;
+    get done() {
+      return this.o === this.b.length;
+    }
+    need(n2) {
+      if (this.o + n2 > this.b.length) throw new Error("XDR ends too early");
+    }
+    u32() {
+      this.need(4);
+      const v = this.view.getUint32(this.o);
+      this.o += 4;
+      return v;
+    }
+    i32() {
+      this.need(4);
+      const v = this.view.getInt32(this.o);
+      this.o += 4;
+      return v;
+    }
+    u64() {
+      this.need(8);
+      const v = this.view.getBigUint64(this.o);
+      this.o += 8;
+      return v;
+    }
+    i64() {
+      this.need(8);
+      const v = this.view.getBigInt64(this.o);
+      this.o += 8;
+      return v;
+    }
+    bool() {
+      const v = this.u32();
+      if (v > 1) throw new Error(`bad XDR bool ${v}`);
+      return v === 1;
+    }
+    fixed(n2) {
+      this.need(n2);
+      const v = this.b.slice(this.o, this.o + n2);
+      this.o += n2 + (4 - n2 % 4) % 4;
+      return v;
+    }
+    varBytes() {
+      return this.fixed(this.u32());
+    }
+  };
+  function readAddress(r) {
+    const kind = r.i32();
+    switch (kind) {
+      case 0: {
+        const keyType = r.i32();
+        if (keyType !== 0) throw new Error(`unsupported public key type ${keyType}`);
+        return encodeStrKey(VERSION.G, r.fixed(32));
+      }
+      case 1:
+        return encodeStrKey(VERSION.C, r.fixed(32));
+      case 2: {
+        const id = r.u64();
+        const key = r.fixed(32);
+        const idBytes = new Uint8Array(8);
+        new DataView(idBytes.buffer).setBigUint64(0, id);
+        const payload = new Uint8Array(40);
+        payload.set(key);
+        payload.set(idBytes, 32);
+        return encodeStrKey(VERSION.M, payload);
+      }
+      case 3: {
+        const t = r.i32();
+        const h2 = r.fixed(32);
+        const payload = new Uint8Array(33);
+        payload[0] = t;
+        payload.set(h2, 1);
+        return encodeStrKey(VERSION.B, payload);
+      }
+      case 4:
+        return encodeStrKey(VERSION.L, r.fixed(32));
+      default:
+        throw new Error(`unknown ScAddress type ${kind}`);
+    }
+  }
+  function readMap(r) {
+    const n2 = r.u32();
+    const out = [];
+    for (let i = 0; i < n2; i += 1) out.push({ key: readScVal(r), val: readScVal(r) });
+    return out;
+  }
+  function readScVal(r) {
+    const code = r.i32();
+    const t = TAGS[code];
+    switch (t) {
+      case "bool":
+        return { t, v: r.bool() };
+      case "void":
+      case "instanceKey":
+        return { t };
+      case "error": {
+        const kind = r.i32();
+        return { t, kind, code: kind === 0 ? r.u32() : r.i32() };
+      }
+      case "u32":
+        return { t, v: r.u32() };
+      case "i32":
+        return { t, v: r.i32() };
+      case "u64":
+      case "timepoint":
+      case "duration":
+        return { t, v: r.u64() };
+      case "i64":
+        return { t, v: r.i64() };
+      case "u128": {
+        const hi = r.u64();
+        return { t, v: hi << 64n | r.u64() };
+      }
+      case "i128": {
+        const hi = r.i64();
+        return { t, v: hi << 64n | r.u64() };
+      }
+      case "u256":
+      case "i256": {
+        const a = t === "u256" ? r.u64() : r.i64();
+        const b = r.u64();
+        const c = r.u64();
+        const d2 = r.u64();
+        return { t, v: a << 192n | b << 128n | c << 64n | d2 };
+      }
+      case "bytes":
+        return { t, v: r.varBytes() };
+      case "string":
+      case "symbol":
+        return { t, v: r.varBytes() };
+      case "vec": {
+        if (!r.bool()) return { t, v: null };
+        const n2 = r.u32();
+        const v = [];
+        for (let i = 0; i < n2; i += 1) v.push(readScVal(r));
+        return { t, v };
+      }
+      case "map":
+        return { t, v: r.bool() ? readMap(r) : null };
+      case "address":
+        return { t, v: readAddress(r) };
+      case "instance": {
+        const exe = r.i32();
+        const wasm = exe === 0 ? r.fixed(32) : null;
+        return { t, wasm, storage: r.bool() ? readMap(r) : null };
+      }
+      case "nonceKey":
+        return { t, v: r.i64() };
+      default:
+        throw new Error(`unknown ScVal type ${code}`);
+    }
+  }
+  function decodeScVal(base64) {
+    const r = new XdrReader(fromBase64(base64));
+    const v = readScVal(r);
+    if (!r.done) throw new Error("trailing bytes after an ScVal");
+    return v;
+  }
+  var utf82 = new TextDecoder("utf-8", { fatal: true });
+  function toNative(v) {
+    switch (v.t) {
+      case "void":
+        return null;
+      case "bool":
+      case "u32":
+      case "i32":
+      case "address":
+        return v.v;
+      case "u64":
+      case "i64":
+      case "timepoint":
+      case "duration":
+      case "u128":
+      case "i128":
+      case "u256":
+      case "i256":
+        return v.v;
+      case "bytes":
+        return v.v;
+      case "string":
+      case "symbol":
+        try {
+          return utf82.decode(v.v);
+        } catch {
+          return v.v;
+        }
+      case "vec":
+        return (v.v ?? []).map(toNative);
+      case "map":
+        return Object.fromEntries((v.v ?? []).map((e) => [toNative(e.key), toNative(e.val)]));
+      case "error":
+        return v.kind === 0 ? { type: "contract", code: v.code } : { type: "system", code: v.code };
+      case "instance":
+        return { wasm: v.wasm, storage: v.storage };
+      case "instanceKey":
+        return null;
+      case "nonceKey":
+        return v.v;
+    }
+  }
+  function jsonSafe(v) {
+    if (v instanceof Uint8Array) return toHex2(v);
+    if (typeof v === "bigint") return v <= BigInt(Number.MAX_SAFE_INTEGER) && v >= -BigInt(Number.MAX_SAFE_INTEGER) ? Number(v) : v.toString();
+    if (Array.isArray(v)) return v.map(jsonSafe);
+    if (v !== null && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, jsonSafe(x)]));
+    return v;
+  }
+  var XdrWriter = class {
+    parts = [];
+    u32(v) {
+      this.parts.push(v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255);
+      return this;
+    }
+    i32(v) {
+      return this.u32(v >>> 0);
+    }
+    u64(v) {
+      for (let s = 56n; s >= 0n; s -= 8n) this.parts.push(Number(v >> s & 0xffn));
+      return this;
+    }
+    bool(v) {
+      return this.u32(v ? 1 : 0);
+    }
+    fixed(b) {
+      for (const x of b) this.parts.push(x);
+      for (let i = 0; i < (4 - b.length % 4) % 4; i += 1) this.parts.push(0);
+      return this;
+    }
+    varBytes(b) {
+      return this.u32(b.length).fixed(b);
+    }
+    bytes() {
+      return new Uint8Array(this.parts);
+    }
+  };
+  function writeAddress(w, address) {
+    const k = decodeStrKey(address);
+    if (k.version === VERSION.G) w.i32(0).i32(0).fixed(k.payload);
+    else if (k.version === VERSION.C) w.i32(1).fixed(k.payload);
+    else throw new Error(`only G... and C... addresses are written here: ${address}`);
+  }
+  var ascii = new TextEncoder();
+  function writeScVal(w, v) {
+    w.i32(TAGS.indexOf(v.t));
+    switch (v.t) {
+      case "bool":
+        w.bool(v.v);
+        return;
+      case "void":
+      case "instanceKey":
+        return;
+      case "u32":
+        w.u32(v.v);
+        return;
+      case "i32":
+        w.i32(v.v);
+        return;
+      case "u64":
+      case "timepoint":
+      case "duration":
+      case "i64":
+        w.u64(BigInt.asUintN(64, v.v));
+        return;
+      case "bytes":
+      case "string":
+      case "symbol":
+        w.varBytes(v.v);
+        return;
+      case "vec":
+        w.bool(v.v !== null);
+        if (v.v) {
+          w.u32(v.v.length);
+          for (const x of v.v) writeScVal(w, x);
+        }
+        return;
+      case "map":
+        w.bool(v.v !== null);
+        if (v.v) {
+          w.u32(v.v.length);
+          for (const e of v.v) {
+            writeScVal(w, e.key);
+            writeScVal(w, e.val);
+          }
+        }
+        return;
+      case "address":
+        writeAddress(w, v.v);
+        return;
+      default:
+        throw new Error(`writing ScVal ${v.t} is not supported here`);
+    }
+  }
+  var u32 = (v) => ({ t: "u32", v });
+  var addr = (a) => ({ t: "address", v: a });
+  function contractInstanceKey(contract) {
+    const w = new XdrWriter();
+    w.i32(6);
+    writeAddress(w, contract);
+    writeScVal(w, { t: "instanceKey" });
+    w.i32(1);
+    return toBase64(w.bytes());
+  }
+  function decodeContractData(base64) {
+    const r = new XdrReader(fromBase64(base64));
+    const type = r.i32();
+    if (type !== 6) throw new Error(`ledger entry type ${type} is not CONTRACT_DATA`);
+    const ext = r.i32();
+    if (ext !== 0) throw new Error(`unsupported contract data extension ${ext}`);
+    const contract = readAddress(r);
+    const key = readScVal(r);
+    const durability = r.i32();
+    const val = readScVal(r);
+    return { contract, key, durability, val };
+  }
+  var NULL_ACCOUNT = encodeStrKey(VERSION.G, new Uint8Array(32));
+  function invokeEnvelope(contract, fn, args) {
+    const w = new XdrWriter();
+    w.i32(2);
+    w.i32(0).fixed(new Uint8Array(32));
+    w.u32(100);
+    w.u64(0n);
+    w.i32(0);
+    w.i32(0);
+    w.u32(1);
+    w.bool(false);
+    w.i32(24);
+    w.i32(0);
+    writeAddress(w, contract);
+    w.varBytes(ascii.encode(fn));
+    w.u32(args.length);
+    for (const a of args) writeScVal(w, a);
+    w.u32(0);
+    w.i32(0);
+    w.u32(0);
+    return toBase64(w.bytes());
+  }
+
+  // site/src/reader.ts
+  var ContractFailure = class extends Error {
+    constructor(fn, code) {
+      super(`${fn}: Error(Contract, #${code}) ${ERROR_NAMES[code] ?? ""}`.trim());
+      this.fn = fn;
+      this.code = code;
+      this.name = "ContractFailure";
+    }
+    fn;
+    code;
+    get errorName() {
+      return ERROR_NAMES[this.code] ?? `#${this.code}`;
+    }
+  };
+  var HostFailure = class extends Error {
+    constructor(fn, detail) {
+      super(`${fn}: ${detail}`);
+      this.fn = fn;
+      this.detail = detail;
+      this.name = "HostFailure";
+    }
+    fn;
+    detail;
+  };
+  async function simulateRead(rpc, contract, fn, args = []) {
+    const res = await rpc("simulateTransaction", { transaction: invokeEnvelope(contract, fn, args) });
+    if (res.error) {
+      const m = /Error\(Contract, #(\d+)\)/.exec(res.error);
+      if (m) throw new ContractFailure(fn, Number(m[1]));
+      throw new HostFailure(fn, res.error.split("\n")[0]);
+    }
+    const x = res.results?.[0]?.xdr;
+    if (!x) throw new HostFailure(fn, "the simulation returned no result");
+    return toNative(decodeScVal(x));
+  }
+  async function orNull(p, notFound) {
+    try {
+      return await p;
+    } catch (err) {
+      if (err instanceof ContractFailure && notFound.includes(err.errorName)) return null;
+      throw err;
+    }
+  }
+  async function instanceEntry(rpc, contract) {
+    const res = await rpc("getLedgerEntries", { keys: [contractInstanceKey(contract)] });
+    const e = res.entries?.[0];
+    if (!e) return null;
+    if (e.liveUntilLedgerSeq !== void 0 && e.liveUntilLedgerSeq < res.latestLedger) return null;
+    const d2 = decodeContractData(e.xdr);
+    const wasm = d2.val.t === "instance" && d2.val.wasm ? toHex2(d2.val.wasm) : null;
+    return { wasm, liveUntil: e.liveUntilLedgerSeq ?? null, latest: res.latestLedger };
+  }
+  async function latestLedger(rpc) {
+    const l = await rpc("getLatestLedger");
+    if (l.closeTime !== void 0) return { sequence: l.sequence, closeTime: Number(l.closeTime) };
+    const res = await rpc("getLedgers", { startLedger: l.sequence, pagination: { limit: 1 } });
+    return { sequence: l.sequence, closeTime: Number(res.ledgers?.[0]?.ledgerCloseTime ?? Math.floor(Date.now() / 1e3)) };
+  }
+  function eventJson(e) {
+    const [name, ...rest] = e.topic.map((t) => toNative(decodeScVal(t)));
+    return {
+      name: name === void 0 ? "" : String(name),
+      txHash: e.txHash,
+      ledger: e.ledger,
+      closedAt: e.ledgerClosedAt,
+      topics: rest.map(jsonSafe),
+      data: jsonSafe(toNative(decodeScVal(e.value)))
+    };
+  }
+  var WINDOW_MARGIN = 12;
+  var WINDOW_RETRIES = 3;
+  var OUT_OF_RANGE = /startLedger must be within the ledger range/i;
+  function cursorLedger(cursor) {
+    const toid = /^(\d+)/.exec(cursor)?.[1];
+    return toid ? Number(BigInt(toid) >> 32n) : Number.MAX_SAFE_INTEGER;
+  }
+  async function scanEvents(rpc, contracts, fromLedger) {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await scanOnce(rpc, contracts, fromLedger);
+      } catch (err) {
+        if (attempt + 1 >= WINDOW_RETRIES || !OUT_OF_RANGE.test(err instanceof Error ? err.message : String(err))) throw err;
+      }
+    }
+  }
+  async function scanOnce(rpc, contracts, fromLedger) {
+    const byContract = new Map(contracts.map((c) => [c, []]));
+    const health = await rpc("getHealth");
+    const floor = health.oldestLedger + WINDOW_MARGIN;
+    let from = Math.max(fromLedger ?? floor, floor);
+    if (from > health.latestLedger) from = health.latestLedger;
+    const groups = [];
+    for (let i = 0; i < contracts.length; i += 5) groups.push(contracts.slice(i, i + 5));
+    const batches = [];
+    for (let i = 0; i < groups.length; i += 5) batches.push(groups.slice(i, i + 5));
+    let to = health.latestLedger;
+    let oldest = health.oldestLedger;
+    for (const batch of batches) {
+      const filters = batch.map((ids) => ({ type: "contract", contractIds: ids }));
+      let page = await rpc("getEvents", { startLedger: from, filters, pagination: { limit: 1e3 } });
+      const push = (evs) => {
+        for (const e of evs) byContract.get(e.contractId)?.push(eventJson(e));
+      };
+      push(page.events);
+      const end = page.latestLedger;
+      oldest = page.oldestLedger ?? oldest;
+      for (let guard = 0; guard < 2e3 && cursorLedger(page.cursor) < end; guard += 1) {
+        page = await rpc("getEvents", { filters, pagination: { cursor: page.cursor, limit: 1e3 } });
+        push(page.events);
+      }
+      to = Math.max(to, end);
+    }
+    return { byContract, from, to, oldestLedger: oldest };
+  }
+  var SimChain = class {
+    constructor(rpc, contractId) {
+      this.rpc = rpc;
+      this.contractId = contractId;
+    }
+    rpc;
+    contractId;
+    read(fn, args = []) {
+      return simulateRead(this.rpc, this.contractId, fn, args);
+    }
+    async wasmHash() {
+      return (await instanceEntry(this.rpc, this.contractId))?.wasm ?? null;
+    }
+    async now() {
+      return (await latestLedger(this.rpc)).closeTime;
+    }
+    async config() {
+      return toConfig(await this.read("config"));
+    }
+    async guardians() {
+      return toGuardians(await this.read("guardians"));
+    }
+    async epoch() {
+      return Number(await this.read("epoch"));
+    }
+    async dkgStatus(epoch) {
+      return toDkgStatus(await this.read("dkg_status", [u32(epoch)]));
+    }
+    dealing(epoch, dealer) {
+      return orNull(this.read("dealing", [u32(epoch), u32(dealer)]).then(toDealing), ["NotPosted"]);
+    }
+    groupKey() {
+      return orNull(this.read("group_key").then(toGroupKey), ["KeyNotSet"]);
+    }
+    authority(address) {
+      return orNull(this.read("authority", [addr(address)]).then(toAuthority), ["UnknownAuthority"]);
+    }
+    async warrantCount() {
+      return Number(await this.read("warrant_count"));
+    }
+    warrant(id) {
+      return orNull(this.read("warrant", [u32(id)]).then(toWarrant), ["UnknownWarrant"]);
+    }
+    async status(id) {
+      return toWarrantStatus(await this.read("status", [u32(id)]));
+    }
+    delivery(id, guardian) {
+      return orNull(this.read("delivery", [u32(id), u32(guardian)]).then(toDelivery), ["NoDelivery"]);
+    }
+    scope(id) {
+      return orNull(this.read("scope", [u32(id)]).then(toRevealedScope), ["ScopeNotRevealed"]);
+    }
+    async violations(id) {
+      return toViolations(await this.read("violations", [u32(id)]));
+    }
+  };
+  var FetchReader = class {
+    constructor(rpc, info2, scanned = null, transfers = null) {
+      this.rpc = rpc;
+      this.info = info2;
+      this.scanned = scanned;
+      this.transfers = transfers;
+      this.sim = new SimChain(rpc, info2.contract);
+      this.chain = this.sim;
+    }
+    rpc;
+    info;
+    scanned;
+    transfers;
+    /** Only the reads of CollectReads exist: collect() calls no other. */
+    chain;
+    sim;
+    ledger() {
+      return latestLedger(this.rpc);
+    }
+    async registryKey(registry, auditorId) {
+      try {
+        const v = await simulateRead(this.rpc, registry, "get_key", [u32(auditorId)]);
+        return v instanceof Uint8Array ? v : null;
+      } catch (err) {
+        if (err instanceof ContractFailure || err instanceof HostFailure) return null;
+        throw err;
+      }
+    }
+    published(id, guardian) {
+      return orNull(this.sim.read("published", [u32(id), u32(guardian)]).then(toDeliveryItems), ["NoDelivery"]);
+    }
+    async extensions(id) {
+      const v = await this.sim.read("extensions", [u32(id)]);
+      return v.map((e) => ({
+        orderHash: toHex2(e.order_hash),
+        previousNoticeAt: Number(e.previous_notice_at),
+        newNoticeAt: Number(e.new_notice_at),
+        approvers: e.approvers.map(Number),
+        recordedAt: Number(e.recorded_at)
+      }));
+    }
+    transfer(ref) {
+      return this.transfers ? this.transfers(ref) : Promise.resolve(null);
+    }
+    async events(fromLedger) {
+      if (this.scanned) return { events: this.scanned.events, gaps: [] };
+      const scan = await scanEvents(this.rpc, [this.info.contract], fromLedger ?? null);
+      return { events: scan.byContract.get(this.info.contract) ?? [], gaps: [] };
+    }
+    async txs() {
+      return [];
+    }
+  };
+  var numOr = (v) => typeof v === "number" ? v : typeof v === "bigint" ? Number(v) : null;
+  var strOr = (v) => typeof v === "string" ? v : null;
+  var hexOr = (v) => v instanceof Uint8Array ? toHex2(v) : null;
+  var numsOr = (v) => Array.isArray(v) ? v.map((x) => numOr(x)).filter((x) => x !== null) : [];
+  var enumOr = (v) => Array.isArray(v) && typeof v[0] === "string" ? v[0] : typeof v === "string" ? v : null;
+  var objOr = (v) => v !== null && typeof v === "object" && !(v instanceof Uint8Array) ? v : {};
+  async function tryRead(chain, fn, args = []) {
+    try {
+      return await chain.read(fn, args);
+    } catch (err) {
+      if (err instanceof ContractFailure || err instanceof HostFailure) return void 0;
+      throw err;
+    }
+  }
+  async function readOlder(rpc, contract) {
+    const chain = new SimChain(rpc, contract);
+    const cfg = objOr(await tryRead(chain, "config"));
+    const profile = objOr(cfg.profile);
+    const guardians2 = await tryRead(chain, "guardians") ?? [];
+    const gk = objOr(await tryRead(chain, "group_key"));
+    const registry = strOr(cfg.registry);
+    const auditorId = numOr(cfg.auditor_id);
+    let registryKey = null;
+    if (registry && auditorId !== null) registryKey = hexOr(await tryRead(new SimChain(rpc, registry), "get_key", [u32(auditorId)]));
+    const count = numOr(await tryRead(chain, "warrant_count")) ?? 0;
+    const warrants = [];
+    for (let id = 1; id <= count; id += 1) {
+      const w = objOr(await tryRead(chain, "warrant", [u32(id)]));
+      const st = objOr(await tryRead(chain, "status", [u32(id)]));
+      const vs = await tryRead(chain, "violations", [u32(id)]) ?? [];
+      warrants.push({
+        id,
+        authority: strOr(w.authority),
+        scopeHash: hexOr(w.scope_hash),
+        legalBasisHash: hexOr(w.legal_basis_hash),
+        openedAt: numOr(w.opened_at),
+        expiresAt: numOr(w.expires_at),
+        noticeAt: numOr(w.notice_at),
+        originalNoticeAt: numOr(w.original_notice_at),
+        approvals: numsOr(w.approvals),
+        rejections: numsOr(w.rejections),
+        decision: enumOr(w.decision),
+        delivered: numsOr(w.delivered),
+        published: numsOr(w.published),
+        revealedAt: numOr(w.revealed_at),
+        lateFlaggedAt: numOr(w.late_flagged_at),
+        state: enumOr(st.state),
+        violations: vs.map((x) => {
+          const o = objOr(x);
+          const ev = objOr(o.event);
+          return {
+            guardian: numOr(o.guardian) ?? 0,
+            kind: enumOr(o.kind) ?? "OutOfScope",
+            event: { txHash: hexOr(ev.tx_hash) ?? "", eventIndex: numOr(ev.event_index) ?? 0 },
+            slot: numOr(o.slot) ?? 0,
+            recordedAt: numOr(o.recorded_at) ?? 0
+          };
+        })
+      });
+    }
+    return {
+      registry,
+      auditorId,
+      profileName: strOr(profile.name),
+      publicTrail: typeof profile.public_trail === "boolean" ? profile.public_trail : null,
+      grace: numOr(profile.grace),
+      guardians: guardians2.map((g, i) => {
+        const o = objOr(g);
+        return { index: i + 1, address: strOr(o.address) ?? "", suspended: o.suspended === true, suspendedIn: numOr(o.suspended_in) };
+      }),
+      groupKey: hexOr(gk.key),
+      registryKey,
+      warrants
+    };
+  }
+  async function readInstance(rpc, contract, o = {}) {
+    const head = await latestLedger(rpc);
+    const readAt = { ledger: head.sequence, ledgerTime: head.closeTime, iso: new Date(head.closeTime * 1e3).toISOString() };
+    const scan = o.scan ?? await scanEvents(rpc, [contract], o.deployedLedger ?? null);
+    const events = scan.byContract.get(contract) ?? [];
+    const eventsFrom = scan.from;
+    const gaps = [];
+    if (o.deployedLedger !== void 0 && scan.from > o.deployedLedger) gaps.push(`events before ledger ${scan.from} are outside the RPC window (about 7 days)`);
+    const entry = await instanceEntry(rpc, contract);
+    if (!entry) {
+      return { contract, readAt, format: "unreadable", wasmSha256: null, liveUntilLedger: null, mode: null, events, eventsFrom, gaps: [...gaps, "the instance entry is not live on the ledger (archived or expired): its state cannot be read now"] };
+    }
+    const base = { contract, readAt, wasmSha256: entry.wasm, liveUntilLedger: entry.liveUntil, eventsFrom };
+    try {
+      const config = await new SimChain(rpc, contract).config();
+      const info2 = {
+        contract,
+        registry: o.registry ?? config.registry,
+        auditorId: o.auditorId ?? config.auditorId,
+        token: o.token ?? "",
+        ...o.deployedLedger !== void 0 ? { deployedLedger: o.deployedLedger } : {},
+        ...o.guardianLabels ? { guardianLabels: o.guardianLabels } : {},
+        ...o.labels ? { labels: o.labels } : {},
+        ...o.documents ? { documents: o.documents } : {}
+      };
+      const reader = new FetchReader(rpc, info2, { events }, o.transfers ?? null);
+      const snapshot = await collect(reader, info2, { readTxs: false });
+      snapshot.gaps.push(...gaps);
+      let boundTo;
+      if (config.mode === "Bound") {
+        try {
+          const v = await simulateRead(rpc, info2.registry, "get_auditor", [u32(info2.auditorId)]);
+          boundTo = typeof v === "string" ? v : null;
+        } catch (err) {
+          if (!(err instanceof ContractFailure || err instanceof HostFailure)) throw err;
+          boundTo = null;
+        }
+      }
+      return { ...base, readAt: { ledger: snapshot.ledger, ledgerTime: snapshot.ledgerTime, iso: snapshot.takenAt }, format: "current", mode: config.mode, ...boundTo !== void 0 ? { boundTo } : {}, snapshot, gaps: [] };
+    } catch (err) {
+      if (err instanceof RpcError) throw err;
+      gaps.push(`the reads of this build have older shapes than the verifier's (${err instanceof Error ? err.message : String(err)}): the page shows its trail and the fields it can pick`);
+    }
+    const older = await readOlder(rpc, contract);
+    const mode = events.some((e) => e.name.startsWith("pop_")) ? "Bound" : "V080";
+    return { ...base, format: "older", mode, older, events, gaps };
+  }
+  async function readInstances(rpc, items, fromLedger, concurrency = 2) {
+    const scan = await scanEvents(rpc, items.map((i) => i.contract), fromLedger);
+    const records = await pool(
+      items.map((i) => () => readInstance(rpc, i.contract, { ...i.options, scan })),
+      concurrency
+    );
+    return { records, scan };
+  }
+
+  // packages/chain/src/network.ts
+  var TESTNET = {
+    name: "testnet",
+    passphrase: "Test SDF Network ; September 2015",
+    rpcUrl: "https://soroban-testnet.stellar.org",
+    horizonUrl: "https://horizon-testnet.stellar.org",
+    friendbotUrl: "https://friendbot.stellar.org"
+  };
+
+  // packages/tools/src/checks.ts
+  var ok = (text, tx2) => ({ verdict: "ok", text, ...tx2 ? { tx: tx2 } : {} });
+  var fail = (text, tx2) => ({ verdict: "fail", text, ...tx2 ? { tx: tx2 } : {} });
+  var warn = (text, tx2) => ({ verdict: "warn", text, ...tx2 ? { tx: tx2 } : {} });
+  var info = (text, tx2) => ({ verdict: "info", text, ...tx2 ? { tx: tx2 } : {} });
+  var short = (h2) => h2.length > 16 ? `${h2.slice(0, 8)}...${h2.slice(-6)}` : h2;
+  var eventName = (s, e) => {
+    const t = s.transfers.find((x) => eventKey(x.event) === eventKey(e));
+    return t?.label ?? `event ${short(e.txHash)}#${e.eventIndex}`;
+  };
+  var isoTime = (t) => new Date(t * 1e3).toISOString().replace(".000Z", "Z");
+  var instanceBytes = (s) => instanceCtx(networkId(TESTNET.passphrase), s.contract);
+  function publicDealings(s, epoch) {
+    const d2 = s.dkg.find((x) => x.epoch === epoch);
+    if (!d2) return null;
+    const out = d2.disqualified ?? [];
+    const qual = [1, 2, 3].filter((j) => !out.includes(j));
+    const used = d2.dealings.filter((x) => qual.includes(x.dealer));
+    if (qual.length < 2 || used.length !== qual.length) return null;
+    return used.map((x) => ({ dealer: x.dealer, commitments: [pointFromBytes(unhex(x.a0)), pointFromBytes(unhex(x.a1))], pok: proofFromBytes(unhex(x.pok)) }));
+  }
+  function verificationKeyOf(s, epoch, index) {
+    const d2 = publicDealings(s, epoch);
+    return d2 ? verificationKey(index, d2) : null;
+  }
+  function setupChecks(s, pinned) {
+    const out = [];
+    const addrs = new Set(s.guardians.map((g) => g.address));
+    out.push(
+      s.guardians.length === 3 && addrs.size === 3 ? ok(`3 distinct guardians: ${s.guardians.map((g) => `${g.index} ${short(g.address)}${g.label ? ` (${g.label})` : ""}`).join(", ")}`) : fail(`expected 3 distinct guardians, found ${s.guardians.length}`)
+    );
+    for (const g of s.guardians.filter((x) => x.suspended)) out.push(warn(`guardian ${g.index} is suspended (violation in warrant ${g.suspendedIn ?? "?"})`));
+    if (pinned) {
+      const w = s.wasmSha256;
+      out.push(
+        w === void 0 ? fail("the wasm the instance runs could not be read") : pinned.includes(w) ? ok(`the instance runs wasm ${short(w)}, a pinned build of deployments/warrant-wasm.json (built from a commit of this repository)`) : fail(`the instance runs wasm ${short(w)}, which is not a pinned build of deployments/warrant-wasm.json: its code is not this repository's`)
+      );
+    }
+    const gk = s.groupKey;
+    if (!gk) {
+      const cur = s.dkg.find((d2) => d2.epoch === s.epoch);
+      out.push(fail(`no group key yet: DKG epoch ${s.epoch} is ${cur?.phase ?? "unknown"} (round 1 [${cur?.posted.join(",") ?? ""}], round 2 [${cur?.shared.join(",") ?? ""}], confirmed [${cur?.confirmed.join(",") ?? ""}])`));
+      return out;
+    }
+    const epoch = s.dkg.find((d2) => d2.epoch === gk.epoch);
+    out.push(epoch?.phase === "Confirmed" ? ok(`DKG epoch ${gk.epoch} confirmed by guardians [${epoch.confirmed.join(",")}]`) : fail(`DKG epoch ${gk.epoch} is not confirmed`));
+    for (const d2 of s.dkg.filter((x) => x.phase === "Failed")) out.push(info(`DKG epoch ${d2.epoch} failed (complaints ${d2.complaints.map((c) => `${c.by} against ${c.against}`).join(", ")}) and was restarted`));
+    const dealings = publicDealings(s, gk.epoch);
+    if (!dealings) {
+      out.push(fail(`the dealings of epoch ${gk.epoch} (every dealer not disqualified) are not all readable`));
+      return out;
+    }
+    const params = { n: 3, t: 2, ctx: dkgCtx(instanceBytes(s), gk.epoch) };
+    for (const d2 of dealings) {
+      const tx2 = s.events.find((e) => e.name === "dkg_round1" && e.topics[0] === gk.epoch && e.topics[1] === d2.dealer)?.txHash;
+      out.push(
+        verifyDealing(d2, params) ? ok(`dealer ${d2.dealer}: proof of knowledge of a_${d2.dealer}0 verifies here (the contract also checked it in post_dkg)`, tx2) : fail(`dealer ${d2.dealer}: proof of knowledge does NOT verify`, tx2)
+      );
+    }
+    for (const j of epoch?.disqualified ?? []) out.push(info(`dealer ${j} left the key of epoch ${gk.epoch} (a complaint decided against it, or silent past the DKG deadline): K and every K_i are sums over the other dealers`));
+    const K = groupKey(dealings);
+    const Khex = HexBuffer.from(pointToBytes(K)).toString("hex");
+    const sum = dealings.map((d2) => `A_${d2.dealer}0`).join(" + ");
+    out.push(Khex === gk.key ? ok(`group key K = ${sum} = ${short(gk.key)}, equal to the contract's group_key()`) : fail(`sum of A_j0 ${short(Khex)} differs from the contract's group key ${short(gk.key)}`));
+    for (let i = 1; i <= 3; i += 1) {
+      const Ki = HexBuffer.from(pointToBytes(verificationKey(i, dealings))).toString("hex");
+      out.push(Ki === gk.verification[i - 1] ? ok(`K_${i} recomputed from the commitments equals the contract's`) : fail(`K_${i} differs from the contract's`));
+    }
+    const keyTx = s.events.filter((e) => e.name === "key_set").pop()?.txHash;
+    if (s.registryKey === null) out.push(fail(`registry ${short(s.registry)} has no key for auditor id ${s.auditorId}`));
+    else if (s.registryKey === gk.key) out.push(ok(`registry get_key(${s.auditorId}) == K: every new transfer under auditor id ${s.auditorId} is encrypted to the quorum`, keyTx));
+    else out.push(fail(`registry get_key(${s.auditorId}) = ${short(s.registryKey)} is NOT the group key: the registry's manager rotated it after the DKG (drift)`, keyTx));
+    out.push(info("Nobody ever held the whole key: not provable from outside. The protocol never needs the key, but public data cannot show it was never assembled."));
+    return out;
+  }
+  function computeState(w, profile, now) {
+    if (w.decision === "Rejected") return "Rejected";
+    if (w.decision === "Pending") return now > w.expiresAt ? "Expired" : "Open";
+    const unpublished = w.delivered.filter((g) => !w.published.includes(g));
+    if (w.revealedAt !== null) return w.delivered.length > 0 && unpublished.length === 0 ? "Published" : "Revealed";
+    if (profile.publicTrail && now > w.noticeAt + profile.grace) return "Late";
+    return w.delivered.length >= 2 ? "Delivered" : "Approved";
+  }
+  function classifyItem(scope, it) {
+    const s = scope.find((x) => eventKey(x.event) === eventKey(it.event));
+    if (!s) return "OutOfScope";
+    return s.rE === it.rE ? "in-scope" : "WrongPoint";
+  }
+  function eventTx(s, name, id, extra) {
+    return s.events.find((e) => e.name === name && e.topics[0] === id && (!extra || extra(e.data ?? {})))?.txHash;
+  }
+  function transferOf(s, e) {
+    return s.transfers.find((t) => eventKey(t.event) === eventKey(e));
+  }
+  function pointOwner(s, rE) {
+    return s.transfers.find((t) => t.transfer.rE === rE);
+  }
+  function warrantChecks(s, id) {
+    const wj = s.warrants.find((x) => x.id === id);
+    if (!wj) return [fail(`warrant ${id} does not exist in ${short(s.contract)} (there are ${s.warrants.length})`)];
+    const w = wj.warrant;
+    const out = [];
+    const auth = s.authorities.find((a) => a.address === w.authority);
+    out.push(info(`warrant ${id}: authority ${auth?.label ?? short(w.authority)}, legal basis sha256 ${short(w.legalBasisHash)}, opened ${isoTime(w.openedAt)}, expires ${isoTime(w.expiresAt)}, notice ${isoTime(w.noticeAt)}`, eventTx(s, "warrant_opened", id)));
+    out.push(auth ? ok(`authority registered with a proof of possession of its key ${short(auth.key)} (checked on chain at registration), state ${auth.state}`) : fail("the warrant's authority is not registered"));
+    const st = computeState(w, s.profile, s.ledgerTime);
+    const near = [-15, 15].some((d2) => computeState(w, s.profile, s.ledgerTime + d2) === wj.status.state);
+    out.push(st === wj.status.state ? ok(`state ${st}, recomputed from the record and the ledger clock`) : near ? info(`state ${wj.status.state} (a ledger boundary: recomputed ${st} at the snapshot time)`) : fail(`contract says ${wj.status.state}, recomputed ${st}`));
+    const votesOk = w.approvals.every((g) => !w.rejections.includes(g));
+    const counted = (votes) => votes.filter((g) => !s.guardians.find((x) => x.index === g)?.suspended).length;
+    const decided = w.decision === "Approved" ? w.approvals.length >= 2 : w.decision === "Rejected" ? w.rejections.length >= 2 : counted(w.approvals) < 2 && counted(w.rejections) < 2;
+    out.push(
+      votesOk && decided ? ok(`votes: approvals [${w.approvals.join(",")}], rejections [${w.rejections.join(",")}], decision ${w.decision} (2 of 3 needed)`, eventTx(s, "warrant_approved", id) ?? eventTx(s, "warrant_rejected", id)) : fail(`votes inconsistent with the decision ${w.decision}: approvals [${w.approvals.join(",")}], rejections [${w.rejections.join(",")}]`)
+    );
+    for (const d2 of wj.deliveries) {
+      const okD = w.approvals.includes(d2.guardian) && d2.deliveredAt <= w.expiresAt;
+      const tx2 = eventTx(s, "delivery_committed", id, (x) => Number(x.guardian) === d2.guardian);
+      out.push(okD ? ok(`guardian ${d2.guardian} delivered (it approved; before expiry): commitment ${short(d2.bundleHash)}, envelope ${unhex(d2.envelope).length} bytes`, tx2) : fail(`guardian ${d2.guardian} delivered without approving or after expiry`, tx2));
+    }
+    if (w.delivered.length !== wj.deliveries.length) out.push(fail(`delivered [${w.delivered.join(",")}] but ${wj.deliveries.length} delivery records readable`));
+    for (const e of wj.extensions) {
+      const inLimit = e.newNoticeAt <= w.originalNoticeAt + s.profile.maxExtension && (w.sunsetAt === null || e.newNoticeAt <= w.sunsetAt);
+      out.push(inLimit ? ok(`notice extended from ${isoTime(e.previousNoticeAt)} to ${isoTime(e.newNoticeAt)} under order ${short(e.orderHash)}, approved by [${e.approvers.join(",")}], within the profile`) : fail(`extension to ${isoTime(e.newNoticeAt)} is beyond the profile's limit`));
+    }
+    if (w.decision !== "Approved") return out;
+    if (!s.profile.publicTrail) {
+      out.push(info("profile without public trail: nothing is revealed on chain"));
+      return out;
+    }
+    if (!wj.scope) {
+      if (s.ledgerTime < w.noticeAt) out.push(info(`scope and bundles sealed until the notice date ${isoTime(w.noticeAt)}`));
+      else if (st === "Late") {
+        const unpublished = w.delivered.filter((g) => !w.published.includes(g));
+        out.push(warn(`LATE: notice was ${isoTime(w.noticeAt)} (grace ${s.profile.grace} s); scope not revealed; unpublished deliveries of guardians ${unpublished.join(" and ")}`));
+      } else out.push(info(`notice date passed at ${isoTime(w.noticeAt)}; within the grace period`));
+      if (w.lateFlaggedAt !== null) out.push(info(`LATE recorded on chain at ${isoTime(w.lateFlaggedAt)}`, eventTx(s, "warrant_late", id)));
+      return out;
+    }
+    const scope = wj.scope;
+    const sh = HexBuffer.from(scopeHash(scope.items.map(scopeItemOf), unhex(scope.salt))).toString("hex");
+    out.push(sh === w.scopeHash ? ok(`revealed scope (${scope.items.length} event(s)) hashes to the scope_hash committed when the warrant was opened`, eventTx(s, "scope_revealed", id)) : fail("revealed scope does NOT match scope_hash"));
+    out.push(scope.revealedAt >= w.noticeAt ? ok(`revealed at ${isoTime(scope.revealedAt)}, not before the notice date`) : fail("revealed before the notice date"));
+    if (w.lateFlaggedAt !== null) out.push(info(`it had been flagged LATE on chain at ${isoTime(w.lateFlaggedAt)}`, eventTx(s, "warrant_late", id)));
+    for (const it of scope.items) {
+      const t = transferOf(s, it.event);
+      if (!t) out.push(info(`${eventName(s, it.event)}: transfer not in this snapshot (older than the RPC window?), R_e not checkable here`));
+      else out.push(t.transfer.rE === it.rE ? ok(`${eventName(s, it.event)}: the scope's R_e is the transfer's R_e on chain`) : fail(`${eventName(s, it.event)}: the scope's R_e is NOT the transfer's on chain (a false scope)`));
+    }
+    const A = auth ? pointFromBytes(unhex(auth.key)) : null;
+    const recomputed = [];
+    const proofs = /* @__PURE__ */ new Map();
+    const badOnChain = new Set(wj.violations.filter((v) => v.kind === "BadProof").map((v) => `${v.guardian}/${v.slot}`));
+    const inst = instanceBytes(s);
+    for (const d2 of wj.deliveries) {
+      const pub = wj.published.find((p) => p.guardian === d2.guardian);
+      if (!pub) {
+        out.push(st === "Revealed" ? warn(`guardian ${d2.guardian}: bundle not published yet`) : info(`guardian ${d2.guardian}: bundle not published`));
+        continue;
+      }
+      const bh = HexBuffer.from(bundleHash(id, d2.guardian, pub.items.map(deliveryItemOf))).toString("hex");
+      out.push(bh === d2.bundleHash ? ok(`guardian ${d2.guardian}: published bundle (${pub.items.length} item(s)) matches the commitment made at delivery`, eventTx(s, "delivery_published", id, (x) => Number(x.guardian) === d2.guardian)) : fail(`guardian ${d2.guardian}: published bundle does NOT match its commitment`));
+      const Ki = verificationKeyOf(s, w.epoch, d2.guardian);
+      pub.items.forEach((it, slot) => {
+        const cls = classifyItem(scope.items, it);
+        if (cls !== "in-scope") recomputed.push({ guardian: d2.guardian, kind: cls, event: eventKey(it.event), slot });
+        const item = deliveryItemOf(it);
+        const proofOk = Ki !== null && A !== null && verifyDelivery({ index: d2.guardian, U: pointFromBytes(item.u), V: pointFromBytes(item.v), proof: deliveryProofFromBytes(item.proof) }, Ki, pointFromBytes(item.rE), A, deliveryCtx(inst, id, item.event, item.rE));
+        proofs.set(`${d2.guardian}/${slot}`, proofOk);
+        const label = eventName(s, it.event);
+        if (cls === "in-scope") {
+          const recorded = badOnChain.has(`${d2.guardian}/${slot}`);
+          out.push(proofOk ? ok(`guardian ${d2.guardian}, slot ${slot}: ${label}, in scope, correct point, delivery proof verifies against K_${d2.guardian}, R_e and the authority's key`) : warn(`VIOLATION guardian ${d2.guardian}, slot ${slot}: ${label}: delivery proof does NOT verify (BadProof${recorded ? ", recorded by the contract" : ": the authority's opening fails for it; a contract with challenge_item records it when anyone asks"})`));
+        } else if (cls === "WrongPoint") {
+          const owner = pointOwner(s, it.rE);
+          out.push(warn(`VIOLATION guardian ${d2.guardian}, slot ${slot}: labelled ${label} but carries ${owner ? `the R_e of ${owner.label ?? eventName(s, owner.event)}` : "another event's R_e"}: WrongPoint${proofOk ? " (its proof verifies for the point it carries: a real share of another event, smuggled out)" : ""}`));
+        } else {
+          out.push(warn(`VIOLATION guardian ${d2.guardian}, slot ${slot}: ${label} is not in the scope: OutOfScope${proofOk ? " (a real share of an event outside the warrant)" : ""}`));
+        }
+      });
+    }
+    const all = wj.violations.map((v) => ({ guardian: v.guardian, kind: v.kind, event: eventKey(v.event), slot: v.slot }));
+    const onChain = all.filter((v) => v.kind !== "BadProof");
+    const key = (v) => `${v.guardian}/${v.kind}/${v.event}/${v.slot}`;
+    const falseBad = all.filter((v) => v.kind === "BadProof" && proofs.get(`${v.guardian}/${v.slot}`) !== false);
+    const same = recomputed.length === onChain.length && recomputed.map(key).sort().join() === onChain.map(key).sort().join() && falseBad.length === 0;
+    const summary = all.length === 0 ? "none" : all.map((v) => `${v.kind} by guardian ${v.guardian}`).join(", ");
+    if (same) out.push(ok(`violations recomputed here equal the contract's: ${summary}`, eventTx(s, "scope_violation", id)));
+    else if (falseBad.length > 0) out.push(fail(`the contract records BadProof for ${falseBad.map((v) => `guardian ${v.guardian}, slot ${v.slot}`).join("; ")}, but that proof verifies here (or the item is not published)`));
+    else out.push(fail(`violations differ: recomputed ${recomputed.map(key).join(" ")}, contract ${onChain.map(key).join(" ")}`));
+    for (const g of new Set(all.map((v) => v.guardian))) {
+      const gi = s.guardians.find((x) => x.index === g);
+      out.push(gi?.suspended ? ok(`guardian ${g} is suspended on chain (suspended in warrant ${gi.suspendedIn})`) : fail(`guardian ${g} has a violation but is not suspended`));
+    }
+    if (st === "Published") out.push(ok(`trail published: scope revealed and every delivered bundle published`));
+    return out;
+  }
+
+  // site/src/recheck.ts
+  function recheck(s, pinned) {
+    const t0 = Date.now();
+    const lines = [...setupChecks(s, pinned && pinned.length > 0 ? pinned : void 0), ...s.warrants.flatMap((w) => warrantChecks(s, w.id))];
+    const count = (v) => lines.filter((l) => l.verdict === v).length;
+    return { lines, ok: count("ok"), warn: count("warn"), fail: count("fail"), info: count("info"), ms: Date.now() - t0 };
+  }
+
+  // site/src/runs.ts
+  var REPO_URL = "https://github.com/otavioturatti/warrant";
+  var doc2 = (path, anchor = "") => `${REPO_URL}/blob/main/${path}${anchor ? `#${anchor}` : ""}`;
+  var ONE_COMPUTER = "Three guardian accounts on one computer";
+  var RUNS = [
+    {
+      contract: "CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW",
+      name: "Full demo",
+      title: "The recorded npm run demo -- --full",
+      summary: "One warrant for one real confidential transfer. Guardians 1 and 2 approve and deliver; guardian 2 slips in a partial of another transfer on purpose. The notice date moves under a new order two guardians approve, nobody publishes in time and anyone records LATE; at publication the contract records guardian 2's WrongPoint violation and suspends it, then checks one published proof on request.",
+      date: "2026-12-16",
+      guardians: `${ONE_COMPUTER}, three separate guardian processes`,
+      evidence: [
+        { label: "docs/EVIDENCE.md, section 5", href: doc2("docs/EVIDENCE.md", "5-dec-16-the-recorded-npm-run-demo------full-on-the-current-build") },
+        { label: "fixtures/demo", href: doc2("fixtures/demo/README.md") }
+      ],
+      labels: { GCLQL24F55WG2AUXJEAYY76EQ5DLZTK2OUTHK367DTJL43C66AUOPVBZ: "Example Court (testnet fiction)" },
+      transferLabels: {
+        "4d5e71ebb2819512c9d5db99eb5d90dff255334e7c356e0862b964fd5fc1b053#0": "transfer 1 (Alice to Bob, 25 XLM)",
+        "ba4a02b1a94bfdbd40393e2adf0ee568f7f81774760a8d20b152c4e40a190174#0": "transfer 2 (Alice to Bob, 17.5 XLM)",
+        "bb90b5742e6f978eb7eda44523e665fb37b0021eb27f26116a265721db599a7c#0": "transfer 3 (Carol, institutional, to Bob, 9.9 XLM)"
+      },
+      documents: {
+        "23737ec6b67edbcd2235dc4f7ee955d4745a56dec87e5504e52545ff1d67d25f": "Example Court (testnet fiction), order 0001/2026: disclose the amount of transfer 1 between Alice and Bob. Demo only, not a real order."
+      },
+      recordedTxs: [
+        { hash: "fe30b87cd29fdf90ff6d058118e04010778ae32cf741010515c6834b4a2b8b54", what: "The issuer deploys the Warrant contract (no admin; three guardians, two needed)" },
+        { hash: "62ecb027a7175e8a57cbec55cea8656d6750151cc6c5e198bd90673c5e0d054c", what: "The issuer grants the contract the registry's manager role, its only signature" }
+      ]
+    },
+    {
+      contract: "CAX2FGFYRCEFF7M3OW6QZA3UMWXVTHPDMHXKURM6SQXKXMZ2EOFXIBMT",
+      name: "Proof of possession",
+      title: "npm run demo:pop on the registry of the #983 fix",
+      summary: "The registry binds auditor id 0 to this contract. In the threshold proof of possession guardian 2 sends a wrong partial on purpose and is blamed; guardians 1 and 3 finish and the registry accepts the key. The registry's manager then fails to rotate the key on its own. One warrant follows, with a synthetic scope.",
+      date: "2026-12-16",
+      guardians: `${ONE_COMPUTER}, driven by one script`,
+      evidence: [
+        { label: "docs/EVIDENCE.md, section 4", href: doc2("docs/EVIDENCE.md", "4-dec-16-the-current-build-with-the-983-registry-npm-run-demopop") },
+        { label: "contracts/warrant/evidence/testnet-pop.json", href: doc2("contracts/warrant/evidence/testnet-pop.json") }
+      ],
+      recordedTxs: [
+        { hash: "cdf4b2971027c5da0961de7c5ebd2c6da96f103df40b5502bc1559a9cb35f022", what: "The issuer deploys the Warrant contract in Bound mode" },
+        { hash: "d1b3f9c726c888ef5fb112278a5b73060db815dc16d52a391894eb474eca5d0c", what: "The registry's manager binds auditor id 0 to the contract (bind_auditor)" },
+        { hash: "f13099c0a51324b7d28ae2eca0493d876cc12ca1232e2ebf9147be6de4d57b73", what: "The registry's manager tries rotate_key on id 0 with a key of its own: fails on chain" }
+      ]
+    },
+    {
+      contract: "CBFDC27WDCVCTC62QDWIEKT4CNKBZ7YF6VGW2LWWLS3GPYPQVWJXVACW",
+      name: "Guardian processes",
+      title: "The proof of possession inside the guardian command",
+      summary: "Three guardian processes, each with its own state folder, run the key ceremony and the threshold proof of possession with the commands of the guardian guides; the key is in the registry 101 s after the start. No warrant.",
+      date: "2026-12-16",
+      guardians: `${ONE_COMPUTER}, three separate guardian processes`,
+      evidence: [
+        { label: "docs/EVIDENCE.md, section 6", href: doc2("docs/EVIDENCE.md", "6-dec-16-the-proof-of-possession-inside-the-guardian-command") },
+        { label: "contracts/warrant/evidence/testnet-pop-guardians.json", href: doc2("contracts/warrant/evidence/testnet-pop-guardians.json") }
+      ],
+      recordedTxs: [
+        { hash: "73dab67e74aace2ca9c9aaf15354cc681b79fc56b5ce0a740d31ab235ccc37cf", what: "npm run operator -- deploy --mode bound deploys the contract" },
+        { hash: "42d1e8e1e26b17500aa1c34459e9706f81cd7f7b948ac94c86b0abcc1f03129e", what: "The registry binds auditor id 0 to the contract (bind_auditor)" }
+      ]
+    },
+    {
+      contract: "CAUKTL2VEDPLQUAEFMOFKVTV54PRS2MGT2ZGYSODKMS53EVHFE5NUZ3I",
+      name: "Silent guardian",
+      title: "A guardian goes silent during the proof of possession",
+      summary: "Guardian 2's process commits and is killed. An hour later pop_restart blames it (pop_silent) and guardians 1 and 3 finish. A short-lived instance: its records were set to live about a day on the ledger, so later reads of its state come from this archive. No warrant.",
+      date: "2026-12-16",
+      guardians: `${ONE_COMPUTER}, the proof of possession as separate guardian processes`,
+      evidence: [
+        { label: "docs/EVIDENCE.md, section 7", href: doc2("docs/EVIDENCE.md", "7-dec-16-a-guardian-goes-silent-during-the-proof-of-possession") },
+        { label: "contracts/warrant/evidence/testnet-pop-silent.json", href: doc2("contracts/warrant/evidence/testnet-pop-silent.json") }
+      ],
+      recordedTxs: [{ hash: "974f8a729b436da37c6c04a756c18ff67917e5fb878bb4df66f1a98690602b71", what: "The operator deploys the short-lived contract in Bound mode" }]
+    },
+    {
+      contract: "CCZYXO4H2QNSSOHCOZ3PMCNP7HUJ7QAJMSE5PNGSZSFZGNJVCAINVVJC",
+      name: "Phase 2 build",
+      title: "The warrant-phase2 build: the paths the first runs had not reached",
+      summary: "A complaint in the key ceremony, a key written later with finalize_key, a notice date moved by two guardians, an OutOfScope violation at publication, a BadProof violation found by challenge_item, a warrant rejected by two guardians and a LATE flag. The scoped transfers were synthetic.",
+      date: "2026-12-16",
+      guardians: `${ONE_COMPUTER}, the real guardian, authority and operator commands`,
+      evidence: [
+        { label: "docs/EVIDENCE.md, section 3", href: doc2("docs/EVIDENCE.md", "3-dec-16-the-warrant-phase2-build") },
+        { label: "contracts/warrant/evidence/testnet-phase2.json", href: doc2("contracts/warrant/evidence/testnet-phase2.json") }
+      ],
+      recordedTxs: [
+        { hash: "08f3027483f099e4038f9dda607bb3ee05ce177069d541a95d6e121e7fb01df7", what: "The operator deploys the contract" },
+        { hash: "8464ee82a9139a54c34e0b97cf9bbb72191ee15f8eab198a3a32eb8c1488fb22", what: "The registry admin grants the contract the manager role, after the key ceremony" }
+      ]
+    },
+    {
+      contract: "CA5DGMUEXROFKU52SPAPXDVHXDPEBXM6EJW27MWNCZGIHNLB6P5WNFFN",
+      name: "Guardian command",
+      title: "The guardian command, three processes",
+      summary: "Each guardian is a separate process with its own state folder. Warrant 1 is approved, delivered and published at its notice date; warrant 2 is published only after anyone flagged it LATE; warrant 3 is rejected by two guardians; warrant 4 expires with one approval; for warrant 5 two guardians approve in the command's interactive mode, in Portuguese, and the trail is published.",
+      date: "2026-12-15",
+      guardians: `${ONE_COMPUTER}, three separate guardian processes`,
+      evidence: [
+        { label: "docs/EVIDENCE.md, section 2", href: doc2("docs/EVIDENCE.md", "2-dec-15-the-guardian-command-three-processes") },
+        { label: "gate/deployments/testnet-guardian-e2e.json", href: doc2("gate/deployments/testnet-guardian-e2e.json") }
+      ],
+      recordedTxs: [{ hash: "361d050fdbef53f78af0095913c58dfdbca9c636dcf4979a98a94c7c61faa24d", what: "npm run operator -- deploy, from three guardian cards" }]
+    },
+    {
+      contract: "CAN3VAOH5HXDZZVJRDNJLRWC3G6THOFPAULBQTFYJYUKEGF75KP36TLF",
+      name: "Gate cycle",
+      title: "The gate run on the OpenZeppelin contracts",
+      summary: "The first full cycle: a key ceremony with every proof of knowledge checked on chain, a warrant opened, delivered and published, a second warrant flagged LATE, and guardian 2's WrongPoint violation recorded at publication.",
+      date: "2026-12-15",
+      guardians: `${ONE_COMPUTER}, driven by one script`,
+      evidence: [
+        { label: "docs/EVIDENCE.md, section 1", href: doc2("docs/EVIDENCE.md", "1-dec-15-the-gate-runs-on-the-openzeppelin-contracts") },
+        { label: "gate/deployments/testnet-cycle.json", href: doc2("gate/deployments/testnet-cycle.json") }
+      ],
+      recordedTxs: []
+    }
+  ];
+  var explorerTx2 = (hash2) => `https://stellar.expert/explorer/testnet/tx/${hash2}`;
+  var explorerContract2 = (id) => `https://stellar.expert/explorer/testnet/contract/${id}`;
+  var explorerAccount2 = (id) => `https://stellar.expert/explorer/testnet/account/${id}`;
+  var docLink = doc2;
+
+  // site/src/render.ts
+  var tx = (hash2, label) => hash2 ? h("a", { class: "tx", href: explorerTx2(hash2), rel: "noopener", target: "_blank" }, label ?? `tx ${hash2.slice(0, 8)}`) : null;
+  var account = (address, label) => h("a", { class: "addr", href: explorerAccount2(address), rel: "noopener", target: "_blank", title: address }, label ? `${label} ` : "", h("span", { class: "mono" }, shortHash(address)));
+  var contractLink = (id) => h("a", { class: "addr", href: explorerContract2(id), rel: "noopener", target: "_blank", title: id }, h("span", { class: "mono" }, id));
+  var hash = (value, title) => value ? h("span", { class: "mono hash", title: `${title}: ${value}` }, shortHash(value)) : h("span", { class: "muted" }, "not read");
+  var when = (t) => t === null ? h("span", { class: "muted" }, "not read") : h("time", { class: "mono", datetime: new Date(t * 1e3).toISOString() }, utc(t));
+  var STAMP_TEXT = {
+    Open: "Open",
+    Approved: "Approved",
+    Delivered: "Delivered",
+    Rejected: "Rejected",
+    Expired: "Expired",
+    Late: "Late",
+    Revealed: "Revealed",
+    Published: "Published"
+  };
+  function stamp(text, tone, extra = "") {
+    return h("span", { class: `stamp stamp-${tone}${extra ? ` ${extra}` : ""}` }, text);
+  }
+  function stamps(w) {
+    const out = [stamp(STAMP_TEXT[w.state] ?? w.state, w.state === "Late" ? "warn" : w.state === "Published" || w.state === "Revealed" ? "ok" : "neutral")];
+    if (w.late && w.state !== "Late") out.push(stamp("Was late", "warn"));
+    if (w.violations.length) out.push(stamp(w.violations.length === 1 ? "Violation" : `${w.violations.length} violations`, "bad"));
+    return out;
+  }
+  var SOURCE_TEXT = { archive: "archive only", live: "new, live", both: "archive and live agree" };
+  function marked(e) {
+    if (!e.live) return /* @__PURE__ */ new Map();
+    return new Map([...e.sources].filter(([, s]) => s !== "both"));
+  }
+  function sourceTag(s) {
+    if (!s) return null;
+    return h("span", { class: `src src-${s}`, title: s === "archive" ? "Read from the archive in the repository; older than what the RPC still serves, or the page is offline" : s === "live" ? "Read live from the testnet; newer than the archive" : "In the archive and on the live testnet, identical" }, SOURCE_TEXT[s]);
+  }
+  function custody(steps, sources) {
+    return h(
+      "ol",
+      { class: "custody" },
+      steps.map(
+        (s) => h(
+          "li",
+          { class: `step step-${s.tone}` },
+          h("time", { class: "mono step-time", datetime: s.at }, s.at.replace("T", " ").replace(/Z$/, " UTC")),
+          h("span", { class: "step-text" }, s.text),
+          h("span", { class: "step-links" }, tx(s.txHash), sourceTag(sources.get(s.key)))
+        )
+      )
+    );
+  }
+  function renderSources(archive, live) {
+    const arch = archive ? h("p", null, h("strong", null, "Archive: "), `read from the testnet on ${archive.takenAt.replace("T", " ").replace(/\.\d+Z$|Z$/, " UTC")} at ledger ${archive.ledger}, kept in the repository as `, h("span", { class: "mono" }, "site/data/archive.js"), ". The public RPC keeps events for about 7 days; the archive keeps them after that.") : h("p", null, h("strong", null, "Archive: "), "not found next to this page (site/data/archive.js). Only the live testnet can be shown.");
+    let liveLine;
+    switch (live.state) {
+      case "off":
+        liveLine = h("p", null, h("strong", null, "Live: "), live.reason);
+        break;
+      case "reading":
+        liveLine = h("p", { "aria-live": "polite" }, h("strong", null, "Live: "), `reading the testnet from your browser (${live.detail})...`);
+        break;
+      case "done":
+        liveLine = h("p", { "aria-live": "polite" }, h("strong", null, "Live: "), `read from the testnet RPC by your browser at ledger ${live.ledger} (${live.at.replace("T", " ").replace(/\.\d+Z$|Z$/, " UTC")}). Each case file says whether the archive and the chain agree.`);
+        break;
+      case "failed":
+        liveLine = h("p", { "aria-live": "polite" }, h("strong", null, "Live: "), `the testnet could not be read (${live.error}). Showing the archive only.`);
+        break;
+    }
+    return h("div", { class: "sources-inner" }, arch, liveLine);
+  }
+  function renderSummary(entries, referenceDeployed) {
+    const demos = entries.filter((e) => e.role === "demo");
+    const ws = entries.flatMap((e) => e.view.warrants);
+    const violations = ws.reduce((a, w) => a + w.violations.length, 0);
+    const late = ws.filter((w) => w.late).length;
+    const rejected = ws.filter((w) => w.state === "Rejected").length;
+    const parts = [
+      `${demos.length} demonstration instance${demos.length === 1 ? "" : "s"} on the testnet`,
+      `${ws.length} warrant${ws.length === 1 ? "" : "s"}`,
+      `${violations} guardian violation${violations === 1 ? "" : "s"} caught and recorded by the contract`,
+      `${late} LATE flag${late === 1 ? "" : "s"}`,
+      `${rejected} warrant${rejected === 1 ? "" : "s"} refused by two guardians`
+    ];
+    return h(
+      "p",
+      { class: "summary" },
+      `On this register: ${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}. `,
+      referenceDeployed ? "The reference instance, named in reference/testnet.json, is listed first." : "The reference instance is not deployed yet: reference/testnet.json names no contract."
+    );
+  }
+  function renderReference(entry) {
+    if (entry) {
+      return h(
+        "div",
+        { class: "reference-inner" },
+        h("p", null, "The instance named in reference/testnet.json, the one meant for guardians who are different people, each on their own computer. Its case file comes first below."),
+        h("p", null, h("a", { href: `#case-${entry.contract}` }, "Open the reference case file"))
+      );
+    }
+    return h(
+      "div",
+      { class: "reference-inner" },
+      h("div", { class: "ref-head" }, stamp("Not yet in service", "neutral", "stamp-big"), h("h3", null, "No contract named yet")),
+      h(
+        "p",
+        null,
+        "The reference instance is the one meant for three guardians who are different people, each on their own computer. Until it is deployed, ",
+        h("span", { class: "mono" }, "reference/testnet.json"),
+        " names no contract, and every case file on this page is a demonstration whose three guardians were accounts on one computer."
+      ),
+      h(
+        "ol",
+        { class: "seats", "aria-label": "Guardian seats" },
+        [1, 2, 3].map((i) => h("li", { class: `seat copy-${i}` }, h("span", { class: "seat-name" }, `Guardian ${i}`), h("span", { class: "seat-state" }, "seat open")))
+      ),
+      h("p", { class: "muted" }, "When the file names a contract, ", h("span", { class: "mono" }, "npm run site:snapshot"), " adds the instance to the archive and this page lists it first; a copy of the page served over the web also reads the file and the instance live.")
+    );
+  }
+  var VOTE_TEXT = { approved: "approved", rejected: "rejected" };
+  var cell = (label, cls, ...content) => h("td", { "data-label": label, class: cls }, h("div", { class: "cell" }, ...content));
+  function renderDocket(entries) {
+    const rows = [];
+    for (const e of entries) {
+      for (const w of [...e.view.warrants].reverse()) {
+        rows.push(
+          h(
+            "tr",
+            { class: `docket-row tone-${w.tone}`, style: `--row: ${rows.length}` },
+            cell("Case", null, h("a", { href: `#w-${e.contract}-${w.id}` }, e.run?.name ?? "Reference", " ", h("span", { class: "nowrap" }, `warrant ${w.id}`)), e.role === "demo" ? h("span", { class: "demo-chip" }, "demo") : null),
+            cell("Requested by", null, w.authorityLabel ?? (w.authority ? h("span", { class: "mono" }, shortHash(w.authority)) : "not read")),
+            ...w.guardians.map(
+              (g) => cell(
+                `Guardian ${g.index}`,
+                `g copy-${g.index}`,
+                h("span", { class: `vote vote-${g.vote ?? "none"}` }, g.vote ? VOTE_TEXT[g.vote] : "no vote"),
+                g.delivered || g.published ? h("span", { class: "g-sub" }, [g.delivered ? "delivered" : "", g.published ? "published" : ""].filter(Boolean).join(", ")) : null,
+                g.violations.length ? h("span", { class: "g-viol" }, g.violations.join(", ")) : null
+              )
+            ),
+            cell("Outcome", "outcome", stamps(w)),
+            cell("Opened", "mono nowrap", w.openedAt !== null ? utc(w.openedAt).slice(0, 16) : "not read")
+          )
+        );
+      }
+    }
+    if (rows.length === 0) return h("p", { class: "muted" }, "No warrant has been opened on any listed instance yet.");
+    return h(
+      "table",
+      { class: "docket" },
+      h("caption", { class: "visually-hidden" }, "Every warrant of every instance, newest first within each case file"),
+      h("thead", null, h("tr", null, h("th", { scope: "col" }, "Case"), h("th", { scope: "col" }, "Requested by"), h("th", { scope: "col", class: "copy-1" }, "Guardian 1"), h("th", { scope: "col", class: "copy-2" }, "Guardian 2"), h("th", { scope: "col", class: "copy-3" }, "Guardian 3"), h("th", { scope: "col" }, "Outcome"), h("th", { scope: "col" }, "Opened (UTC)"))),
+      h("tbody", null, rows)
+    );
+  }
+  function field(label, ...value) {
+    return [h("dt", null, label), h("dd", null, ...value)];
+  }
+  function modeText(v) {
+    if (v.mode === "Bound")
+      return [
+        "Bound: the registry of the OpenZeppelin #983 fix binds auditor id ",
+        String(v.auditorId ?? "?"),
+        " to this contract, which sets the key only with a proof of possession. ",
+        v.boundToThis === true ? h("span", { class: "yes" }, "Read on chain: the registry binds the id to this contract.") : v.boundToThis === false ? h("span", { class: "no" }, "Read on chain: the registry binds the id to another address.") : null
+      ];
+    if (v.mode === "V080") return ["V080: the contract is a manager of OpenZeppelin's unmodified v0.8.0 auditor registry and writes the key itself (auditor id ", String(v.auditorId ?? "?"), ")."];
+    return h("span", { class: "muted" }, "not read");
+  }
+  function provenance(e) {
+    const v = e.view;
+    const lines = [];
+    if (e.live && e.archived && e.comparison) {
+      const c = e.comparison;
+      if (c.agreement === "differs") {
+        lines.push(h("p", { class: "agree agree-bad" }, stamp("Differs", "bad"), ` The live chain contradicts the archive on ${c.differences.length} point(s):`), h("ul", { class: "diffs" }, c.differences.map((d2) => h("li", null, d2))));
+      } else {
+        const facts = c.factsCompared ? `${c.factsMatched} of ${c.factsCompared} permanent facts` : "no state (the instance entry cannot be read now)";
+        lines.push(
+          h(
+            "p",
+            { class: "agree agree-ok" },
+            stamp("Archive = chain", "ok"),
+            ` ${facts} and ${c.events.matched} event(s) read the same live as in the archive`,
+            c.events.archiveOnly ? `; ${c.events.archiveOnly} older event(s) are past the RPC's window, so only the archive has them` : "",
+            c.events.newSinceArchive ? `; ${c.events.newSinceArchive} event(s) are newer than the archive` : "",
+            "."
+          )
+        );
+      }
+      if (c.changed.length) lines.push(h("p", { class: "muted" }, "Changed since the archive: ", c.changed.join("; "), "."));
+    } else if (e.live && !e.archived) {
+      lines.push(h("p", null, "Read live only: the archive does not hold this instance yet."));
+    } else if (e.archived) {
+      lines.push(h("p", null, `From the archive (state read at ledger ${e.archived.readAt.ledger}, ${e.archived.readAt.iso.replace("T", " ").replace(/\.\d+Z$|Z$/, " UTC")}).`, e.liveError ? ` Live read failed: ${e.liveError}.` : ""));
+    }
+    if (v.stateFrom) lines.push(h("p", { class: "muted" }, `The instance's entries are no longer live on the ledger; its state is the one read on ${v.stateFrom.slice(0, 10)}. The trail of events and the links stay.`));
+    let check;
+    if (e.recheckRunning) check = h("p", { "aria-live": "polite" }, "Rechecking the proofs in your browser...");
+    else if (e.recheck) {
+      const r = e.recheck;
+      check = h(
+        "details",
+        { class: "recheck" },
+        h(
+          "summary",
+          null,
+          stamp(r.fail ? "Check failed" : "Rechecked here", r.fail ? "bad" : "ok"),
+          ` In your browser, the checks of npm run verify: ${r.ok} ok, ${r.warn} warning(s) (misbehaviour the contract recorded), ${r.fail} failed, in ${r.ms} ms.`,
+          e.recheckTransfersFromArchive ? " The transfers' points come from the archive: the browser does not read the token." : ""
+        ),
+        h(
+          "ul",
+          { class: "check-lines" },
+          r.lines.map((l) => h("li", { class: `check check-${l.verdict}` }, h("span", { class: "verdict" }, l.verdict === "ok" ? "ok" : l.verdict === "warn" ? "warning" : l.verdict === "fail" ? "failed" : "note"), " ", l.text, " ", l.tx && /^[0-9a-f]{64}$/.test(l.tx) ? tx(l.tx) : null))
+        )
+      );
+    } else if (v.format === "older")
+      check = h("p", { class: "muted" }, "The checks of npm run verify read the current contract format, and this build predates it: the page shows its trail and the fields it can read. The run is in docs/EVIDENCE.md.");
+    else check = null;
+    return h("div", { class: "provenance" }, lines, check);
+  }
+  function guardianCopies(v, labels) {
+    return h(
+      "ol",
+      { class: "copies", "aria-label": "Guardians" },
+      v.guardians.map(
+        (g) => h(
+          "li",
+          { class: `copy copy-${g.index}${g.suspended ? " is-suspended" : ""}` },
+          h("span", { class: "copy-name" }, `Guardian ${g.index}`, labels[g.index] || g.label ? h("span", { class: "copy-label" }, ` ${labels[g.index] ?? g.label}`) : null),
+          account(g.address),
+          g.suspended ? stamp(`Suspended in warrant ${g.suspendedIn ?? "?"}`, "bad", "stamp-small") : null,
+          g.popBlamed ? stamp("Blamed in the proof of possession", "warn", "stamp-small") : null,
+          !g.suspended && !g.popBlamed ? h("span", { class: "copy-state" }, "in good standing") : null
+        )
+      )
+    );
+  }
+  function warrantSection(e, w) {
+    const notice = [when(w.noticeAt)];
+    if (w.originalNoticeAt !== null && w.noticeAt !== null && w.originalNoticeAt !== w.noticeAt) notice.push(h("span", { class: "muted" }, ` (first set to ${utc(w.originalNoticeAt)})`));
+    const outcome = [];
+    if (w.state === "Rejected") outcome.push(h("li", null, "Two guardians refused it: nothing was delivered, nothing can be opened."));
+    if (w.openable) outcome.push(h("li", null, "Two guardians delivered their encrypted partials: enough for the authority to open the named transfer. The opening itself happens off chain; the chain records the deliveries."));
+    else if (w.state !== "Rejected") outcome.push(h("li", null, "Fewer than two deliveries: the transfer cannot be opened."));
+    for (const x of w.extensions) outcome.push(h("li", null, `Notice date moved from ${utc(x.from)} to ${utc(x.to)} under a new order, approved by guardians ${x.approvers.join(" and ")}. `, tx(x.txHash)));
+    if (w.late) outcome.push(h("li", { class: "o-warn" }, `LATE${w.late.flaggedAt !== null ? ` recorded on ${utc(w.late.flaggedAt)}` : ""}: the trail was not published by the notice date plus its grace. `, tx(w.late.txHash)));
+    if (w.revealedAt !== null) outcome.push(h("li", null, `Scope revealed on ${utc(w.revealedAt)}${w.scopeItems !== null ? `: ${w.scopeItems} transfer(s)` : ""}, checked by the contract against the hash committed at opening.`));
+    for (const v of w.violations) outcome.push(h("li", { class: "o-bad" }, `${v.kind} by guardian ${v.guardian}, item ${v.slot}: ${v.explanation}. The guardian was suspended. `, tx(v.txHash)));
+    for (const c of w.checks) outcome.push(h("li", { class: c.valid ? "" : "o-bad" }, `Anyone may ask the contract to check a published delivery proof: guardian ${c.guardian}'s item ${c.slot} was ${c.valid ? "valid" : "invalid (BadProof)"}. `, tx(c.txHash)));
+    return h(
+      "section",
+      { class: `warrant tone-${w.tone}`, id: `w-${e.contract}-${w.id}`, "aria-labelledby": `wh-${e.contract}-${w.id}` },
+      h("header", { class: "warrant-head" }, h("h4", { id: `wh-${e.contract}-${w.id}` }, `Warrant ${w.id}`), h("div", { class: "stamps" }, stamps(w))),
+      h(
+        "dl",
+        { class: "fields" },
+        field("Requested by", w.authority ? account(w.authority, w.authorityLabel) : h("span", { class: "muted" }, "not read")),
+        field("Legal basis", hash(w.legalBasisHash, "SHA-256 of the legal basis"), w.legalText ? h("span", { class: "legal-text" }, ` "${w.legalText}"`) : h("span", { class: "muted" }, " (SHA-256; the text stays off chain)")),
+        field("Scope", hash(w.scopeHash, "Scope hash committed at opening"), h("span", { class: "muted" }, " (hash committed at opening; the transfers stay sealed until the notice date)")),
+        field("Opened", when(w.openedAt)),
+        field("Votes and deliveries close", when(w.expiresAt)),
+        field("Notice date", ...notice),
+        w.lateAfter !== null ? field("LATE after", when(w.lateAfter)) : null
+      ),
+      h(
+        "table",
+        { class: "votes" },
+        h("caption", { class: "visually-hidden" }, `What each guardian did on warrant ${w.id}`),
+        h("thead", null, h("tr", null, h("th", { scope: "col" }, "Guardian"), h("th", { scope: "col" }, "Vote"), h("th", { scope: "col" }, "Delivered"), h("th", { scope: "col" }, "Published"), h("th", { scope: "col" }, "Violation"))),
+        h(
+          "tbody",
+          null,
+          w.guardians.map(
+            (g) => h(
+              "tr",
+              { class: `copy-${g.index}` },
+              h("th", { scope: "row" }, `Guardian ${g.index}`),
+              h("td", null, g.vote ?? "no vote"),
+              h("td", null, g.delivered ? "yes" : "no"),
+              h("td", null, g.published ? "yes" : "no"),
+              h("td", { class: g.violations.length ? "no" : "" }, g.violations.length ? g.violations.join(", ") : "none")
+            )
+          )
+        )
+      ),
+      h("ul", { class: "outcome-list" }, outcome),
+      h("details", { class: "custody-box", open: true }, h("summary", null, `Chain of custody: ${w.steps.length} step(s), each with its transaction`), custody(w.steps, marked(e)))
+    );
+  }
+  function renderCase(e, archive) {
+    const v = e.view;
+    const run = e.run;
+    const guardianLabels = {};
+    if (e.role === "reference") {
+      const gs = archive?.reference.file.guardians ?? [];
+      for (const g of gs) if (g.label) guardianLabels[g.index] = g.label;
+    }
+    const liveUntil = v.liveUntilLedger !== null ? `ledger ${v.liveUntilLedger} (around ${new Date((v.readAt.ledgerTime + (v.liveUntilLedger - v.readAt.ledger) * 5) * 1e3).toISOString().slice(0, 10)}), extended by every write` : "not live now";
+    return h(
+      "article",
+      { class: `case case-${e.role}`, id: `case-${e.contract}`, "aria-labelledby": `ch-${e.contract}` },
+      h("div", { class: "case-tab" }, e.role === "reference" ? "Reference instance" : `Demonstration, ${run?.date ?? ""}`),
+      h(
+        "header",
+        { class: "case-head" },
+        h("h3", { id: `ch-${e.contract}` }, run?.title ?? "The reference instance"),
+        e.role === "demo" ? h("p", { class: "demo-banner" }, h("strong", null, "Demonstration. "), `${run?.guardians ?? "Three guardian accounts on one computer"}. It shows the protocol at work, not three independent operators.`) : h("p", { class: "ref-banner" }, h("strong", null, "Reference instance. "), "Named in reference/testnet.json; meant for guardians who are different people, each on their own computer."),
+        run ? h("p", { class: "case-summary" }, run.summary) : null
+      ),
+      h(
+        "dl",
+        { class: "fields" },
+        field("Contract", contractLink(v.contract)),
+        field("Code", v.build.name ? [`pinned build ${v.build.name}`, h("span", { class: "muted" }, ` (built from commit ${v.build.commit?.slice(0, 7)}; wasm `), hash(v.build.sha256, "SHA-256 of the wasm the instance runs"), h("span", { class: "muted" }, ")")] : v.build.sha256 ? ["wasm ", hash(v.build.sha256, "SHA-256"), h("span", { class: "no" }, " (not a build pinned in deployments/warrant-wasm.json)")] : h("span", { class: "muted" }, "not read")),
+        field("Threshold", "2 of 3 guardians, fixed in the contract"),
+        field("Registry", modeText(v)),
+        field("Auditor key", v.registryHoldsGroupKey === true ? h("span", { class: "yes" }, `The registry's key for auditor id ${v.auditorId} is the guardians' group key${v.keyEpoch !== null ? ` (key ceremony epoch ${v.keyEpoch}${v.confirmedBy.length ? `, confirmed by guardians ${v.confirmedBy.join(", ")}` : ""})` : ""}. `) : v.registryHoldsGroupKey === false ? h("span", { class: "no" }, "The registry's key is not the guardians' group key. ") : h("span", { class: "muted" }, "not read. "), tx(v.keySetTx, "key written")),
+        field("Public trail", v.publicTrail === true ? `On (profile ${v.profileName ?? "?"}): at the notice date the scope and the deliveries become public, and violations are recorded on chain${v.grace !== null ? `; LATE after ${v.grace} s of grace` : ""}.` : v.publicTrail === false ? `Off (profile ${v.profileName ?? "?"}): nothing is revealed on chain; deviations are seen only by the guardians and the authority.` : h("span", { class: "muted" }, "not read")),
+        field("Record", `instance entry live until ${liveUntil}.`)
+      ),
+      guardianCopies(v, guardianLabels),
+      provenance(e),
+      v.warrants.length ? h("div", { class: "warrants" }, v.warrants.map((w) => warrantSection(e, w))) : h("p", { class: "no-warrants" }, "No warrant on this instance: it shows the key ceremony and the proof of possession."),
+      h("details", { class: "custody-box" }, h("summary", null, `Key ceremony, proof of possession and authorities: ${v.ceremony.length} step(s)`), custody(v.ceremony, marked(e))),
+      run && run.recordedTxs.length ? h("details", { class: "custody-box" }, h("summary", null, `Transactions the run recorded outside the contract's events: ${run.recordedTxs.length}`), h("ul", { class: "recorded" }, run.recordedTxs.map((t) => h("li", null, t.what, " ", tx(t.hash))))) : null,
+      v.gaps.length ? h("p", { class: "muted gaps" }, "Not available: ", v.gaps.join("; "), ".") : null,
+      run ? h("p", { class: "evidence" }, "Recorded in ", run.evidence.map((x, i) => [i ? " and " : "", h("a", { href: x.href, rel: "noopener", target: "_blank" }, x.label)]), ".") : null
+    );
+  }
+  var footerLinks = { repo: REPO_URL, evidence: docLink("docs/EVIDENCE.md"), verify: docLink("README.md", "claims-and-how-to-check-each-one") };
+
+  // site/src/main.ts
+  function sourcesOf(archived, live) {
+    const a = new Set(archived ? eventsOf(archived).map(eventIdentity) : []);
+    const l = new Set(live ? eventsOf(live).map(eventIdentity) : []);
+    const out = /* @__PURE__ */ new Map();
+    for (const k of a) out.set(k, l.has(k) ? "both" : "archive");
+    for (const k of l) if (!a.has(k)) out.set(k, "live");
+    return out;
+  }
+  function readOptionsFor(role, contract, file) {
+    if (role === "reference" && file) {
+      return {
+        ...typeof file.registry === "string" ? { registry: file.registry } : {},
+        ...typeof file.auditorId === "number" ? { auditorId: file.auditorId } : {},
+        ...file.labels ? { labels: file.labels } : {},
+        ...file.documents ? { documents: file.documents } : {}
+      };
+    }
+    const run = RUNS.find((r) => r.contract === contract);
+    return { ...run?.labels ? { labels: run.labels } : {}, ...run?.documents ? { documents: run.documents } : {} };
+  }
+  function boot(o) {
+    useDocument(o.document);
+    const defer = o.defer ?? ((f) => setTimeout(f, 0));
+    let archive = null;
+    let archiveError = null;
+    try {
+      archive = o.archive === void 0 ? null : parseArchive(o.archive);
+    } catch (err) {
+      archiveError = err instanceof Error ? err.message : String(err);
+    }
+    const pins = archive?.pins ?? [];
+    let referenceFile = archive?.reference.file ?? null;
+    const entries = [];
+    const makeEntry = (role, contract, archived) => {
+      const run = RUNS.find((r) => r.contract === contract) ?? null;
+      if (!archived) return null;
+      const opts = readOptionsFor(role, contract, referenceFile);
+      return {
+        contract,
+        role,
+        run,
+        archived,
+        live: null,
+        liveError: null,
+        comparison: null,
+        view: instanceView(archived, { pins, ...opts.labels ? { labels: opts.labels } : {}, ...opts.documents ? { documents: opts.documents } : {} }),
+        sources: sourcesOf(archived, null),
+        recheck: null,
+        recheckTransfersFromArchive: false,
+        recheckRunning: false
+      };
+    };
+    if (archive?.reference.record) {
+      const e = makeEntry("reference", archive.reference.record.contract, archive.reference.record);
+      if (e) entries.push(e);
+    }
+    for (const run of RUNS) {
+      const e = makeEntry("demo", run.contract, archive?.records[run.contract] ?? null);
+      if (e) entries.push(e);
+    }
+    let live = o.offline || !o.fetch ? { state: "off", reason: o.fetch ? "not read (the page was opened with ?offline). Showing the archive." : "this browser offers no fetch. Showing the archive." } : { state: "reading", detail: "starting" };
+    const el = (id) => o.document.getElementById(id);
+    const renderCaseOf = (e) => {
+      const old = el(`case-${e.contract}`);
+      const fresh = renderCase(e, archive);
+      if (old?.parentNode) old.parentNode.replaceChild(fresh, old);
+    };
+    const renderAll = () => {
+      const ref = entries.find((e) => e.role === "reference") ?? null;
+      const sources = el("sources");
+      if (sources) replace(sources, renderSources(archive, live), archiveError ? `The archive could not be read: ${archiveError}.` : null);
+      const summary = el("summary");
+      if (summary) replace(summary, renderSummary(entries, ref !== null));
+      const reference = el("reference-body");
+      if (reference) replace(reference, renderReference(ref));
+      const docket = el("docket-body");
+      if (docket) replace(docket, renderDocket(entries));
+      const cases = el("cases");
+      if (cases) replace(cases, entries.map((e) => renderCase(e, archive)));
+    };
+    const rechecks = (list2) => new Promise((resolve) => {
+      const todo = list2.filter((e) => (e.live ? displayed(e) : e.archived)?.snapshot);
+      for (const e of todo) e.recheckRunning = true;
+      for (const e of todo) renderCaseOf(e);
+      const next = () => {
+        const e = todo.shift();
+        if (!e) return resolve();
+        defer(() => {
+          const rec = e.live ? displayed(e) : e.archived;
+          try {
+            e.recheck = rec?.snapshot ? recheck(rec.snapshot, pins.map((p) => p.sha256)) : null;
+          } catch (err) {
+            e.recheck = null;
+            e.liveError = e.liveError ?? `the recheck stopped: ${err instanceof Error ? err.message : String(err)}`;
+          }
+          e.recheckTransfersFromArchive = Boolean(e.live?.snapshot && rec?.snapshot && rec.snapshot.transfers.length > e.live.snapshot.transfers.length);
+          e.recheckRunning = false;
+          renderCaseOf(e);
+          next();
+        });
+      };
+      next();
+    });
+    const displayedRecords = /* @__PURE__ */ new Map();
+    const displayed = (e) => displayedRecords.get(e.contract) ?? e.archived;
+    renderAll();
+    const page = { entries, live, archive, done: Promise.resolve() };
+    const goLive = async (fetchImpl) => {
+      const rpc = makeRpc({ fetch: fetchImpl, attempts: 3, ...o.sleep ? { sleep: o.sleep } : {} });
+      if (/^https?:/.test(o.href)) {
+        try {
+          const res = await fetchImpl(new URL("../reference/testnet.json", o.href).toString());
+          if (res.ok) referenceFile = await res.json();
+        } catch {
+        }
+      }
+      const refContract = typeof referenceFile?.contract === "string" ? referenceFile.contract : null;
+      const items = [...refContract ? [{ role: "reference", contract: refContract }] : [], ...RUNS.map((r) => ({ role: "demo", contract: r.contract }))];
+      const firstLedgers = entries.map((e) => e.archived ? eventsOf(e.archived)[0]?.ledger : void 0).filter((x) => x !== void 0);
+      live = { state: "reading", detail: `${items.length} instance(s)` };
+      renderAll();
+      const { records, scan } = await readInstances(
+        rpc,
+        items.map((i) => ({ contract: i.contract, options: readOptionsFor(i.role, i.contract, referenceFile) })),
+        firstLedgers.length ? Math.min(...firstLedgers) : null,
+        3
+      );
+      for (const r of records) {
+        const item = items.find((i) => i.contract === r.contract);
+        let e = entries.find((x) => x.contract === r.contract);
+        if (!e) {
+          const opts2 = readOptionsFor(item.role, r.contract, referenceFile);
+          e = { contract: r.contract, role: item.role, run: RUNS.find((x) => x.contract === r.contract) ?? null, archived: null, live: null, liveError: null, comparison: null, view: instanceView(r, { pins, ...opts2.labels ? { labels: opts2.labels } : {} }), sources: /* @__PURE__ */ new Map(), recheck: null, recheckTransfersFromArchive: false, recheckRunning: false };
+          if (item.role === "reference") entries.unshift(e);
+          else entries.push(e);
+        }
+        e.live = r;
+        const shown = e.archived ? mergeRecord(e.archived, r).record : r;
+        displayedRecords.set(e.contract, shown);
+        e.comparison = e.archived ? compareRecords(e.archived, r) : null;
+        const opts = readOptionsFor(item.role, r.contract, referenceFile);
+        e.view = instanceView(shown, { pins, ...opts.labels ? { labels: opts.labels } : {}, ...opts.documents ? { documents: opts.documents } : {} });
+        e.sources = sourcesOf(e.archived, r);
+      }
+      live = { state: "done", ledger: scan.to, at: records[0]?.readAt.iso ?? (/* @__PURE__ */ new Date()).toISOString() };
+      page.live = live;
+      renderAll();
+      await rechecks(entries.filter((e) => e.live));
+    };
+    page.done = (async () => {
+      await rechecks(entries);
+      if (live.state === "reading" && o.fetch) {
+        try {
+          await goLive(o.fetch);
+        } catch (err) {
+          live = { state: "failed", error: err instanceof Error ? err.message : String(err) };
+          page.live = live;
+          for (const e of entries) if (!e.live) e.liveError = null;
+          renderAll();
+          await rechecks(entries);
+        }
+      }
+    })();
+    return page;
+  }
+  if (typeof window !== "undefined" && typeof document !== "undefined" && document.getElementById("cases")) {
+    const offline = /[?&]offline\b/.test(window.location.search);
+    window.warrantPage = boot({
+      document,
+      archive: window.WARRANT_ARCHIVE,
+      href: window.location.href,
+      fetch: typeof window.fetch === "function" ? window.fetch.bind(window) : void 0,
+      offline
+    });
+  }
+})();

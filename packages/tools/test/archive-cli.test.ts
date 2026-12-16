@@ -13,7 +13,7 @@ import { test } from "node:test";
 import { TransactionBuilder, xdr, type rpc } from "@stellar/stellar-sdk";
 
 import type { ArchiveFile } from "../../guardian/src/archive.js";
-import { archiveOnce, target, type ArchiveRpc } from "../src/archive-cli.js";
+import { WINDOW_MARGIN, archiveOnce, target, type ArchiveRpc } from "../src/archive-cli.js";
 import { REPO_ROOT } from "../src/infra.js";
 
 const fixture = () => JSON.parse(readFileSync(join(REPO_ROOT, "fixtures", "archive", "demo-token.json"), "utf8")) as ArchiveFile;
@@ -44,13 +44,13 @@ test("archive run: the first run takes every event in the RPC window and the env
   try {
     const out = join(dir, "a.json");
     const log: string[] = [];
-    const a = await archiveOnce({ server: fakeRpc(f, f.fromLedger, f.toLedger), token: f.token, out, now: f.updatedAt, log: (l) => log.push(l) });
+    const a = await archiveOnce({ server: fakeRpc(f, f.fromLedger - 1_000, f.toLedger), token: f.token, out, now: f.updatedAt, log: (l) => log.push(l) });
     assert.equal(a.events.length, f.events.length);
     assert.deepEqual(Object.keys(a.envelopes).sort(), Object.keys(f.envelopes).sort());
     assert.match(log.join("\n"), /sha256 [0-9a-f]{64}/);
     assert.doesNotMatch(log.join("\n"), /WARNING/);
     // The next day: nothing new, the same events, the previous hash chained.
-    const b = await archiveOnce({ server: fakeRpc(f, f.fromLedger, f.toLedger + 17_280), token: f.token, out, log: () => undefined });
+    const b = await archiveOnce({ server: fakeRpc(f, f.fromLedger - 1_000, f.toLedger + 17_280), token: f.token, out, log: () => undefined });
     assert.equal(b.events.length, f.events.length);
     assert.equal(b.previousSha256, a.sha256);
     assert.equal(b.toLedger, f.toLedger + 17_280);
@@ -100,10 +100,70 @@ test("archive run: a run after the RPC forgot some ledgers says which ones are m
   try {
     const log: string[] = [];
     await archiveOnce({ server: fakeRpc(f, f.fromLedger + 10, f.toLedger), token: f.token, out: join(dir, "a.json"), from: f.fromLedger, log: (l) => log.push(l) });
-    assert.match(log.join("\n"), new RegExp(`WARNING: ledgers ${f.fromLedger} to ${f.fromLedger + 9} are already outside the RPC window`));
+    // Ten ledgers are gone, and the next WINDOW_MARGIN are too close to the edge to ask for.
+    assert.match(log.join("\n"), new RegExp(`WARNING: ledgers ${f.fromLedger} to ${f.fromLedger + 10 + WINDOW_MARGIN - 1} are already outside the RPC window`));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+/**
+ * Like a public RPC behind a load balancer: getHealth answers from one node,
+ * getEvents from another whose window already starts `moved` ledgers later,
+ * and getEvents refuses a startLedger before it with the RPC's own error.
+ */
+function movingRpc(f: ArchiveFile, oldest: number, latest: number, moved: number): ArchiveRpc & { health: number; refused: number } {
+  const base = fakeRpc(f, oldest, latest);
+  const r = {
+    ...base,
+    health: 0,
+    refused: 0,
+    getHealth: async () => {
+      r.health += 1;
+      return { oldestLedger: r.health === 1 ? oldest : oldest + moved, latestLedger: latest };
+    },
+    getEvents: async (req: unknown) => {
+      const q = req as { startLedger?: number };
+      if (q.startLedger !== undefined && q.startLedger < oldest + moved) {
+        r.refused += 1;
+        throw new Error(`getEvents: RPC error -32600: startLedger must be within the ledger range: ${oldest + moved} - ${latest}`);
+      }
+      return base.getEvents(req);
+    },
+  };
+  return r;
+}
+
+test("archive run: a window that moves between getHealth and getEvents is read with a margin and asked again, not a failure", async () => {
+  const f = fixture();
+  const dir = mkdtempSync(join(tmpdir(), "warrant-archive-cli-"));
+  try {
+    // A few ledgers of drift: the margin above the oldest ledger is enough, no refusal.
+    const small = movingRpc(f, f.fromLedger - 1_000, f.toLedger, 3);
+    const a = await archiveOnce({ server: small, token: f.token, out: join(dir, "a.json"), log: () => undefined });
+    assert.equal(a.events.length, f.events.length);
+    assert.equal(small.refused, 0);
+    // More drift than the margin: refused once, then read again from a fresh getHealth.
+    const large = movingRpc(f, f.fromLedger - 1_000, f.toLedger, WINDOW_MARGIN + 30);
+    const log: string[] = [];
+    const b = await archiveOnce({ server: large, token: f.token, out: join(dir, "b.json"), from: f.fromLedger - 995, log: (l) => log.push(l) });
+    assert.equal(b.events.length, f.events.length);
+    assert.equal(large.refused, 1);
+    assert.equal(large.health, 2);
+    assert.match(log.join("\n"), new RegExp(`WARNING: ledgers ${f.fromLedger - 995} to ${f.fromLedger - 1_000 + WINDOW_MARGIN + 30 + WINDOW_MARGIN - 1} are already outside`));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("archive run: a window that keeps moving, or another RPC error, still stops with the RPC's message", async () => {
+  const f = fixture();
+  const always = { ...fakeRpc(f, f.fromLedger - 1_000, f.toLedger), getEvents: async () => { throw new Error("getEvents: RPC error -32600: startLedger must be within the ledger range: 1 - 2"); } };
+  await assert.rejects(archiveOnce({ server: always, token: f.token, out: join(tmpdir(), "warrant-archive-never.json"), log: () => undefined }), /startLedger must be within the ledger range/);
+  let calls = 0;
+  const other = { ...fakeRpc(f, f.fromLedger - 1_000, f.toLedger), getEvents: async () => { calls += 1; throw new Error("getEvents: RPC error -32602: invalid filter"); } };
+  await assert.rejects(archiveOnce({ server: other, token: f.token, out: join(tmpdir(), "warrant-archive-never.json"), log: () => undefined }), /invalid filter/);
+  assert.equal(calls, 1);
 });
 
 test("archive target: --token and --out, else the reference instance, else the demo; unknown options refused", () => {

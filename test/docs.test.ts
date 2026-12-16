@@ -3,7 +3,7 @@
  *
  *   - no document calls a built feature planned or "in construction";
  *   - the protocol, the threat model and the policies cover what phase 3 built;
- *   - docs/ADOPTION.md quotes only costs that docs/COSTS.md measured.
+ *   - docs/ADOPTION.md and docs/ISSUERS.md quote only costs that docs/COSTS.md measured.
  *
  * Run: npm run test:repo
  */
@@ -83,6 +83,10 @@ test("docs/ADOPTION.md answers an issuer's questions with measured costs only", 
   const quoted = [...read("docs/ADOPTION.md").matchAll(XLM)].map((m) => m[0]);
   assert.ok(quoted.length >= 5, `docs/ADOPTION.md quotes ${quoted.length} measured figures`);
   for (const q of quoted) assert.ok(costs.includes(q), `docs/ADOPTION.md quotes ${q} XLM, which docs/COSTS.md does not measure`);
+  // The page for a regulated issuer quotes only figures that docs/COSTS.md gives.
+  const issuers = [...read("docs/ISSUERS.md").matchAll(/\b\d+\.\d{2,}\b/g)].map((m) => m[0]);
+  assert.ok(issuers.length >= 10, `docs/ISSUERS.md quotes ${issuers.length} figures`);
+  for (const q of issuers) assert.ok(costs.includes(q), `docs/ISSUERS.md quotes ${q}, which docs/COSTS.md does not give`);
   const words = read("docs/ADOPTION.md").split(/\s+/).length;
   assert.ok(words <= 1300, `docs/ADOPTION.md is ${words} words; one or two pages`);
   assert.ok(read("README.md").includes("(docs/ADOPTION.md)"), "README.md must link docs/ADOPTION.md");

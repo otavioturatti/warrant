@@ -82,8 +82,9 @@ What Warrant defends against and what it does not. The cryptography is in
 | Static Diffie-Hellman oracle on a guardian's share | Answers only for `R_e` of real transfers in an approved warrant, at most 8 per warrant; every such `R_e` has a logarithm `r_e` its sender knows (the transfer proof binds it), so the sender could compute `k_i·R_e = r_e·K_i` itself | Built | Argument from the soundness of the transfer proof, not a formal proof (`docs/PROTOCOL.md`, section 13) |
 | The RPC forgets a transfer before a guardian reviews it | `npm run archive` keeps the token's events and signed envelopes; `review` and `verify -- --archive` read it | Built, tested (the archive-only path with a fake RPC) | Section "RPC window" below |
 | Metadata of a warrant | Scope and number of events are sealed (padded to 8) until the notice date | Built | Existence, authority and timing of a warrant are public on purpose |
+| A guardian's computer is lost, stolen or copied, or its folder leaks (a backup, a synced folder, a disk image) | The secret files (`share.json`, `identity.json`) are encrypted at rest by default. The data key is held by the system keystore of the guardian's account: Windows DPAPI, the macOS keychain, the Linux Secret Service, or a passphrase where none answers (`docs/PROTOCOL.md`, section 14). A copy of `~/.warrant` opens only in that account on that computer | Built, tested (DPAPI run on Windows, the Secret Service run on Linux; the keychain has a real test in the CI matrix, not run by hand) | Malware running as the guardian's account can ask the keystore for the data key, as the guardian command does, and read the share; so can whoever uses that account while it is unlocked. Two such compromises open everything (section "Collusion") |
+| A guardian loses its folder (a broken disk, a reinstalled system, a copy taken to another computer) | With 2 of 3 the two other guardians still open every warrant; an optional backup (`npm run guardian -- backup`, sealed with a passphrase) restores the folder on another computer or account | Built, tested | Without a backup that share is gone and the instance runs with two guardians and no margin |
 | Test secrets in the repository | Only in `test-vectors/INSECURE/`, for a test group that protects nothing | By design | |
-| A guardian's computer is compromised, or its files copied | The share is in `share.json` and the account and X25519 secrets in `identity.json`, by default JSON in clear text with mode 600 in a folder with mode 700 on Linux and macOS; on Windows the modes do not apply and the user's profile permissions are all there is. A password that encrypts both files is optional | Built | Whoever reads those files holds that guardian's share; two such compromises open everything. Machines and habits of the guardians are outside this design |
 
 ## Collusion
 
@@ -174,7 +175,7 @@ contract can register or rotate the key, and only with a proof of possession.
 On testnet the manager's own `rotate_key`, with a valid proof for a key it
 holds, was refused (`npm run demo:pop`): the registry asks for the bound
 contract's authorization, which the manager cannot give. Until OpenZeppelin ships such a fix,
-the v0.8.0 limit applies to every live deployment.
+the v0.8.0 limit applies to every live deployment. What renouncing costs in recovery, and what each lost share leaves: [KEY_LIFECYCLE.md](KEY_LIFECYCLE.md).
 
 ## Known limits
 
@@ -204,6 +205,14 @@ and accepted for this version:
   transfers a refused warrant asked about. The trail then shows refused
   requests too; whether a jurisdiction wants that is a policy choice this
   version does not offer.
+
+- **A share is as safe as the guardian's account.** The encryption at rest
+  protects copies of `~/.warrant` and other accounts, not malware or another
+  person acting as the guardian's own account, which can ask the same keystore
+  for the data key. The folder is bound to one account on one computer; the
+  backup is the way to move it. On a computer where no system keystore answers
+  the command asks for a passphrase at a terminal, or stops; it writes clear
+  text only with `WARRANT_KEYSTORE=off`, which the demos use.
 
 ## Out of scope
 

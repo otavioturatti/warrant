@@ -7,6 +7,7 @@
  */
 
 import { contactFor, type Lang } from "./lang.js";
+import { KEYSTORE_ERRORS_PT } from "./keystore/messages.js";
 
 export type { Lang } from "./lang.js";
 export type DkgStep = "round1" | "round2" | "confirm" | "answer" | "resolve" | "timeout" | "pop1" | "pop2";
@@ -184,6 +185,7 @@ const checksFailed = (n: string, adjective = ""): string =>
 
 /** The guardian's own errors, in Portuguese. Anything else (the network, the contract) keeps its text and says it is technical text in English. */
 const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
+  ...KEYSTORE_ERRORS_PT,
   [/^refusing to approve warrant (\d+): (\d+) automatic check\(s\) failed \(see review \d+\)\. The recommendation is to reject it\.$/, (m) => `não aprovo a ordem ${m[1]}: ${checksFailed(m[2]!, "automática")} (veja npm run guardian -- review ${m[1]}). A recomendação é recusar.`],
   [/^refusing to approve the extension of warrant (\d+): (\d+) check\(s\) failed \(see review \d+\)$/, (m) => `não aprovo a prorrogação da ordem ${m[1]}: ${checksFailed(m[2]!)} (veja npm run guardian -- review ${m[1]})`],
   [/^you already voted for this extension of warrant (\d+); a vote from another guardian applies it$/, (m) => `você já votou nesta prorrogação da ordem ${m[1]}; o voto de outro guardião a aplica`],

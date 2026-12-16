@@ -75,7 +75,7 @@ continuous monitoring, which needs a standing reader. An issuer that needs
 them registers those accounts under another auditor id of the same token,
 with a standing key: **mixed mode**. Institutional accounts keep a compliance reader; retail
 accounts sit behind warrants. `npm run demo` shows it with a compliance
-desk.
+desk ([ISSUERS.md](ISSUERS.md)).
 
 ## Judicial secrecy: notice date and extension
 
@@ -127,7 +127,7 @@ registry's 2-of-3 multisig admin, and a simulated `grant_role`.
 6. Start the daily archive.
 
 With the v0.8.0 registry the admin can still re-grant `manager` and rotate the
-key back; `npm run verify -- --watch` reports it, and the admin can renounce.
+key back; `npm run verify -- --watch` reports it, and the admin can renounce ([KEY_LIFECYCLE.md](KEY_LIFECYCLE.md)).
 With the registry from our fix for OpenZeppelin #983
 ([upstream/openzeppelin-983](../upstream/openzeppelin-983/README.md)), the
 manager instead binds the id to the Warrant contract once (`bind_auditor`),

@@ -59,16 +59,20 @@ function section(path: string, heading: string): string {
   return (end < 0 ? rest : rest.slice(0, end)).replace(/\s+/g, " ");
 }
 
-test("no document says a guardian's share is encrypted at rest; the storage is described as it is", () => {
-  for (const doc of PROSE) assert.doesNotMatch(flat(doc), /encrypted at rest/i, `${doc} says "encrypted at rest"`);
-  // The code writes share.json and identity.json as JSON, readable by the owner only on Unix
-  // (packages/guardian/src/home.ts); Windows has no mode 600.
+test("a guardian's secret is described as the code keeps it: encrypted by the system keystore by default, not against its own account", () => {
+  // packages/guardian/src/keystore/: the secret files are sealed with a data key that the
+  // system keystore (DPAPI, keychain, Secret Service) or a passphrase protects; clear JSON
+  // only with WARRANT_KEYSTORE=off, which the demos and tests set.
+  for (const doc of PROSE) {
+    assert.doesNotMatch(flat(doc), /clear[- ]text (JSON )?by default|by default[^.]{0,40}clear text|JSON in clear text, protected only/i, `${doc} still says the secret is clear text by default`);
+  }
   for (const doc of ["docs/PROTOCOL.md", "docs/THREAT_MODEL.md", "packages/guardian/README.md", "README.md"]) {
     const body = flat(doc);
     assert.match(body, /share\.json/, `${doc} must name share.json`);
-    assert.match(body, /mode 600/, `${doc} must say the file mode`);
-    assert.match(body, /Windows/, `${doc} must say what happens on Windows`);
-    assert.match(body, /password/i, `${doc} must describe the optional password`);
+    for (const s of ["DPAPI", "keychain", "Secret Service", "passphrase"]) assert.ok(body.includes(s), `${doc} must name ${s}`);
+  }
+  for (const doc of ["docs/PROTOCOL.md", "docs/THREAT_MODEL.md", "packages/guardian/README.md", "README.md"]) {
+    assert.match(flat(doc), /malware/i, `${doc} must say that malware running as the guardian's account is not covered`);
   }
 });
 

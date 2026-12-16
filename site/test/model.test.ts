@@ -1,0 +1,107 @@
+/**
+ * What the page says about each instance and each warrant, built from the
+ * archive in the repository: the votes, deliveries, violations, LATE flags,
+ * extensions and registry bindings the chain recorded, each step with its
+ * transaction, and a plain sentence for every event the contract emits.
+ */
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { describe as describeEvent, instanceView, totals, warrantOf } from "../src/model.js";
+import { REPO_ROOT } from "../src/paths.js";
+import { RUNS } from "../src/runs.js";
+import { loadArchive } from "../src/snapshot-cli.js";
+
+const archive = loadArchive()!;
+const view = (prefix: string) => {
+  const c = Object.keys(archive.records).find((k) => k.startsWith(prefix))!;
+  const run = RUNS.find((r) => r.contract === c)!;
+  return instanceView(archive.records[c]!, { pins: archive.pins, ...(run.labels ? { labels: run.labels } : {}), ...(run.documents ? { documents: run.documents } : {}) });
+};
+const TX = /^[0-9a-f]{64}$/;
+
+test("the full demo's warrant: two deliveries, LATE, the moved notice date and guardian 2's WrongPoint, each with its transaction", () => {
+  const v = view("CBIVJ4Q4");
+  assert.equal(v.build.name, "warrant-phase4");
+  assert.equal(v.mode, "V080");
+  assert.equal(v.registryHoldsGroupKey, true);
+  assert.equal(v.publicTrail, true);
+  assert.deepEqual(v.confirmedBy, [1, 2, 3]);
+  assert.match(v.keySetTx ?? "", TX);
+  assert.equal(v.guardians.find((g) => g.index === 2)!.suspended, true);
+  assert.equal(v.warrants.length, 1);
+  const w = v.warrants[0]!;
+  assert.equal(w.state, "Published");
+  assert.equal(w.tone, "bad");
+  assert.equal(w.authorityLabel, "Example Court (testnet fiction)");
+  assert.match(w.legalText ?? "", /Demo only, not a real order/);
+  assert.deepEqual(w.guardians.map((g) => [g.vote, g.delivered, g.published, g.violations]), [
+    ["approved", true, true, []],
+    ["approved", true, true, ["WrongPoint"]],
+    [null, false, false, []],
+  ]);
+  assert.equal(w.openable, true);
+  assert.deepEqual(w.violations.map((x) => [x.guardian, x.kind]), [[2, "WrongPoint"]]);
+  assert.match(w.violations[0]!.txHash ?? "", TX);
+  assert.ok(w.late);
+  assert.match(w.late!.txHash ?? "", TX);
+  assert.equal(w.extensions.length, 1);
+  assert.ok(w.noticeAt! > w.originalNoticeAt!);
+  assert.ok(w.checks.length >= 1);
+  for (const s of w.steps) {
+    assert.match(s.txHash, TX);
+    assert.doesNotMatch(s.text, /^Contract event/);
+  }
+  assert.ok(w.steps.some((s) => s.event === "scope_violation" && s.tone === "bad"));
+});
+
+test("the #983 run shows Bound mode, the registry's binding to this contract and the proof of possession", () => {
+  const v = view("CAX2FGFY");
+  assert.equal(v.mode, "Bound");
+  assert.equal(v.boundToThis, true);
+  assert.equal(v.registryHoldsGroupKey, true);
+  assert.ok(v.ceremony.some((s) => s.event === "pop_complete"));
+  assert.equal(v.warrants.length, 1);
+  assert.equal(v.warrants[0]!.state, "Published");
+});
+
+test("the silent-guardian run blames the guardian that committed and never responded", () => {
+  const v = view("CAUKTL2V");
+  assert.ok(v.ceremony.some((s) => s.event === "pop_silent"));
+  assert.ok(v.guardians.some((g) => g.popBlamed));
+});
+
+test("an older build's warrants come from its picked fields and trail: violations, a refusal and LATE", () => {
+  const v = view("CCZYXO4H");
+  assert.equal(v.format, "older");
+  assert.deepEqual(v.warrants.map((w) => w.state), ["Published", "Rejected", "Late"]);
+  assert.deepEqual(v.warrants[0]!.violations.map((x) => [x.guardian, x.kind]), [[2, "OutOfScope"], [2, "BadProof"]]);
+  assert.equal(v.warrants[1]!.openable, false);
+  assert.ok(v.warrants[2]!.late);
+});
+
+test("the register's totals are the archive's", () => {
+  const views = RUNS.map((r) => ({ role: "demo" as const, view: instanceView(archive.records[r.contract]!, { pins: archive.pins }) }));
+  assert.deepEqual(totals(views), { instances: 7, warrants: 12, violations: 4, late: 4, rejected: 2 });
+});
+
+test("every event of INTERFACE.md section 7 has its own sentence, and the warrant events are filed under their warrant", () => {
+  const iface = readFileSync(join(REPO_ROOT, "contracts/warrant/INTERFACE.md"), "utf8");
+  const section = iface.slice(iface.indexOf("## 7. Events"), iface.indexOf("## 8."));
+  const names = [...section.matchAll(/^\| `([a-z0-9_]+)` \|/gm)].map((m) => m[1]!);
+  assert.ok(names.length >= 33, names.join(", "));
+  const authority = "GCLQL24F55WG2AUXJEAYY76EQ5DLZTK2OUTHK367DTJL43C66AUOPVBZ";
+  for (const name of names) {
+    const topics = name.startsWith("authority_") ? [authority] : [3, 2];
+    const d = describeEvent({ name, txHash: "00".repeat(32), ledger: 1, closedAt: "2026-12-16T00:00:00Z", topics, data: {} }, { authority: (a) => a });
+    assert.doesNotMatch(d.text, /^Contract event/, name);
+    assert.doesNotMatch(d.text, /undefined|NaN|\[object/, `${name}: ${d.text}`);
+  }
+  for (const name of names.filter((x) => /^(warrant_|delivery_|scope_|extension_|notice_|item_)/.test(x))) {
+    assert.equal(warrantOf({ name, txHash: "", ledger: 1, closedAt: "", topics: [5], data: {} }), 5, name);
+  }
+  assert.equal(warrantOf({ name: "guardian_suspended", txHash: "", ledger: 1, closedAt: "", topics: [2], data: { warrant: 7 } }), 7);
+});

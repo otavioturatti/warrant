@@ -126,7 +126,7 @@ There is no sunset and no drand any more: a profile has no sunset policy and `op
 
 `post_dkg(epoch: u32, guardian: Address, a0: BytesN<64>, a1: BytesN<64>, pok: BytesN<48>)`
 Auth `guardian`. Round 1: `A_j0 = a_j0*H`, `A_j1 = a_j1*H`, and the Schnorr proof of knowledge of `a_j0`, **checked on chain** (about 130M instructions; the limit is 400M).
-Errors: `NotGuardian` 1, `WrongEpoch` 14 (not the current epoch), `DkgClosed` 15, `Disqualified` 57 (left out by `dkg_timeout`), `AlreadyPosted` 2, `InvalidPoint` 4, `BadProof` 11.
+Errors, in the order the code checks them: `NotGuardian` 1, `WrongEpoch` 14 (not the current epoch), `DkgClosed` 15, `AlreadyPosted` 2, `Disqualified` 57 (left out by `dkg_timeout`), `InvalidPoint` 4, `BadProof` 11.
 Event `dkg_round1`.
 
 `post_dkg_shares(epoch: u32, guardian: Address, shares: Vec<EncryptedShare>)`
@@ -146,7 +146,7 @@ Event `dkg_complaint`.
 
 `answer_complaint(epoch: u32, guardian: Address, by: u32, share: BytesN<32>)`
 Auth `guardian` (the accused dealer). Reveals `f_guardian(by)` in clear. The contract checks `share*H == A_0 + by*A_1` against the dealer's round 1 (a share `>= n` counts as wrong). If it holds, the outcome is `ShareRevealed`: the revealed share is the right one, the complainer uses it, and nobody is blamed (the sealed share cannot be checked on chain, so the contract cannot tell an honest complaint about an unreadable or wrong sealed share from a false one). If not, `DealerFault`: the dealer is disqualified and its commitments leave K and every K_i.
-Errors: 1, 14, 15, `NoComplaint` 46 (no open complaint for that pair).
+Errors: 1, 14, 15, `NoComplaint` 46 (no open complaint for that pair), `NotPosted` 16 (the accused dealer's round 1 is missing; checked after `NoComplaint`).
 Event `dkg_blame`; `dkg_failed` when fewer than 2 dealers stay qualified (the epoch fails and epoch + 1 starts).
 
 `resolve_complaint(epoch: u32, by: u32, against: u32)`
@@ -172,9 +172,9 @@ Event `key_set`.
 
 The #983 registry accepts K only with a Schnorr proof `(c, s)`: `c = SHA-256("openzeppelin/confidential-token/v1:auditor-key-possession" || strkey(registry) || be32(auditor_id) || K || R)` and it recomputes `R = s*H - c*K` (c read as a 256-bit integer). Two guardians produce it in two rounds, FROST style, with this contract as the message board (section 5 has the transcript):
 
-`pop_commit(epoch: u32, guardian: Address, d: BytesN<64>, e: BytesN<64>)`
-Auth `guardian`, not blamed in this epoch. Round 1: `D_i = d_i*H`, `E_i = e_i*H` with fresh secret nonces. The second commitment fixes the signer set {a, b}, the binding factors `rho_i`, `R = sum (D_i + rho_i*E_i)` and the registry challenge `c`, all stored in `pop_state`. A nonce point used before (in any session) is refused.
-Errors: 1, `WrongMode` 49, `PopNotOpen` 50, `Blamed` 53, `AlreadyPosted` 2, `InvalidPoint` 4, `NonceReused` 52.
+`pop_commit(epoch: u32, guardian: Address, d: BytesN<64>, ee: BytesN<64>)`
+Auth `guardian`, not suspended and not blamed in this epoch. Round 1: `D_i = d_i*H` (`d`), `E_i = e_i*H` (`ee`, so named in the code because `e` is the contract's `Env`) with fresh secret nonces; `D_i` and `E_i` must differ. The second commitment fixes the signer set {a, b}, the binding factors `rho_i`, `R = sum (D_i + rho_i*E_i)` and the registry challenge `c`, all stored in `pop_state`. A nonce point used before (in any session) is refused.
+Errors, in the order the code checks them: 1, `Suspended` 22, `WrongMode` 49, `PopNotOpen` 50 (no open session), `Blamed` 53, `PopNotOpen` 50 (the signer set is already fixed), `NotSigner` 51 (this guardian already committed in the session), `InvalidPoint` 4, `NonceReused` 52.
 Events `pop_commit`; on the second, `pop_challenge` (signers, R, c).
 
 `pop_respond(epoch: u32, guardian: Address, s: BytesN<32>) -> bool`

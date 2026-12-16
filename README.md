@@ -66,7 +66,7 @@ npm run demo:pop          # the quorum proves possession of its key to the regis
 what it will sign. Times measured on Linux and Windows 11 are in
 [docs/EVIDENCE.md](docs/EVIDENCE.md), section 9; macOS was not tried.
 
-On Dec 16, 2026, `npm test` runs 288 tests and `npm run test:repo` runs 41
+On Dec 16, 2026, `npm test` runs 336 tests and `npm run test:repo` runs 42
 repository checks, all passing on Linux and on Windows 11 (where the 2 tests of Unix file modes are skipped);
 `cargo test --release` runs 70 contract tests and ignores 3 (the cost runs in wasm and the vector writer).
 
@@ -252,7 +252,7 @@ which need one prover holding the whole key. For accounts under the Warrant
 key it still sees what the chain shows everyone (which accounts transact,
 when, and the public amounts of deposits), but not the amounts or balances
 of confidential transfers: those it gets only through a warrant. Continuous
-monitoring of retail transfers is therefore not available, by design.
+monitoring of retail transfers is therefore not available, by design; the options, what regulators usually ask and the mainnet costs are in [docs/ISSUERS.md](docs/ISSUERS.md).
 
 **Tipping off.** Anti-money-laundering rules in many jurisdictions forbid
 telling a customer that a report or an investigation concerns them. By
@@ -317,9 +317,12 @@ npm run guardian -- init --label "<your name or nickname>"
 ```
 
 `npm run guardian -- init` also works without `--label`. It creates a testnet
-account through Friendbot and an X25519 key, keeps them in `~/.warrant`, and
-prints your guardian card. The card is public; nothing in `~/.warrant` leaves
-your computer.
+account through Friendbot and an X25519 key, keeps them in `~/.warrant`
+encrypted by your system's keystore (Windows DPAPI, the macOS keychain, the
+Linux Secret Service; `init` says which, and a Linux server without a desktop
+asks for a passphrase), and prints your guardian card. The card is public;
+nothing in `~/.warrant` leaves your computer. Details and the optional
+`backup`: [packages/guardian](packages/guardian/README.md).
 
 Every later step, when asked:
 
@@ -356,12 +359,8 @@ what PowerShell does to `--`. Testnet only: nothing asks for money or a wallet.
 
 ## Prior art
 
-Searches on GitHub on Dec 15, 2026: "threshold auditor stellar" 0 results,
-"auditor threshold soroban" 0, "warrant stellar auditor" 0, "confidential
-token auditor threshold" 0, "threshold decryption soroban" 1 (CipherProtocol),
-"tlock stellar" 1 (Sealmarket). Most submissions to the event are not public.
-Of the projects we could see in public repositories (Vire and NeonZK, below),
-none does threshold opening; others may exist that we cannot see.
+Most submissions to the event are not public. Of those we could see (Vire and
+NeonZK, below), none does threshold opening; others may exist that we cannot see.
 
 | Work | What it does | Runs today? | What Warrant does that it does not |
 |---|---|---|---|
@@ -389,16 +388,17 @@ none does threshold opening; others may exist that we cannot see.
    readable by the old key.
 3. **A side channel is undetectable**, and two colluding guardians can open
    anything. The violations see only what a guardian commits in its delivery.
-4. **A share is a file.** `share.json` and `identity.json` are clear-text JSON
-   by default, readable only by the owner on Linux and macOS (mode 600, folder
-   700); on Windows the modes do not apply and the files rely on the user
-   profile's permissions. A password is optional
-   ([packages/guardian](packages/guardian/README.md)).
+4. **A share is as safe as the guardian's account.** `share.json` and
+   `identity.json` are encrypted at rest by default, the data key held by the
+   system keystore (Windows DPAPI, the macOS keychain, the Linux Secret
+   Service) or a passphrase: that protects copies of the folder and other
+   accounts, not malware running as the guardian's own account. The keychain
+   path has a real test in the CI matrix; nobody ran it on a Mac by hand.
 5. **Delivery proofs are checked on chain only when challenged**, after
    publication; at delivery the scope is still sealed. The authority checks
    them off chain on receipt.
 6. **The DKG complaint answer, decision and one-day deadline ran in tests**,
-   not yet on testnet. No proactive share refresh.
+   not yet on testnet. No proactive share refresh; replacing a guardian, a lost share and the admin's renunciation: [docs/KEY_LIFECYCLE.md](docs/KEY_LIFECYCLE.md).
 7. **No clawback, D-auditor or continuous monitoring** under a Warrant key:
    those circuits need one prover with the whole key (use mixed mode). Only
    `Transfer` events are opened.
@@ -443,7 +443,7 @@ vendor/confidential-sdk/   brozorec/stellar-confidential-token-sdk at aad1706, M
 wasm/                      the wasm of Remura's mainnet contracts, with SHA256SUMS; wasm/warrant/ the pinned build
 deployments/               every Warrant build we deployed, pinned to its commit
 fixtures/, reference/      a recorded demo run and archives; the reference instance (no contract yet)
-docs/                      PROTOCOL, THREAT_MODEL, ADOPTION, COSTS, EVIDENCE, INTERNAL_REVIEW, report/
+docs/                      PROTOCOL, THREAT_MODEL, ADOPTION, ISSUERS, KEY_LIFECYCLE, COSTS, EVIDENCE, INTERNAL_REVIEW, report/
 ```
 
 **Reproducible builds and CI** ([.github/workflows/ci.yml](.github/workflows/ci.yml)):

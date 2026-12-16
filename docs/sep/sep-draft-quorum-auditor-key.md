@@ -1,0 +1,1568 @@
+## Preamble
+
+```
+SEP: To Be Assigned
+Title: Quorum-Held Auditor Keys for Confidential Tokens
+Author: @otavioturatti
+Status: Draft
+Created: 2026-12-16
+Updated: 2026-12-16
+Version: 0.0.1
+Discussion: TBA
+```
+
+## Simple Summary
+
+OpenZeppelin's Confidential Tokens on Stellar encrypt every transfer to an
+auditor key, and whoever holds that one key can read every transfer made under
+it, past and future. This proposal holds the auditor key in a quorum of three
+guardians instead, so that the protocol never needs the whole key anywhere.
+Any two guardians can open one named transfer for an authority that presents a
+warrant, and the ledger keeps the trail: who asked, who approved, what each
+guardian committed to deliver and, after a notice date, which transfers were
+opened.
+
+## Dependencies
+
+- **OpenZeppelin Confidential Tokens** (`stellar-contracts` v0.8.0): the
+  auditor ciphertexts of each operation and the auditor key registry, as
+  specified in
+  [packages/confidential/docs](https://github.com/OpenZeppelin/stellar-contracts/blob/a3725b841f2209cb686e7597258b71e852c928f1/packages/confidential/docs/README.md)
+  (read at commit `a3725b8`, Dec 14, 2026), in particular
+  [protocol/auditing.md](https://github.com/OpenZeppelin/stellar-contracts/blob/a3725b841f2209cb686e7597258b71e852c928f1/packages/confidential/docs/protocol/auditing.md)
+  and
+  [protocol/primitives.md](https://github.com/OpenZeppelin/stellar-contracts/blob/a3725b841f2209cb686e7597258b71e852c928f1/packages/confidential/docs/protocol/primitives.md).
+  This SEP changes neither the token, nor its verifier, nor the registry.
+- **[CAP-0080](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0080.md)**
+  (host functions for efficient ZK BN254 use cases): the BN254 scalar-field
+  arithmetic on which a quorum contract implements Grumpkin.
+- **[SEP-0048](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0048.md)**
+  (Contract Interface Specification): the contract interface below is given
+  as Soroban contract types, which a conforming contract publishes in its
+  Wasm.
+- **Optional, `Bound` mode only:** an auditor registry that binds an
+  `auditor_id` to one auditor address and accepts its key only with a proof of
+  possession, as requested in
+  [OpenZeppelin stellar-contracts issue #983](https://github.com/OpenZeppelin/stellar-contracts/issues/983)
+  (open on Dec 16, 2026). The patches that the reference implementation uses
+  for it are not an OpenZeppelin release.
+
+## Motivation
+
+The OpenZeppelin Confidential Token hides amounts and balances from everyone
+except the account holders and an auditor. Each account binds one `auditor_id`
+of a shared registry at registration, and every transfer carries ciphertexts
+that the auditor key of that id opens. The sources say what this costs:
+
+- OpenZeppelin's own selective-disclosure specification
+  ([selective-disclosure/README.md](https://github.com/OpenZeppelin/stellar-contracts/blob/a3725b841f2209cb686e7597258b71e852c928f1/packages/confidential/docs/selective-disclosure/README.md),
+  "Granularity"): "The auditor key cannot decrypt one transfer without being
+  able to decrypt all of them. There is no cryptographic enforcement that the
+  auditor disclose only what was asked for."
+- OpenZeppelin's system model
+  ([protocol/system-model.md](https://github.com/OpenZeppelin/stellar-contracts/blob/a3725b841f2209cb686e7597258b71e852c928f1/packages/confidential/docs/protocol/system-model.md)):
+  "The auditor is trusted to protect its decryption key and exercise access
+  only upon legitimate regulatory request."
+- OpenZeppelin's permissioned profile for regulated assets
+  ([compliance.md](https://github.com/OpenZeppelin/stellar-contracts/blob/a3725b841f2209cb686e7597258b71e852c928f1/packages/confidential/docs/compliance.md),
+  "Permissioned Profile"): the issuer's compliance service "holds the
+  designated auditor key and therefore decrypts every operation".
+- Remura's confidential USDC pilot, a public mainnet deployment of these
+  contracts
+  ([README at commit a86d10a](https://github.com/Remi-FZC-LLC/stellar-confidential-token/blob/a86d10a46f080b6d60848331e017f9e3a923e851/README.md)):
+  "Whoever holds its secret (Remura) can decrypt transfer amounts and the
+  sender's resulting balance, for all past and future transfers made under
+  that key."
+- SDF's developer meeting of Aug 6, 2026
+  ([notes](https://developers.stellar.org/meetings/2026/08/06); the notes are
+  the author's narration, not verbatim quotes) summarize SDF's product view
+  that the auditor key "should sit unused inside an MPC or TEE custody setup"
+  and "only answer scoped requests when a regulator compels one", and list
+  "scoped audit requests, monitoring, and selective-disclosure tooling" as
+  "wide-open design space".
+
+No existing Stellar standard covers the custody of a decryption key on
+Grumpkin. A search of the `stellar/stellar-protocol` issues and pull requests
+on Dec 16, 2026 for "confidential", "viewing key", "auditor" and "threshold
+decryption" found no SEP, CAP or proposal about confidential tokens or their
+auditor keys. [SEP-0030](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0030.md)
+spreads the recovery of a Stellar account across several servers, and
+[SEP-0052](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0052.md)
+splits a mnemonic with Shamir's scheme; both protect a signing key that
+someone eventually reassembles or uses whole. OpenZeppelin's selective
+disclosure (D-auditor) lets the auditor prove one fact, but the auditor still
+holds the whole key. A TEE or an MPC custody service can keep the key away
+from the issuer's staff, but nothing on the ledger then constrains which
+events it opens, and nothing records it.
+
+This SEP proposes a standard way to hold an OpenZeppelin auditor key in a
+quorum, so that:
+
+1. the protocol never needs the whole key: each guardian holds a share, and
+   two of three shares are needed for any opening;
+2. one opening covers one named event, and its output is exactly what the
+   OpenZeppelin auditor computes with the whole key;
+3. every warrant, vote, delivery commitment and extension is on the same
+   ledger as the token, and a guardian that uses its official delivery to hand
+   over something the warrant does not name is recorded on chain;
+4. an issuer adopts it on a live deployment without changing the token; and
+5. jurisdictions that forbid tipping off a customer keep the scope sealed
+   until a notice date, or deploy without a public trail.
+
+A common standard lets wallets, issuers, guardian operators and indexers
+interoperate: a guardian can run any conforming guardian client against any
+conforming quorum contract, and anyone can verify a trail with an
+independent verifier.
+
+## Abstract
+
+A quorum contract on Soroban holds the auditor key `K` of one `auditor_id` of
+an OpenZeppelin auditor registry. Three guardians generate `K` with a
+Joint-Feldman distributed key generation on Grumpkin, using the ledger as the
+broadcast channel; the contract checks each dealer's proof of knowledge,
+resolves complaints, and computes `K` and each guardian's verification key
+`K_i` from public data. It then writes `K` to the registry, either as the
+registry's `manager` (`V080` mode, the unmodified v0.8.0 registry) or with a
+threshold Schnorr proof of possession that two guardians produce in two rounds
+(`Bound` mode, a registry with the fix for OpenZeppelin issue #983).
+
+Because the OpenZeppelin auditor needs only `S = k*R_e` for an event with
+ephemeral point `R_e`, and `S` is linear in `k`, two guardians can produce
+partials `k_i*R_e` that combine by Lagrange interpolation into `S` without
+anyone holding `k`. An authority registers a key with a proof of possession
+and opens a warrant that commits to a sealed scope. Two guardians approve and
+commit to encrypted deliveries, each with an 80-byte proof that anyone can
+check. At the notice date the scope and the deliveries are published; items
+outside the scope or computed on another event's point become on-chain
+violations, and a silent trail shows as `LATE`.
+
+## Specification
+
+### Conventions
+
+The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD",
+"SHOULD NOT", "RECOMMENDED", "NOT RECOMMENDED", "MAY", and "OPTIONAL" in this
+document are to be interpreted as described in BCP 14 (RFC 2119 and RFC 8174)
+when, and only when, they appear in all capitals, as shown here.
+
+Notation: `||` is byte concatenation; `be32(n)` is a 4-byte big-endian
+unsigned integer; `strkey(a)` is the 56-character ASCII form of a Stellar
+address (`G...` or `C...`); `x*P` is scalar multiplication of point `P`;
+`SHA-256` is FIPS 180-4; `[a..b]` is a byte range. Domain strings are ASCII.
+All times are ledger timestamps in Unix seconds; durations are seconds.
+
+### Roles
+
+- **Token:** an OpenZeppelin Confidential Token. It emits, for each
+  `Transfer`, the ephemeral point `R_e` and the auditor ciphertexts.
+- **Registry:** the OpenZeppelin auditor registry the token reads keys from.
+- **Quorum contract:** the contract specified here, one instance per
+  `auditor_id`.
+- **Guardians:** three accounts, indexed 1, 2, 3 in constructor order. Each
+  holds one share `k_i` and an X25519 key.
+- **Authority:** an account that registers a Grumpkin key `A = a*H` and an
+  X25519 key, opens warrants, asks for extensions and receives deliveries.
+- **Registry manager or admin:** grants the quorum contract the `manager` role
+  (`V080` mode) or binds the `auditor_id` to it (`Bound` mode).
+- **Anyone:** reads the chain, checks the trail, and may call the functions
+  that need no authorization.
+
+### Conformance
+
+This SEP defines four conformance classes. An implementation names the
+classes it conforms to.
+
+| Class | Requirements |
+|---|---|
+| Quorum contract | Cryptographic suite; Contract interface; Contract functions; Read functions; Warrant states and deadlines |
+| Guardian client | Cryptographic suite; Key ceremony; Threshold proof of possession (`Bound` mode); Guardian review; Delivery; Publication |
+| Authority client | Cryptographic suite; Authorities; Opening a warrant; Opening an event; Publication |
+| Verifier | Cryptographic suite; Verifying a trail |
+
+This version fixes `n = 3` guardians and threshold `t = 2`. A future version
+MAY generalize to `t`-of-`n`; it will use new domain strings.
+
+### Cryptographic suite
+
+#### Group
+
+All public keys, commitments and partials are points of Grumpkin, the curve
+`y^2 = x^3 - 17` over the BN254 scalar field `F_r`. Its group of points has
+prime order `q`, which equals the BN254 base-field prime.
+
+```
+r = 0x30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000001
+q = 0x30644e72e131a029b85045b68181585d97816a916871ca8d3c208c16d87cfd47
+H.x = 0x054aa86a73cb8a34525e5bbed6e43ba1198e860f5f3950268f71df4591bde402
+H.y = 0x209dcfbf2cfb57f9f6046f44d71ac6faf87254afc7407c04eb621a6287cac126
+```
+
+`H` is the generator that the OpenZeppelin SDK exports as `H` and on which
+auditor keys are defined (`K = k*H`). Secret shares, polynomial coefficients,
+Lagrange coefficients and proof responses live modulo `q`.
+
+- A point is encoded in 64 bytes as `be(x) || be(y)`, each coordinate in 32
+  bytes big-endian, which is OpenZeppelin's encoding. 64 zero bytes encode the
+  identity.
+- Every party MUST refuse, as an input point, the identity, an encoding with
+  a coordinate not below `r`, and a point not on the curve. The contract
+  refuses them with `InvalidPoint`.
+- A scalar is encoded in 32 bytes big-endian. A proof response MUST be below
+  `q`; a verifier MUST reject a proof whose response is not.
+- Secret scalars and nonces MUST be uniform in `[1, q)` and come from a
+  cryptographically secure random source. Reducing 64 random bytes modulo `q`
+  and rejecting 0 is sufficient (bias below `2^-256`).
+
+#### Fiat-Shamir challenge
+
+Every proof of this SEP is a Sigma protocol made non-interactive with one
+challenge function:
+
+```
+challenge(domain, ctx, P_1, ..., P_k) =
+    the first 16 bytes, read as a big-endian integer, of
+    SHA-256( be32(len(domain)) || domain || be32(len(ctx)) || ctx
+             || enc(P_1) || ... || enc(P_k) )
+```
+
+`enc(P)` is the 64-byte encoding. Challenges are 128 bits; since
+`c < 2^128 < q`, two distinct challenges differ modulo `q`. The transcript
+covers the domain, the context and every point of the statement and of the
+commitment.
+
+| Domain | Context `ctx` | Points, in order | Used for |
+|---|---|---|---|
+| `WARRANT_DKG_POK_V1` | `dkg_ctx(e) \|\| be32(j)` | `H, A_j0, T` | proof of knowledge of a dealer's `a_j0` |
+| `WARRANT_AUTHORITY_POP_V1` | `authority_ctx` | `H, A, T` | an authority's proof of possession of `a` |
+| `WARRANT_DELIVERY_V1` | `delivery_ctx \|\| be32(i)` | `H, K_i, U, V, R_e, A, T1, T2, T3` | delivery proof |
+| `WARRANT_POP_BINDING_V1` | `binding_ctx_i` | `K, D_a, E_a, D_b, E_b` | binding factor `rho_i` of the proof of possession |
+| `WARRANT_DLEQ_V1` | `event_ctx \|\| be32(i)` | `H, K_i, R_e, D_i, a1, a2` | OPTIONAL DLEQ form of a partial |
+
+#### Contexts
+
+```
+network_id      = SHA-256(network passphrase)                          32 bytes
+instance        = network_id || strkey(quorum contract)                88 bytes
+dkg_ctx(e)      = instance || be32(e)                                  e: DKG epoch
+authority_ctx   = instance || strkey(authority)
+delivery_ctx    = instance || be32(warrant id) || tx_hash (32) || be32(event_index) || R_e (64)
+binding_ctx_i   = instance || be32(epoch) || be32(session) || strkey(registry)
+                  || be32(auditor_id) || be32(i) || be32(a) || be32(b)  a < b, the two signers
+event_ctx       = SHA-256("warrant/event/v1|" || passphrase || "|" || strkey(token) || "|" || lowercase(event_id))
+```
+
+`network_id` is what `env.ledger().network_id()` returns on chain. An event is
+named by `EventRef { tx_hash, event_index }`: `tx_hash` is the hash of the
+transaction that emitted the token's `transfer` event, and `event_index` is
+the position of that event in the transaction, the last component of the
+event id `ledger-txhash-op-event` that the OpenZeppelin SDK uses. `event_ctx`
+uses that id.
+
+#### Proofs
+
+**Schnorr proof** (`WARRANT_DKG_POK_V1`, `WARRANT_AUTHORITY_POP_V1`), for
+`X = x*H`:
+
+```
+prove:  T = w*H,  c = challenge(domain, ctx, H, X, T),  z = w + c*x mod q
+wire:   c (16 bytes) || z (32 bytes)                                  48 bytes
+verify: z < q, X valid and not the identity, and
+        c == challenge(domain, ctx, H, X, z*H - c*X)
+```
+
+**Delivery proof** (`WARRANT_DELIVERY_V1`). Guardian `i` with share `k_i`
+(`K_i = k_i*H`) encrypts its partial `D_i = k_i*R_e` to the authority key `A`
+(ElGamal on Grumpkin) and proves it:
+
+```
+U = t*H,  V = k_i*R_e + t*A                     the authority recovers D_i = V - a*U
+T1 = w1*H,  T2 = w2*H,  T3 = w1*R_e + w2*A
+c  = challenge(WARRANT_DELIVERY_V1, delivery_ctx || be32(i), H, K_i, U, V, R_e, A, T1, T2, T3)
+z1 = w1 + c*k_i mod q,  z2 = w2 + c*t mod q
+wire:   c (16) || z1 (32) || z2 (32)                                   80 bytes
+verify: z1 < q, z2 < q, K_i, R_e, A, U, V valid and not the identity, and
+        c == challenge(..., H, K_i, U, V, R_e, A, z1*H - c*K_i, z2*H - c*U, z1*R_e + z2*A - c*V)
+```
+
+The statement is: there exist `k_i` and `t` with `K_i = k_i*H`, `U = t*H` and
+`V = k_i*R_e + t*A`. The proof shows that `(U, V)` is guardian `i`'s correct
+partial for that event and that authority, without revealing `D_i`.
+
+**DLEQ form** (`WARRANT_DLEQ_V1`, OPTIONAL). A Chaum-Pedersen proof that
+`log_H(K_i) == log_{R_e}(D_i)` for a partial in the clear:
+
+```
+a1 = w*H,  a2 = w*R_e,  c = challenge(WARRANT_DLEQ_V1, event_ctx || be32(i), H, K_i, R_e, D_i, a1, a2)
+z = w + c*k_i mod q;  wire: c (16) || z (32)
+```
+
+A guardian MUST NOT publish a partial in the clear: two clear partials of one
+event let anyone open it. The DLEQ form exists for tests and audits.
+
+**Threshold proof of possession** (`Bound` mode). The #983 registry accepts
+`K` for `auditor_id` only with `KeyPossessionProof { c, s }`, where
+
+```
+c = SHA-256("openzeppelin/confidential-token/v1:auditor-key-possession"
+            || strkey(registry) || be32(auditor_id) || enc(K) || enc(R))     32 bytes
+the registry checks s < q and c == SHA-256(... || enc(s*H - c*K)), with c read as a 256-bit integer
+```
+
+Two guardians `a < b` produce it in two rounds, in the style of FROST:
+
+```
+round 1: signer i draws nonces d_i, e_i and posts D_i = d_i*H, E_i = e_i*H
+         rho_i = challenge(WARRANT_POP_BINDING_V1, binding_ctx_i, K, D_a, E_a, D_b, E_b)
+         R = (D_a + rho_a*E_a) + (D_b + rho_b*E_b)
+round 2: lambda_i = j / (j - i) mod q, where j is the other signer
+         s_i = d_i + rho_i*e_i + lambda_i*c*k_i mod q                       32 bytes
+         partial check: s_i*H == D_i + rho_i*E_i + c*lambda_i*K_i
+         s = s_a + s_b mod q;  aggregate check: s*H - c*K == R
+```
+
+#### Commitments
+
+```
+scope_hash  = SHA-256( "WARRANT_SCOPE_V1" || salt (32) || be32(n)
+                       || n x ( tx_hash (32) || be32(event_index) || R_e (64) ) )
+bundle_hash = SHA-256( "WARRANT_BUNDLE_V1" || be32(warrant id) || be32(guardian index) || be32(n)
+                       || n x ( tx_hash || be32(event_index) || R_e || U (64) || V (64) || proof (80) ) )
+```
+
+`n` is the number of real items, at most `MAX_ITEMS`. These are explicit byte
+strings, not XDR. The contract exposes both as read functions so that a client
+can check its own encoding.
+
+#### Sealed boxes and envelopes
+
+The contract stores sealed data as opaque bytes; guardians and authorities
+MUST use this format so that any conforming client opens what another sealed.
+
+```
+box      = eph_pub (32) || nonce (12) || ChaCha20-Poly1305(key, nonce, plaintext, aad = info) || tag (16)
+           key = HKDF-SHA256(ikm = X25519(eph_secret, recipient_pub),
+                             salt = eph_pub || recipient_pub, info = info, length = 32)
+envelope = u8(1) || u8(count) || count x box(data_key) || nonce (12) || ChaCha20-Poly1305(data_key, nonce, payload, aad = info) || tag (16)
+```
+
+Each box uses a fresh ephemeral X25519 key and a fresh random nonce; each
+envelope uses a fresh 32-byte data key, sealed in one box (92 bytes) per
+recipient, in slot order.
+
+| Sealed item | `info` | Recipients, in slot order | Plaintext or payload |
+|---|---|---|---|
+| DKG share from dealer `j` to guardian `i` | `"WARRANT_DKG_SHARE_V1" \|\| dkg_ctx(e) \|\| be32(j) \|\| be32(i)` | guardian `i` (one box) | `f_j(i)`, 32 bytes big-endian |
+| Scope envelope (`open_warrant`) | `"WARRANT_SCOPE_ENVELOPE_V2" \|\| instance \|\| strkey(authority) \|\| legal_basis_hash \|\| scope_hash` | guardians 1, 2, 3, then the authority | scope payload |
+| Bundle envelope (`deliver`) | `"WARRANT_BUNDLE_ENVELOPE_V1" \|\| instance \|\| be32(warrant id) \|\| be32(guardian index)` | the authority, then guardians 1, 2, 3 | bundle payload |
+
+```
+scope payload  = be32(n) || 8 x 100-byte slots || salt (32)           836 bytes
+                 slot = tx_hash (32) || be32(event_index) || R_e (64), zeros when empty
+bundle payload = be32(n) || 8 x 308-byte slots                        2468 bytes
+                 slot = tx_hash || be32(event_index) || R_e || U || V || proof, zeros when empty
+```
+
+Payloads are padded to `MAX_ITEMS` slots so that an envelope's size does not
+reveal how many events a warrant covers. ChaCha20-Poly1305 is not
+key-committing: a reader MUST compare what it opened with the on-chain
+commitment (`scope_hash`, `bundle_hash`, or the dealer's Feldman commitments
+for a share) before acting on it.
+
+### Contract interface
+
+The types, functions, events and errors below are normative. They use the
+standard Soroban encodings: a struct is an `ScMap` with symbol keys sorted by
+name; an enum without data is `ScVec([ScSymbol(name)])`; `Option<T>` is
+`ScVoid` or the value; `BytesN<k>` and `Bytes` are `ScBytes`. An error is
+`ScError::Contract(code)`. Argument names are informative: Soroban
+invocations are positional. The contract has no admin and no upgrade entry
+point; everything is fixed for the life of an instance.
+
+#### Constants
+
+```rust
+pub const GUARDIANS: u32 = 3;
+pub const THRESHOLD: u32 = 2;
+pub const MAX_ITEMS: u32 = 8;
+pub const MAX_ENVELOPE: u32 = 16_384;
+pub const MAX_SHARE_CIPHERTEXT: u32 = 256;
+pub const INSTANCE_TTL: u32 = 518_400;
+pub const INSTANCE_TTL_THRESHOLD: u32 = 259_200;
+pub const DEFAULT_TRAIL_TTL: u32 = u32::MAX;
+pub const DEFAULT_WORKING_TTL: u32 = 518_400;
+pub const MIN_WORKING_TTL: u32 = 17_280;
+pub const DKG_ANSWER_WINDOW: u64 = 86_400;
+pub const POP_SESSION_TIMEOUT: u64 = 3_600;
+pub const DKG_STEP_WINDOW: u64 = 86_400;
+```
+
+`GUARDIANS`, `THRESHOLD`, `MAX_ITEMS`, `MAX_ENVELOPE`, `MAX_SHARE_CIPHERTEXT`,
+`MIN_WORKING_TTL`, `DKG_ANSWER_WINDOW`, `POP_SESSION_TIMEOUT` and
+`DKG_STEP_WINDOW` are REQUIRED values. The other TTL constants are the
+reference implementation's storage policy, which a conforming contract SHOULD
+follow:
+
+- **trail** entries (`TtlConfig.trail`, default the network maximum): the DKG
+  record, the group key and its proof of possession, authorities, warrants,
+  revealed scopes, published deliveries, violations and applied extensions;
+- **working** entries (`TtlConfig.working`, default 518,400 ledgers, at least
+  `MIN_WORKING_TTL`): dealings with their sealed shares, the scope envelope,
+  delivery envelopes before publication, extension requests and pending votes,
+  proof-of-possession sessions and the nonce points they used. Every read or
+  write that uses a working entry renews it.
+
+An entry that expires is archived by the network, not deleted, and anyone can
+restore it.
+
+#### Types
+
+```rust
+#[contracttype]
+pub struct GuardianCard { pub address: Address, pub x25519: BytesN<32> }
+
+#[contracttype]
+pub struct Guardian { pub address: Address, pub x25519: BytesN<32>, pub suspended: bool, pub suspended_in: Option<u32> }
+
+#[contracttype]
+pub struct Profile {
+    pub name: Symbol,
+    pub min_notice: u64,
+    pub max_notice: u64,
+    pub max_extension: u64,
+    pub grace: u64,
+    pub public_trail: bool,
+}
+
+#[contracttype]
+pub enum RegistryMode { V080, Bound }
+
+#[contracttype]
+pub struct TtlConfig { pub trail: u32, pub working: u32 }
+
+#[contracttype]
+pub struct InstanceOptions { pub mode: RegistryMode, pub ttl: TtlConfig }
+
+#[contracttype]
+pub struct Config { pub registry: Address, pub auditor_id: u32, pub profile: Profile, pub mode: RegistryMode, pub ttl: TtlConfig }
+
+#[contracttype]
+pub enum DkgPhase { Collecting, Confirmed, Failed }
+
+#[contracttype]
+pub struct EncryptedShare { pub to: u32, pub ciphertext: Bytes }
+
+#[contracttype]
+pub struct Dealing { pub a0: BytesN<64>, pub a1: BytesN<64>, pub pok: BytesN<48>, pub shares: Vec<EncryptedShare> }
+
+#[contracttype]
+pub enum ComplaintOutcome { Open, DealerFault, ShareRevealed }
+
+#[contracttype]
+pub struct Complaint { pub by: u32, pub against: u32, pub filed_at: u64, pub outcome: ComplaintOutcome, pub share: Option<BytesN<32>> }
+
+#[contracttype]
+pub struct DkgStatus {
+    pub epoch: u32,
+    pub phase: DkgPhase,
+    pub posted: Vec<u32>,
+    pub shared: Vec<u32>,
+    pub confirmed: Vec<u32>,
+    pub complaints: Vec<Complaint>,
+    pub disqualified: Vec<u32>,
+    pub updated_at: u64,
+}
+
+#[contracttype]
+pub struct GroupKey { pub epoch: u32, pub key: BytesN<64>, pub verification: Vec<BytesN<64>>, pub in_registry: bool, pub rotated: bool }
+
+#[contracttype]
+pub enum AuthorityState { Pending, Active }
+
+#[contracttype]
+pub struct Authority { pub key: BytesN<64>, pub x25519: BytesN<32>, pub label_hash: BytesN<32>, pub state: AuthorityState, pub approvals: Vec<u32> }
+
+#[contracttype]
+pub struct EventRef { pub tx_hash: BytesN<32>, pub event_index: u32 }
+
+#[contracttype]
+pub struct ScopeItem { pub event: EventRef, pub r_e: BytesN<64> }
+
+#[contracttype]
+pub struct DeliveryItem { pub event: EventRef, pub r_e: BytesN<64>, pub u: BytesN<64>, pub v: BytesN<64>, pub proof: BytesN<80> }
+
+#[contracttype]
+pub enum Decision { Pending, Approved, Rejected }
+
+#[contracttype]
+pub struct Warrant {
+    pub authority: Address,
+    pub epoch: u32,
+    pub scope_hash: BytesN<32>,
+    pub legal_basis_hash: BytesN<32>,
+    pub opened_at: u64,
+    pub expires_at: u64,
+    pub original_notice_at: u64,
+    pub notice_at: u64,
+    pub approvals: Vec<u32>,
+    pub rejections: Vec<u32>,
+    pub decision: Decision,
+    pub delivered: Vec<u32>,
+    pub published: Vec<u32>,
+    pub revealed_at: Option<u64>,
+    pub late_flagged_at: Option<u64>,
+}
+
+#[contracttype]
+pub struct Delivery { pub bundle_hash: BytesN<32>, pub envelope: Bytes, pub delivered_at: u64 }
+
+#[contracttype]
+pub struct RevealedScope { pub items: Vec<ScopeItem>, pub salt: BytesN<32>, pub revealed_at: u64 }
+
+#[contracttype]
+pub enum ViolationKind { OutOfScope, WrongPoint, BadProof }
+
+#[contracttype]
+pub struct Violation { pub guardian: u32, pub kind: ViolationKind, pub event: EventRef, pub slot: u32, pub recorded_at: u64 }
+
+#[contracttype]
+pub struct Extension { pub order_hash: BytesN<32>, pub previous_notice_at: u64, pub new_notice_at: u64, pub approvers: Vec<u32>, pub recorded_at: u64 }
+
+#[contracttype]
+pub struct ExtensionVote { pub guardian: u32, pub new_notice_at: u64, pub order_hash: BytesN<32> }
+
+#[contracttype]
+pub struct ExtensionRequest { pub new_notice_at: u64, pub order_hash: BytesN<32>, pub requested_at: u64 }
+
+#[contracttype]
+pub enum WarrantState { Open, Approved, Delivered, Rejected, Expired, Late, Revealed, Published }
+
+#[contracttype]
+pub struct WarrantStatus {
+    pub id: u32,
+    pub state: WarrantState,
+    pub decision: Decision,
+    pub notice_at: u64,
+    pub late_after: Option<u64>,
+    pub approvals: Vec<u32>,
+    pub rejections: Vec<u32>,
+    pub delivered: Vec<u32>,
+    pub published: Vec<u32>,
+    pub unpublished: Vec<u32>,
+    pub extensions: u32,
+    pub violations: u32,
+}
+
+#[contracttype]
+pub struct PopCommitment { pub guardian: u32, pub d: BytesN<64>, pub e: BytesN<64> }
+
+#[contracttype]
+pub struct PopResponse { pub guardian: u32, pub s: BytesN<32> }
+
+#[contracttype]
+pub struct PopState {
+    pub epoch: u32,
+    pub session: u32,
+    pub opened_at: u64,
+    pub commitments: Vec<PopCommitment>,
+    pub signers: Vec<u32>,
+    pub r: Option<BytesN<64>>,
+    pub c: Option<BytesN<32>>,
+    pub responses: Vec<PopResponse>,
+    pub blamed: Vec<u32>,
+    pub done: bool,
+}
+
+#[contracttype]
+pub struct KeyProof { pub c: BytesN<32>, pub s: BytesN<32>, pub r: BytesN<64> }
+
+#[contracttype]
+pub struct KeyPossessionProof { pub c: BytesN<32>, pub s: BytesN<32> }
+```
+
+`GroupKey.verification[i - 1]` is `K_i`. `KeyPossessionProof` is the #983
+registry's type. Points are `BytesN<64>` and scalars `BytesN<32>` in the
+encodings above.
+
+#### Functions
+
+```rust
+pub trait QuorumAuditorKey {
+    fn __constructor(e: Env, registry: Address, auditor_id: u32, guardians: Vec<GuardianCard>, profile: Profile, options: InstanceOptions);
+
+    // Key ceremony.
+    fn post_dkg(e: Env, epoch: u32, guardian: Address, a0: BytesN<64>, a1: BytesN<64>, pok: BytesN<48>);
+    fn post_dkg_shares(e: Env, epoch: u32, guardian: Address, shares: Vec<EncryptedShare>);
+    fn confirm_dkg(e: Env, epoch: u32, guardian: Address);
+    fn complain(e: Env, epoch: u32, guardian: Address, against: u32);
+    fn answer_complaint(e: Env, epoch: u32, guardian: Address, by: u32, share: BytesN<32>);
+    fn resolve_complaint(e: Env, epoch: u32, by: u32, against: u32);
+    fn dkg_timeout(e: Env, epoch: u32) -> Vec<u32>;
+    fn finalize_key(e: Env, epoch: u32) -> BytesN<64>;
+
+    // Threshold proof of possession, Bound mode.
+    fn pop_commit(e: Env, epoch: u32, guardian: Address, d: BytesN<64>, ee: BytesN<64>);
+    fn pop_respond(e: Env, epoch: u32, guardian: Address, s: BytesN<32>) -> bool;
+    fn pop_restart(e: Env, epoch: u32);
+    fn pop_state(e: Env, epoch: u32) -> PopState;
+    fn pop_proof(e: Env, epoch: u32) -> KeyProof;
+
+    // Authorities.
+    fn propose_authority(e: Env, authority: Address, key: BytesN<64>, pop: BytesN<48>, x25519: BytesN<32>, label_hash: BytesN<32>);
+    fn approve_authority(e: Env, guardian: Address, authority: Address);
+
+    // Warrants.
+    fn open_warrant(e: Env, authority: Address, scope_hash: BytesN<32>, legal_basis_hash: BytesN<32>, envelope: Bytes, notice_at: u64, expires_at: u64) -> u32;
+    fn approve(e: Env, id: u32, guardian: Address);
+    fn reject(e: Env, id: u32, guardian: Address);
+    fn deliver(e: Env, id: u32, guardian: Address, bundle_hash: BytesN<32>, envelope: Bytes);
+    fn request_extension(e: Env, id: u32, new_notice_at: u64, order_hash: BytesN<32>);
+    fn extend(e: Env, id: u32, guardian: Address, new_notice_at: u64, order_hash: BytesN<32>);
+
+    // Notice and trail.
+    fn reveal_scope(e: Env, id: u32, scope: Vec<ScopeItem>, salt: BytesN<32>);
+    fn publish_delivery(e: Env, id: u32, guardian: u32, items: Vec<DeliveryItem>);
+    fn challenge_item(e: Env, id: u32, guardian: u32, slot: u32) -> bool;
+    fn flag_late(e: Env, id: u32);
+
+    // Reads.
+    fn config(e: Env) -> Config;
+    fn guardians(e: Env) -> Vec<Guardian>;
+    fn epoch(e: Env) -> u32;
+    fn dkg_status(e: Env, epoch: u32) -> DkgStatus;
+    fn dealing(e: Env, epoch: u32, dealer: u32) -> Dealing;
+    fn group_key(e: Env) -> GroupKey;
+    fn authority(e: Env, authority: Address) -> Authority;
+    fn warrant(e: Env, id: u32) -> Warrant;
+    fn warrant_count(e: Env) -> u32;
+    fn envelope(e: Env, id: u32) -> Bytes;
+    fn status(e: Env, id: u32) -> WarrantStatus;
+    fn delivery(e: Env, id: u32, guardian: u32) -> Delivery;
+    fn scope(e: Env, id: u32) -> RevealedScope;
+    fn published(e: Env, id: u32, guardian: u32) -> Vec<DeliveryItem>;
+    fn violations(e: Env, id: u32) -> Vec<Violation>;
+    fn extensions(e: Env, id: u32) -> Vec<Extension>;
+    fn extension_votes(e: Env, id: u32) -> Vec<ExtensionVote>;
+    fn extension_request(e: Env, id: u32) -> Option<ExtensionRequest>;
+    fn scope_hash(e: Env, scope: Vec<ScopeItem>, salt: BytesN<32>) -> BytesN<32>;
+    fn bundle_hash(e: Env, id: u32, guardian: u32, items: Vec<DeliveryItem>) -> BytesN<32>;
+}
+```
+
+The reference implementation names the second nonce point of `pop_commit`
+`ee`, because `e` is its environment; the event `pop_commit` calls it `e`.
+
+The calls the quorum contract makes into the registry:
+
+```rust
+pub trait AuditorRegistry {
+    fn get_key(e: Env, auditor_id: u32) -> BytesN<64>;
+    fn register_key(e: Env, auditor_id: u32, point: BytesN<64>, operator: Address);
+    fn rotate_key(e: Env, auditor_id: u32, new_point: BytesN<64>, operator: Address);
+}
+
+pub trait BoundAuditorRegistry {
+    fn get_key(e: Env, auditor_id: u32) -> BytesN<64>;
+    fn register_key(e: Env, auditor_id: u32, point: BytesN<64>, proof: KeyPossessionProof);
+    fn rotate_key(e: Env, auditor_id: u32, new_point: BytesN<64>, proof: KeyPossessionProof);
+}
+```
+
+`AuditorRegistry` is OpenZeppelin's v0.8.0 registry (`V080` mode);
+`BoundAuditorRegistry` is a registry with the #983 fix (`Bound` mode).
+
+#### Events
+
+The first topic is the event name; fields marked `#[topic]` follow it in
+order; the remaining fields form the data map.
+
+```rust
+#[contractevent(topics = ["dkg_round1"])]
+pub struct DkgRound1 { #[topic] pub epoch: u32, #[topic] pub dealer: u32, pub a0: BytesN<64>, pub a1: BytesN<64>, pub pok: BytesN<48> }
+
+#[contractevent(topics = ["dkg_round2"])]
+pub struct DkgRound2 { #[topic] pub epoch: u32, #[topic] pub dealer: u32, pub shares: Vec<EncryptedShare> }
+
+#[contractevent(topics = ["dkg_confirmed"])]
+pub struct DkgConfirmed { #[topic] pub epoch: u32, #[topic] pub guardian: u32 }
+
+#[contractevent(topics = ["dkg_complaint"])]
+pub struct DkgComplaint { #[topic] pub epoch: u32, pub by: u32, pub against: u32 }
+
+#[contractevent(topics = ["dkg_blame"])]
+pub struct DkgBlame { #[topic] pub epoch: u32, pub by: u32, pub against: u32, pub outcome: ComplaintOutcome, pub share: Option<BytesN<32>> }
+
+#[contractevent(topics = ["dkg_timeout"])]
+pub struct DkgTimeout { #[topic] pub epoch: u32, pub silent: Vec<u32>, pub key_made: bool }
+
+#[contractevent(topics = ["dkg_failed"])]
+pub struct DkgFailed { #[topic] pub epoch: u32, pub disqualified: Vec<u32>, pub next_epoch: u32 }
+
+#[contractevent(topics = ["key_set"])]
+pub struct KeySet { #[topic] pub epoch: u32, pub auditor_id: u32, pub key: BytesN<64>, pub rotated: bool }
+
+#[contractevent(topics = ["key_pending"])]
+pub struct KeyPending { #[topic] pub epoch: u32, pub key: BytesN<64> }
+
+#[contractevent(topics = ["authority_proposed"])]
+pub struct AuthorityProposed { #[topic] pub authority: Address, pub key: BytesN<64>, pub x25519: BytesN<32>, pub label_hash: BytesN<32> }
+
+#[contractevent(topics = ["authority_approval"])]
+pub struct AuthorityApproval { #[topic] pub authority: Address, pub guardian: u32 }
+
+#[contractevent(topics = ["authority_active"])]
+pub struct AuthorityActive { #[topic] pub authority: Address, pub approvers: Vec<u32> }
+
+#[contractevent(topics = ["warrant_opened"])]
+pub struct WarrantOpened { #[topic] pub id: u32, pub authority: Address, pub scope_hash: BytesN<32>, pub legal_basis_hash: BytesN<32>, pub expires_at: u64, pub notice_at: u64 }
+
+#[contractevent(topics = ["warrant_vote"])]
+pub struct WarrantVote { #[topic] pub id: u32, pub guardian: u32, pub approve: bool }
+
+#[contractevent(topics = ["warrant_approved"])]
+pub struct WarrantApproved { #[topic] pub id: u32, pub approvers: Vec<u32> }
+
+#[contractevent(topics = ["warrant_rejected"])]
+pub struct WarrantRejected { #[topic] pub id: u32, pub rejecters: Vec<u32> }
+
+#[contractevent(topics = ["delivery_committed"])]
+pub struct DeliveryCommitted { #[topic] pub id: u32, pub guardian: u32, pub bundle_hash: BytesN<32> }
+
+#[contractevent(topics = ["extension_requested"])]
+pub struct ExtensionRequested { #[topic] pub id: u32, pub new_notice_at: u64, pub order_hash: BytesN<32> }
+
+#[contractevent(topics = ["extension_vote"])]
+pub struct ExtensionVoted { #[topic] pub id: u32, pub guardian: u32, pub new_notice_at: u64, pub order_hash: BytesN<32> }
+
+#[contractevent(topics = ["notice_extended"])]
+pub struct NoticeExtended { #[topic] pub id: u32, pub order_hash: BytesN<32>, pub previous_notice_at: u64, pub new_notice_at: u64, pub approvers: Vec<u32> }
+
+#[contractevent(topics = ["warrant_late"])]
+pub struct WarrantLate { #[topic] pub id: u32, pub notice_at: u64, pub unpublished: Vec<u32> }
+
+#[contractevent(topics = ["scope_revealed"])]
+pub struct ScopeRevealed { #[topic] pub id: u32, pub items: u32 }
+
+#[contractevent(topics = ["delivery_published"])]
+pub struct DeliveryPublished { #[topic] pub id: u32, pub guardian: u32, pub items: u32, pub violations: u32 }
+
+#[contractevent(topics = ["scope_violation"])]
+pub struct ScopeViolation { #[topic] pub id: u32, pub guardian: u32, pub kind: ViolationKind, pub event: EventRef, pub slot: u32 }
+
+#[contractevent(topics = ["guardian_suspended"])]
+pub struct GuardianSuspended { #[topic] pub guardian: u32, pub warrant: u32 }
+
+#[contractevent(topics = ["item_checked"])]
+pub struct ItemChecked { #[topic] pub id: u32, pub guardian: u32, pub slot: u32, pub valid: bool }
+
+#[contractevent(topics = ["pop_session"])]
+pub struct PopSession { #[topic] pub epoch: u32, pub session: u32, pub key: BytesN<64> }
+
+#[contractevent(topics = ["pop_commit"])]
+pub struct PopCommitted { #[topic] pub epoch: u32, pub session: u32, pub guardian: u32, pub d: BytesN<64>, pub e: BytesN<64> }
+
+#[contractevent(topics = ["pop_challenge"])]
+pub struct PopChallenge { #[topic] pub epoch: u32, pub session: u32, pub signers: Vec<u32>, pub r: BytesN<64>, pub c: BytesN<32> }
+
+#[contractevent(topics = ["pop_response"])]
+pub struct PopResponded { #[topic] pub epoch: u32, pub session: u32, pub guardian: u32, pub s: BytesN<32> }
+
+#[contractevent(topics = ["pop_fault"])]
+pub struct PopFault { #[topic] pub epoch: u32, pub session: u32, pub guardian: u32, pub s: BytesN<32> }
+
+#[contractevent(topics = ["pop_silent"])]
+pub struct PopSilent { #[topic] pub epoch: u32, pub session: u32, pub guardian: u32 }
+
+#[contractevent(topics = ["pop_complete"])]
+pub struct PopComplete { #[topic] pub epoch: u32, pub session: u32, pub c: BytesN<32>, pub s: BytesN<32> }
+```
+
+#### Errors
+
+```rust
+#[contracterror]
+pub enum Error {
+    NotGuardian = 1,
+    AlreadyPosted = 2,
+    DkgIncomplete = 3,
+    InvalidPoint = 4,
+    KeyNotSet = 5,
+    UnknownWarrant = 6,
+    AlreadyVoted = 7,
+    NotApproved = 8,
+    NotApprover = 9,
+    AlreadyDelivered = 10,
+    BadProof = 11,
+    KeyAlreadySet = 12,
+    BadGuardians = 13,
+    WrongEpoch = 14,
+    DkgClosed = 15,
+    NotPosted = 16,
+    AlreadyConfirmed = 17,
+    BadShares = 18,
+    UnknownAuthority = 19,
+    AuthorityExists = 20,
+    AuthorityNotApproved = 21,
+    Suspended = 22,
+    BadTimes = 23,
+    Expired = 24,
+    AlreadyDecided = 25,
+    NoticeNotReached = 26,
+    ExtensionNotAllowed = 27,
+    AlreadyRevealed = 28,
+    ScopeMismatch = 29,
+    TooManyItems = 30,
+    ScopeNotRevealed = 31,
+    NoDelivery = 32,
+    AlreadyPublished = 33,
+    BundleMismatch = 34,
+    NoPublicTrail = 35,
+    EnvelopeTooLarge = 36,
+    NotLate = 37,
+    BadProfile = 38,
+    AuthorityActive = 39,
+    AlreadyFlagged = 40,
+    ExtensionNotRequested = 41,
+    NoSuchItem = 42,
+    AlreadyChallenged = 43,
+    BadTtl = 44,
+    AlreadyComplained = 45,
+    NoComplaint = 46,
+    AnswerWindowOpen = 47,
+    ComplaintOpen = 48,
+    WrongMode = 49,
+    PopNotOpen = 50,
+    NotSigner = 51,
+    NonceReused = 52,
+    Blamed = 53,
+    PopSessionActive = 54,
+    NoPopProof = 55,
+    DkgActive = 56,
+    Disqualified = 57,
+    BadX25519 = 58,
+}
+```
+
+### Contract functions
+
+For each function, "Auth" names the address whose `require_auth` the call
+needs; "guardian" means one of the three constructor addresses, and a
+guardian's index is its 1-based position. A conforming contract MUST run the
+checks in the order listed, so that the first failing check gives the error,
+and MUST emit the listed events. "Not suspended" means the call fails with
+`Suspended` when the guardian is suspended. Unless stated otherwise, the
+votes, endorsements and extension votes that count toward `THRESHOLD` are
+those of guardians not suspended at the time of counting.
+
+#### `__constructor`
+
+- Errors, in order: `BadGuardians`, `BadProfile`, `BadTtl`.
+
+`guardians` MUST hold exactly 3 cards with distinct addresses and distinct
+X25519 keys, none of which is zero or a low-order point of Curve25519
+(compared with the top bit cleared); `profile.min_notice <= profile.max_notice`;
+`options.ttl.working >= MIN_WORKING_TTL` and `options.ttl.trail >=
+options.ttl.working`. The constructor stores the configuration, starts DKG
+epoch 1 in phase `Collecting`, and starts warrant ids at 1. A profile has no
+sunset date, and nothing opens by itself at a date.
+
+#### `post_dkg`
+
+- Auth: `guardian`.
+- Errors, in order: `NotGuardian`, `WrongEpoch`, `DkgClosed`, `AlreadyPosted`, `Disqualified`, `InvalidPoint`, `BadProof`.
+- Events: `dkg_round1`.
+
+Round 1 of the key ceremony. `epoch` MUST be the current epoch, still
+`Collecting`. The contract MUST verify `pok`, the Schnorr proof of knowledge
+of `a_j0` for `A_j0 = a0` under `WARRANT_DKG_POK_V1` and `dkg_ctx(epoch) ||
+be32(j)`, before it stores the dealing.
+
+#### `post_dkg_shares`
+
+- Auth: `guardian`.
+- Errors, in order: `NotGuardian`, `WrongEpoch`, `DkgClosed`, `Disqualified`, `NotPosted`, `AlreadyPosted`, `BadShares`.
+- Events: `dkg_round2`.
+
+Round 2. `shares` MUST have 2 or 3 entries, with `to` in 1..3, no repeats,
+an entry for every other guardian, and each `ciphertext` of 1 to
+`MAX_SHARE_CIPHERTEXT` bytes; a copy to oneself is allowed. The contract
+cannot check the sealed shares.
+
+#### `confirm_dkg`
+
+- Auth: `guardian`.
+- Errors, in order: `NotGuardian`, `WrongEpoch`, `DkgClosed`, `DkgIncomplete`, `AlreadyConfirmed`, `ComplaintOpen`.
+- Events: `dkg_confirmed`; on the last confirmation, `key_set` or `key_pending` in V080 mode, or `pop_session` in Bound mode.
+
+`DkgIncomplete` when a guardian not disqualified has not posted both rounds.
+Once every guardian that is not a disqualified dealer has confirmed, the phase
+becomes `Confirmed` and the contract computes, over the qualified dealers
+QUAL, `K = sum A_j0` and `K_i = K + i * sum A_j1`. In `V080` mode it writes
+`K` with `rotate_key` when `get_key(auditor_id)` succeeds and `register_key`
+otherwise, naming itself as operator; if the registry refuses, nothing in the
+registry changes, it emits `key_pending`, and `finalize_key` retries. In
+`Bound` mode it stores `K` and opens proof-of-possession session 1.
+
+#### `complain`
+
+- Auth: `guardian`.
+- Errors, in order: `NotGuardian`, `WrongEpoch`, `DkgClosed`, `NotGuardian`, `DkgIncomplete`, `AlreadyConfirmed`, `AlreadyComplained`.
+- Events: `dkg_complaint`.
+
+The second `NotGuardian` is for `against` outside 1..3 or equal to the
+complainer. A complaint is allowed once per pair `(by, against)` and epoch,
+only after `against` posted round 2 and only before the complainer confirms.
+The epoch goes on while the complaint is open, but nobody can confirm.
+
+#### `answer_complaint`
+
+- Auth: `guardian`, the accused dealer.
+- Errors, in order: `NotGuardian`, `WrongEpoch`, `DkgClosed`, `NoComplaint`, `NotPosted`.
+- Events: `dkg_blame`, and `dkg_failed` when fewer than 2 dealers stay qualified.
+
+`NoComplaint` when there is no open complaint by `by` against the caller. The
+dealer reveals `f_dealer(by)` in clear. The contract checks
+`share*H == A_0 + by*A_1` against the dealer's round 1; a share not below `q`
+counts as wrong. If the check holds the outcome is `ShareRevealed`: the
+complainer uses the revealed share and nobody is blamed. Otherwise the outcome
+is `DealerFault`: the dealer is disqualified and its commitments leave `K` and
+every `K_i`. A disqualification voids the confirmations made before it. With
+fewer than 2 qualified dealers the epoch fails and epoch + 1 starts.
+
+#### `resolve_complaint`
+
+- Errors, in order: `WrongEpoch`, `DkgClosed`, `NoComplaint`, `AnswerWindowOpen`.
+- Events: `dkg_blame`, and `dkg_failed` when fewer than 2 dealers stay qualified.
+
+No auth. After `DKG_ANSWER_WINDOW` seconds without an answer, anyone decides
+the complaint as `DealerFault`, with the effects of `answer_complaint`.
+
+#### `dkg_timeout`
+
+- Errors, in order: `WrongEpoch`, `DkgClosed`, `DkgActive`, `ComplaintOpen`.
+- Events: `dkg_timeout`, `dkg_failed` when fewer than 2 dealers stay qualified, and, when the key is made, the events of the last confirmation.
+
+No auth. When the epoch has not changed for `DKG_STEP_WINDOW` seconds
+(measured from `DkgStatus.updated_at`) and no complaint is open, the contract
+disqualifies the guardians holding the ceremony up and returns them: the
+guardians not disqualified that have not posted round 1; if all posted, those
+that have not posted round 2; if both rounds are complete, those that have
+not confirmed, unless two confirmed already, in which case the key is made
+from the confirmations there are.
+
+#### `finalize_key`
+
+- Errors, in order: `DkgIncomplete`, `KeyAlreadySet`, `NoPopProof`.
+- Events: `key_set`.
+
+No auth. Writes the confirmed key of `epoch` to the registry; registry errors
+propagate. In `Bound` mode the complete proof of possession MUST exist.
+
+#### `pop_commit`
+
+- Auth: `guardian`, not suspended.
+- Errors, in order: `NotGuardian`, `Suspended`, `WrongMode`, `PopNotOpen`, `Blamed`, `PopNotOpen`, `NotSigner`, `InvalidPoint`, `NonceReused`.
+- Events: `pop_commit`, and on the second commitment `pop_challenge`.
+
+Round 1 of the proof of possession. The first `PopNotOpen` is for no open
+session or a finished proof; the second for a session whose signer set is
+already fixed. `NotSigner` is for a guardian that already committed in the
+session; `InvalidPoint` also covers `d == ee`. The contract MUST refuse a
+nonce point it has accepted before. The second commitment fixes the signer set
+`{a, b}`; the contract computes `rho_a`, `rho_b`, `R` and the registry
+challenge `c`, stores them in `PopState`, and the signers' time counts from
+there. If `R` is the identity, a new session opens.
+
+#### `pop_respond`
+
+- Auth: `guardian`, not suspended.
+- Errors, in order: `NotGuardian`, `Suspended`, `WrongMode`, `PopNotOpen`, `NotSigner`.
+- Events: `pop_response`, or `pop_fault` followed by `pop_session`; on the second valid response `pop_complete`, then `key_set` or `key_pending`.
+
+Round 2. `NotSigner` is for a guardian outside the signer set or one that
+already responded. The contract MUST check the partial against `K_i`. A
+partial that fails returns `false`, emits `pop_fault`, blames the guardian for
+the rest of the epoch and opens a new session without it. The second valid
+partial gives `s = s_a + s_b mod q`; the contract checks `s*H - c*K == R`,
+stores `KeyProof`, and calls `register_key` or `rotate_key` of the bound
+registry with `KeyPossessionProof { c, s }`.
+
+#### `pop_restart`
+
+- Errors, in order: `WrongMode`, `PopNotOpen`, `PopSessionActive`.
+- Events: `pop_silent` for each silent signer, then `pop_session`.
+
+No auth. Opens a new session when the current one has not finished
+`POP_SESSION_TIMEOUT` seconds after it opened or after its signer set was
+fixed, keeping the blamed list. When one signer responded and the other did
+not, the silent one is blamed; with no response, nobody is blamed.
+
+#### `propose_authority`
+
+- Auth: `authority`.
+- Errors, in order: `AuthorityExists`, `InvalidPoint`, `BadX25519`, `BadProof`.
+- Events: `authority_proposed`.
+
+`key` is the authority's Grumpkin key `A`; `pop` is its Schnorr proof of
+possession under `WARRANT_AUTHORITY_POP_V1` and `authority_ctx`, which the
+contract MUST verify. `x25519` receives sealed scopes and bundles and MUST NOT
+be zero or a low-order point. `label_hash` is the SHA-256 of a label kept off
+chain.
+
+#### `approve_authority`
+
+- Auth: `guardian`, not suspended.
+- Errors, in order: `NotGuardian`, `Suspended`, `UnknownAuthority`, `AuthorityActive`, `AlreadyVoted`.
+- Events: `authority_approval`, and on the second counted endorsement `authority_active`.
+
+#### `open_warrant`
+
+- Auth: `authority`, which MUST have been proposed (`Pending` is enough).
+- Errors, in order: `UnknownAuthority`, `KeyNotSet`, `EnvelopeTooLarge`, `BadTimes`.
+- Events: `warrant_opened`.
+
+Returns the warrant id (1, 2, ...). `KeyNotSet` until the group key is in the
+registry. The times MUST satisfy `now < expires_at <= notice_at` and
+`min_notice <= notice_at - now <= max_notice`. The warrant is bound to the
+key epoch current at opening.
+
+#### `approve`
+
+- Auth: `guardian`, not suspended.
+- Errors, in order: `NotGuardian`, `Suspended`, `UnknownWarrant`, `AlreadyDecided`, `Expired`, `AlreadyVoted`, `AuthorityNotApproved`.
+- Events: `warrant_vote` (approve true), and on the second counted approval `warrant_approved`.
+
+The guardian MUST have endorsed the authority, unless the authority is
+already `Active`. `Expired` when `now > expires_at`.
+
+#### `reject`
+
+- Auth: `guardian`, not suspended.
+- Errors, in order: `NotGuardian`, `Suspended`, `UnknownWarrant`, `AlreadyDecided`, `Expired`, `AlreadyVoted`.
+- Events: `warrant_vote` (approve false), and on the second counted rejection `warrant_rejected`.
+
+#### `deliver`
+
+- Auth: `guardian`, not suspended.
+- Errors, in order: `NotGuardian`, `Suspended`, `UnknownWarrant`, `NotApproved`, `NotApprover`, `AlreadyDelivered`, `Expired`, `EnvelopeTooLarge`.
+- Events: `delivery_committed`.
+
+Only a guardian that approved, once, on an approved warrant, not after
+`expires_at`. The contract stores `bundle_hash` and the sealed envelope. It
+does not check the delivery proofs here: the items are sealed, and checking
+them would put the event and its `R_e` on chain before the notice date.
+
+#### `request_extension`
+
+- Auth: the warrant's `authority`.
+- Errors, in order: `UnknownWarrant`, `AlreadyDecided`, `Expired`, `ExtensionNotAllowed`.
+- Events: `extension_requested`.
+
+`order_hash` is the SHA-256 of the new order's text, kept off chain. The
+bounds are those of `extend`. A request with other parameters replaces the
+pending one and clears its votes; the same request again keeps them.
+
+#### `extend`
+
+- Auth: `guardian`, not suspended.
+- Errors, in order: `NotGuardian`, `Suspended`, `UnknownWarrant`, `AlreadyDecided`, `Expired`, `ExtensionNotAllowed`, `ExtensionNotRequested`.
+- Events: `extension_vote` for a first vote, or `notice_extended` for the second matching vote.
+
+A vote repeats the pending request's `new_notice_at` and `order_hash`.
+`AlreadyDecided` for a rejected warrant and `Expired` for a pending one past
+its expiry. `ExtensionNotAllowed` unless `now < notice_at`,
+`new_notice_at > notice_at` and `new_notice_at <= original_notice_at +
+max_extension`. Two votes of guardians not suspended with the same parameters
+apply the extension at once, store an `Extension` with the approvers sorted
+ascending, and clear the request and the pending votes; a guardian's new vote
+replaces its previous one.
+
+#### `reveal_scope`
+
+- Errors, in order: `NoPublicTrail`, `UnknownWarrant`, `AlreadyRevealed`, `NoticeNotReached`, `TooManyItems`, `ScopeMismatch`.
+- Events: `scope_revealed`.
+
+No auth: whoever holds the scope. Once, from the effective `notice_at` on,
+for any warrant. The scope MUST hash to `scope_hash`.
+
+#### `publish_delivery`
+
+- Errors, in order: `NoPublicTrail`, `UnknownWarrant`, `ScopeNotRevealed`, `NoDelivery`, `AlreadyPublished`, `TooManyItems`, `BundleMismatch`.
+- Events: `scope_violation` for each bad item, `guardian_suspended` on a guardian's first violation, then `delivery_published`.
+
+No auth; `guardian` is an index. Once per delivered guardian, after the
+reveal. `items` MUST hash to that guardian's `bundle_hash`. The contract MUST
+NOT refuse items for their content. For each item, in slot order: an item
+whose `event` is not in the revealed scope is an `OutOfScope` violation; an
+item whose event is in the scope with another `r_e` is a `WrongPoint`
+violation. A violation is stored and suspends the guardian, which can no
+longer vote, endorse, extend or deliver; its votes already cast stand, but
+stop counting. Publication stores the items and drops the sealed copy; the
+commitment stays in the trail.
+
+#### `challenge_item`
+
+- Errors, in order: `NoPublicTrail`, `UnknownWarrant`, `NoDelivery`, `NoSuchItem`, `AlreadyChallenged`.
+- Events: `item_checked`, and for an invalid proof also `scope_violation` (kind BadProof) and `guardian_suspended` on a first violation.
+
+No auth. Once guardian `guardian`'s bundle is published, the contract MUST
+verify the delivery proof of item `slot` against `K_i` of the warrant's key
+epoch, the authority's key `A` and the item's own event and `R_e`. It returns
+whether the proof verifies; an invalid proof is stored as a `BadProof`
+violation and suspends the guardian. `AlreadyChallenged` when that item is
+already a `BadProof` violation.
+
+#### `flag_late`
+
+- Errors, in order: `NoPublicTrail`, `UnknownWarrant`, `AlreadyFlagged`, `NotLate`.
+- Events: `warrant_late`.
+
+No auth. Records once that the warrant is late: public trail, approved, scope
+not revealed and `now > notice_at + grace`. The event names the delivered
+guardians whose bundles are unpublished.
+
+### Read functions
+
+| Signature | Returns | Error |
+|---|---|---|
+| `config() -> Config` | the instance configuration | |
+| `guardians() -> Vec<Guardian>` | guardian `i` at position `i - 1` | |
+| `epoch() -> u32` | the current DKG epoch | |
+| `dkg_status(epoch: u32) -> DkgStatus` | the epoch's ceremony | `WrongEpoch` |
+| `dealing(epoch: u32, dealer: u32) -> Dealing` | round 1 and round 2 of a dealer | `NotPosted` |
+| `group_key() -> GroupKey` | the key of the last confirmed epoch | `KeyNotSet` |
+| `pop_state(epoch: u32) -> PopState` | the proof-of-possession session | `PopNotOpen` |
+| `pop_proof(epoch: u32) -> KeyProof` | the aggregated proof of possession | `NoPopProof` |
+| `authority(authority: Address) -> Authority` | a proposed authority | `UnknownAuthority` |
+| `warrant(id: u32) -> Warrant` | a warrant | `UnknownWarrant` |
+| `warrant_count() -> u32` | ids run from 1 to this | |
+| `envelope(id: u32) -> Bytes` | the sealed scope | `UnknownWarrant` |
+| `status(id: u32) -> WarrantStatus` | the state by the ledger clock | `UnknownWarrant` |
+| `delivery(id: u32, guardian: u32) -> Delivery` | a delivery commitment | `NoDelivery` |
+| `scope(id: u32) -> RevealedScope` | the revealed scope | `ScopeNotRevealed` |
+| `published(id: u32, guardian: u32) -> Vec<DeliveryItem>` | a published bundle | `NoDelivery` |
+| `violations(id: u32) -> Vec<Violation>` | violations of a warrant | `UnknownWarrant` |
+| `extensions(id: u32) -> Vec<Extension>` | applied extensions | `UnknownWarrant` |
+| `extension_votes(id: u32) -> Vec<ExtensionVote>` | pending votes | `UnknownWarrant` |
+| `extension_request(id: u32) -> Option<ExtensionRequest>` | the pending request | `UnknownWarrant` |
+| `scope_hash(scope: Vec<ScopeItem>, salt: BytesN<32>) -> BytesN<32>` | the commitment of a scope | |
+| `bundle_hash(id: u32, guardian: u32, items: Vec<DeliveryItem>) -> BytesN<32>` | the commitment of a bundle | |
+
+### Warrant states and deadlines
+
+`status(id).state` MUST be derived, by the ledger clock, as follows:
+
+1. `decision = Rejected`: `Rejected`.
+2. `decision = Pending`: `Expired` if `now > expires_at`, else `Open`.
+3. `decision = Approved` and the scope revealed: `Published` if at least one
+   delivery exists and every delivered bundle is published, else `Revealed`.
+4. `decision = Approved`, not revealed: `Late` if the profile has a public
+   trail and `now > notice_at + grace`; else `Delivered` with at least 2
+   deliveries; else `Approved`.
+
+`late_after = notice_at + grace` with a public trail, and absent without.
+`unpublished` lists delivered guardians whose bundle is not published.
+
+| Deadline | Value | After it |
+|---|---|---|
+| `expires_at` | set by the authority, `now < expires_at <= notice_at` | no vote and no delivery |
+| `notice_at` | within `[min_notice, max_notice]` of opening | the scope may be revealed; no extension |
+| `original_notice_at + max_extension` | profile | no later notice date |
+| `notice_at + grace` | profile | `Late`, recordable with `flag_late` |
+| `DKG_ANSWER_WINDOW` after a complaint | 86,400 s | `resolve_complaint` |
+| `DKG_STEP_WINDOW` after the last ceremony change | 86,400 s | `dkg_timeout` |
+| `POP_SESSION_TIMEOUT` after a session opened or its signers were fixed | 3,600 s | `pop_restart` |
+
+### Protocol
+
+#### Deployment and adoption
+
+1. The issuer deploys a quorum contract with the registry, the
+   `auditor_id`, the three guardian cards (address and X25519 public key), a
+   profile and the options.
+2. In `V080` mode the registry admin grants the contract the registry's
+   `manager` role. Until then the last confirmation emits `key_pending`, and
+   `finalize_key` writes the key afterwards.
+3. In `Bound` mode the registry's manager calls `bind_auditor(auditor_id,
+   quorum contract, manager)` once; from then on only the quorum contract can
+   register or rotate that id's key, and only with a proof of possession.
+4. Accounts registered under `auditor_id` are audited by the quorum from the
+   moment its key is in the registry. Transfers made before stay under the
+   previous key.
+
+#### Key ceremony
+
+Each guardian `j`:
+
+1. draws `a_j0` and `a_j1`, computes `A_j0 = a_j0*H` and `A_j1 = a_j1*H`, and
+   calls `post_dkg` with the Schnorr proof of knowledge of `a_j0`. It MUST
+   keep `a_j0, a_j1` secret and SHOULD store them before sending, so that it
+   can finish round 2 after a restart;
+2. once all three posted round 1, computes `f_j(i) = a_j0 + a_j1*i mod q` for
+   each other guardian `i`, seals it with the DKG share `info`, and calls
+   `post_dkg_shares`;
+3. reads every `dealing(epoch, dealer)` of a qualified dealer, opens its share
+   and MUST check `f_dealer(j)*H == A_dealer0 + j*A_dealer1`. If a share does
+   not open or does not verify it calls `complain`; otherwise, and with no
+   complaint open, it calls `confirm_dkg`;
+4. answers a complaint against it with `answer_complaint`, and MAY call
+   `resolve_complaint` and `dkg_timeout` when their windows pass;
+5. when the key is made, computes `k_j = sum f_dealer(j) mod q` over the
+   dealers of the final QUAL and MUST check `k_j*H == K_j`.
+
+The protocol never needs `k = sum a_j0`, and a conforming guardian client MUST
+NOT compute it. Anyone recomputes `K` and every `K_i` from the dealings.
+
+#### Threshold proof of possession
+
+In `Bound` mode, once the key is confirmed, two guardians that are not blamed:
+
+1. draw fresh nonces `d_i, e_i`, MUST store them before sending, and call
+   `pop_commit`;
+2. when the signer set is fixed, compute `s_i` and call `pop_respond`. A
+   signer MUST NOT respond twice with the same nonces, and MUST delete them
+   once the proof exists;
+3. call `pop_restart` when a session is older than `POP_SESSION_TIMEOUT`.
+
+#### Authorities
+
+An authority draws `a`, computes `A = a*H`, and calls `propose_authority`
+with its proof of possession, an X25519 public key and the hash of its label.
+Guardians that recognize it off chain endorse it with `approve_authority`.
+
+#### Opening a warrant
+
+The authority:
+
+1. lists up to `MAX_ITEMS` scope items `(EventRef, R_e)`, each the `R_e` of a
+   real `transfer` event of the token, and draws a 32-byte salt;
+2. computes `scope_hash` and `legal_basis_hash = SHA-256(legal basis text)`;
+3. seals the scope payload in a scope envelope to guardians 1, 2, 3 and
+   itself, and calls `open_warrant` with a notice date and an expiry;
+4. sends the legal basis text to the guardians off chain.
+
+#### Guardian review
+
+Before approving, each guardian MUST:
+
+1. open its slot `index - 1` of the scope envelope and check the scope against
+   `scope_hash`;
+2. check every `R_e` against the `transfer` event it names, from the RPC or,
+   for a transfer older than the RPC keeps, from an archive whose entry is a
+   transaction that calls the token and is signed by the transfer's sender;
+3. check the legal basis text it received against `legal_basis_hash`, and
+   the authority's identity against its own records.
+
+It then calls `approve` (after `approve_authority` when the authority is not
+yet `Active` and lacks its endorsement) or `reject`.
+
+#### Delivery
+
+Once the warrant is approved, each approving guardian `i`, for every scope
+item:
+
+1. computes `U`, `V` and the delivery proof for `D_i = k_i*R_e` under
+   `delivery_ctx` of that warrant and item;
+2. builds the bundle, computes `bundle_hash`, seals the bundle payload in a
+   bundle envelope to the authority and guardians 1, 2, 3, and calls
+   `deliver`.
+
+A guardian MUST NOT deliver a partial in the clear, nor encrypt it to anyone
+but the authority's `A`. The other guardians' slots in a bundle envelope
+let them publish the bundle at the notice date; the partials inside stay
+encrypted to `A`.
+
+#### Opening an event
+
+The authority, for each delivered bundle:
+
+1. opens slot 0 of the bundle envelope and checks the bundle against the
+   `bundle_hash` on chain;
+2. MUST verify every delivery proof and discard an item whose proof fails;
+3. recovers `D_i = V - a*U`;
+4. with two valid partials from guardians `i` and `j`, computes
+   `lambda_i = j / (j - i)`, `lambda_j = i / (i - j)` modulo `q`, and
+   `S = lambda_i*D_i + lambda_j*D_j`, which equals `k*R_e`;
+5. opens the event exactly as OpenZeppelin's auditor does with `S`:
+   `s = Poseidon2(ECDH_SHARED_SECRET, S.x, S.y)`, then the sender and
+   recipient auditor channels of
+   [protocol/auditing.md](https://github.com/OpenZeppelin/stellar-contracts/blob/a3725b841f2209cb686e7597258b71e852c928f1/packages/confidential/docs/protocol/auditing.md);
+6. MUST check that the recovered amount and blinding open `C_transfer`, the
+   commitment the token's verifier accepted.
+
+One partial alone is not `k*R_e` and opens nothing.
+
+#### Publication
+
+From the notice date, on an instance with a public trail, whoever holds the
+scope calls `reveal_scope`, and whoever can open a bundle calls
+`publish_delivery` for each delivered guardian. A guardian SHOULD publish its
+own bundle first, then every other bundle it can open; a bundle that does not
+open or does not match its commitment is reported and skipped. Anyone MAY call
+`challenge_item` on any published item and `flag_late` on a late warrant. The
+authority asks for an extension with `request_extension`; guardians that have
+checked the new order's text against `order_hash` vote with `extend`.
+
+#### Verifying a trail
+
+A verifier MUST be able to check, from chain data alone:
+
+1. every dealing's proof of knowledge, `K = sum A_j0` and every `K_i` over
+   QUAL, and that the registry's key for `auditor_id` equals `K`;
+2. in `Bound` mode, that `KeyProof` passes the registry's check;
+3. every authority's proof of possession;
+4. after publication, every published bundle against its `bundle_hash`,
+   every delivery proof, and every violation the contract recorded.
+
+### Optional features
+
+- **No public trail.** With `Profile.public_trail = false` the contract MUST
+  refuse `reveal_scope`, `publish_delivery`, `challenge_item` and `flag_late`
+  with `NoPublicTrail`, `status` never returns `Late`, and `late_after` is
+  absent. The chain then keeps only the warrants' existence, votes,
+  commitments and extensions; a deviation inside a delivery is seen only by
+  the guardians and the authority, off chain.
+- **Profiles.** `Profile` is normative; profile names and values are a
+  deployment choice. The reference deployment tool offers two, for testnet:
+  `transparency` (public trail; `max_notice` 90 days, `max_extension` 30 days)
+  and `br_judicial` (no public trail, same bounds). These are examples, not
+  legal advice.
+- **`Bound` mode** needs a registry with the #983 fix; `V080` mode works with
+  the unmodified OpenZeppelin v0.8.0 registry.
+- **DLEQ form** of a partial, for tests and audits only.
+- **Mixed mode.** A token can bind institutional accounts to an `auditor_id`
+  with a standing key and retail accounts to an `auditor_id` held by a quorum;
+  nothing in this SEP changes for either.
+
+## Design Rationale
+
+**Open one event, never the key.** Everything the OpenZeppelin auditor needs
+from its key is `S = k*R_e` for an event's `R_e`, and `S` is linear in `k`.
+Partials `k_i*R_e` therefore combine in the exponent, and `k` is never needed.
+The IPTF pattern
+["Selective Disclosure (Viewing Keys + Zero-Knowledge Proofs)"](https://ethsystems.org/patterns/pattern-regulatory-disclosure-keys-proofs/)
+describes warrant-gated viewing-key shares, but its example reconstitutes a
+time-limited viewing key, after which the regulator keeps access. Opening per
+event keeps each opening as narrow as the warrant.
+
+**Output identical to the OpenZeppelin auditor.** The authority opens the
+event with OpenZeppelin's own derivation from `S`. No token, verifier or
+circuit changes; an issuer adopts the quorum with one role grant (`V080`) or
+one binding (`Bound`).
+
+**Joint-Feldman DKG over the ledger, with the proof of knowledge checked on
+chain.** Without the check, the last dealer could choose
+`A_j0 = X - sum A_others` and own the key. The bias of Joint-Feldman on the
+distribution of `K` (Gennaro, Jarecki, Krawczyk and Rabin) does not reveal
+`k` and is accepted. Complaints are answered by revealing the share in clear,
+which the contract checks against the commitments; a matching share blames
+nobody, because the contract cannot see inside a sealed box. A silent
+guardian cannot hold the ceremony back past `DKG_STEP_WINDOW`.
+
+**Three guardians, threshold two.** It is the smallest quorum where one
+guardian can refuse and one can fail. Fixing `n` and `t` keeps the contract's
+loops and storage bounded; a `t`-of-`n` version is a natural extension.
+
+**128-bit challenges and explicit byte strings.** A 128-bit challenge halves
+the cost of the `c*X` multiplications on chain and matches the roughly
+`2^127` security of the group. With GLV and a Straus multi-scalar
+multiplication, the reference contract checks a delivery proof on chain in
+253.7M of the 400M instruction limit (testnet, recorded); the first attempt,
+before the GLV split, asked for 412,693,039 instructions in simulation and was
+refused.
+Commitments are explicit byte strings rather than XDR so that a `no_std`
+contract and any client compute them identically.
+
+**Commit at delivery, prove at notice.** Checking the proof at `deliver` would
+put the event and its `R_e` on chain before the notice date and tell the
+target which transfer is under a warrant. The contract stores a commitment
+instead; the authority checks every proof on receipt, and after publication
+anyone can make the contract check one.
+
+**Partials encrypted to the authority only.** If a guardian could read another
+guardian's partial of an event, it could combine it with its own and open the
+event alone, so after the first delivery 2-of-3 would become 1-of-3. Bundle
+envelopes have slots for the other guardians only so that one honest guardian
+can publish the whole trail.
+
+**Record violations, never refuse content.** At publication an item outside
+the scope (`OutOfScope`) or computed on another event's point (`WrongPoint`)
+is recorded and suspends its guardian. Refusing the bundle instead would let a
+guardian block publication of its own misconduct.
+
+**`LATE` instead of a time lock.** A time lock (for example drand) could open
+the trail by itself, but it adds an external dependency and a second way to
+open a warrant. This SEP records silence instead: after `notice_at + grace`
+anyone can mark the warrant `LATE`, naming the guardians whose bundles are
+unpublished.
+
+**Threshold proof of possession in the style of FROST.** Nobody has `k`, so a
+registry that demands a proof of possession needs a threshold signature.
+Binding factors stop the last signer from steering `R`, and the contract runs
+one session at a time and refuses reused nonce points, which excludes the
+concurrent-session attacks (Drijvers et al., 2019; Benhamouda et al., 2021).
+Differences from RFC 9591: binding factors of 128 bits, SHA-256 with this
+SEP's domain and context instead of the RFC's ciphersuite, the registry's own
+challenge, and the contract as coordinator, which blames a wrong or silent
+signer.
+
+**Related work.** [CipherProtocol](https://github.com/CiipherProtocol/CipherProtocol)
+already runs a Joint-Feldman DKG with Chaum-Pedersen proofs and threshold
+decryption on Stellar, for an encrypted order book; this SEP applies the same
+core to OpenZeppelin's auditor format, with warrants and a trail. Threshold
+decryption committees such as [Zama's KMS](https://docs.zama.org/protocol/protocol/overview/kms),
+Fairblock and Lit decrypt under on-chain policy with their own node networks;
+this SEP needs three accounts and one contract on the same ledger as the
+token. Escrowed keys released by court order go back to Micali (1992), and
+accountable warrant execution to Kroll, Felten and Boneh (2014) and Frankle
+et al. (2018).
+
+## Security Concerns
+
+The assumptions are: at most one malicious guardian; the discrete logarithm
+and computational Diffie-Hellman problems are hard on Grumpkin; SHA-256
+truncated to 128 bits is modeled as a random oracle, so the proofs are argued
+in the random oracle model with soundness counted per hash query; X25519,
+HKDF-SHA256 and ChaCha20-Poly1305 are secure with fresh ephemeral keys and
+nonces; secrets come from a cryptographic random source; the ledger is the
+broadcast channel and the clock; and the OpenZeppelin verifier is correct, so
+that the auditor ciphertexts of an accepted transfer are well formed and its
+proof binds `R_e = r_e*H` to an `r_e` its sender knows.
+
+- **Collusion.** Two guardians who exchange shares or partials outside the
+  contract can open every event under the key, and nothing on chain can see
+  it. This is the limit of any 2-of-3 scheme. Guardians SHOULD be separate
+  organizations, in separate jurisdictions, on separate machines.
+- **Nobody holding the whole key cannot be proven from outside.** The protocol
+  never needs `k`, but no public data shows that two guardians did not
+  combine their shares.
+- **Violations deter only the official channel.** `OutOfScope`, `WrongPoint`
+  and `BadProof` are public, attributable records of what a guardian committed
+  in its delivery. A partial or a share leaked through a side channel is
+  undetectable.
+- **What an opening reveals.** This is OpenZeppelin's auditor format, not a
+  choice of this SEP. The sender's channel gives the amount, the sender's
+  balance right after the transfer and its new blinding; the recipient's
+  channel gives the amount and the blinding of the transfer commitment. A
+  balance sums up the sender's history. When sender and recipient are bound to
+  the same `auditor_id`, one `S` opens both channels.
+- **Reused `R_e`.** `S` opens every event that carries the same `R_e`.
+  Wallets MUST draw a fresh `r_e` per operation, as the OpenZeppelin SDK does;
+  neither the contract nor the reference review compares `R_e` across events.
+- **Static Diffie-Hellman oracle.** A partial is `k_i*X` for a point `X`.
+  Guardians answer only for the `R_e` of real transfers named in an approved
+  warrant, at most 8 per warrant, and the sender of each such transfer knows
+  `r_e` and could compute `k_i*R_e = r_e*K_i` alone. This is an argument from
+  the soundness of the transfer proof, not a proof.
+- **Registry admin.** With the v0.8.0 registry the admin can re-grant
+  `manager` and rotate the key away from the quorum, unless it renounces; the
+  rotation is a public event, and a verifier MUST report a registry key that
+  is not `K`. `Bound` mode removes this, but the #983 fix is not in an
+  OpenZeppelin release. Transfers made before adoption stay readable by the
+  old key.
+- **Threshold proof of possession.** It follows the two-round FROST structure
+  with one session at a time and refused nonce reuse, but its binding factors
+  are 128 bits and there is no security proof for this variant. A nonce used
+  twice reveals the share.
+- **Sealed boxes.** ChaCha20-Poly1305 is not key-committing; every reader
+  compares what it opened with an on-chain commitment.
+- **Availability.** Publication depends on one honest guardian or the
+  authority; `LATE` makes silence visible but publishes nothing. A bundle whose
+  envelope opens for nobody is never published, so a violation inside it is
+  never recorded.
+- **Event retention.** The contract never reads the token. Guardians check
+  each `R_e` through an RPC, which keeps events for a limited window (about 7
+  days on testnet), so the issuer SHOULD archive the token's events with their
+  signed transactions. An archive cannot prove that it is complete.
+- **Open authority registration.** Any account can propose itself and open
+  warrants that guardians then refuse; a flood slows guardian clients.
+- **Revealing refused warrants.** `reveal_scope` is allowed for any warrant at
+  its notice date, so a refused request can be made public.
+- **Storage expiry.** Working entries expire after their TTL; publication
+  after a long notice date may need `stellar contract restore` first.
+- **Shares at rest.** A share is only as safe as its guardian's machine.
+  Guardian clients SHOULD encrypt shares at rest.
+- **Not covered.** Clawback and auditor-side disclosure proofs (D-auditor)
+  take the auditor key as a private witness of one prover, so they are not
+  available under a quorum key; mixed mode keeps them under another
+  `auditor_id`. The reference implementation has had an internal adversarial
+  review, not an external audit.
+
+## Test Vectors
+
+Every vector below is in the reference implementation's repository. The
+deterministic files come from fixed public seeds; the testnet files come from
+real testnet transfers encrypted by the OpenZeppelin SDK. Where both the Rust
+contract tests and the TypeScript tests read a file, they read the same
+bytes. The files are in the
+[Warrant repository](https://github.com/otavioturatti/warrant/tree/main/test-vectors).
+
+| File | Content | Checked by |
+|---|---|---|
+| [`test-vectors/INSECURE/sep-v1.json`](https://github.com/otavioturatti/warrant/blob/main/test-vectors/INSECURE/sep-v1.json) | Seed `warrant/sep-v1`: the five challenge transcripts with their preimages, a full DKG (coefficients, commitments, proofs of knowledge, sealed shares with their ephemeral keys and nonces, `K`, `K_i`, shares), Lagrange coefficients, partials and `S` from every pair, the authority key and proof, deliveries, a scope (hash, payload, envelope), a bundle (hash, payload, envelope), and a threshold proof of possession | `test/sep/sep-draft.test.ts` |
+| [`packages/core/test/vectors/contract-v1.json`](https://github.com/otavioturatti/warrant/blob/main/packages/core/test/vectors/contract-v1.json) | the contract's byte encodings (contexts, proof of knowledge, authority proof, `scope_hash`, `bundle_hash`), written by the contract's Rust test kit | Rust and TypeScript tests |
+| [`packages/core/test/vectors/dleq-v1.json`](https://github.com/otavioturatti/warrant/blob/main/packages/core/test/vectors/dleq-v1.json) | scalar multiplications, and DLEQ proofs (one valid, six invalid) | Rust and TypeScript tests |
+| [`packages/core/test/vectors/delivery-v1.json`](https://github.com/otavioturatti/warrant/blob/main/packages/core/test/vectors/delivery-v1.json) | the delivery proof alone, over an arbitrary 32-byte context: one valid case and five invalid ones | Rust and TypeScript tests |
+| [`packages/core/test/vectors/pop-v1.json`](https://github.com/otavioturatti/warrant/blob/main/packages/core/test/vectors/pop-v1.json) | binding factors, `R`, the #983 challenge, partial responses (valid and invalid) and the aggregate | Rust and TypeScript tests |
+| [`test-vectors/INSECURE/testnet-quorum-key-id0.json`](https://github.com/otavioturatti/warrant/blob/main/test-vectors/INSECURE/testnet-quorum-key-id0.json) | a real testnet transfer encrypted by the OpenZeppelin SDK to a DKG key; every pair of shares opens it exactly as the SDK's `auditTransfer` does with the whole key | TypeScript differential tests; Rust contract tests |
+| [`test-vectors/INSECURE/testnet-single-key.json`](https://github.com/otavioturatti/warrant/blob/main/test-vectors/INSECURE/testnet-single-key.json) | a single auditor key split 2-of-3; every pair opens a real transfer as `auditTransfer` does | TypeScript differential tests |
+| [`test-vectors/INSECURE/testnet-mixed.json`](https://github.com/otavioturatti/warrant/blob/main/test-vectors/INSECURE/testnet-mixed.json) | mixed mode: a compliance key opens only its side of a transfer | TypeScript differential tests |
+
+Files under `test-vectors/INSECURE` publish test secrets on purpose; no key in
+them protects anything. `sep-v1.json` is deterministic: running
+`npx tsx packages/core/scripts/make-sep-vectors.ts` writes the same bytes, and
+the generator is
+[`packages/core/test/sep-vectors.ts`](https://github.com/otavioturatti/warrant/blob/main/packages/core/test/sep-vectors.ts).
+`npm run test:sep` checks that the committed file is what it writes, verifies
+every value in it with the implementation, and checks that every function,
+type, event, error, constant and domain string in this document matches the
+contract.
+
+Values to check an implementation against, from `sep-v1.json`:
+
+```
+network_id (testnet passphrase)
+  cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472
+WARRANT_DKG_POK_V1 challenge of dealer 1          aa6240be599d64600b7c24b81218cde0
+WARRANT_DELIVERY_V1 challenge of guardian 1       831b17ed26cdaa8c7a06f1d232a2266a
+lambda_1 for {1, 3}
+  183227397098d014dc2822db40c0ac2ecbc0b548b438e5469e10460b6c3e7ea5
+K
+  1d0ffad8399c6b791a813011eeb0931601fbfdfe5c1831e5bfa0229afaf9a8c412e0b1a2b45833bf5c84a2fe25fc630fbf457a9ae9e52812d27193203a767d53
+S, from any pair
+  1fe40a2f22bc3024d763d1e86677d9792c164458496e83eb87bc8fce2321a020265aaa80ab3dd888472094063eecaa929fdd260f03d31b7a378532aab77781d8
+scope_hash (2 items)
+  04e5a891042edd24b0cd673a0cba1a24b539ec8b13fab70ba3770d002e51a272
+bundle_hash (warrant 1, guardian 1)
+  86a7a3867af529265254859abc474ddc93b54968675575e229465a6f8f196b77
+```
+
+## Implementations
+
+- **Warrant** (reference implementation, MIT):
+  [github.com/otavioturatti/warrant](https://github.com/otavioturatti/warrant).
+  The quorum contract is `contracts/warrant` (soroban-sdk 30.0.0), deployed
+  from the pinned build `warrant-phase4`: commit
+  `ed0f3bf43973ee8f8f0c4b3182c54bbb88d7887f`, wasm SHA-256
+  `a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e`
+  (`deployments/warrant-wasm.json`; CI rebuilds it from the commit and
+  compares the hash). The guardian, authority and verifier clients are
+  TypeScript (`packages/core`, `packages/guardian`, `packages/cli`,
+  `packages/tools`).
+- Testnet instances of that build:
+  `CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW` (`V080` mode, on
+  a token, registry and verifier byte-identical to Remura's mainnet wasm; a
+  full warrant with an extension, `LATE`, a `WrongPoint` violation, and
+  `challenge_item` checking a delivery proof on chain in
+  [f5a4f0a5...](https://stellar.expert/explorer/testnet/tx/f5a4f0a5f6ec7d05491c2126dc641017f0c7f34a30f6830c802a82fdad7f6ccc))
+  and `CAX2FGFYRCEFF7M3OW6QZA3UMWXVTHPDMHXKURM6SQXKXMZ2EOFXIBMT` (`Bound`
+  mode, on the #983 registry; after a wrong partial blamed one guardian in
+  session 1, the response that completes the proof of possession in session 2
+  and writes `K` to the registry is
+  [0d944cd0...](https://stellar.expert/explorer/testnet/tx/0d944cd0bc86db807e57397253af2e716ac6e288508cf540ee591ba521c599f4)).
+- Status: testnet only. In every recorded run the three guardians were three
+  accounts on one machine, so the runs show the protocol, not independent
+  operators. No external audit.
+
+## Changelog
+
+- `v0.0.1`: Initial draft, with Warrant as the reference implementation.

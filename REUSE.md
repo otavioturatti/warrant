@@ -13,6 +13,8 @@ history shows it: the first commit is dated 2026-12-15 17:27 UTC.
 
 **Nothing is reused from Mandacaru**, an earlier project by the same author.
 No code, text, keys or deployments from it are in this repository.
+`examples/sealed-records` names it only as the scenario it extends, linked at
+a pinned commit, and copies nothing from it either.
 
 ## Reused without modification
 

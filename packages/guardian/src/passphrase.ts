@@ -31,7 +31,7 @@ export interface ScryptParams {
 /** About 128 MiB of memory and a fraction of a second per key on a laptop. */
 export const SEAL_DEFAULTS: ScryptParams = { N: 2 ** 17, r: 8, p: 1 };
 
-const CIPHER = "chacha20-poly1305";
+export const CIPHER = "chacha20-poly1305";
 
 interface SealedFile {
   warrantSealed: 1;
@@ -98,11 +98,7 @@ const header = (kdf: SealedFile["kdf"]) => `warrant-sealed:1|scrypt:${kdf.N}:${k
 export function sealText(text: string, passphrase: string, params: ScryptParams = SEAL_DEFAULTS, salt: Buffer = randomBytes(16)): string {
   if (!supported(params)) throw new Error("unsupported scrypt parameters");
   const kdf = { name: "scrypt" as const, N: params.N, r: params.r, p: params.p, salt: salt.toString("hex") };
-  const nonce = randomBytes(12);
-  const c = createCipheriv(CIPHER, deriveKey(passphrase, salt, params), nonce, { authTagLength: 16 });
-  c.setAAD(Buffer.from(header(kdf), "utf8"), { plaintextLength: Buffer.byteLength(text, "utf8") });
-  const ciphertext = Buffer.concat([c.update(text, "utf8"), c.final()]);
-  const f: SealedFile = { warrantSealed: 1, kdf, cipher: CIPHER, nonce: nonce.toString("hex"), ciphertext: ciphertext.toString("base64"), tag: c.getAuthTag().toString("hex") };
+  const f: SealedFile = { warrantSealed: 1, kdf, cipher: CIPHER, ...aeadSeal(deriveKey(passphrase, salt, params), header(kdf), text) };
   return JSON.stringify(f, null, 2);
 }
 
@@ -124,17 +120,44 @@ export function openSealed(v: unknown, passphrase: string, name = "the file"): s
   if (f.warrantSealed !== 1 || f.cipher !== CIPHER || f.kdf?.name !== "scrypt") throw new Error(`${name}: not a sealed file this version reads`);
   const k = f.kdf;
   if (!supported(k)) throw new Error(`${name}: unsupported scrypt parameters`);
-  const wrong = () => new Error(`${name} does not open with this passphrase (a wrong passphrase, or the file was changed)`);
+  let text: string | null = null;
   try {
-    const nonce = Buffer.from(f.nonce ?? "", "hex");
-    const tag = Buffer.from(f.tag ?? "", "hex");
-    const ciphertext = Buffer.from(f.ciphertext ?? "", "base64");
-    if (nonce.length !== 12 || tag.length !== 16) throw wrong();
-    const d = createDecipheriv(CIPHER, deriveKey(passphrase, Buffer.from(k.salt, "hex"), k), nonce, { authTagLength: 16 });
-    d.setAAD(Buffer.from(header(k), "utf8"), { plaintextLength: ciphertext.length });
+    text = aeadOpen(deriveKey(passphrase, Buffer.from(k.salt, "hex"), k), header(k), f);
+  } catch {
+    text = null;
+  }
+  if (text === null) throw new Error(`${name} does not open with this passphrase (a wrong passphrase, or the file was changed)`);
+  return text;
+}
+
+/** The sealed part of a file: nonce and tag in hex, ciphertext in base64. */
+export interface AeadBox {
+  nonce: string;
+  ciphertext: string;
+  tag: string;
+}
+
+/** ChaCha20-Poly1305 under a 32-byte key with a fresh 12-byte nonce; `header` is the associated data. */
+export function aeadSeal(key: Buffer, header: string, text: string): AeadBox {
+  const nonce = randomBytes(12);
+  const c = createCipheriv(CIPHER, key, nonce, { authTagLength: 16 });
+  c.setAAD(Buffer.from(header, "utf8"), { plaintextLength: Buffer.byteLength(text, "utf8") });
+  const ciphertext = Buffer.concat([c.update(text, "utf8"), c.final()]);
+  return { nonce: nonce.toString("hex"), ciphertext: ciphertext.toString("base64"), tag: c.getAuthTag().toString("hex") };
+}
+
+/** The text of a box, or null when it does not open (another key, changed bytes or header, bad lengths). */
+export function aeadOpen(key: Buffer, header: string, box: Partial<AeadBox>): string | null {
+  try {
+    const nonce = Buffer.from(box.nonce ?? "", "hex");
+    const tag = Buffer.from(box.tag ?? "", "hex");
+    const ciphertext = Buffer.from(box.ciphertext ?? "", "base64");
+    if (nonce.length !== 12 || tag.length !== 16) return null;
+    const d = createDecipheriv(CIPHER, key, nonce, { authTagLength: 16 });
+    d.setAAD(Buffer.from(header, "utf8"), { plaintextLength: ciphertext.length });
     d.setAuthTag(tag);
     return Buffer.concat([d.update(ciphertext), d.final()]).toString("utf8");
   } catch {
-    throw wrong();
+    return null;
   }
 }
