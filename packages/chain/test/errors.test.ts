@@ -58,7 +58,7 @@ test("transient: timeouts, 5xx, 429, TRY_AGAIN_LATER, a full preflight queue, tx
     new Error("getLatestLedger: the RPC answered HTTP 502"),
     new Error("post_dkg: the RPC said TRY_AGAIN_LATER"),
     new Error("post_dkg: transaction refused (txBadSeq)"),
-    new Error("fetch failed", { cause: new Error("connect ETIMEDOUT 1.2.3.4:443") }),
+    new Error("fetch failed", { cause: new Error("connect ETIMEDOUT 192.0.2.1:443") }),
     new Error("socket hang up"),
     new Error("timeout of 60000ms exceeded"),
     { code: -32004, message: "preflight queue full; retry later" },
