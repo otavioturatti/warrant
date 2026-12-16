@@ -259,6 +259,8 @@ export interface WarrantApi {
   extensions(id: number): Promise<Extension[]>;
   /** Hash of the transaction that wrote the group key to the registry, if the client can find it. */
   keySetTx(): Promise<string | null>;
+  /** SHA-256 (hex) of the wasm the instance runs, read from its ledger entry; null when the instance is not live. */
+  wasmHash(): Promise<string | null>;
 
   postDkg(signer: Keypair, epoch: number, a0: Uint8Array, a1: Uint8Array, pok: Uint8Array): Promise<TxResult>;
   postDkgShares(signer: Keypair, epoch: number, shares: EncryptedShare[]): Promise<TxResult>;

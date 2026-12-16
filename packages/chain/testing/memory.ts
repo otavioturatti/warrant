@@ -207,6 +207,11 @@ export class MemoryWarrant implements WarrantApi {
   async keySetTx(): Promise<string | null> {
     return this.keyTx;
   }
+  /** The wasm hash the in-memory instance reports (tests set it; null by default). */
+  wasm: string | null = null;
+  async wasmHash(): Promise<string | null> {
+    return this.wasm;
+  }
   async authority(address: string): Promise<Authority | null> {
     const a = this.authorities.get(address);
     return a ? { ...a, approvals: [...a.approvals] } : null;

@@ -133,9 +133,11 @@ export interface ContextInput {
   instance: DeployedInstance;
   chain: WarrantApi;
   transfers: TransferLookup;
+  /** SHA-256 of the Warrant builds this repository pins (deployments/warrant-wasm.json): the instance must run one of them. */
+  pinnedWasm?: readonly string[];
 }
 
-/** Finds this guardian in the instance and cross-checks the instance file against the chain. */
+/** Finds this guardian in the instance and cross-checks the instance file against the chain (and, with `pinnedWasm`, the contract's code against the pins). */
 export async function guardianContext(i: ContextInput): Promise<GuardianContext> {
   const guardians = await i.chain.guardians();
   const me = guardians.find((g) => g.address === i.identity.address);
@@ -147,6 +149,12 @@ export async function guardianContext(i: ContextInput): Promise<GuardianContext>
     }
   });
   if (!same(me.x25519, i.identity.box.publicKey)) throw new Error("the x25519 key on chain for your address is not the one in your ~/.warrant identity");
+  if (i.pinnedWasm) {
+    const wasm = await i.chain.wasmHash();
+    if (wasm === null || !i.pinnedWasm.includes(wasm)) {
+      throw new Error(`the contract ${i.chain.contractId} runs wasm ${wasm ?? "(unknown)"}, which is not a pinned build of deployments/warrant-wasm.json: run git pull; if it is still not pinned, do not act on this instance and tell the operator`);
+    }
+  }
   const cfg = await i.chain.config();
   return {
     ...i,

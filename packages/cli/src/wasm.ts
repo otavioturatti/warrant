@@ -1,14 +1,18 @@
 /**
  * Which Warrant wasm `npm run operator -- deploy` uploads when no --wasm is
- * given: the local build of contracts/warrant if there is one; otherwise the
- * pinned build shipped in wasm/warrant/ (the last contracts/warrant pin of
- * deployments/warrant-wasm.json), checked against its pin, so the operator
- * needs no Rust toolchain.
+ * given: the pinned build (the last contracts/warrant pin of
+ * deployments/warrant-wasm.json), from the copy in wasm/warrant/ checked
+ * against its pin, so the operator needs no Rust toolchain. A local build of
+ * contracts/warrant is used only when it is that same build; any other local
+ * build (an old commit, a change not pinned yet) is refused unless the
+ * operator asks for it with --local-build.
  */
 
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+
+import { warrantPins } from "@warrant/chain";
 
 export interface WasmChoice {
   path: string;
@@ -21,17 +25,23 @@ export interface WasmChoice {
 const sha256hex = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 const HOW = "run stellar contract build in contracts/warrant, or pass --wasm <path>";
 
-export function defaultWarrantWasm(root: string): WasmChoice {
+export function defaultWarrantWasm(root: string, o: { localBuild?: boolean } = {}): WasmChoice {
   const built = join(root, "contracts/warrant/target/wasm32v1-none/release/warrant.wasm");
-  if (existsSync(built)) {
-    const bytes = readFileSync(built);
-    return { path: built, bytes, sha256: sha256hex(bytes), source: "local build of contracts/warrant" };
+  const pin = warrantPins(root).pop();
+  const local = existsSync(built) ? readFileSync(built) : null;
+  if (o.localBuild) {
+    if (!local) throw new Error(`--local-build: there is no local build at ${built}; run stellar contract build in contracts/warrant`);
+    const h = sha256hex(local);
+    return { path: built, bytes: local, sha256: h, source: h === pin?.sha256 ? `pinned build ${pin.name}` : "local build, not pinned" };
   }
-  const pinsFile = join(root, "deployments/warrant-wasm.json");
-  if (!existsSync(pinsFile)) throw new Error(`no Warrant wasm: ${HOW}`);
-  const pins = (JSON.parse(readFileSync(pinsFile, "utf8")) as { pins: { name: string; crate: string; sha256: string }[] }).pins;
-  const pin = pins.filter((p) => p.crate === "contracts/warrant").pop();
   if (!pin) throw new Error(`no Warrant wasm: ${HOW}`);
+  if (local) {
+    const h = sha256hex(local);
+    if (h === pin.sha256) return { path: built, bytes: local, sha256: h, source: `pinned build ${pin.name} (local build)` };
+    throw new Error(
+      `the local build ${built} (sha256 ${h}) is not the pinned build ${pin.name} (${pin.sha256}). Deploy uses the pinned build: delete the local build or build it again from this commit, or pass --local-build to deploy it on purpose`,
+    );
+  }
   const copy = join(root, "wasm/warrant", `warrant-${pin.sha256.slice(0, 8)}.wasm`);
   if (!existsSync(copy)) throw new Error(`no Warrant wasm (${copy} is missing): ${HOW}`);
   const bytes = readFileSync(copy);

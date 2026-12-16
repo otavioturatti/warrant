@@ -295,3 +295,12 @@ test("offline: a warrant whose legal basis text is not in the instance file is n
   instance.documents[toHex(w.legalHash)] = "order m1";
   assert.ok((await reviewWarrant(ctxs[0]!, w.id)).allOk);
 });
+
+test("offline: a guardian refuses an instance whose contract runs a wasm that is not a pinned build (review A5)", async () => {
+  const { ids, chain, transfers, instance, homes } = await setup();
+  const pinned = ["aa".repeat(32), "bb".repeat(32)];
+  chain.wasm = "cc".repeat(32);
+  await assert.rejects(guardianContext({ home: homes[0]!, identity: ids[0]!.identity, instance, chain, transfers, pinnedWasm: pinned }), /not a pinned build/);
+  chain.wasm = "bb".repeat(32);
+  assert.equal((await guardianContext({ home: homes[0]!, identity: ids[0]!.identity, instance, chain, transfers, pinnedWasm: pinned })).index, 1);
+});

@@ -1,7 +1,8 @@
 /**
- * `npm run operator -- deploy` without --wasm: the local build of
- * contracts/warrant if there is one, otherwise the pinned build shipped in
- * wasm/warrant/, checked against its pin, so deploying needs no Rust.
+ * `npm run operator -- deploy` without --wasm: the pinned build shipped in
+ * wasm/warrant/, checked against its pin, so deploying needs no Rust. A local
+ * build of contracts/warrant that is not the pinned build is refused unless
+ * the operator asks for it (--local-build).
  */
 
 import assert from "node:assert/strict";
@@ -50,10 +51,23 @@ test("without a local build, deploy uses the pinned copy in wasm/warrant", () =>
   assert.match(w.source, /pinned build current/);
 });
 
-test("a local build of contracts/warrant comes first", () => {
-  const w = defaultWarrantWasm(repo({ built: true }));
+test("a local build that is not the pinned build is refused, unless asked for explicitly (known defect: an old build was deployed)", () => {
+  assert.throws(() => defaultWarrantWasm(repo({ built: true })), /local build.*not the pinned build current.*--local-build/s);
+  const w = defaultWarrantWasm(repo({ built: true }), { localBuild: true });
   assert.equal(w.sha256, sha(BUILT));
-  assert.match(w.source, /local build/);
+  assert.match(w.source, /local build, not pinned/);
+});
+
+test("a local build equal to the pin is the pinned build", () => {
+  const root = repo({ built: true });
+  writeFileSync(join(root, "contracts/warrant/target/wasm32v1-none/release/warrant.wasm"), PINNED);
+  const w = defaultWarrantWasm(root);
+  assert.equal(w.sha256, sha(PINNED));
+  assert.match(w.source, /pinned build current/);
+});
+
+test("--local-build without a local build says how to make one", () => {
+  assert.throws(() => defaultWarrantWasm(repo({}), { localBuild: true }), /stellar contract build/);
 });
 
 test("a copy whose bytes do not match the pin is refused", () => {

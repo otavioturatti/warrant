@@ -97,7 +97,8 @@ export function verificationKeyOf(s: Snapshot, epoch: number, index: number): Po
 
 // ---------------------------------------------------------------- setup
 
-export function setupChecks(s: Snapshot): CheckLine[] {
+/** `pinned`: SHA-256 of the Warrant builds pinned in deployments/warrant-wasm.json; when given, the instance must run one of them. */
+export function setupChecks(s: Snapshot, pinned?: readonly string[]): CheckLine[] {
   const out: CheckLine[] = [];
   const addrs = new Set(s.guardians.map((g) => g.address));
   out.push(
@@ -106,6 +107,16 @@ export function setupChecks(s: Snapshot): CheckLine[] {
       : fail(`expected 3 distinct guardians, found ${s.guardians.length}`),
   );
   for (const g of s.guardians.filter((x) => x.suspended)) out.push(warn(`guardian ${g.index} is suspended (violation in warrant ${g.suspendedIn ?? "?"})`));
+  if (pinned) {
+    const w = s.wasmSha256;
+    out.push(
+      w === undefined
+        ? fail("the wasm the instance runs could not be read")
+        : pinned.includes(w)
+          ? ok(`the instance runs wasm ${short(w)}, a pinned build of deployments/warrant-wasm.json (built from a commit of this repository)`)
+          : fail(`the instance runs wasm ${short(w)}, which is not a pinned build of deployments/warrant-wasm.json: its code is not this repository's`),
+    );
+  }
 
   const gk = s.groupKey;
   if (!gk) {

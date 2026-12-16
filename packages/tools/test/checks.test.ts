@@ -249,3 +249,12 @@ test("warrant: the earlier approval of a guardian suspended since does not count
   const lines = warrantChecks(await sc.snapshot(), w2.id);
   assert.deepEqual(fails(lines), []);
 });
+
+test("setup: verify reads the instance's wasm from the chain and fails when it is not a pinned build (review A5)", async () => {
+  const sc = await scenario();
+  sc.chain.wasm = "cc".repeat(32);
+  const s = await sc.snapshot();
+  assert.equal(s.wasmSha256, "cc".repeat(32), "the executable of the instance, read from the chain");
+  assert.ok(has(setupChecks(s, ["aa".repeat(32)]), "fail", /not a pinned build/));
+  assert.ok(has(setupChecks(s, ["aa".repeat(32), "cc".repeat(32)]), "ok", /pinned build/));
+});
