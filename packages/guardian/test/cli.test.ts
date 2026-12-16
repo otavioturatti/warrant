@@ -71,6 +71,12 @@ test("args: a stray word is reported, not taken as a label or a wait", () => {
   assert.throws(() => parseArgs(["status", "now"], {}), /unexpected argument "now"/);
 });
 
+test("yes/no without a terminal: the answer is no, said in the language of the run", async () => {
+  const { noTerminalLine } = await import("../src/ui.js");
+  assert.equal(noTerminalLine("Aprovar esta ordem? (s/n)", "pt"), "Aprovar esta ordem? (s/n) (sem terminal: respondo n)");
+  assert.equal(noTerminalLine("Approve this warrant? (y/n)", "en"), "Approve this warrant? (y/n) (no terminal: answering n)");
+});
+
 test("messages: one run of the command never says the same thing twice", () => {
   const out: GuardianEvent[] = [];
   const emit = onceEach((e) => out.push(e));
