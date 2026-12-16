@@ -1,7 +1,7 @@
 /**
  * Threshold proof of possession of the group key, for the auditor registry
  * with the fix for OpenZeppelin issue #983 (bound mode). Byte-compatible with
- * contracts/warrant/src/pop.rs.
+ * contracts/warrant/src/pop/frost.rs.
  *
  * The registry accepts K = k·H only with a Schnorr proof (c, s):
  *   c = SHA-256(TAG || strkey(registry) || be32(auditor_id) || K || R)

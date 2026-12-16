@@ -22,7 +22,7 @@ import { sha256 } from "@noble/hashes/sha2";
 import { H, N, modN, mul, pointToBytes, scalarToBytes, secureScalar, type Point, type ScalarSource } from "./group.js";
 
 export const DLEQ_DOMAIN = "WARRANT_DLEQ_V1";
-/** Binding factors of the threshold proof of possession (pop.ts; contracts/warrant/src/pop.rs). */
+/** Binding factors of the threshold proof of possession (pop.ts; contracts/warrant/src/pop/frost.rs). */
 export const POP_BINDING_DOMAIN = "WARRANT_POP_BINDING_V1";
 export const POK_DOMAIN = "WARRANT_DKG_POK_V1";
 /** Domain of an authority's proof of possession of its key A (contracts/warrant, propose_authority). */

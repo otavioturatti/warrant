@@ -413,7 +413,7 @@ In `Bound` mode the registry's manager calls `bind_auditor(auditor_id,
 warrant, manager)` once, and from then on only the Warrant contract can
 register or rotate that id's key. Nobody has `k`, so two guardians sign in two
 rounds, in the style of FROST (Komlo and Goldberg), with the contract as the
-message board (`contracts/warrant/src/pop.rs`, `packages/core/src/pop.ts`):
+message board (`contracts/warrant/src/pop.rs` and `pop/frost.rs`, `packages/core/src/pop.ts`):
 
 1. **`pop_commit`.** Each of two signers posts `D_i = d_i·H` and `E_i = e_i·H`
    with fresh secret nonces. With the signer set `{a, b}`, `a < b`, fixed by

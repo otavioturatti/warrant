@@ -81,7 +81,7 @@ SDK's `auditTransfer`.
 
 The threshold proof of possession that answers that registry follows the
 two-round structure of FROST (Komlo and Goldberg, 2020): credited, not copied;
-the implementation in `contracts/warrant/src/pop.rs` and
+the implementation in `contracts/warrant/src/pop/frost.rs` and
 `packages/core/src/pop.ts` is ours.
 
 Nothing else is planned for reuse. The drand time lock (`tlock-js`) is not
