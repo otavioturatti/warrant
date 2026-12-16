@@ -42,10 +42,10 @@ const SECRET_KEYS = ["singleKeySecret", "sharesTestOnly", "complianceKeySecret"]
 const INSECURE = "test-vectors/INSECURE";
 const INSECURE_VECTORS = ["testnet-single-key.json", "testnet-quorum-key-id0.json", "testnet-mixed.json"];
 
-/** Everything the testnet runs wrote down: deployments, transaction lists, logs, wasm sums. */
+/** Everything the testnet runs wrote down: deployments, transaction lists, logs, wasm sums, the phase 2 evidence and the recorded demo. */
 function recordedText(): string {
   return projectFiles()
-    .filter((p) => /^gate\/(deployments|logs)\//.test(p) || p === "wasm/SHA256SUMS" || p === "wasm/README.md" || p.startsWith("examples/gate/src/"))
+    .filter((p) => /^gate\/(deployments|logs)\//.test(p) || /^contracts\/warrant\/evidence\//.test(p) || /^fixtures\/demo\//.test(p) || p === "wasm/SHA256SUMS" || p === "wasm/README.md" || p.startsWith("examples/gate/src/"))
     .map(read)
     .join("\n");
 }
@@ -68,7 +68,7 @@ function assertCitesOnlyRecordedData(path: string): number {
     if (m[2]!.length !== 64) problems.push(`${m[0]}: not a full transaction hash`);
   }
   for (const m of body.matchAll(/\b[0-9a-f]{64}\b/g)) {
-    if (!rec.includes(m[0])) problems.push(`${m[0]}: not in gate/deployments, gate/logs or wasm/`);
+    if (!rec.includes(m[0])) problems.push(`${m[0]}: not in the recorded runs (gate/, contracts/warrant/evidence/, fixtures/demo/, wasm/)`);
   }
   for (const m of body.matchAll(/\b[CG][A-Z2-7]{55}\b/g)) {
     if (!rec.includes(m[0])) problems.push(`${m[0]}: strkey not in the recorded runs`);

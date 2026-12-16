@@ -51,6 +51,18 @@
       "note": "Second full cycle (npm run gate:cycle); gate/deployments/testnet-cycle.json. The contract source is unchanged since this commit; the same wasm was deployed by npm run operator in the guardian command run (npm run test:e2e), gate/deployments/testnet-guardian-e2e.json."
     },
     {
+      "name": "warrant-phase2",
+      "commit": "cec059a2d14708ebb6493cc3e95e179ef35912ca",
+      "crate": "contracts/warrant",
+      "artifact": "target/wasm32v1-none/release/warrant.wasm",
+      "sha256": "cde12b2eacc37868ae4a33d21f728cc993bb83625f572735e1415f41efe62623",
+      "bytes": 63077,
+      "stellarCli": "30.0.1",
+      "network": "testnet",
+      "contracts": ["CCZYXO4H2QNSSOHCOZ3PMCNP7HUJ7QAJMSE5PNGSZSFZGNJVCAINVVJC"],
+      "note": "Extension requested by the authority, challenge_item with GLV, sunsets refused by new instances. Phase 2 test instance (auditor id 13): contracts/warrant/evidence/testnet-phase2.json. The contract source is unchanged since this commit; npm run demo and npm run doctor deploy this build from wasm/warrant/."
+    },
+    {
       "name": "grumpkin-bench",
       "commit": "0e548d1621d9a53b822361fd8ac75ce2c6670c38",
       "crate": "contracts/grumpkin-bench",
