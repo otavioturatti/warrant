@@ -333,7 +333,7 @@ async function run(tmp: string): Promise<void> {
   await runNext(ctxs[0]!, { waitSeconds: 0, emit: emitFor("g1") });
   for (const ev of events) {
     const hash = ev.link?.match(/tx\/([0-9a-f]{64})/)?.[1];
-    if (hash) await record(ev.who, `guardian ${ev.who.slice(1)}: ${ev.kind === "authority-endorsed" ? "endorse the authority" : ev.kind === "voted" ? "approve" : ev.kind === "delivered" ? "deliver" : ev.kind}`, await sentTx(hash));
+    if (hash && ["authority-endorsed", "voted", "delivered"].includes(ev.kind)) await record(ev.who, `guardian ${ev.who.slice(1)}: ${ev.kind === "authority-endorsed" ? "endorse the authority" : ev.kind === "voted" ? "approve" : ev.kind === "delivered" ? "deliver" : ev.kind}`, await sentTx(hash));
   }
   const status = await chain.status(w.id);
   say(`  guardians 1 and 3 approved and delivered: delivered [${status.delivered.join(", ")}]`);

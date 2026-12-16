@@ -351,14 +351,6 @@
     },
     {
       "who": "g1",
-      "what": "guardian 1: dkg-done",
-      "hash": "a62c59dfee6b01858242ce4014f852a1607849ed67b852691acd8dab6278ffd6",
-      "instructions": 260028449,
-      "feeCharged": "3422562",
-      "rentFee": "3333614"
-    },
-    {
-      "who": "g1",
       "what": "guardian 1: deliver",
       "hash": "05f391fd1e6f8bfac368a64a9f8303cd7b9a18fd83f2af97b2ce4c6167301853",
       "instructions": 1750610,
@@ -397,5 +389,11 @@
       "feeCharged": "101607",
       "rentFee": "100380"
     }
-  ]
+  ],
+  "fullDemoOnThisBuild": {
+    "contract": "CAWNY2Q3EYZ4LGOGQVPYUIP4H4T5JSL556DSKX65BBGBESE445Z6GNFV",
+    "deployTx": "adf136f77ab822d3316ae6116fa36151ddd5bc5f124af21188301c0bc9ea7a3b",
+    "lateFlagTx": "a9a3998acfc2e3f5dfb1f16d73774eca44e1afedb7ebb94b128e14e6a3144f5f",
+    "result": "npm run demo (all 10 steps) on the warrant-phase3 build, V080 mode with the default storage lifetimes: DKG, warrant, approval, delivery, the rogue WrongPoint delivery, LATE, publication; npm run verify recomputed 27 facts, 25 ok and the 2 expected warnings, 0 FAIL; the evidence package ACCEPTED. Not recorded into fixtures/demo, which keeps the phase 2 recording."
+  }
 }

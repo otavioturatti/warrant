@@ -89,8 +89,6 @@ issuer (registry admin and manager) GASWCNAVBC42ZTQ6KIHD7KAPFG3MUI6VMSYAMTLZTMK5
     https://stellar.expert/explorer/testnet/tx/8991424c9ea087b0189abd6a2df8fa7ad15b6219314e9ed5f0ba4af021013a7e
   guardian 3: deliver
     https://stellar.expert/explorer/testnet/tx/4f83a657e2f9a4ad6fedce8b9010a096b1a148a68d59f8f83c22e623dc17eacb
-  guardian 1: dkg-done
-    https://stellar.expert/explorer/testnet/tx/a62c59dfee6b01858242ce4014f852a1607849ed67b852691acd8dab6278ffd6
   guardian 1: deliver
     https://stellar.expert/explorer/testnet/tx/05f391fd1e6f8bfac368a64a9f8303cd7b9a18fd83f2af97b2ce4c6167301853
   guardians 1 and 3 approved and delivered: delivered [3, 1]
