@@ -35,6 +35,7 @@ import { FallbackTransferLookup, archiveFor, rpcOldestLedger, type ArchiveTransf
 import { initIdentity, loadIdentity, cardOf, type Identity } from "./identity.js";
 import { contactFor, operatorContact, pickLang } from "./lang.js";
 import { errorText, onceEach, render, when, type GuardianEvent, type Lang } from "./messages.js";
+import { runBackup, runRestore } from "./keystore/backup.js";
 import { keystoreLine, openKeystore } from "./keystore/session.js";
 import { keystoreLabel, vaultFor } from "./keystore/vault.js";
 import { askText, askYesNo, bold, dim, green, okFail, red, say, warn, yellow } from "./ui.js";
@@ -58,6 +59,9 @@ const HELP_EN = `Warrant guardian (Stellar testnet only)
   npm run guardian -- reject <id>       vote no
   npm run guardian -- extend <id>       approve the authority's request to move the notice
                                         date under a new order (review <id> shows it)
+  npm run guardian -- backup <file>     optional: a copy of your secret sealed with a passphrase,
+                                        to restore on another computer or account
+  npm run guardian -- restore <file>    put that copy back into ~/.warrant
   npm run guardian -- --help            this text
 
 Language: --lang en or --lang pt (in PowerShell: --lang=en), else WARRANT_LANG, else the system's.
@@ -82,6 +86,9 @@ const HELP_PT = `Warrant: guardião (só na testnet da Stellar)
   npm run guardian -- reject <id>       vota não
   npm run guardian -- extend <id>       aprova o pedido da autoridade de mudar a data de aviso
                                         com uma nova ordem (review <id> mostra o pedido)
+  npm run guardian -- backup <arquivo>  opcional: uma cópia do seu segredo cifrada com uma senha,
+                                        para restaurar em outro computador ou conta
+  npm run guardian -- restore <arquivo> põe essa cópia de volta em ~/.warrant
   npm run guardian -- --help            este texto
 
 Idioma: --lang pt ou --lang en (no PowerShell: --lang=pt), senão WARRANT_LANG, senão o do sistema.
@@ -424,6 +431,10 @@ async function run(cmd: Command, lang: Lang): Promise<void> {
       return cmdReject(cmd.id, lang);
     case "extend":
       return cmdExtend(cmd.id, lang);
+    case "backup":
+      return runBackup(warrantHome(), cmd.file, lang);
+    case "restore":
+      return runRestore(warrantHome(), cmd.file, lang);
   }
 }
 

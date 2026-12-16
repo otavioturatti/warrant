@@ -80,6 +80,12 @@ test("safety: the writes stay in the home folder or the instance file", () => {
   }
 });
 
+test("safety: outside the home folder only the backup file a guardian names is written, never over an existing file", () => {
+  const users = files("packages/guardian/src").filter((f) => /\bwriteNewFile\(/.test(readFileSync(join(ROOT, f), "utf8")) && f !== "packages/guardian/src/home.ts");
+  assert.deepEqual(users, ["packages/guardian/src/keystore/backup.ts"]);
+  assert.match(readFileSync(join(ROOT, "packages/guardian/src/home.ts"), "utf8"), /openSync\(path, "wx", 0o600\)/);
+});
+
 test("safety: only keystore/run.ts starts other programs, without a shell, and only the system keystore tools", () => {
   for (const f of SRC_DIRS.flatMap(files)) {
     if (/node:child_process/.test(readFileSync(join(ROOT, f), "utf8"))) assert.equal(f, "packages/guardian/src/keystore/run.ts", `${f} starts programs`);
