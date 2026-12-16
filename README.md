@@ -398,10 +398,11 @@ request, with the new order's text checked against its hash on chain, and asks
 
 On Windows, if PowerShell refuses to run `npm`, use `npm.cmd` instead of `npm`
 in every command. When PowerShell does run `npm`, it drops the `--`: npm then
-warns about an unknown config `--label` or `--wait`, and the command still
-gets the value. Only `--help` is lost (npm shows its own help); use
-`npm.cmd run guardian -- --help`. Testnet only: nothing asks for money, a
-password or a wallet.
+warns about an unknown config `--label` or `--wait` (and reads `--lang` as its
+own one-letter flags), and the command still gets the value. Only `--help` is
+lost (npm shows its own help); use `npm.cmd run guardian -- --help` or
+`npm run guardian help`. Testnet only: nothing asks for money, a password or a
+wallet.
 
 ## Prior art
 

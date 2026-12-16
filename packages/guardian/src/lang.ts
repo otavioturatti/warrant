@@ -1,9 +1,10 @@
 /**
- * The language of one run: `--lang en|pt`, else WARRANT_LANG, else the
- * language of the system (Portuguese when the system is in Portuguese,
- * English otherwise). A run speaks one language; in Portuguese the English
- * phrases quoted by the guardians' assistant guide stay next to their
- * Portuguese text (see messages.ts).
+ * The language of one run: `--lang en|pt` (also when npm, without the `--`,
+ * took it for its own flags), else WARRANT_LANG, else the language of the
+ * system (Portuguese when the system is in Portuguese, English otherwise).
+ * A run speaks one language; in Portuguese the English phrases quoted by the
+ * guardians' assistant guide stay next to their Portuguese text (see
+ * messages.ts).
  *
  * Also the operator's contact, read from the instance file
  * (operator_contact), so no message names a person.
@@ -37,6 +38,14 @@ function asLang(v: string | undefined, what: string): Lang {
   throw new Error(`${what} must be en or pt${v ? ` (got "${v}")` : ""}`);
 }
 
+/**
+ * Without the `--` (PowerShell's npm.ps1 always drops it), npm reads `--lang`
+ * as four of its own one-letter flags, -l -a -n -g: it sets npm_config_long,
+ * npm_config_all and npm_config_global to "true" and hands the value on as a
+ * plain word (npm 10 and 11).
+ */
+const npmReadLangAsFlags = (env: Env): boolean => env.npm_config_long === "true" && env.npm_config_all === "true" && env.npm_config_global === "true";
+
 /** Takes `--lang X` or `--lang=X` out of the arguments and decides the language of this run. */
 export function pickLang(argv: string[], env: Env = process.env, locale?: string): { lang: Lang; rest: string[] } {
   const rest: string[] = [];
@@ -52,6 +61,10 @@ export function pickLang(argv: string[], env: Env = process.env, locale?: string
   if (chosen) return { lang: chosen, rest };
   const npm = env.npm_config_lang?.trim().toLowerCase();
   if (npm === "en" || npm === "pt") return { lang: npm, rest };
+  if (npmReadLangAsFlags(env)) {
+    const at = rest.findIndex((w) => /^(en|pt)$/i.test(w));
+    if (at >= 0) return { lang: rest.splice(at, 1)[0]!.toLowerCase() as Lang, rest };
+  }
   if (env.WARRANT_LANG !== undefined && env.WARRANT_LANG.trim() !== "") return { lang: asLang(env.WARRANT_LANG, "WARRANT_LANG"), rest };
   return { lang: systemLang(env, locale), rest };
 }
