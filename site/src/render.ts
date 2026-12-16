@@ -1,0 +1,420 @@
+/**
+ * The page's sections, built from the view model (model.ts) with the small
+ * DOM helper (dom.ts). Every row that the chain wrote links to its
+ * transaction on stellar.expert, and every instance says where its data
+ * came from: the live testnet, the archive in the repository, or both.
+ */
+
+import type { Archive, InstanceRecord } from "./archive.js";
+import type { Comparison } from "./compare.js";
+import { h, type Child } from "./dom.js";
+import { shortHash, utc, type InstanceView, type Step, type Tone, type WarrantView } from "./model.js";
+import type { Recheck } from "./recheck.js";
+import { REPO_URL, docLink, explorerAccount, explorerContract, explorerTx, type Run } from "./runs.js";
+
+export type Source = "archive" | "live" | "both";
+
+export interface Entry {
+  contract: string;
+  role: "reference" | "demo";
+  run: Run | null;
+  archived: InstanceRecord | null;
+  live: InstanceRecord | null;
+  liveError: string | null;
+  comparison: Comparison | null;
+  view: InstanceView;
+  /** Where each step's event was read, by step key. */
+  sources: Map<string, Source>;
+  recheck: Recheck | null;
+  /** The recheck ran on a live read whose transfers came from the archive. */
+  recheckTransfersFromArchive: boolean;
+  recheckRunning: boolean;
+}
+
+export type LiveState =
+  | { state: "off"; reason: string }
+  | { state: "reading"; detail: string }
+  | { state: "done"; ledger: number; at: string }
+  | { state: "failed"; error: string };
+
+// ---------------------------------------------------------------- small pieces
+
+const tx = (hash: string | null | undefined, label?: string): Child =>
+  hash ? h("a", { class: "tx", href: explorerTx(hash), rel: "noopener", target: "_blank" }, label ?? `tx ${hash.slice(0, 8)}`) : null;
+
+const account = (address: string, label?: string | null): Child =>
+  h("a", { class: "addr", href: explorerAccount(address), rel: "noopener", target: "_blank", title: address }, label ? `${label} ` : "", h("span", { class: "mono" }, shortHash(address)));
+
+const contractLink = (id: string): Child => h("a", { class: "addr", href: explorerContract(id), rel: "noopener", target: "_blank", title: id }, h("span", { class: "mono" }, id));
+
+const hash = (value: string | null, title: string): Child => (value ? h("span", { class: "mono hash", title: `${title}: ${value}` }, shortHash(value)) : h("span", { class: "muted" }, "not read"));
+
+const when = (t: number | null): Child => (t === null ? h("span", { class: "muted" }, "not read") : h("time", { class: "mono", datetime: new Date(t * 1000).toISOString() }, utc(t)));
+
+export const STAMP_TEXT: Record<string, string> = {
+  Open: "Open",
+  Approved: "Approved",
+  Delivered: "Delivered",
+  Rejected: "Rejected",
+  Expired: "Expired",
+  Late: "Late",
+  Revealed: "Revealed",
+  Published: "Published",
+};
+
+function stamp(text: string, tone: Tone, extra = ""): HTMLElement {
+  return h("span", { class: `stamp stamp-${tone}${extra ? ` ${extra}` : ""}` }, text);
+}
+
+function stamps(w: WarrantView): Child[] {
+  const out: Child[] = [stamp(STAMP_TEXT[w.state] ?? w.state, w.state === "Late" ? "warn" : w.state === "Published" || w.state === "Revealed" ? "ok" : "neutral")];
+  if (w.late && w.state !== "Late") out.push(stamp("Was late", "warn"));
+  if (w.violations.length) out.push(stamp(w.violations.length === 1 ? "Violation" : `${w.violations.length} violations`, "bad"));
+  return out;
+}
+
+const SOURCE_TEXT: Record<Source, string> = { archive: "archive only", live: "new, live", both: "archive and live agree" };
+
+/**
+ * The steps worth a mark: once the chain was read live, the ones only the
+ * archive holds (past the RPC's window) and the ones newer than the archive.
+ * Steps both hold, and every step of a page shown from the archive alone,
+ * carry no mark: the case file's provenance line says it once.
+ */
+function marked(e: Entry): Map<string, Source> {
+  if (!e.live) return new Map();
+  return new Map([...e.sources].filter(([, s]) => s !== "both"));
+}
+
+function sourceTag(s: Source | undefined): Child {
+  if (!s) return null;
+  return h("span", { class: `src src-${s}`, title: s === "archive" ? "Read from the archive in the repository; older than what the RPC still serves, or the page is offline" : s === "live" ? "Read live from the testnet; newer than the archive" : "In the archive and on the live testnet, identical" }, SOURCE_TEXT[s]);
+}
+
+function custody(steps: Step[], sources: Map<string, Source>): HTMLElement {
+  return h(
+    "ol",
+    { class: "custody" },
+    steps.map((s) =>
+      h(
+        "li",
+        { class: `step step-${s.tone}` },
+        h("time", { class: "mono step-time", datetime: s.at }, s.at.replace("T", " ").replace(/Z$/, " UTC")),
+        h("span", { class: "step-text" }, s.text),
+        h("span", { class: "step-links" }, tx(s.txHash), sourceTag(sources.get(s.key))),
+      ),
+    ),
+  );
+}
+
+// ---------------------------------------------------------------- sources bar
+
+export function renderSources(archive: Archive | null, live: LiveState): HTMLElement {
+  const arch = archive
+    ? h("p", null, h("strong", null, "Archive: "), `read from the testnet on ${archive.takenAt.replace("T", " ").replace(/\.\d+Z$|Z$/, " UTC")} at ledger ${archive.ledger}, kept in the repository as `, h("span", { class: "mono" }, "site/data/archive.js"), ". The public RPC keeps events for about 7 days; the archive keeps them after that.")
+    : h("p", null, h("strong", null, "Archive: "), "not found next to this page (site/data/archive.js). Only the live testnet can be shown.");
+  let liveLine: HTMLElement;
+  switch (live.state) {
+    case "off":
+      liveLine = h("p", null, h("strong", null, "Live: "), live.reason);
+      break;
+    case "reading":
+      liveLine = h("p", { "aria-live": "polite" }, h("strong", null, "Live: "), `reading the testnet from your browser (${live.detail})...`);
+      break;
+    case "done":
+      liveLine = h("p", { "aria-live": "polite" }, h("strong", null, "Live: "), `read from the testnet RPC by your browser at ledger ${live.ledger} (${live.at.replace("T", " ").replace(/\.\d+Z$|Z$/, " UTC")}). Each case file says whether the archive and the chain agree.`);
+      break;
+    case "failed":
+      liveLine = h("p", { "aria-live": "polite" }, h("strong", null, "Live: "), `the testnet could not be read (${live.error}). Showing the archive only.`);
+      break;
+  }
+  return h("div", { class: "sources-inner" }, arch, liveLine);
+}
+
+// ---------------------------------------------------------------- summary sentence
+
+export function renderSummary(entries: Entry[], referenceDeployed: boolean): HTMLElement {
+  const demos = entries.filter((e) => e.role === "demo");
+  const ws = entries.flatMap((e) => e.view.warrants);
+  const violations = ws.reduce((a, w) => a + w.violations.length, 0);
+  const late = ws.filter((w) => w.late).length;
+  const rejected = ws.filter((w) => w.state === "Rejected").length;
+  const parts = [
+    `${demos.length} demonstration instance${demos.length === 1 ? "" : "s"} on the testnet`,
+    `${ws.length} warrant${ws.length === 1 ? "" : "s"}`,
+    `${violations} guardian violation${violations === 1 ? "" : "s"} caught and recorded by the contract`,
+    `${late} LATE flag${late === 1 ? "" : "s"}`,
+    `${rejected} warrant${rejected === 1 ? "" : "s"} refused by two guardians`,
+  ];
+  return h(
+    "p",
+    { class: "summary" },
+    `On this register: ${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}. `,
+    referenceDeployed ? "The reference instance, named in reference/testnet.json, is listed first." : "The reference instance is not deployed yet: reference/testnet.json names no contract.",
+  );
+}
+
+// ---------------------------------------------------------------- reference
+
+export function renderReference(entry: Entry | null): HTMLElement {
+  if (entry) {
+    return h(
+      "div",
+      { class: "reference-inner" },
+      h("p", null, "The instance named in reference/testnet.json, the one meant for guardians who are different people, each on their own computer. Its case file comes first below."),
+      h("p", null, h("a", { href: `#case-${entry.contract}` }, "Open the reference case file")),
+    );
+  }
+  return h(
+    "div",
+    { class: "reference-inner" },
+    h("div", { class: "ref-head" }, stamp("Not yet in service", "neutral", "stamp-big"), h("h3", null, "No contract named yet")),
+    h(
+      "p",
+      null,
+      "The reference instance is the one meant for three guardians who are different people, each on their own computer. Until it is deployed, ",
+      h("span", { class: "mono" }, "reference/testnet.json"),
+      " names no contract, and every case file on this page is a demonstration whose three guardians were accounts on one computer.",
+    ),
+    h(
+      "ol",
+      { class: "seats", "aria-label": "Guardian seats" },
+      [1, 2, 3].map((i) => h("li", { class: `seat copy-${i}` }, h("span", { class: "seat-name" }, `Guardian ${i}`), h("span", { class: "seat-state" }, "seat open"))),
+    ),
+    h("p", { class: "muted" }, "When the file names a contract, ", h("span", { class: "mono" }, "npm run site:snapshot"), " adds the instance to the archive and this page lists it first; a copy of the page served over the web also reads the file and the instance live."),
+  );
+}
+
+// ---------------------------------------------------------------- docket
+
+const VOTE_TEXT = { approved: "approved", rejected: "rejected" } as const;
+
+/** A docket cell: its column name for narrow screens, where each row becomes a card, and its content in one box. */
+const cell = (label: string, cls: string | null, ...content: Child[]): HTMLElement => h("td", { "data-label": label, class: cls }, h("div", { class: "cell" }, ...content));
+
+export function renderDocket(entries: Entry[]): HTMLElement {
+  const rows: HTMLElement[] = [];
+  for (const e of entries) {
+    for (const w of [...e.view.warrants].reverse()) {
+      rows.push(
+        h(
+          "tr",
+          { class: `docket-row tone-${w.tone}`, style: `--row: ${rows.length}` },
+          cell("Case", null, h("a", { href: `#w-${e.contract}-${w.id}` }, e.run?.name ?? "Reference", " ", h("span", { class: "nowrap" }, `warrant ${w.id}`)), e.role === "demo" ? h("span", { class: "demo-chip" }, "demo") : null),
+          cell("Requested by", null, w.authorityLabel ?? (w.authority ? h("span", { class: "mono" }, shortHash(w.authority)) : "not read")),
+          ...w.guardians.map((g) =>
+            cell(
+              `Guardian ${g.index}`,
+              `g copy-${g.index}`,
+              h("span", { class: `vote vote-${g.vote ?? "none"}` }, g.vote ? VOTE_TEXT[g.vote] : "no vote"),
+              g.delivered || g.published ? h("span", { class: "g-sub" }, [g.delivered ? "delivered" : "", g.published ? "published" : ""].filter(Boolean).join(", ")) : null,
+              g.violations.length ? h("span", { class: "g-viol" }, g.violations.join(", ")) : null,
+            ),
+          ),
+          cell("Outcome", "outcome", stamps(w)),
+          cell("Opened", "mono nowrap", w.openedAt !== null ? utc(w.openedAt).slice(0, 16) : "not read"),
+        ),
+      );
+    }
+  }
+  if (rows.length === 0) return h("p", { class: "muted" }, "No warrant has been opened on any listed instance yet.");
+  return h(
+    "table",
+    { class: "docket" },
+    h("caption", { class: "visually-hidden" }, "Every warrant of every instance, newest first within each case file"),
+    h("thead", null, h("tr", null, h("th", { scope: "col" }, "Case"), h("th", { scope: "col" }, "Requested by"), h("th", { scope: "col", class: "copy-1" }, "Guardian 1"), h("th", { scope: "col", class: "copy-2" }, "Guardian 2"), h("th", { scope: "col", class: "copy-3" }, "Guardian 3"), h("th", { scope: "col" }, "Outcome"), h("th", { scope: "col" }, "Opened (UTC)"))),
+    h("tbody", null, rows),
+  );
+}
+
+// ---------------------------------------------------------------- case file
+
+function field(label: string, ...value: Child[]): Child[] {
+  return [h("dt", null, label), h("dd", null, ...value)];
+}
+
+function modeText(v: InstanceView): Child {
+  if (v.mode === "Bound")
+    return [
+      "Bound: the registry of the OpenZeppelin #983 fix binds auditor id ",
+      String(v.auditorId ?? "?"),
+      " to this contract, which sets the key only with a proof of possession. ",
+      v.boundToThis === true ? h("span", { class: "yes" }, "Read on chain: the registry binds the id to this contract.") : v.boundToThis === false ? h("span", { class: "no" }, "Read on chain: the registry binds the id to another address.") : null,
+    ];
+  if (v.mode === "V080") return ["V080: the contract is a manager of OpenZeppelin's unmodified v0.8.0 auditor registry and writes the key itself (auditor id ", String(v.auditorId ?? "?"), ")."];
+  return h("span", { class: "muted" }, "not read");
+}
+
+function provenance(e: Entry): HTMLElement {
+  const v = e.view;
+  const lines: Child[] = [];
+  if (e.live && e.archived && e.comparison) {
+    const c = e.comparison;
+    if (c.agreement === "differs") {
+      lines.push(h("p", { class: "agree agree-bad" }, stamp("Differs", "bad"), ` The live chain contradicts the archive on ${c.differences.length} point(s):`), h("ul", { class: "diffs" }, c.differences.map((d) => h("li", null, d))));
+    } else {
+      const facts = c.factsCompared ? `${c.factsMatched} of ${c.factsCompared} permanent facts` : "no state (the instance entry cannot be read now)";
+      lines.push(
+        h(
+          "p",
+          { class: "agree agree-ok" },
+          stamp("Archive = chain", "ok"),
+          ` ${facts} and ${c.events.matched} event(s) read the same live as in the archive`,
+          c.events.archiveOnly ? `; ${c.events.archiveOnly} older event(s) are past the RPC's window, so only the archive has them` : "",
+          c.events.newSinceArchive ? `; ${c.events.newSinceArchive} event(s) are newer than the archive` : "",
+          ".",
+        ),
+      );
+    }
+    if (c.changed.length) lines.push(h("p", { class: "muted" }, "Changed since the archive: ", c.changed.join("; "), "."));
+  } else if (e.live && !e.archived) {
+    lines.push(h("p", null, "Read live only: the archive does not hold this instance yet."));
+  } else if (e.archived) {
+    lines.push(h("p", null, `From the archive (state read at ledger ${e.archived.readAt.ledger}, ${e.archived.readAt.iso.replace("T", " ").replace(/\.\d+Z$|Z$/, " UTC")}).`, e.liveError ? ` Live read failed: ${e.liveError}.` : ""));
+  }
+  if (v.stateFrom) lines.push(h("p", { class: "muted" }, `The instance's entries are no longer live on the ledger; its state is the one read on ${v.stateFrom.slice(0, 10)}. The trail of events and the links stay.`));
+
+  let check: Child;
+  if (e.recheckRunning) check = h("p", { "aria-live": "polite" }, "Rechecking the proofs in your browser...");
+  else if (e.recheck) {
+    const r = e.recheck;
+    check = h(
+      "details",
+      { class: "recheck" },
+      h(
+        "summary",
+        null,
+        stamp(r.fail ? "Check failed" : "Rechecked here", r.fail ? "bad" : "ok"),
+        ` In your browser, the checks of npm run verify: ${r.ok} ok, ${r.warn} warning(s) (misbehaviour the contract recorded), ${r.fail} failed, in ${r.ms} ms.`,
+        e.recheckTransfersFromArchive ? " The transfers' points come from the archive: the browser does not read the token." : "",
+      ),
+      h(
+        "ul",
+        { class: "check-lines" },
+        r.lines.map((l) => h("li", { class: `check check-${l.verdict}` }, h("span", { class: "verdict" }, l.verdict === "ok" ? "ok" : l.verdict === "warn" ? "warning" : l.verdict === "fail" ? "failed" : "note"), " ", l.text, " ", l.tx && /^[0-9a-f]{64}$/.test(l.tx) ? tx(l.tx) : null)),
+      ),
+    );
+  } else if (v.format === "older")
+    check = h("p", { class: "muted" }, "The checks of npm run verify read the current contract format, and this build predates it: the page shows its trail and the fields it can read. The run is in docs/EVIDENCE.md.");
+  else check = null;
+  return h("div", { class: "provenance" }, lines, check);
+}
+
+function guardianCopies(v: InstanceView, labels: Record<number, string>): HTMLElement {
+  return h(
+    "ol",
+    { class: "copies", "aria-label": "Guardians" },
+    v.guardians.map((g) =>
+      h(
+        "li",
+        { class: `copy copy-${g.index}${g.suspended ? " is-suspended" : ""}` },
+        h("span", { class: "copy-name" }, `Guardian ${g.index}`, labels[g.index] || g.label ? h("span", { class: "copy-label" }, ` ${labels[g.index] ?? g.label}`) : null),
+        account(g.address),
+        g.suspended ? stamp(`Suspended in warrant ${g.suspendedIn ?? "?"}`, "bad", "stamp-small") : null,
+        g.popBlamed ? stamp("Blamed in the proof of possession", "warn", "stamp-small") : null,
+        !g.suspended && !g.popBlamed ? h("span", { class: "copy-state" }, "in good standing") : null,
+      ),
+    ),
+  );
+}
+
+function warrantSection(e: Entry, w: WarrantView): HTMLElement {
+  const notice: Child[] = [when(w.noticeAt)];
+  if (w.originalNoticeAt !== null && w.noticeAt !== null && w.originalNoticeAt !== w.noticeAt) notice.push(h("span", { class: "muted" }, ` (first set to ${utc(w.originalNoticeAt)})`));
+  const outcome: Child[] = [];
+  if (w.state === "Rejected") outcome.push(h("li", null, "Two guardians refused it: nothing was delivered, nothing can be opened."));
+  if (w.openable) outcome.push(h("li", null, "Two guardians delivered their encrypted partials: enough for the authority to open the named transfer. The opening itself happens off chain; the chain records the deliveries."));
+  else if (w.state !== "Rejected") outcome.push(h("li", null, "Fewer than two deliveries: the transfer cannot be opened."));
+  for (const x of w.extensions) outcome.push(h("li", null, `Notice date moved from ${utc(x.from)} to ${utc(x.to)} under a new order, approved by guardians ${x.approvers.join(" and ")}. `, tx(x.txHash)));
+  if (w.late) outcome.push(h("li", { class: "o-warn" }, `LATE${w.late.flaggedAt !== null ? ` recorded on ${utc(w.late.flaggedAt)}` : ""}: the trail was not published by the notice date plus its grace. `, tx(w.late.txHash)));
+  if (w.revealedAt !== null) outcome.push(h("li", null, `Scope revealed on ${utc(w.revealedAt)}${w.scopeItems !== null ? `: ${w.scopeItems} transfer(s)` : ""}, checked by the contract against the hash committed at opening.`));
+  for (const v of w.violations) outcome.push(h("li", { class: "o-bad" }, `${v.kind} by guardian ${v.guardian}, item ${v.slot}: ${v.explanation}. The guardian was suspended. `, tx(v.txHash)));
+  for (const c of w.checks) outcome.push(h("li", { class: c.valid ? "" : "o-bad" }, `Anyone may ask the contract to check a published delivery proof: guardian ${c.guardian}'s item ${c.slot} was ${c.valid ? "valid" : "invalid (BadProof)"}. `, tx(c.txHash)));
+
+  return h(
+    "section",
+    { class: `warrant tone-${w.tone}`, id: `w-${e.contract}-${w.id}`, "aria-labelledby": `wh-${e.contract}-${w.id}` },
+    h("header", { class: "warrant-head" }, h("h4", { id: `wh-${e.contract}-${w.id}` }, `Warrant ${w.id}`), h("div", { class: "stamps" }, stamps(w))),
+    h(
+      "dl",
+      { class: "fields" },
+      field("Requested by", w.authority ? account(w.authority, w.authorityLabel) : h("span", { class: "muted" }, "not read")),
+      field("Legal basis", hash(w.legalBasisHash, "SHA-256 of the legal basis"), w.legalText ? h("span", { class: "legal-text" }, ` "${w.legalText}"`) : h("span", { class: "muted" }, " (SHA-256; the text stays off chain)")),
+      field("Scope", hash(w.scopeHash, "Scope hash committed at opening"), h("span", { class: "muted" }, " (hash committed at opening; the transfers stay sealed until the notice date)")),
+      field("Opened", when(w.openedAt)),
+      field("Votes and deliveries close", when(w.expiresAt)),
+      field("Notice date", ...notice),
+      w.lateAfter !== null ? field("LATE after", when(w.lateAfter)) : null,
+    ),
+    h(
+      "table",
+      { class: "votes" },
+      h("caption", { class: "visually-hidden" }, `What each guardian did on warrant ${w.id}`),
+      h("thead", null, h("tr", null, h("th", { scope: "col" }, "Guardian"), h("th", { scope: "col" }, "Vote"), h("th", { scope: "col" }, "Delivered"), h("th", { scope: "col" }, "Published"), h("th", { scope: "col" }, "Violation"))),
+      h(
+        "tbody",
+        null,
+        w.guardians.map((g) =>
+          h(
+            "tr",
+            { class: `copy-${g.index}` },
+            h("th", { scope: "row" }, `Guardian ${g.index}`),
+            h("td", null, g.vote ?? "no vote"),
+            h("td", null, g.delivered ? "yes" : "no"),
+            h("td", null, g.published ? "yes" : "no"),
+            h("td", { class: g.violations.length ? "no" : "" }, g.violations.length ? g.violations.join(", ") : "none"),
+          ),
+        ),
+      ),
+    ),
+    h("ul", { class: "outcome-list" }, outcome),
+    h("details", { class: "custody-box", open: true }, h("summary", null, `Chain of custody: ${w.steps.length} step(s), each with its transaction`), custody(w.steps, marked(e))),
+  );
+}
+
+export function renderCase(e: Entry, archive: Archive | null): HTMLElement {
+  const v = e.view;
+  const run = e.run;
+  const guardianLabels: Record<number, string> = {};
+  if (e.role === "reference") {
+    const gs = (archive?.reference.file.guardians as { index: number; label?: string }[] | undefined) ?? [];
+    for (const g of gs) if (g.label) guardianLabels[g.index] = g.label;
+  }
+  const liveUntil = v.liveUntilLedger !== null ? `ledger ${v.liveUntilLedger} (around ${new Date((v.readAt.ledgerTime + (v.liveUntilLedger - v.readAt.ledger) * 5) * 1000).toISOString().slice(0, 10)}), extended by every write` : "not live now";
+  return h(
+    "article",
+    { class: `case case-${e.role}`, id: `case-${e.contract}`, "aria-labelledby": `ch-${e.contract}` },
+    h("div", { class: "case-tab" }, e.role === "reference" ? "Reference instance" : `Demonstration, ${run?.date ?? ""}`),
+    h(
+      "header",
+      { class: "case-head" },
+      h("h3", { id: `ch-${e.contract}` }, run?.title ?? "The reference instance"),
+      e.role === "demo"
+        ? h("p", { class: "demo-banner" }, h("strong", null, "Demonstration. "), `${run?.guardians ?? "Three guardian accounts on one computer"}. It shows the protocol at work, not three independent operators.`)
+        : h("p", { class: "ref-banner" }, h("strong", null, "Reference instance. "), "Named in reference/testnet.json; meant for guardians who are different people, each on their own computer."),
+      run ? h("p", { class: "case-summary" }, run.summary) : null,
+    ),
+    h(
+      "dl",
+      { class: "fields" },
+      field("Contract", contractLink(v.contract)),
+      field("Code", v.build.name ? [`pinned build ${v.build.name}`, h("span", { class: "muted" }, ` (built from commit ${v.build.commit?.slice(0, 7)}; wasm `), hash(v.build.sha256, "SHA-256 of the wasm the instance runs"), h("span", { class: "muted" }, ")")] : v.build.sha256 ? ["wasm ", hash(v.build.sha256, "SHA-256"), h("span", { class: "no" }, " (not a build pinned in deployments/warrant-wasm.json)")] : h("span", { class: "muted" }, "not read")),
+      field("Threshold", "2 of 3 guardians, fixed in the contract"),
+      field("Registry", modeText(v)),
+      field("Auditor key", v.registryHoldsGroupKey === true ? h("span", { class: "yes" }, `The registry's key for auditor id ${v.auditorId} is the guardians' group key${v.keyEpoch !== null ? ` (key ceremony epoch ${v.keyEpoch}${v.confirmedBy.length ? `, confirmed by guardians ${v.confirmedBy.join(", ")}` : ""})` : ""}. `) : v.registryHoldsGroupKey === false ? h("span", { class: "no" }, "The registry's key is not the guardians' group key. ") : h("span", { class: "muted" }, "not read. "), tx(v.keySetTx, "key written")),
+      field("Public trail", v.publicTrail === true ? `On (profile ${v.profileName ?? "?"}): at the notice date the scope and the deliveries become public, and violations are recorded on chain${v.grace !== null ? `; LATE after ${v.grace} s of grace` : ""}.` : v.publicTrail === false ? `Off (profile ${v.profileName ?? "?"}): nothing is revealed on chain; deviations are seen only by the guardians and the authority.` : h("span", { class: "muted" }, "not read")),
+      field("Record", `instance entry live until ${liveUntil}.`),
+    ),
+    guardianCopies(v, guardianLabels),
+    provenance(e),
+    v.warrants.length ? h("div", { class: "warrants" }, v.warrants.map((w) => warrantSection(e, w))) : h("p", { class: "no-warrants" }, "No warrant on this instance: it shows the key ceremony and the proof of possession."),
+    h("details", { class: "custody-box" }, h("summary", null, `Key ceremony, proof of possession and authorities: ${v.ceremony.length} step(s)`), custody(v.ceremony, marked(e))),
+    run && run.recordedTxs.length
+      ? h("details", { class: "custody-box" }, h("summary", null, `Transactions the run recorded outside the contract's events: ${run.recordedTxs.length}`), h("ul", { class: "recorded" }, run.recordedTxs.map((t) => h("li", null, t.what, " ", tx(t.hash)))))
+      : null,
+    v.gaps.length ? h("p", { class: "muted gaps" }, "Not available: ", v.gaps.join("; "), ".") : null,
+    run ? h("p", { class: "evidence" }, "Recorded in ", run.evidence.map((x, i) => [i ? " and " : "", h("a", { href: x.href, rel: "noopener", target: "_blank" }, x.label)]), ".") : null,
+  );
+}
+
+export const footerLinks = { repo: REPO_URL, evidence: docLink("docs/EVIDENCE.md"), verify: docLink("README.md", "claims-and-how-to-check-each-one") };

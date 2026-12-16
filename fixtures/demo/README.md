@@ -24,8 +24,11 @@ keys, would also pass; to compare the recording with the chain, run
 token named in `snapshot.json`.
 
 Nothing here is secret. The demo's keys, the guardians' shares and the
-authority's key stay in `.warrant-demo/`, which git ignores. `evidence.json`
-opens one testnet transfer on purpose: its amount is what the demo prints.
+authority's key stay in `.warrant-demo/`, which git ignores. The demo runs its
+guardians with `WARRANT_KEYSTORE=off`: their folders in `.warrant-demo/` stay
+clear text and need no system keystore (`npm run demo:pop` and the test suites
+do the same for their temporary folders). `evidence.json` opens one testnet
+transfer on purpose: its amount is what the demo prints.
 
 To refresh: `npm run demo -- --fresh --full`, then `npm run demo -- --record`, which
 also rewrites the example report [docs/report/index.html](../../docs/report/index.html).

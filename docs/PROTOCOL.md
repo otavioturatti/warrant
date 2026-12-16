@@ -110,19 +110,8 @@ With it, that guardian would have to know the discrete log of its `A_j0`.
 to guardian `i`'s X25519 key (section 8) and posts the sealed boxes.
 
 **Confirmation, `confirm_dkg`.** Guardian `i` opens each share from chain,
-checks `f_j(i)·H == A_j0 + i·A_j1`, stores `k_i = Σ_j f_j(i) mod q` (over the
-qualified dealers), and confirms.
-
-**Where `k_i` is kept.** The guardian command writes `k_i` to
-`~/.warrant/instances/<contract>/share.json`, and the guardian's Stellar
-account secret and X25519 secret to `~/.warrant/identity.json`. By default
-these files are JSON in clear text, protected only by the operating system: on
-Linux and macOS they have mode 600 in a folder with mode 700, so only their
-owner can read them; on Windows the modes do not apply and the files rely on
-the default permissions of the user's profile folder. A guardian can choose to
-encrypt them with a password (optional, off by default; see
-`packages/guardian/README.md`). Either way a share is only as safe as the
-guardian's computer, which is outside this protocol.
+checks `f_j(i)·H == A_j0 + i·A_j1`, keeps `k_i = Σ_j f_j(i) mod q` (over the
+qualified dealers) encrypted at rest (section 14), and confirms.
 
 **Blame, `complain`, `answer_complaint`, `resolve_complaint` (implemented and
 tested; on testnet, a complaint answered and decided `ShareRevealed` on the
@@ -186,6 +175,8 @@ cryptographic guarantee: nothing public can show that no one assembled `k`
 **Known bias.** Joint-Feldman lets a participant bias the distribution of `K`
 (Gennaro, Jarecki, Krawczyk and Rabin), here by forcing restarts until `K` has
 some property. It does not reveal `k`. We accept it and state it.
+
+**After the key.** The guardian set and the key are fixed for the life of an instance; replacing a guardian, a lost share and a suspension are in [KEY_LIFECYCLE.md](KEY_LIFECYCLE.md).
 
 ## 4. Partial decryption and threshold combination (implemented, run on testnet)
 
@@ -597,3 +588,63 @@ when altered. Run: `cargo test --release` in `contracts/warrant-diff`.
   and a DKG share is checked against the dealer's public commitments, so a box
   or envelope that opens differently for different readers is caught.
 - An external review of any of the above.
+
+## 14. Secret storage on the guardian's computer (implemented)
+
+The guardian command keeps its secrets in `~/.warrant` (or `WARRANT_HOME`):
+the Stellar account secret and the X25519 secret (`identity.json`), the DKG
+polynomial while the key is being made (`instances/<contract>/dkg-epoch<e>.json`),
+the nonces of the current proof-of-possession session in `Bound` mode
+(`instances/<contract>/pop-epoch<e>.json`, section 9), and the share `k_i`
+(`instances/<contract>/share.json`). Nothing here is on
+chain or part of the threshold scheme; it decides what a copy of a guardian's
+disk reveals. The code is `packages/guardian/src/keystore/`.
+
+**Envelope encryption.** A random 32-byte data key `D`, with a random 16-byte
+key id, encrypts every secret file:
+
+```
+aad  = "warrant-sealed:1|keystore:" + keyId + "|chacha20-poly1305"
+file = { warrantSealed: 1, key: { name: "keystore", id: keyId }, cipher: "chacha20-poly1305",
+         nonce (12 random bytes), ciphertext, tag }   ChaCha20-Poly1305 under D, with aad
+```
+
+Only `D` goes to a key protector. `keystore.json` records which one, with what
+it needs to give `D` back (never `D` in clear):
+`{ warrantKeystore: 1, backend, keyId, createdAt, record }`.
+
+| Protector | System | `record` | Where `D` is |
+|---|---|---|---|
+| `dpapi` | Windows | `{ blob, scope: "CurrentUser" }` | `blob` = DPAPI `Protect(D, entropy "warrant/guardian/keystore/v1", CurrentUser)`, by Windows PowerShell 5.1 |
+| `keychain` | macOS | `{ service: "warrant-guardian" }` | a generic password in the login keychain, account `keyId`, by `/usr/bin/security -i` |
+| `secret-service` | Linux | `{ service: "warrant-guardian" }` | an item of the session's Secret Service with attributes `service warrant-guardian` and `key <keyId>`, by `secret-tool` |
+| `passphrase` | any | `{ wrapped }` | `D` sealed with a key from scrypt(passphrase, 16-byte salt, N = 2^17, r = 8, p = 1) and ChaCha20-Poly1305 (the format of the previous version) |
+
+A program is started only for the first three, with no shell, `D` on standard
+input and never in an argument. Before a new folder is written, the chosen
+protector makes a full round trip (protect, then unprotect and compare).
+
+**Choice.** `WARRANT_KEYSTORE` forces one (`dpapi`, `keychain`,
+`secret-service`, `passphrase`, or `off` for clear JSON, which the demos and
+tests use); otherwise a passphrase set in the environment, then the protector
+already in `keystore.json`, then this system's keystore, then a passphrase
+typed at a terminal. With none of these the command stops before writing.
+Changing the protector wraps the same `D` again and deletes the old entry.
+
+**Binding.** DPAPI CurrentUser, the login keychain and the Secret Service all
+belong to one account on one computer: a copy of the folder elsewhere does
+not open, and the command says so. `npm run guardian -- backup <file>` exports
+the secret files sealed with a passphrase (the same scrypt and AEAD), and
+`restore <file>` writes them into a folder protected by the keystore of the
+new computer. Losing one guardian's folder loses one share of three; the
+other two still open every warrant.
+
+**Room for server keystores.** A protector is `protect(D, keyId) → record`,
+`unprotect(record, keyId) → D`, `forget(record, keyId)`. A server keystore
+fits that interface (systemd-creds sealing to a TPM2, a Vault transit key, a
+cloud KMS); none is part of this version.
+
+**What it does not change.** Malware running as the guardian's own account
+can ask the same keystore for `D`, as the guardian command does, and read the
+share. The protection is against copies of the folder (backups, synced
+folders, lost or stolen disks) and other accounts.

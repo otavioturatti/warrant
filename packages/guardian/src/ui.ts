@@ -57,4 +57,39 @@ export async function askText(question: string): Promise<string> {
   }
 }
 
-export const okFail = (ok: boolean, lang: "en" | "pt"): string => (ok ? green("ok") : red(lang === "pt" ? "FALHOU" : "FAIL"));
+/**
+ * Asks for a passphrase without showing it: raw mode, nothing echoed,
+ * Backspace erases, Enter ends, Ctrl+C cancels. Only at a terminal; without
+ * one the answer is empty.
+ */
+export function askHidden(question: string): Promise<string> {
+  const input = process.stdin;
+  if (!input.isTTY) return Promise.resolve("");
+  process.stdout.write(`${question} `);
+  return new Promise((done, fail) => {
+    let typed = "";
+    const wasRaw = input.isRaw;
+    const finish = (err?: Error) => {
+      input.removeListener("data", onData);
+      input.setRawMode(wasRaw);
+      input.pause();
+      process.stdout.write("\n");
+      if (err) fail(err);
+      else done(typed);
+    };
+    const onData = (chunk: Buffer | string) => {
+      for (const ch of chunk.toString()) {
+        if (ch === "\r" || ch === "\n") return finish();
+        if (ch === "\u0003") return finish(new Error("cancelled at the passphrase prompt"));
+        if (ch === "\u0004" && typed === "") return finish();
+        if (ch === "\u007f" || ch === "\b") typed = [...typed].slice(0, -1).join("");
+        else if (ch >= " ") typed += ch;
+      }
+    };
+    input.setRawMode(true);
+    input.resume();
+    input.on("data", onData);
+  });
+}
+
+export const okFail =(ok: boolean, lang: "en" | "pt"): string => (ok ? green("ok") : red(lang === "pt" ? "FALHOU" : "FAIL"));

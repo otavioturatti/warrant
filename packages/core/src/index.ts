@@ -6,5 +6,6 @@ export * from "./delivery.js";
 export * from "./open.js";
 export * from "./serialize.js";
 export * from "./wire.js";
-export * from "./sealing.js";
+// The fixed-randomness helper of sealing.ts is left out: only the vector writer imports it.
+export { ENVELOPE_VERSION, openEnvelope, openSealed, sealEnvelope, sealTo, x25519Keypair, type BoxRandomness, type EnvelopeRandomness, type X25519Keypair } from "./sealing.js";
 export * from "./pop.js";
