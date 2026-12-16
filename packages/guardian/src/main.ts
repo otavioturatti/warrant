@@ -34,7 +34,7 @@ import { warrantHome } from "./home.js";
 import { FallbackTransferLookup, archiveFor, type ArchiveTransferLookup } from "./archive.js";
 import { initIdentity, loadIdentity, cardOf, type Identity } from "./identity.js";
 import { contactFor, operatorContact, pickLang } from "./lang.js";
-import { onceEach, render, when, type GuardianEvent, type Lang } from "./messages.js";
+import { errorText, onceEach, render, when, type GuardianEvent, type Lang } from "./messages.js";
 import { askText, askYesNo, bold, dim, green, okFail, red, say, warn, yellow } from "./ui.js";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -424,7 +424,7 @@ async function main(): Promise<void> {
     lang = picked.lang;
     cmd = parseArgs(picked.rest, process.env);
   } catch (err) {
-    warn(red(`${lang === "pt" ? "erro" : "error"}: ${(err as Error).message}`));
+    warn(red(`${lang === "pt" ? "erro" : "error"}: ${errorText(lang, (err as Error).message)}`));
     process.exitCode = 64;
     return;
   }
@@ -432,7 +432,7 @@ async function main(): Promise<void> {
     await run(cmd, lang);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    warn(red(lang === "pt" ? `Erro: ${msg}` : `error: ${msg}`));
+    warn(red(lang === "pt" ? `Erro: ${errorText(lang, msg)}` : `error: ${msg}`));
     warn(
       lang === "pt"
         ? `Mande esta tela para ${operator(lang)} (sem nada da pasta .warrant). Rodar de novo é seguro: o programa continua de onde parou.`
