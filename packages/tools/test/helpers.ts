@@ -6,7 +6,7 @@
  * then the authority publishes the trail. Snapshots come from collect().
  */
 
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -35,7 +35,16 @@ import { evidenceFromOpening } from "../src/evidence.js";
 import { rogueBundle, type RogueMode } from "../src/demo/rogue.js";
 import { eventRefJson, type Snapshot, type TransferJson } from "../src/snapshot.js";
 
-const fresh = () => join(mkdtempSync(join(tmpdir(), "warrant-tools-")), "home");
+// Every scenario makes three guardian homes and an authority home; remove them when the test process ends.
+const made: string[] = [];
+process.on("exit", () => {
+  for (const d of made) rmSync(d, { recursive: true, force: true });
+});
+const fresh = () => {
+  const d = mkdtempSync(join(tmpdir(), "warrant-tools-"));
+  made.push(d);
+  return join(d, "home");
+};
 const utf8 = (s: string) => new TextEncoder().encode(s);
 export const LEGAL = "Example Court, testnet fiction: order 2026-12-15/demo-1";
 
