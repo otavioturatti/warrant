@@ -4,16 +4,19 @@
  * the window both cover, and every write-once fact). Older events past the
  * RPC's 7 days stay the archive's alone. Skipped when the RPC cannot be
  * reached.
+ *
+ * In its own folder so that `npm test`, which runs site/test/*.test.ts, stays
+ * without network; `npm run test:site` runs this one too.
  */
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { compareRecords } from "../src/compare.js";
-import { readInstances } from "../src/reader.js";
-import { RpcError, makeRpc } from "../src/rpc.js";
-import { RUNS } from "../src/runs.js";
-import { loadArchive } from "../src/snapshot-cli.js";
+import { compareRecords } from "../../src/compare.js";
+import { readInstances } from "../../src/reader.js";
+import { RpcError, makeRpc } from "../../src/rpc.js";
+import { RUNS } from "../../src/runs.js";
+import { loadArchive } from "../../src/snapshot-cli.js";
 
 test("the archive agrees with the testnet when the testnet answers", { timeout: 300_000 }, async (t) => {
   const archive = loadArchive()!;

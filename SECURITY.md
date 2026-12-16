@@ -59,8 +59,9 @@ anything that lets a warrant skip the notice date or the `LATE` state.
   group on purpose, so anyone can redo the comparison with the SDK. They
   protect nothing (see the README in that folder).
 - **Two guardians colluding outside the contract** can open what they want
-  without leaving a trace. That is the limit of every t-of-n scheme and is
-  stated in the README and the threat model.
+  without leaving a trace. This scheme cannot detect it (schemes with tracing
+  exist and are future work, see the threat model); it is stated in the
+  README and the threat model.
 - **The admin of an OpenZeppelin v0.8.0 auditor registry** can grant the
   `manager` role again and rotate the key. This is how that registry works;
   `npm run verify -- --watch` reports the change, and `Bound` mode with our

@@ -1361,8 +1361,9 @@ from its key is `S = k*R_e` for an event's `R_e`, and `S` is linear in `k`.
 Partials `k_i*R_e` therefore combine in the exponent, and `k` is never needed.
 The IPTF pattern
 ["Selective Disclosure (Viewing Keys + Zero-Knowledge Proofs)"](https://ethsystems.org/patterns/pattern-regulatory-disclosure-keys-proofs/)
-describes warrant-gated viewing-key shares, but its example reconstitutes a
-time-limited viewing key, after which the regulator keeps access. Opening per
+describes viewing-key shares held by independent operators under a mandate
+and a policy engine, but its example reconstitutes a time-limited viewing key,
+after which the regulator keeps access. Opening per
 event keeps each opening as narrow as the warrant.
 
 **Output identical to the OpenZeppelin auditor.** The authority opens the
@@ -1435,13 +1436,22 @@ read as a 256-bit integer rather than reduced to a uniform scalar: since
 **Related work.** [CipherProtocol](https://github.com/CiipherProtocol/CipherProtocol)
 already runs a Joint-Feldman DKG with Chaum-Pedersen proofs and threshold
 decryption on Stellar, for an encrypted order book; this SEP applies the same
-core to OpenZeppelin's auditor format, with warrants and a trail. Threshold
-decryption committees such as [Zama's KMS](https://docs.zama.org/protocol/protocol/overview/kms),
-Fairblock and Lit decrypt under on-chain policy with their own node networks;
-this SEP needs three accounts and one contract on the same ledger as the
-token. Escrowed keys released by court order go back to Micali (1992), and
-accountable warrant execution to Kroll, Felten and Boneh (2014) and Frankle
-et al. (2018).
+core to OpenZeppelin's auditor format, with warrants and a trail.
+[Zama's KMS](https://docs.zama.org/protocol/protocol/overview/kms) decrypts by
+threshold MPC among 13 nodes after a gateway checks permissions set on chain;
+[Fairblock](https://communityfund.stellar.org/submissions/recJbAw5nnUU1ZUmb)
+proposes threshold identity-based decryption gated by policy, with the shares
+aggregated off chain and its own chain; [Lit Protocol](https://developer.litprotocol.com/)
+keeps keys in attested enclaves whose use code on chain governs. This SEP
+needs three accounts and one contract on the same ledger as the token, and
+opens events in OpenZeppelin's own format. Traceable secret sharing
+([Goyal, Song and Srinivasan, 2021](https://eprint.iacr.org/2021/871);
+[Boneh, Partap and Rotem, 2024](https://eprint.iacr.org/2024/405)) and
+threshold traitor tracing ([Boneh, Partap and Rotem, 2024](https://eprint.iacr.org/2023/1724))
+identify parties whose shares end up in a decryption box; this SEP does not
+provide tracing. Escrowed keys released by court order go back to Micali
+(1992), and accountable warrant execution to Kroll, Felten and Boneh (2014)
+and Frankle et al. (2018).
 
 ## Security Concerns
 
@@ -1457,15 +1467,15 @@ proof binds `R_e = r_e*H` to an `r_e` its sender knows.
 
 - **Collusion.** Two guardians who exchange shares or partials outside the
   contract can open every event under the key, and nothing on chain can see
-  it. This is the limit of any 2-of-3 scheme. Guardians SHOULD be separate
+  it; this SEP has no tracing (see Related work). Guardians SHOULD be separate
   organizations, in separate jurisdictions, on separate machines.
 - **Nobody holding the whole key cannot be proven from outside.** The protocol
   never needs `k`, but no public data shows that two guardians did not
   combine their shares.
 - **Violations deter only the official channel.** `OutOfScope`, `WrongPoint`
   and `BadProof` are public, attributable records of what a guardian committed
-  in its delivery. A partial or a share leaked through a side channel is
-  undetectable.
+  in its delivery. In this SEP a partial or a share leaked through a side
+  channel is undetectable.
 - **What an opening reveals.** This is OpenZeppelin's auditor format, not a
   choice of this SEP. The sender's channel gives the amount, the sender's
   balance right after the transfer and its new blinding; the recipient's

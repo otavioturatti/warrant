@@ -18,12 +18,12 @@
     "examples/gate"
   ],
   "scripts": {
-    "test": "node --import tsx --import ./test/setup/keystore-off.ts --test packages/core/test/*.test.ts packages/chain/test/*.test.ts packages/guardian/test/*.test.ts packages/tools/test/*.test.ts",
-    "test:repo": "node --import tsx --test test/*.test.ts",
+    "test": "node --import tsx --import ./test/setup/keystore-off.ts --test packages/core/test/*.test.ts packages/chain/test/*.test.ts packages/guardian/test/*.test.ts packages/tools/test/*.test.ts examples/sealed-records/test/*.test.ts site/test/*.test.ts",
+    "test:repo": "node --import tsx --test test/*.test.ts test/sep/*.test.ts",
     "test:e2e": "node --import tsx --import ./test/setup/keystore-off.ts --test --test-concurrency=1 packages/guardian/test/e2e/*.e2e.ts packages/tools/test/e2e/*.e2e.ts",
     "test:examples": "node --import tsx --import ./test/setup/keystore-off.ts --test examples/sealed-records/test/*.test.ts",
     "test:sep": "node --import tsx --test test/sep/*.test.ts",
-    "test:site": "node --import tsx --test site/test/*.test.ts",
+    "test:site": "node --import tsx --test site/test/*.test.ts site/test/live/*.test.ts",
     "coverage": "node --import tsx --test --experimental-test-coverage \"--test-coverage-include=packages/core/src/**\" --test-coverage-lines=85 --test-coverage-functions=85 --test-coverage-branches=80 packages/core/test/*.test.ts",
     "typecheck": "tsc -p packages/core && tsc -p packages/chain && tsc -p packages/guardian && tsc -p packages/cli && tsc -p packages/tools && tsc -p examples/gate && tsc -p examples/pop && tsc -p examples/sealed-records && tsc -p test && tsc -p site",
     "guardian": "tsx packages/guardian/src/main.ts",
@@ -40,6 +40,7 @@
     "archive": "tsx packages/tools/src/archive-cli.ts",
     "site:snapshot": "tsx site/src/snapshot-cli.ts",
     "site:build": "tsx site/src/build.ts",
+    "prior-work-check": "node scripts/prior-work-check.mjs",
     "gate:stack": "tsx examples/gate/src/deploy-stack.ts",
     "gate:flow": "tsx examples/gate/src/flow.ts",
     "gate:threshold": "tsx examples/gate/src/threshold.ts",
