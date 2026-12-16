@@ -31,6 +31,7 @@ test("args: the commands of the guides", () => {
   assert.deepEqual(parseArgs(["approve", "3"]), { command: "approve", id: 3, wait: 900 });
   assert.deepEqual(parseArgs(["approve", "3", "--wait", "1m"]), { command: "approve", id: 3, wait: 60 });
   assert.deepEqual(parseArgs(["reject", "12"]), { command: "reject", id: 12 });
+  assert.deepEqual(parseArgs(["extend", "4"]), { command: "extend", id: 4 });
   assert.deepEqual(parseArgs(["--help"]), { command: "help" });
   assert.deepEqual(parseArgs(["help"]), { command: "help" });
   assert.deepEqual(parseArgs(["-h"]), { command: "help" });
@@ -41,6 +42,8 @@ test("args: mistakes are reported, not guessed", () => {
   assert.throws(() => parseArgs(["approve", "x"]), /warrant id/);
   assert.throws(() => parseArgs(["approve", "0"]), /warrant id/);
   assert.throws(() => parseArgs(["fly"]), /unknown command/);
+  assert.throws(() => parseArgs(["extend"]), /warrant id/);
+  assert.throws(() => parseArgs(["extend", "2", "--wait", "1m"]), /unknown option/);
   assert.throws(() => parseArgs(["next", "--wait"]), /--wait/);
   assert.throws(() => parseArgs(["status", "--bogus"]), /unknown option/);
 });

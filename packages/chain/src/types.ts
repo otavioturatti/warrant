@@ -129,9 +129,31 @@ export interface RevealedScope {
 
 export interface Violation {
   guardian: number;
-  kind: "OutOfScope" | "WrongPoint";
+  kind: "OutOfScope" | "WrongPoint" | "BadProof";
   event: EventRef;
   slot: number;
+  recordedAt: number;
+}
+
+/** The authority's pending request to move the notice date (INTERFACE.md, request_extension). */
+export interface ExtensionRequest {
+  newNoticeAt: number;
+  orderHash: Uint8Array;
+  requestedAt: number;
+}
+
+export interface ExtensionVote {
+  guardian: number;
+  newNoticeAt: number;
+  orderHash: Uint8Array;
+}
+
+/** An applied extension. */
+export interface Extension {
+  orderHash: Uint8Array;
+  previousNoticeAt: number;
+  newNoticeAt: number;
+  approvers: number[];
   recordedAt: number;
 }
 
@@ -170,6 +192,11 @@ export interface WarrantApi {
   delivery(id: number, guardian: number): Promise<DeliveryRecord | null>;
   scope(id: number): Promise<RevealedScope | null>;
   violations(id: number): Promise<Violation[]>;
+  /** The items a guardian's bundle published, or null when it is not published. */
+  published(id: number, guardian: number): Promise<DeliveryItem[] | null>;
+  extensionRequest(id: number): Promise<ExtensionRequest | null>;
+  extensionVotes(id: number): Promise<ExtensionVote[]>;
+  extensions(id: number): Promise<Extension[]>;
   /** Hash of the transaction that wrote the group key to the registry, if the client can find it. */
   keySetTx(): Promise<string | null>;
 
@@ -186,6 +213,11 @@ export interface WarrantApi {
   revealScope(signer: Keypair, id: number, items: ScopeItem[], salt: Uint8Array): Promise<TxResult>;
   publishDelivery(signer: Keypair, id: number, guardian: number, items: DeliveryItem[]): Promise<TxResult>;
   flagLate(signer: Keypair, id: number): Promise<TxResult>;
+  /** Signed by the warrant's authority. */
+  requestExtension(signer: Keypair, id: number, newNoticeAt: number, orderHash: Uint8Array): Promise<TxResult>;
+  extend(signer: Keypair, id: number, newNoticeAt: number, orderHash: Uint8Array): Promise<TxResult>;
+  /** Checks one published delivery proof on chain; `valid` is the contract's answer. */
+  challengeItem(signer: Keypair, id: number, guardian: number, slot: number): Promise<TxResult & { valid: boolean }>;
 }
 
 /** A confidential `transfer` event as read back from the token, with where it came from. */

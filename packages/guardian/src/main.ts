@@ -17,6 +17,7 @@ import { formatDuration } from "./duration.js";
 import {
   NotAGuardianError,
   approveAndDeliver,
+  approveExtension,
   guardianContext,
   rejectWarrant,
   reviewWarrant,
@@ -49,6 +50,8 @@ const HELP = `Warrant guardian (Stellar testnet only)
   npm run guardian -- approve <id>      vote yes, then deliver your encrypted partial
                                         (waits up to 15 min for a second approval; --wait)
   npm run guardian -- reject <id>       vote no
+  npm run guardian -- extend <id>       approve the authority's request to move the notice
+                                        date under a new order (review <id> shows it)
   npm run guardian -- --help            this text
 
 Files: secrets only in ~/.warrant (WARRANT_HOME overrides), mode 600.
@@ -168,7 +171,8 @@ async function cmdStatus(lang: Lang): Promise<void> {
     if (st.state === "Late") say(red(`     LATE: notice was ${when(st.noticeAt, lang)}; unpublished deliveries of guardians ${st.unpublished.join(" and ")}`));
   }
   const work = r.groupKey ? await warrantWork(s.ctx) : null;
-  const next = !r.groupKey ? "npm run guardian -- next --wait 15m" : work && work.decide.length > 0 ? `npm run guardian -- review ${work.decide[0]}` : work && (work.deliver.length || work.publish.length) ? "npm run guardian -- next" : null;
+  const reviewId = work ? (work.decide[0] ?? work.extend[0]) : undefined;
+  const next = !r.groupKey ? "npm run guardian -- next --wait 15m" : reviewId !== undefined ? `npm run guardian -- review ${reviewId}` : work && (work.deliver.length || work.publish.length) ? "npm run guardian -- next" : null;
   if (next) row(pt ? "próximo passo" : "next step", next);
 }
 
@@ -187,8 +191,24 @@ function printReview(rv: Review, lang: Lang): void {
     pt ? "votos" : "votes",
     `${pt ? "aprovações" : "approvals"} [${w.approvals.join(",")}], ${pt ? "recusas" : "rejections"} [${w.rejections.join(",")}]${rv.myVote ? (pt ? ` (você: ${rv.myVote === "approved" ? "aprovou" : "recusou"})` : ` (you ${rv.myVote})`) : ""}`,
   );
+  for (const x of rv.extensions) {
+    row(pt ? "prorrogada" : "extended", `${when(x.previousNoticeAt, lang)} -> ${when(x.newNoticeAt, lang)}, ${pt ? "aprovada por" : "approved by"} [${x.approvers.join(",")}], ${pt ? "ordem" : "order"} sha256 ${x.orderHash}${x.orderText ? `\n${pad}"${x.orderText}"` : ""}`);
+  }
   say(bold(pt ? "  Conferências automáticas:" : "  Automatic checks:"));
   for (const c of rv.checks) say(`    ${okFail(c.ok, lang).padEnd(6)} ${pt ? c.pt : c.en}`);
+  if (rv.extension) printExtension(rv, lang);
+}
+
+/** The authority's pending request to move the notice date. */
+function printExtension(rv: Review, lang: Lang): void {
+  const pt = lang === "pt";
+  const x = rv.extension!;
+  const pad = " ".repeat(17);
+  say(bold(pt ? `  Prorrogação pedida pela autoridade (ordem ${rv.id}):` : `  Extension requested by the authority (warrant ${rv.id}):`));
+  row(pt ? "nova data" : "new notice", `${when(x.newNoticeAt, lang)} (${pt ? "hoje" : "now"} ${when(rv.warrant.noticeAt, lang)})`);
+  row(pt ? "nova ordem" : "new order", `sha256 ${x.orderHash}${x.orderText ? `\n${pad}"${x.orderText}"` : ""}`);
+  row(pt ? "votos" : "votes", `[${x.votes.join(",")}]${x.myVote ? (pt ? " (você já votou)" : " (you voted)") : ""}; ${pt ? "2 votos aplicam" : "2 votes apply it"}`);
+  for (const c of x.checks) say(`    ${okFail(c.ok, lang).padEnd(6)} ${pt ? c.pt : c.en}`);
 }
 
 async function cmdReview(id: number, lang: Lang): Promise<Review | null> {
@@ -213,6 +233,14 @@ async function cmdApprove(id: number, wait: number, lang: Lang): Promise<void> {
   const s = await connect(lang);
   if (!s) return;
   await approveAndDeliver(s.ctx, id, { waitSeconds: wait, emit: emitter(lang) });
+}
+
+async function cmdExtend(id: number, lang: Lang): Promise<void> {
+  const s = await connect(lang);
+  if (!s) return;
+  const rv = await reviewWarrant(s.ctx, id);
+  if (rv.extension) printExtension(rv, lang);
+  await approveExtension(s.ctx, id, emitter(lang));
 }
 
 async function cmdReject(id: number, lang: Lang): Promise<void> {
@@ -242,7 +270,7 @@ async function interactive(): Promise<void> {
   printStatusHeader(s, lang);
   say("");
   const emit = onceEach(emitter(lang));
-  const pending = await runPending(s.ctx, { waitSeconds: INTERACTIVE_WAIT, emit: (e) => (e.kind === "needs-decision" || e.kind === "nothing-to-do" ? undefined : emit(e)) });
+  const pending = await runPending(s.ctx, { waitSeconds: INTERACTIVE_WAIT, emit: (e) => (e.kind === "needs-decision" || e.kind === "needs-extension" || e.kind === "nothing-to-do" ? undefined : emit(e)) });
   if (pending !== "done") {
     say("A chave dividida ainda não terminou. Rode o mesmo comando mais tarde: ele continua de onde parou.");
     return;
@@ -267,8 +295,21 @@ async function interactive(): Promise<void> {
       else say("Nada foi feito.");
     }
   }
+  for (const id of work.extend) {
+    say("");
+    const rv = await reviewWarrant(s.ctx, id);
+    printReview(rv, lang);
+    say("");
+    if (!rv.extension || rv.extension.myVote) continue;
+    if (!rv.extension.allOk) {
+      say(red("Alguma conferência da prorrogação FALHOU. Não aprove; mande esta tela ao Otávio."));
+      continue;
+    }
+    if (await askYesNo(render(lang, { kind: "ask-extend", id }))) await approveExtension(s.ctx, id, emit);
+    else say("Nada foi feito. Rode o mesmo comando quando decidir.");
+  }
   const after = await warrantWork(s.ctx);
-  if (work.decide.length === 0 && after.deliver.length === 0 && after.publish.length === 0) {
+  if (work.decide.length === 0 && work.extend.length === 0 && after.deliver.length === 0 && after.publish.length === 0) {
     for (const p of after.publishLater) emit({ kind: "publish-later", id: p.id, at: p.at });
     for (const id of after.waitingApproval) emit({ kind: "waiting-approval", id });
     if (after.publishLater.length === 0 && after.waitingApproval.length === 0) emit({ kind: "nothing-to-do" });
@@ -295,6 +336,8 @@ async function run(cmd: Command): Promise<void> {
       return cmdApprove(cmd.id, cmd.wait, "en");
     case "reject":
       return cmdReject(cmd.id, "en");
+    case "extend":
+      return cmdExtend(cmd.id, "en");
   }
 }
 

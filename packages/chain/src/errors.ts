@@ -41,6 +41,9 @@ export const ERROR_NAMES: Readonly<Record<number, string>> = {
   38: "BadProfile",
   39: "AuthorityActive",
   40: "AlreadyFlagged",
+  41: "ExtensionNotRequested",
+  42: "NoSuchItem",
+  43: "AlreadyChallenged",
 };
 
 export class ContractError extends Error {

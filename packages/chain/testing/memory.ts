@@ -17,6 +17,8 @@ import {
   be32,
   bundleHash,
   concat,
+  deliveryCtx,
+  deliveryProofFromBytes,
   dkgCtx,
   instanceCtx,
   modN,
@@ -28,6 +30,7 @@ import {
   scopeHash,
   secureScalar,
   toHex,
+  verifyDelivery,
   verifyPok,
   verifySchnorr,
   type DeliveryItem,
@@ -46,6 +49,9 @@ import type {
   DeliveryRecord,
   DkgStatus,
   EncryptedShare,
+  Extension,
+  ExtensionRequest,
+  ExtensionVote,
   FoundTransfer,
   GroupKey,
   GuardianInfo,
@@ -73,6 +79,10 @@ interface WarrantRec extends Warrant {
   deliveries: Map<number, DeliveryRecord>;
   revealed: RevealedScope | null;
   violations: Violation[];
+  items: Map<number, DeliveryItem[]>;
+  request: ExtensionRequest | null;
+  votes: ExtensionVote[];
+  extensions: Extension[];
 }
 
 export class MemoryWarrant implements WarrantApi {
@@ -165,7 +175,7 @@ export class MemoryWarrant implements WarrantApi {
   async warrant(id: number): Promise<Warrant | null> {
     const w = this.warrants[id - 1];
     if (!w) return null;
-    const { envelope: _e, deliveries: _d, revealed: _r, violations: _v, ...pub } = w;
+    const { envelope: _e, deliveries: _d, revealed: _r, violations: _v, items: _i, request: _q, votes: _o, extensions: _x, ...pub } = w;
     return structuredClone(pub);
   }
   async envelope(id: number): Promise<Uint8Array> {
@@ -193,7 +203,7 @@ export class MemoryWarrant implements WarrantApi {
       delivered: [...w.delivered],
       published: [...w.published],
       unpublished,
-      extensions: 0,
+      extensions: w.extensions.length,
       violations: w.violations.length,
     };
   }
@@ -205,6 +215,18 @@ export class MemoryWarrant implements WarrantApi {
   }
   async violations(id: number): Promise<Violation[]> {
     return [...this.rec(id, "violations").violations];
+  }
+  async published(id: number, guardian: number): Promise<DeliveryItem[] | null> {
+    return structuredClone(this.rec(id, "published").items.get(guardian) ?? null);
+  }
+  async extensionRequest(id: number): Promise<ExtensionRequest | null> {
+    return structuredClone(this.rec(id, "extension_request").request);
+  }
+  async extensionVotes(id: number): Promise<ExtensionVote[]> {
+    return structuredClone(this.rec(id, "extension_votes").votes);
+  }
+  async extensions(id: number): Promise<Extension[]> {
+    return structuredClone(this.rec(id, "extensions").extensions);
   }
 
   // ------------------------------------------------------------ DKG
@@ -342,6 +364,10 @@ export class MemoryWarrant implements WarrantApi {
       deliveries: new Map(),
       revealed: null,
       violations: [],
+      items: new Map(),
+      request: null,
+      votes: [],
+      extensions: [],
     });
     return { ...this.tx(m, addr), id: this.warrants.length };
   }
@@ -415,15 +441,81 @@ export class MemoryWarrant implements WarrantApi {
       if (!inScope) w.violations.push({ guardian, kind: "OutOfScope", event: it.event, slot, recordedAt: this.clock });
       else if (!eq(inScope.rE, it.rE)) w.violations.push({ guardian, kind: "WrongPoint", event: it.event, slot, recordedAt: this.clock });
     });
-    if (w.violations.some((v) => v.guardian === guardian)) {
-      const g = this.g[guardian - 1]!;
-      if (!g.suspended) {
-        g.suspended = true;
-        g.suspendedIn = id;
-      }
-    }
+    if (w.violations.some((v) => v.guardian === guardian)) this.suspend(guardian, id);
     w.published.push(guardian);
+    w.items.set(guardian, structuredClone(items));
     return this.tx(m, signer.publicKey());
+  }
+
+  private suspend(guardian: number, id: number): void {
+    const g = this.g[guardian - 1]!;
+    if (!g.suspended) {
+      g.suspended = true;
+      g.suspendedIn = id;
+    }
+  }
+
+  /** The bounds shared by request_extension and extend (INTERFACE.md). */
+  private checkExtension(w: WarrantRec, newNoticeAt: number, m: string): void {
+    if (w.decision === "Rejected") fail(25, m);
+    if (w.decision === "Pending" && this.clock > w.expiresAt) fail(24, m);
+    const beyondSunset = w.sunsetAt !== null && newNoticeAt > w.sunsetAt;
+    if (this.clock >= w.noticeAt || newNoticeAt <= w.noticeAt || newNoticeAt > w.originalNoticeAt + this.profile.maxExtension || beyondSunset) fail(27, m);
+  }
+
+  async requestExtension(signer: Keypair, id: number, newNoticeAt: number, orderHash: Uint8Array): Promise<TxResult> {
+    const m = "request_extension";
+    const w = this.rec(id, m);
+    if (signer.publicKey() !== w.authority) throw new Error(`${m}: only the warrant's authority can sign (host auth error)`);
+    this.checkExtension(w, newNoticeAt, m);
+    const same = w.request !== null && w.request.newNoticeAt === newNoticeAt && eq(w.request.orderHash, orderHash);
+    if (!same) {
+      w.request = { newNoticeAt, orderHash: new Uint8Array(orderHash), requestedAt: this.clock };
+      w.votes = [];
+    }
+    return this.tx(m, signer.publicKey());
+  }
+
+  async extend(signer: Keypair, id: number, newNoticeAt: number, orderHash: Uint8Array): Promise<TxResult> {
+    const m = "extend";
+    const i = this.guardianIndex(signer.publicKey(), m);
+    this.notSuspended(i, m);
+    const w = this.rec(id, m);
+    this.checkExtension(w, newNoticeAt, m);
+    if (!w.request || w.request.newNoticeAt !== newNoticeAt || !eq(w.request.orderHash, orderHash)) fail(41, m);
+    const others = w.votes.filter((v) => v.guardian !== i);
+    const match = others.find((v) => v.newNoticeAt === newNoticeAt && eq(v.orderHash, orderHash) && !this.g[v.guardian - 1]!.suspended);
+    if (match) {
+      w.extensions.push({ orderHash: new Uint8Array(orderHash), previousNoticeAt: w.noticeAt, newNoticeAt, approvers: [Math.min(i, match.guardian), Math.max(i, match.guardian)], recordedAt: this.clock });
+      w.noticeAt = newNoticeAt;
+      w.votes = [];
+      w.request = null;
+    } else {
+      w.votes = [...others, { guardian: i, newNoticeAt, orderHash: new Uint8Array(orderHash) }];
+    }
+    return this.tx(m, signer.publicKey());
+  }
+
+  async challengeItem(signer: Keypair, id: number, guardian: number, slot: number): Promise<TxResult & { valid: boolean }> {
+    const m = "challenge_item";
+    if (!this.profile.publicTrail) fail(35, m);
+    const w = this.rec(id, m);
+    const items = w.items.get(guardian) ?? fail(32, m);
+    const it = items[slot] ?? fail(42, m);
+    if (w.violations.some((v) => v.guardian === guardian && v.slot === slot && v.kind === "BadProof")) fail(43, m);
+    let valid: boolean;
+    try {
+      const del = { index: guardian, U: pointFromBytes(it.u), V: pointFromBytes(it.v), proof: deliveryProofFromBytes(it.proof) };
+      const A = pointFromBytes(this.authorities.get(w.authority)!.key);
+      valid = verifyDelivery(del, pointFromBytes(this.gk!.verification[guardian - 1]!), pointFromBytes(it.rE), A, deliveryCtx(this.instance, id, it.event, it.rE));
+    } catch {
+      valid = false;
+    }
+    if (!valid) {
+      w.violations.push({ guardian, kind: "BadProof", event: it.event, slot, recordedAt: this.clock });
+      this.suspend(guardian, id);
+    }
+    return { ...this.tx(m, signer.publicKey()), valid };
   }
 
   async flagLate(signer: Keypair, id: number): Promise<TxResult> {

@@ -12,11 +12,14 @@
 //! - A warrant commits to a sealed scope (scope_hash), a legal basis hash, an
 //!   expiry, a notice date and an optional sunset. Two approvals decide; each
 //!   approving guardian commits to its sealed delivery (bundle_hash).
-//! - Notice can be extended by two identical guardian votes. From the
-//!   effective notice date anyone holding the keys reveals the scope and
-//!   publishes the bundles; an item outside the scope (OutOfScope) or with
-//!   another event's point (WrongPoint) becomes an on-chain violation and
-//!   suspends its guardian. A trail nobody reveals shows as LATE.
+//! - The authority can ask to extend the notice date under a new court order;
+//!   two guardian votes matching the request apply it. From the effective
+//!   notice date anyone holding the keys reveals the scope and publishes the
+//!   bundles; an item outside the scope (OutOfScope) or with another event's
+//!   point (WrongPoint) becomes an on-chain violation and suspends its
+//!   guardian, and so does a published delivery proof that does not verify
+//!   (BadProof, found by challenge_item with a GLV check that fits the
+//!   instruction limit). A trail nobody reveals shows as LATE.
 //!
 //! The full public interface, with byte encodings, is in INTERFACE.md.
 #![no_std]
@@ -26,6 +29,7 @@ use soroban_sdk::{
 };
 
 mod events;
+pub mod glv;
 pub mod grumpkin;
 pub mod proofs;
 pub mod types;
@@ -65,6 +69,7 @@ enum DataKey {
     Violations(u32),
     Extensions(u32),
     ExtensionVotes(u32),
+    ExtensionRequest(u32),
 }
 
 // ------------------------------------------------------------------ storage
@@ -612,27 +617,19 @@ impl WarrantContract {
         DeliveryCommitted { id, guardian: i, bundle_hash }.publish(&e);
     }
 
-    /// A guardian votes to move the notice date to `new_notice_at` under the
-    /// order `order_hash`. Two identical votes from guardians not suspended
-    /// apply it. Only before the effective notice date, later than it, at most
-    /// `max_extension` past the original date and never past the sunset.
+    /// A guardian votes for the authority's pending extension request, repeating
+    /// its `new_notice_at` and `order_hash`. Two identical votes from guardians
+    /// not suspended apply it. Only before the effective notice date, later
+    /// than it, at most `max_extension` past the original date and never past
+    /// the sunset.
     pub fn extend(e: Env, id: u32, guardian: Address, new_notice_at: u64, order_hash: BytesN<32>) {
         let i = acting_guardian(&e, &guardian);
         let mut w = load_warrant(&e, id);
         let t = now(&e);
-        match w.decision {
-            Decision::Rejected => panic_with_error!(&e, Error::AlreadyDecided),
-            Decision::Pending if t > w.expires_at => panic_with_error!(&e, Error::Expired),
-            _ => {}
-        }
-        let p = config(&e).profile;
-        let beyond_sunset = w.sunset_at.is_some_and(|s| new_notice_at > s);
-        if t >= w.notice_at
-            || new_notice_at <= w.notice_at
-            || new_notice_at > w.original_notice_at.saturating_add(p.max_extension)
-            || beyond_sunset
-        {
-            panic_with_error!(&e, Error::ExtensionNotAllowed);
+        Self::check_extension(&e, &w, new_notice_at);
+        match pget::<ExtensionRequest>(&e, &DataKey::ExtensionRequest(id)) {
+            Some(r) if r.new_notice_at == new_notice_at && r.order_hash == order_hash => {}
+            _ => panic_with_error!(&e, Error::ExtensionNotRequested),
         }
         let gs = guardians(&e);
         let mut votes: Vec<ExtensionVote> = Vec::new(&e);
@@ -660,6 +657,7 @@ impl WarrantContract {
                 all.push_back(x);
                 pset(&e, &DataKey::Extensions(id), &all);
                 pset(&e, &DataKey::ExtensionVotes(id), &Vec::<ExtensionVote>::new(&e));
+                e.storage().persistent().remove(&DataKey::ExtensionRequest(id));
                 let previous = w.notice_at;
                 w.notice_at = new_notice_at;
                 save_warrant(&e, id, &w);
@@ -672,6 +670,56 @@ impl WarrantContract {
             }
         }
         bump_instance(&e);
+    }
+
+    /// The warrant's authority asks to move the notice date to `new_notice_at`
+    /// under a new court order (`order_hash`, SHA-256 of its text). The request
+    /// is held to the same bounds as a vote. A different request replaces the
+    /// pending one and clears its votes; the same request again keeps them.
+    pub fn request_extension(e: Env, id: u32, new_notice_at: u64, order_hash: BytesN<32>) {
+        let w = load_warrant(&e, id);
+        w.authority.require_auth();
+        Self::check_extension(&e, &w, new_notice_at);
+        let k = DataKey::ExtensionRequest(id);
+        let same = matches!(pget::<ExtensionRequest>(&e, &k), Some(r) if r.new_notice_at == new_notice_at && r.order_hash == order_hash);
+        if !same {
+            pset(&e, &k, &ExtensionRequest { new_notice_at, order_hash: order_hash.clone(), requested_at: now(&e) });
+            pset(&e, &DataKey::ExtensionVotes(id), &Vec::<ExtensionVote>::new(&e));
+        }
+        bump_instance(&e);
+        ExtensionRequested { id, new_notice_at, order_hash }.publish(&e);
+    }
+
+    /// Anyone, once a bundle is published: checks the delivery proof of item
+    /// `slot` against K_i of the warrant's key epoch, the authority's key A and
+    /// the item's own R_e and event (proofs::verify_delivery). A proof that
+    /// does not verify is a BadProof violation and suspends the guardian.
+    /// Returns whether the proof verified.
+    pub fn challenge_item(e: Env, id: u32, guardian: u32, slot: u32) -> bool {
+        Self::require_public_trail(&e);
+        let w = load_warrant(&e, id);
+        let items: Vec<DeliveryItem> = or_fail(&e, pget(&e, &DataKey::Published(id, guardian)), Error::NoDelivery);
+        let it = or_fail(&e, items.get(slot), Error::NoSuchItem);
+        let mut violations: Vec<Violation> = list(&e, &DataKey::Violations(id));
+        if violations.iter().any(|v| v.guardian == guardian && v.slot == slot && v.kind == ViolationKind::BadProof) {
+            panic_with_error!(&e, Error::AlreadyChallenged);
+        }
+        let gk: GroupKey = pget(&e, &DataKey::GroupKey(w.epoch)).unwrap();
+        let k_i = gk.verification.get(guardian - 1).unwrap();
+        let a = load_authority(&e, &w.authority).key;
+        let mut ctx = proofs::delivery_ctx(&e, id, &it.event, &it.r_e);
+        ctx.extend_from_array(&guardian.to_be_bytes());
+        let valid = proofs::verify_delivery(&e, &k_i, &it.r_e, &a, &it.u, &it.v, &ctx, &it.proof);
+        if !valid {
+            let kind = ViolationKind::BadProof;
+            violations.push_back(Violation { guardian, kind, event: it.event.clone(), slot, recorded_at: now(&e) });
+            pset(&e, &DataKey::Violations(id), &violations);
+            ScopeViolation { id, guardian, kind, event: it.event.clone(), slot }.publish(&e);
+            suspend(&e, guardian, id);
+        }
+        bump_instance(&e);
+        ItemChecked { id, guardian, slot, valid }.publish(&e);
+        valid
     }
 
     /// Anyone holding the scope (the guardians, the authority, or anyone after
@@ -877,6 +925,12 @@ impl WarrantContract {
         list(&e, &DataKey::ExtensionVotes(id))
     }
 
+    /// The authority's pending extension request, if any.
+    pub fn extension_request(e: Env, id: u32) -> Option<ExtensionRequest> {
+        load_warrant(&e, id);
+        pget(&e, &DataKey::ExtensionRequest(id))
+    }
+
     /// The scope commitment for `scope` and `salt` (for clients to check their encoding).
     pub fn scope_hash(e: Env, scope: Vec<ScopeItem>, salt: BytesN<32>) -> BytesN<32> {
         proofs::scope_hash(&e, &scope, &salt)
@@ -902,6 +956,27 @@ impl WarrantContract {
             panic_with_error!(e, Error::AlreadyVoted);
         }
         w
+    }
+
+    /// Bounds shared by an extension request and a vote: the warrant is not
+    /// rejected (nor pending past its expiry), the notice date is still ahead,
+    /// and the new date is later, within the profile and not past the sunset.
+    fn check_extension(e: &Env, w: &Warrant, new_notice_at: u64) {
+        let t = now(e);
+        match w.decision {
+            Decision::Rejected => panic_with_error!(e, Error::AlreadyDecided),
+            Decision::Pending if t > w.expires_at => panic_with_error!(e, Error::Expired),
+            _ => {}
+        }
+        let p = config(e).profile;
+        let beyond_sunset = w.sunset_at.is_some_and(|s| new_notice_at > s);
+        if t >= w.notice_at
+            || new_notice_at <= w.notice_at
+            || new_notice_at > w.original_notice_at.saturating_add(p.max_extension)
+            || beyond_sunset
+        {
+            panic_with_error!(e, Error::ExtensionNotAllowed);
+        }
     }
 
     fn require_public_trail(e: &Env) {

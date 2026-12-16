@@ -127,6 +127,14 @@ pub struct DeliveryCommitted {
     pub bundle_hash: BytesN<32>,
 }
 
+#[contractevent(topics = ["extension_requested"])]
+pub struct ExtensionRequested {
+    #[topic]
+    pub id: u32,
+    pub new_notice_at: u64,
+    pub order_hash: BytesN<32>,
+}
+
 #[contractevent(topics = ["extension_vote"])]
 pub struct ExtensionVoted {
     #[topic]
@@ -185,4 +193,13 @@ pub struct GuardianSuspended {
     #[topic]
     pub guardian: u32,
     pub warrant: u32,
+}
+
+#[contractevent(topics = ["item_checked"])]
+pub struct ItemChecked {
+    #[topic]
+    pub id: u32,
+    pub guardian: u32,
+    pub slot: u32,
+    pub valid: bool,
 }

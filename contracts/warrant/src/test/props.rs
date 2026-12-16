@@ -17,6 +17,7 @@ enum Op {
     Approve(u32),
     Reject(u32),
     Deliver(u32),
+    Request(u8),
     Extend(u32, u8),
     Advance(u64),
     Reveal(bool),
@@ -29,6 +30,7 @@ fn op() -> impl Strategy<Value = Op> {
         3 => (1u32..=3).prop_map(Op::Approve),
         1 => (1u32..=3).prop_map(Op::Reject),
         3 => (1u32..=3).prop_map(Op::Deliver),
+        1 => (0u8..4).prop_map(Op::Request),
         2 => (1u32..=3, 0u8..4).prop_map(|(g, c)| Op::Extend(g, c)),
         3 => prop_oneof![Just(30u64), Just(HOUR), Just(DAY), Just(3 * DAY), Just(15 * DAY)].prop_map(Op::Advance),
         2 => any::<bool>().prop_map(Op::Reveal),
@@ -134,6 +136,12 @@ proptest! {
         let key = k.c.group_key().key;
         let id = k.open(&SCOPE, DAY, 2 * HOUR, Some(20 * DAY));
         let order = |c: u8| BytesN::from_array(e, &[c % 2; 32]);
+        let target = |w: &Warrant, c: u8| match c {
+            0 => w.notice_at + DAY,
+            1 => w.notice_at + 2 * DAY,
+            2 => w.original_notice_at + 31 * DAY,
+            _ => w.sunset_at.unwrap() + 1,
+        };
         for op in ops {
             let before = k.c.warrant(&id);
             match op {
@@ -164,15 +172,19 @@ proptest! {
                         assert!(k.now() <= before.expires_at);
                     }
                 }
+                Op::Request(c) => {
+                    let r = k.c.try_request_extension(&id, &target(&before, c), &order(c));
+                    if c >= 2 {
+                        assert!(r.is_err(), "I3: request beyond the profile or the sunset");
+                    }
+                    if r.is_ok() {
+                        assert!(k.now() < before.notice_at, "I3: request after notice");
+                    }
+                }
                 Op::Extend(g, c) => {
                     let s = suspended(&k, g);
-                    let target = match c {
-                        0 => before.notice_at + DAY,
-                        1 => before.notice_at + 2 * DAY,
-                        2 => before.original_notice_at + 31 * DAY,
-                        _ => before.sunset_at.unwrap() + 1,
-                    };
-                    let r = k.c.try_extend(&id, &k.g[g as usize - 1], &target, &order(c));
+                    let requested = k.c.extension_request(&id);
+                    let r = k.c.try_extend(&id, &k.g[g as usize - 1], &target(&before, c), &order(c));
                     if s {
                         assert_eq!(r.as_ref().err(), Some(&err(Error::Suspended)), "I6");
                     }
@@ -181,6 +193,8 @@ proptest! {
                     }
                     if r.is_ok() {
                         assert!(k.now() < before.notice_at, "I3: extension after notice");
+                        let q = requested.expect("I3: a vote counts only under the authority's request");
+                        assert_eq!((q.new_notice_at, q.order_hash), (target(&before, c), order(c)), "I3: the vote matches the request");
                     }
                 }
                 Op::Advance(dt) => k.advance(dt),

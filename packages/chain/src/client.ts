@@ -17,6 +17,10 @@ import {
   toDealing,
   toDelivery,
   toDkgStatus,
+  toDeliveryItems,
+  toExtensionRequest,
+  toExtensionVotes,
+  toExtensions,
   toGroupKey,
   toGuardians,
   toRevealedScope,
@@ -41,6 +45,9 @@ import type {
   DeliveryRecord,
   DkgStatus,
   EncryptedShare,
+  Extension,
+  ExtensionRequest,
+  ExtensionVote,
   GroupKey,
   GuardianInfo,
   OpenWarrantArgs,
@@ -138,6 +145,22 @@ export class WarrantClient implements WarrantApi {
     return toViolations(await this.read("violations", [u32Val(id)]));
   }
 
+  async published(id: number, guardian: number): Promise<DeliveryItem[] | null> {
+    return orNull(this.read("published", [u32Val(id), u32Val(guardian)]).then(toDeliveryItems), ["NoDelivery"]);
+  }
+
+  async extensionRequest(id: number): Promise<ExtensionRequest | null> {
+    return toExtensionRequest(await this.read("extension_request", [u32Val(id)]));
+  }
+
+  async extensionVotes(id: number): Promise<ExtensionVote[]> {
+    return toExtensionVotes(await this.read("extension_votes", [u32Val(id)]));
+  }
+
+  async extensions(id: number): Promise<Extension[]> {
+    return toExtensions(await this.read("extensions", [u32Val(id)]));
+  }
+
   async keySetTx(): Promise<string | null> {
     if (this.fromLedger === undefined) return null;
     try {
@@ -168,6 +191,11 @@ export class WarrantClient implements WarrantApi {
 
   async complain(signer: Keypair, epoch: number, against: number): Promise<TxResult> {
     return strip(await this.write(signer, "complain", [u32Val(epoch), addrVal(signer.publicKey()), u32Val(against)]));
+  }
+
+  /** Anyone: writes the confirmed key of `epoch` to the registry when the third confirmation could not (no manager role yet). */
+  async finalizeKey(signer: Keypair, epoch: number): Promise<TxResult> {
+    return strip(await this.write(signer, "finalize_key", [u32Val(epoch)]));
   }
 
   async proposeAuthority(signer: Keypair, key: Uint8Array, pop: Uint8Array, x25519: Uint8Array, labelHash: Uint8Array): Promise<TxResult> {
@@ -213,6 +241,19 @@ export class WarrantClient implements WarrantApi {
 
   async flagLate(signer: Keypair, id: number): Promise<TxResult> {
     return strip(await this.write(signer, "flag_late", [u32Val(id)]));
+  }
+
+  async requestExtension(signer: Keypair, id: number, newNoticeAt: number, orderHash: Uint8Array): Promise<TxResult> {
+    return strip(await this.write(signer, "request_extension", [u32Val(id), u64Val(newNoticeAt), bytesVal(orderHash)]));
+  }
+
+  async extend(signer: Keypair, id: number, newNoticeAt: number, orderHash: Uint8Array): Promise<TxResult> {
+    return strip(await this.write(signer, "extend", [u32Val(id), addrVal(signer.publicKey()), u64Val(newNoticeAt), bytesVal(orderHash)]));
+  }
+
+  async challengeItem(signer: Keypair, id: number, guardian: number, slot: number): Promise<TxResult & { valid: boolean }> {
+    const t = await this.write(signer, "challenge_item", [u32Val(id), u32Val(guardian), u32Val(slot)]);
+    return { ...strip(t), valid: Boolean(scValToNative(t.returnValue!)) };
   }
 
   /** The contract's own scope_hash, to check the TypeScript encoding before sending. */

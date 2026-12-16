@@ -9,7 +9,11 @@
  *                                      deploys a Warrant instance from 3 guardian cards, grants it the
  *                                      registry's manager role (when the operator is the registry admin)
  *                                      and writes the instance file (default reference/testnet.json)
+ *   finalize-key                       writes the confirmed group key to the registry when the
+ *                                      contract got the manager role only after the DKG
  *   flag-late <id>                     records on chain that a warrant is LATE
+ *   challenge <id>                     checks every published delivery proof off chain and sends
+ *                                      challenge_item for each one that does not verify
  *   status                             the instance, its DKG and warrants
  */
 
@@ -38,6 +42,8 @@ import {
 } from "@warrant/chain";
 
 import { idArg, one, parseCommandLine, required } from "./args.js";
+import { challengeInvalid, checkPublishedProofs } from "./challenge.js";
+import { deployProfile } from "./profile.js";
 import { readSecretJson, warrantHome, writeSecretJson } from "./store.js";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -48,7 +54,9 @@ const HELP = `Warrant operator (testnet only)
   npm run operator -- init [--import-secret-env NAME]
   npm run operator -- deploy --cards <file> [--cards <file> ...] --registry C... --auditor-id N --token C...
                      [--wasm <path>] [--out <instance file>] [--min-notice 60] [--grace 60]
+  npm run operator -- finalize-key          after the registry admin grants the manager role late
   npm run operator -- flag-late <id>
+  npm run operator -- challenge <id>       check the published proofs; challenge the invalid ones on chain
   npm run operator -- status`;
 
 interface OperatorFile {
@@ -64,12 +72,6 @@ function operator(): Keypair {
   if (!f) throw new Error(`no operator identity in ${warrantHome()}: run npm run operator -- init`);
   return Keypair.fromSecret(f.stellarSecret);
 }
-
-const seconds = (text: string): number => {
-  const m = /^(\d+)([smhd]?)$/.exec(text.trim());
-  if (!m) throw new Error(`not a duration: ${text}`);
-  return Number(m[1]) * ({ "": 1, s: 1, m: 60, h: 3600, d: 86400 } as Record<string, number>)[m[2]!]!;
-};
 
 async function main(): Promise<void> {
   const p = parseCommandLine(process.argv.slice(2));
@@ -109,15 +111,8 @@ async function main(): Promise<void> {
         const up = await uploadWasm(kp, wasm);
         say(`  uploaded: ${explorerTx(up.hash)}`);
       }
-      const profile = {
-        name: "transparency",
-        minNotice: seconds(one(p, "min-notice") ?? "60"),
-        maxNotice: 90 * 86400,
-        maxExtension: 30 * 86400,
-        grace: seconds(one(p, "grace") ?? "60"),
-        sunset: "Optional" as const,
-        publicTrail: true,
-      };
+      // Sunsets forbidden: this version makes no drand time-locked copy (profile.ts).
+      const profile = deployProfile({ minNotice: one(p, "min-notice"), grace: one(p, "grace") });
       const d = await deployWarrant(kp, { wasmHash: wasmSha, registry, auditorId, cards, profile, drand: QUICKNET, salt: randomBytes(32) });
       say(`deployed ${d.contractId}\n  ${explorerTx(d.tx.hash)}\n  ${explorerContract(d.contractId)}`);
       let grantTx: string | undefined;
@@ -148,12 +143,39 @@ async function main(): Promise<void> {
       say(`instance file written: ${out}`);
       return;
     }
+    case "finalize-key": {
+      const inst = loadInstance(instancePath(process.env, REPO_ROOT));
+      if (!inst.deployed) throw new Error("no deployed instance");
+      const chain = new WarrantClient(inst.contract, inst.deployedLedger);
+      const gk = await chain.groupKey();
+      if (!gk) throw new Error("the DKG has not confirmed a group key yet");
+      if (gk.inRegistry) {
+        say(`the group key of epoch ${gk.epoch} is already in the registry`);
+        return;
+      }
+      const tx = await chain.finalizeKey(operator(), gk.epoch);
+      say(`group key of epoch ${gk.epoch} written to the registry (auditor id ${inst.auditorId})\n  ${explorerTx(tx.hash)}`);
+      return;
+    }
     case "flag-late": {
       const inst = loadInstance(instancePath(process.env, REPO_ROOT));
       if (!inst.deployed) throw new Error("no deployed instance");
       const id = idArg(p, "flag-late");
       const tx = await new WarrantClient(inst.contract, inst.deployedLedger).flagLate(operator(), id);
       say(`warrant ${id} flagged LATE on chain\n  ${explorerTx(tx.hash)}`);
+      return;
+    }
+    case "challenge": {
+      const inst = loadInstance(instancePath(process.env, REPO_ROOT));
+      if (!inst.deployed) throw new Error("no deployed instance");
+      const id = idArg(p, "challenge");
+      const chain = new WarrantClient(inst.contract, inst.deployedLedger);
+      const checked = await checkPublishedProofs(chain, id);
+      for (const c of checked) say(`guardian ${c.guardian} item ${c.slot}: proof ${c.valid ? "valid" : "INVALID"} (checked off chain)`);
+      if (checked.length === 0) say(`warrant ${id}: no published bundle yet`);
+      for (const s of await challengeInvalid(chain, operator(), id)) {
+        say(`challenge_item guardian ${s.guardian} item ${s.slot}: ${s.valid ? "valid on chain" : "BadProof recorded, guardian suspended"}, ${s.tx.instructions ?? "?"} instructions\n  ${explorerTx(s.tx.hash)}`);
+      }
       return;
     }
     case "status": {

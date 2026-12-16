@@ -141,7 +141,7 @@ fn an_expired_warrant_takes_no_votes_and_no_deliveries() {
 }
 
 #[test]
-fn an_extension_needs_two_identical_votes_within_the_profile_and_the_sunset() {
+fn an_extension_needs_the_authoritys_request_and_two_matching_votes_within_the_profile_and_the_sunset() {
     let k = Kit::ready();
     let e = &k.e;
     let t0 = k.now();
@@ -150,48 +150,96 @@ fn an_extension_needs_two_identical_votes_within_the_profile_and_the_sunset() {
     let order_a = BytesN::from_array(e, &[0xa1; 32]);
     let order_b = BytesN::from_array(e, &[0xb2; 32]);
 
-    // Out of bounds: not later, beyond the sunset, beyond the profile limit (checked with no sunset below).
-    assert_eq!(k.c.try_extend(&id, &k.g[0], &(t0 + DAY), &order_a).unwrap_err(), err(Error::ExtensionNotAllowed));
-    assert_eq!(k.c.try_extend(&id, &k.g[0], &(t0 + 20 * DAY + 1), &order_a).unwrap_err(), err(Error::ExtensionNotAllowed));
+    // Without a request from the authority, no vote counts.
+    assert_eq!(k.c.try_extend(&id, &k.g[0], &(t0 + 5 * DAY), &order_a).unwrap_err(), err(Error::ExtensionNotRequested));
+    assert_eq!(k.c.extension_request(&id), None);
 
-    // Same date, different orders: nothing applies. Same order, different dates: nothing applies.
+    // The request is held to the same bounds: later, not past the sunset (or the profile limit, below).
+    assert_eq!(k.c.try_request_extension(&id, &(t0 + DAY), &order_a).unwrap_err(), err(Error::ExtensionNotAllowed));
+    assert_eq!(k.c.try_request_extension(&id, &(t0 + 20 * DAY + 1), &order_a).unwrap_err(), err(Error::ExtensionNotAllowed));
+    k.c.request_extension(&id, &(t0 + 5 * DAY), &order_a);
+    assert_eq!(k.e.auths()[0].0, k.authority, "request_extension is signed by the warrant's authority");
+    assert!(k.topics_seen().contains(&"extension_requested".into()));
+    let req = k.c.extension_request(&id).unwrap();
+    assert_eq!((req.new_notice_at, req.order_hash.clone(), req.requested_at), (t0 + 5 * DAY, order_a.clone(), t0));
+
+    // Votes for anything other than the request do not count.
+    assert_eq!(k.c.try_extend(&id, &k.g[1], &(t0 + 5 * DAY), &order_b).unwrap_err(), err(Error::ExtensionNotRequested));
+    assert_eq!(k.c.try_extend(&id, &k.g[2], &(t0 + 6 * DAY), &order_a).unwrap_err(), err(Error::ExtensionNotRequested));
+    // One matching vote is not enough.
     k.c.extend(&id, &k.g[0], &(t0 + 5 * DAY), &order_a);
     assert!(k.topics_seen().contains(&"extension_vote".into()));
-    k.c.extend(&id, &k.g[1], &(t0 + 5 * DAY), &order_b);
-    k.c.extend(&id, &k.g[2], &(t0 + 6 * DAY), &order_a);
     assert_eq!(k.c.warrant(&id).notice_at, t0 + DAY);
-    assert_eq!(k.c.extensions(&id).len(), 0);
-    assert_eq!(k.c.extension_votes(&id).len(), 3);
-    // Guardian 2 changes its vote to match guardian 1: applied and recorded.
-    k.c.extend(&id, &k.g[1], &(t0 + 5 * DAY), &order_a);
+    assert_eq!(k.c.extension_votes(&id).len(), 1);
+    // The same request again keeps the vote; a different request replaces it and clears the votes.
+    k.c.request_extension(&id, &(t0 + 5 * DAY), &order_a);
+    assert_eq!(k.c.extension_votes(&id).len(), 1);
+    k.c.request_extension(&id, &(t0 + 6 * DAY), &order_b);
+    assert_eq!(k.c.extension_votes(&id).len(), 0);
+    assert_eq!(k.c.try_extend(&id, &k.g[1], &(t0 + 5 * DAY), &order_a).unwrap_err(), err(Error::ExtensionNotRequested));
+    // Two matching votes apply it at once.
+    k.c.extend(&id, &k.g[2], &(t0 + 6 * DAY), &order_b);
+    k.c.extend(&id, &k.g[0], &(t0 + 6 * DAY), &order_b);
     assert!(k.topics_seen().contains(&"notice_extended".into()));
     let w = k.c.warrant(&id);
-    assert_eq!(w.notice_at, t0 + 5 * DAY);
+    assert_eq!(w.notice_at, t0 + 6 * DAY);
     assert_eq!(w.original_notice_at, t0 + DAY);
     let x = k.c.extensions(&id);
     assert_eq!(x.len(), 1);
     let ext = x.get(0).unwrap();
-    assert_eq!(ext.order_hash, order_a);
+    assert_eq!(ext.order_hash, order_b);
     assert_eq!(ext.previous_notice_at, t0 + DAY);
-    assert_eq!(ext.approvers, Vec::from_array(e, [1u32, 2]));
+    assert_eq!(ext.approvers, Vec::from_array(e, [1u32, 3]));
     assert_eq!(k.c.extension_votes(&id).len(), 0, "pending votes are cleared");
+    assert_eq!(k.c.extension_request(&id), None, "the request is used up");
     assert_eq!(k.c.status(&id).extensions, 1);
+    // A used request does not apply again.
+    assert_eq!(k.c.try_extend(&id, &k.g[1], &(t0 + 6 * DAY), &order_b).unwrap_err(), err(Error::ExtensionNotAllowed));
 
     // Invariant 2 with extensions: the old notice date no longer opens the trail.
     k.at(t0 + DAY + 1);
     assert_eq!(k.c.try_reveal_scope(&id, &scope(e, &[1]), &salt(e, 1)).unwrap_err(), err(Error::NoticeNotReached));
-    // After the effective notice date, no more extensions.
-    k.at(t0 + 5 * DAY);
-    assert_eq!(k.c.try_extend(&id, &k.g[0], &(t0 + 6 * DAY), &order_a).unwrap_err(), err(Error::ExtensionNotAllowed));
+    // After the effective notice date, no more requests or votes.
+    k.at(t0 + 6 * DAY);
+    assert_eq!(k.c.try_request_extension(&id, &(t0 + 7 * DAY), &order_a).unwrap_err(), err(Error::ExtensionNotAllowed));
+    assert_eq!(k.c.try_extend(&id, &k.g[0], &(t0 + 7 * DAY), &order_a).unwrap_err(), err(Error::ExtensionNotAllowed));
     k.reveal(id, &[1]);
 
     // Profile limit: original notice + max_extension (30 days).
     let t1 = k.now();
     let id2 = k.open(&[2], DAY, HOUR, None);
-    assert_eq!(k.c.try_extend(&id2, &k.g[0], &(t1 + 31 * DAY + 1), &order_a).unwrap_err(), err(Error::ExtensionNotAllowed));
+    assert_eq!(k.c.try_request_extension(&id2, &(t1 + 31 * DAY + 1), &order_a).unwrap_err(), err(Error::ExtensionNotAllowed));
+    k.c.request_extension(&id2, &(t1 + 31 * DAY), &order_a);
     k.c.extend(&id2, &k.g[0], &(t1 + 31 * DAY), &order_a);
     k.c.extend(&id2, &k.g[2], &(t1 + 31 * DAY), &order_a);
     assert_eq!(k.c.warrant(&id2).notice_at, t1 + 31 * DAY);
+}
+
+#[test]
+fn no_extension_request_on_a_closed_warrant_and_votes_wait_for_the_request_window() {
+    let k = Kit::ready();
+    let e = &k.e;
+    let order = BytesN::from_array(e, &[0xc3; 32]);
+    assert_eq!(k.c.try_request_extension(&99, &(k.now() + 2 * DAY), &order).unwrap_err(), err(Error::UnknownWarrant));
+    assert_eq!(k.c.try_extension_request(&99).unwrap_err(), err(Error::UnknownWarrant));
+    let rejected = k.open(&[1], DAY, HOUR, None);
+    k.c.reject(&rejected, &k.g[0]);
+    k.c.reject(&rejected, &k.g[1]);
+    assert_eq!(k.c.try_request_extension(&rejected, &(k.now() + 2 * DAY), &order).unwrap_err(), err(Error::AlreadyDecided));
+    let pending = k.open(&[2], DAY, HOUR, None);
+    k.c.request_extension(&pending, &(k.now() + 2 * DAY), &order);
+    k.advance(HOUR + 1);
+    assert_eq!(k.c.try_request_extension(&pending, &(k.now() + 2 * DAY), &order).unwrap_err(), err(Error::Expired));
+    assert_eq!(k.c.try_extend(&pending, &k.g[0], &(k.now() + 2 * DAY), &order).unwrap_err(), err(Error::Expired));
+    // An approved warrant can be extended while its notice date is ahead, even after the request expiry.
+    let t = k.now();
+    let approved = k.open(&[3], 2 * DAY, HOUR, None);
+    k.approve_and_deliver(approved, &[3]);
+    k.advance(HOUR + 1);
+    k.c.request_extension(&approved, &(t + 3 * DAY), &order);
+    k.c.extend(&approved, &k.g[0], &(t + 3 * DAY), &order);
+    k.c.extend(&approved, &k.g[1], &(t + 3 * DAY), &order);
+    assert_eq!(k.c.warrant(&approved).notice_at, t + 3 * DAY);
 }
 
 #[test]

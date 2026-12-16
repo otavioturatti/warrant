@@ -17,6 +17,8 @@ use soroban_sdk::{
     BytesN, Env, U256,
 };
 
+use crate::glv;
+
 /// BN254 scalar field order r (Grumpkin's base field), big-endian.
 const R_BE: [u8; 32] = [
     0x30, 0x64, 0x4e, 0x72, 0xe1, 0x31, 0xa0, 0x29, 0xb8, 0x50, 0x45, 0xb6, 0x81, 0x81, 0x58, 0x5d, 0x28, 0x33, 0xe8, 0x48, 0x79, 0xb9,
@@ -239,4 +241,99 @@ impl<'a> Curve<'a> {
         }
         acc
     }
+
+    /// phi(P) = (BETA * x, y), which is LAMBDA * P (see glv.rs): one field multiplication.
+    pub fn endo(&self, p: &Affine) -> Affine {
+        let beta = Bn254Fr::from_bytes(BytesN::from_array(self.e, &glv::BETA_BE));
+        Affine { x: self.fm(&p.x, &beta), y: p.y.clone() }
+    }
+
+    /// sum_i s_i * P_i for up to MSM_MAX terms, each scalar a 32-byte
+    /// big-endian magnitude (any value: s and s + n give the same point).
+    ///
+    /// Straus: the 2^m - 1 subset sums of the points go into one table, made
+    /// affine with a single field inversion (Montgomery's trick); then one pass
+    /// of doublings over the longest scalar adds, at each bit position, the
+    /// table entry for the scalars whose bit is set. With GLV halves (128 bits)
+    /// that is 128 doublings for the whole sum.
+    pub fn msm(&self, terms: &[(Affine, [u8; 32])]) -> Jacobian {
+        let m = terms.len();
+        assert!(m <= MSM_MAX, "msm takes at most MSM_MAX terms");
+        let size = 1usize << m;
+        let mut jac: [Option<Jacobian>; 1 << MSM_MAX] = core::array::from_fn(|_| None);
+        for idx in 1..size {
+            let top = (usize::BITS - 1 - idx.leading_zeros()) as usize;
+            let rest = idx ^ (1 << top);
+            let base = if rest == 0 { self.infinity() } else { jac[rest].clone().unwrap() };
+            jac[idx] = Some(self.add_affine(&base, &terms[top].0));
+        }
+        let table = self.normalize(&jac[..size]);
+        let bits = terms.iter().map(|(_, s)| bit_len(s)).max().unwrap_or(0);
+        let mut acc = self.infinity();
+        for b in (0..bits).rev() {
+            acc = self.double(&acc);
+            let mut idx = 0usize;
+            for (i, (_, s)) in terms.iter().enumerate() {
+                if (s[31 - b / 8] >> (b % 8)) & 1 == 1 {
+                    idx |= 1 << i;
+                }
+            }
+            if let Some(t) = &table[idx] {
+                acc = self.add_affine(&acc, t);
+            }
+        }
+        acc
+    }
+
+    /// Affine forms of Jacobian points with one inversion for all of them
+    /// (Montgomery's trick); `None` for absent entries and the identity.
+    fn normalize(&self, ps: &[Option<Jacobian>]) -> [Option<Affine>; 1 << MSM_MAX] {
+        let mut out: [Option<Affine>; 1 << MSM_MAX] = core::array::from_fn(|_| None);
+        // prefix[i] = product of the z of every finite point up to i; prev[i] = the finite point before i.
+        let mut prefix: [Option<Bn254Fr>; 1 << MSM_MAX] = core::array::from_fn(|_| None);
+        let mut prev: [Option<usize>; 1 << MSM_MAX] = [None; 1 << MSM_MAX];
+        let mut last: Option<usize> = None;
+        for (i, p) in ps.iter().enumerate() {
+            let Some(j) = p else { continue };
+            if j.infinity {
+                continue;
+            }
+            prefix[i] = Some(match last {
+                None => j.z.clone(),
+                Some(l) => self.fm(prefix[l].as_ref().unwrap(), &j.z),
+            });
+            prev[i] = last;
+            last = Some(i);
+        }
+        let Some(mut i) = last else { return out };
+        let mut inv = self.f.fr_inv(prefix[i].as_ref().unwrap());
+        loop {
+            let j = ps[i].as_ref().unwrap();
+            let zi = match prev[i] {
+                Some(p) => self.fm(&inv, prefix[p].as_ref().unwrap()),
+                None => inv.clone(),
+            };
+            let zi2 = self.sq(&zi);
+            out[i] = Some(Affine { x: self.fm(&j.x, &zi2), y: self.fm(&self.fm(&j.y, &zi2), &zi) });
+            match prev[i] {
+                Some(p) => {
+                    inv = self.fm(&inv, &j.z);
+                    i = p;
+                }
+                None => return out,
+            }
+        }
+    }
+}
+
+/// Terms an msm takes at most (a table of 2^5 - 1 = 31 points).
+pub const MSM_MAX: usize = 5;
+
+fn bit_len(s: &[u8; 32]) -> usize {
+    for (i, &b) in s.iter().enumerate() {
+        if b != 0 {
+            return 256 - 8 * i - b.leading_zeros() as usize;
+        }
+    }
+    0
 }

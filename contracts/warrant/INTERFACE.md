@@ -2,7 +2,7 @@
 
 Source: `contracts/warrant/src` (soroban-sdk 30.0.0, `#![no_std]`, target `wasm32v1-none`).
 Build: `stellar contract build` in `contracts/warrant` (stellar-cli 30.0.1).
-Test: `cargo test` (31 tests, among them proptest state-machine runs), `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`.
+Test: `cargo test --release` (44 tests, among them proptest state-machine runs and the GLV checks against num-bigint), `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`. Costs in wasm, metered as on chain: `stellar contract build`, then `cargo test --release cost -- --ignored --nocapture`. Line coverage of the contract code (test modules excluded), measured with cargo-llvm-cov 0.9.4: 96.7% (`cargo llvm-cov --release --ignore-filename-regex "src/test/" --summary-only`); the lines left are derive code in types.rs and defensive branches. Testnet evidence of phase 2 (extension, complaint, finalize_key, OutOfScope, challenge_item, reject, LATE): `evidence/testnet-phase2.json` and `.log`, written by `packages/guardian/test/e2e/network-gaps.e2e.ts`.
 
 The contract has no admin and no upgrade path. Everything below is fixed for the life of an instance.
 
@@ -11,7 +11,7 @@ Shared encodings live on both sides and are checked against each other:
 | Rust (contract) | TypeScript (`@warrant/core`) |
 |---|---|
 | `src/proofs.rs`: contexts, `scope_hash`, `bundle_hash`, Schnorr check | `packages/core/src/wire.ts`, `proofs.ts` (`proveSchnorr`, `provePok`) |
-| `src/grumpkin.rs`: point decoding and arithmetic | `packages/core/src/group.ts` |
+| `src/grumpkin.rs`: point decoding and arithmetic; `src/glv.rs`: GLV split of scalars | `packages/core/src/group.ts` |
 | (opaque bytes on chain) | `packages/core/src/sealing.ts`: shares and envelopes |
 | test `vectors::write_contract_vectors` writes `packages/core/test/vectors/contract-v1.json` | `packages/core/test/wire.test.ts` checks it |
 
@@ -74,11 +74,12 @@ Warrant        { authority: Address, epoch: u32, scope_hash: BytesN<32>, legal_b
                  revealed_at: Option<u64>, late_flagged_at: Option<u64> }
 Delivery       { bundle_hash: BytesN<32>, envelope: Bytes, delivered_at: u64 }
 RevealedScope  { items: Vec<ScopeItem>, salt: BytesN<32>, revealed_at: u64 }
-ViolationKind  = OutOfScope | WrongPoint
+ViolationKind  = OutOfScope | WrongPoint | BadProof
 Violation      { guardian: u32, kind: ViolationKind, event: EventRef, slot: u32, recorded_at: u64 }
 Extension      { order_hash: BytesN<32>, previous_notice_at: u64, new_notice_at: u64,
                  approvers: Vec<u32>, recorded_at: u64 }          (approvers sorted ascending)
 ExtensionVote  { guardian: u32, new_notice_at: u64, order_hash: BytesN<32> }
+ExtensionRequest { new_notice_at: u64, order_hash: BytesN<32>, requested_at: u64 }
 WarrantState   = Open | Approved | Delivered | Rejected | Expired | Late | Revealed | Published
 WarrantStatus  { id: u32, state: WarrantState, decision: Decision, notice_at: u64,
                  late_after: Option<u64>, sunset_at: Option<u64>, approvals: Vec<u32>,
@@ -158,13 +159,18 @@ Same checks as `approve` except the authority rule. Two rejections set `decision
 Events `warrant_vote` (approve = false); on the second, `warrant_rejected`.
 
 `deliver(id: u32, guardian: Address, bundle_hash: BytesN<32>, envelope: Bytes)`
-Auth `guardian`, not suspended. Only a guardian that approved, once, on an approved warrant, not after `expires_at`. `bundle_hash` commits to the items (section 5); `envelope` is the sealed bundle (section 6). The contract does **not** check the delivery proofs (412.7M instructions for one, above the 400M limit); they are checked by the authority off chain and the commitment makes them public at notice.
+Auth `guardian`, not suspended. Only a guardian that approved, once, on an approved warrant, not after `expires_at`. `bundle_hash` commits to the items (section 5); `envelope` is the sealed bundle (section 6). The contract does **not** check the delivery proofs here: the items are sealed, and checking them would need the event and its `R_e` in clear before the notice date. The authority checks them off chain at once; the commitment makes them public at notice, and from then on anyone can check each one on chain with `challenge_item`.
 Errors: 1, 22, 6, `NotApproved` 8, `NotApprover` 9, `AlreadyDelivered` 10, `Expired` 24, `EnvelopeTooLarge` 36.
 Event `delivery_committed`.
 
+`request_extension(id: u32, new_notice_at: u64, order_hash: BytesN<32>)`
+Auth: the warrant's `authority`. The court asks to move the notice date to `new_notice_at` under a new order; `order_hash` is SHA-256 of the order's text (kept off chain, like the legal basis). Same bounds as a vote (below). A request with other parameters replaces the pending one and clears its votes; the same request again keeps them.
+Errors: `UnknownWarrant` 6, `AlreadyDecided` 25, `Expired` 24, `ExtensionNotAllowed` 27.
+Event `extension_requested`.
+
 `extend(id: u32, guardian: Address, new_notice_at: u64, order_hash: BytesN<32>)`
-Auth `guardian`, not suspended. Votes to move the notice date under the court order `order_hash`. Two votes from guardians not suspended with the **same** `new_notice_at` and `order_hash` apply it at once; a guardian's new vote replaces its previous pending one; pending votes are cleared when an extension applies. Allowed only while `now < notice_at`, with `new_notice_at > notice_at`, `new_notice_at <= original_notice_at + max_extension`, and not past `sunset_at`. A rejected warrant, or a pending one past its expiry, cannot be extended.
-Errors: 1, 22, 6, `AlreadyDecided` 25, `Expired` 24, `ExtensionNotAllowed` 27.
+Auth `guardian`, not suspended. Votes for the authority's pending request, repeating its `new_notice_at` and `order_hash`. Two votes from guardians not suspended with the **same** parameters apply it at once; a guardian's new vote replaces its previous pending one; the request and the pending votes are cleared when an extension applies. Allowed only while `now < notice_at`, with `new_notice_at > notice_at`, `new_notice_at <= original_notice_at + max_extension`, and not past `sunset_at`. A rejected warrant, or a pending one past its expiry, cannot be extended.
+Errors: 1, 22, 6, `AlreadyDecided` 25, `Expired` 24, `ExtensionNotAllowed` 27, `ExtensionNotRequested` 41 (no pending request, or other parameters).
 Events `extension_vote` (first vote) or `notice_extended` (second matching vote).
 
 `reveal_scope(id: u32, scope: Vec<ScopeItem>, salt: BytesN<32>)`
@@ -176,6 +182,11 @@ Event `scope_revealed`.
 No auth; `guardian` is an index. After the reveal, once per delivered guardian. `items` must hash to that guardian's `bundle_hash`. Items are never refused for their content: an item whose `event` is not in the revealed scope is an `OutOfScope` violation; an item whose event is in the scope but whose `r_e` differs is a `WrongPoint` violation. Any violation is stored and suspends the guardian (it can no longer vote, endorse, extend or deliver; its votes already cast stand).
 Errors: 35, 6, `ScopeNotRevealed` 31, `NoDelivery` 32, `AlreadyPublished` 33, `TooManyItems` 30, `BundleMismatch` 34.
 Events one `scope_violation` per bad item, `guardian_suspended` (first violation of that guardian), `delivery_published`.
+
+`challenge_item(id: u32, guardian: u32, slot: u32) -> bool`
+No auth; anyone, once guardian `guardian`'s bundle is published. Checks the delivery proof of item `slot` (section 5) against `K_i` of the warrant's key epoch, the authority's key `A`, and the item's own `R_e` and event. Returns `true` when it verifies. A proof that does not verify is stored as a `BadProof` violation and suspends the guardian, like `OutOfScope` and `WrongPoint`. Cost: about 238M to 246M instructions in wasm (61% of the 400M limit), with GLV (section 5).
+Errors: 35, 6, `NoDelivery` 32 (bundle not published), `NoSuchItem` 42, `AlreadyChallenged` 43 (that item is already a `BadProof` violation).
+Events `item_checked` (always); when invalid also `scope_violation` (kind `BadProof`) and `guardian_suspended` (first violation of that guardian).
 
 `flag_late(id: u32)`
 No auth. Records once that the warrant is LATE: public trail, approved, scope not revealed and `now > notice_at + grace`.
@@ -203,6 +214,7 @@ Event `warrant_late`.
 | `violations(id: u32) -> Vec<Violation>` | 6 |
 | `extensions(id: u32) -> Vec<Extension>` | 6 |
 | `extension_votes(id: u32) -> Vec<ExtensionVote>` | pending votes; 6 |
+| `extension_request(id: u32) -> Option<ExtensionRequest>` | the authority's pending request; 6 |
 | `scope_hash(scope: Vec<ScopeItem>, salt: BytesN<32>) -> BytesN<32>` | encoding check |
 | `bundle_hash(id: u32, guardian: u32, items: Vec<DeliveryItem>) -> BytesN<32>` | encoding check |
 
@@ -234,7 +246,9 @@ delivery  = instance || be32(warrant id) || tx_hash || be32(event_index) || R_e
 Schnorr proof (DKG proof of knowledge, domain `WARRANT_DKG_POK_V1`; authority proof of possession, domain `WARRANT_AUTHORITY_POP_V1`):
 `proof = c (16) || z (32)`, valid iff `z < n` and `c == challenge(domain, ctx, [H, X, z*H - c*X])`. Produce it with `proveSchnorr(domain, x, X, ctx)` or `provePok` in core.
 
-Delivery proof (domain `WARRANT_DELIVERY_V1`, 80 bytes, checked off chain): `U = t*H`, `V = k_i*R_e + t*A`; produced by `deliverPartial(i, k_i, R_e, A, deliveryCtx(...))`, checked by `verifyDelivery`.
+Delivery proof (domain `WARRANT_DELIVERY_V1`, 80 bytes): `U = t*H`, `V = k_i*R_e + t*A`; produced by `deliverPartial(i, k_i, R_e, A, deliveryCtx(...))`, checked by `verifyDelivery` off chain and by `challenge_item` on chain. `proof = c (16) || z1 (32) || z2 (32)`, valid iff `z1, z2 < n` and `c == challenge(domain, ctx, [H, K_i, U, V, R_e, A, T1, T2, T3])` with `T1 = z1*H - c*K_i`, `T2 = z2*H - c*U`, `T3 = z1*R_e + z2*A - c*V`.
+
+On chain each `z` is split with GLV (`src/glv.rs`): Grumpkin's endomorphism `phi(x, y) = (BETA*x, y)` equals multiplication by `LAMBDA` (a cube root of unity mod n), and `z = z' + LAMBDA*z''` with both halves below 2^127. Each `T` is then one multi-scalar multiplication over 128-bit scalars (Straus, one table, one inversion): 3 x 128 doublings instead of 3 x 256. The earlier check without GLV measured 412.7M instructions on testnet, above the limit; this one measures about 246M at most.
 
 Commitments:
 
@@ -291,6 +305,8 @@ Topics are `[Symbol(name), topic fields...]`; the data is a map of the remaining
 | `scope_revealed` | id | items: u32 |
 | `delivery_published` | id | guardian, items: u32, violations: u32 |
 | `scope_violation` | id | guardian, kind: ViolationKind, event: EventRef, slot: u32 |
+| `extension_requested` | id | new_notice_at, order_hash |
+| `item_checked` | id | guardian, slot, valid: bool |
 | `guardian_suspended` | guardian: u32 | warrant: u32 |
 
 ## 8. Errors
@@ -317,6 +333,9 @@ Topics are `[Symbol(name), topic fields...]`; the data is a map of the remaining
 | 18 | BadShares | 38 | BadProfile |
 | 19 | UnknownAuthority | 39 | AuthorityActive |
 | 20 | AuthorityExists | 40 | AlreadyFlagged |
+| | | 41 | ExtensionNotRequested |
+| | | 42 | NoSuchItem |
+| | | 43 | AlreadyChallenged |
 
 On the wire an error is `ScError::Contract(code)` (`Error(Contract, #code)` in the CLI and RPC diagnostics).
 
@@ -333,12 +352,13 @@ The guides already sent to guardians (`npm run guardian -- init --label`, `statu
 | `review <id>` | `warrant(id)`, `envelope(id)`, open slot `index - 1`, check `scope_hash` and each `R_e` against the transfer event on chain, show the authority (`authority(addr)`), legal basis hash and dates |
 | `approve <id>` | if the authority is `Pending` and lacks this guardian's endorsement: `approve_authority`; then `approve`; once the warrant is `Approved`, compute the encrypted partials with the guardian's share, `bundle_hash` and the bundle envelope, and `deliver` |
 | `reject <id>` | `reject` |
+| `extend <id>` | reads `extension_request(id)` and votes `extend` with exactly its parameters |
 
-At notice, whoever holds the scope and bundles calls `reveal_scope` and `publish_delivery` for each delivered guardian; anyone may call `flag_late` once a warrant is `Late`.
+At notice, whoever holds the scope and bundles calls `reveal_scope` and `publish_delivery` for each delivered guardian; anyone may call `flag_late` once a warrant is `Late`, and `challenge_item` on any published item. The authority asks for an extension with `npm run authority -- extend <id> --notice <date or duration> --order "<text>"`; the operator checks every published proof and challenges the invalid ones with `npm run operator -- challenge <id>`.
 
 ## 10. Known limits of this version
 
 * 3 guardians, threshold 2, fixed per instance. No DKG rerun after a key is confirmed (no rotation flow yet).
-* Delivery proofs are not checked on chain (cost above the limit); violations are detected from the published items against the revealed scope.
-* No `challenge_item`, no bound mode (`pop_*`), no drand time-lock copy.
+* Delivery proofs are checked on chain only after publication, item by item (`challenge_item`), not at `deliver`: at delivery the items are sealed, and checking them would put the event and its `R_e` on chain before the notice date, telling the target which transfer is under a warrant.
+* No bound mode (`pop_*`), no drand time-lock copy: a sunset date is stored, but nothing opens by itself at it (the guardian review refuses warrants with a sunset).
 * Encodings are explicit byte strings (section 5), not XDR of the Soroban types.

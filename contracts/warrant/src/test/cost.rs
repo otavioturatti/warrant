@@ -1,0 +1,115 @@
+//! Instruction costs with the contract compiled to wasm and metered as on
+//! chain (the native test build is not metered for its own code). Needs the
+//! release wasm: run `stellar contract build` first, then
+//! `cargo test --release cost -- --ignored --nocapture`.
+//!
+//! Calibration: post_dkg measures here within a few percent of what testnet
+//! charged for the same code (125.7M to 133M instructions, fase 1).
+
+extern crate std;
+
+use std::format;
+use std::println;
+use std::string::String;
+use std::vec::Vec as StdVec;
+
+use soroban_sdk::{BytesN, Vec};
+
+use super::kit::*;
+use crate::types::*;
+
+const LIMIT: u64 = 400_000_000;
+/// challenge_item must leave at least 10% of the limit unused.
+const TARGET: u64 = 360_000_000;
+
+fn wasm() -> StdVec<u8> {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/target/wasm32v1-none/release/warrant.wasm");
+    std::fs::read(path).unwrap_or_else(|_| panic!("{path} is missing: run stellar contract build first"))
+}
+
+struct Costs<'a> {
+    k: &'a Kit,
+    rows: StdVec<(String, u64)>,
+}
+
+impl Costs<'_> {
+    /// Runs one top-level call and records its instructions (the budget resets before each call).
+    fn run<T>(&mut self, name: &str, f: impl FnOnce() -> T) -> T {
+        let out = f();
+        let cpu = self.k.e.cost_estimate().budget().cpu_instruction_cost();
+        self.rows.push((String::from(name), cpu));
+        out
+    }
+}
+
+fn real_items(k: &Kit, id: u32, g: u32, events: &[u8]) -> Vec<DeliveryItem> {
+    let e = &k.e;
+    let mut v = Vec::new(e);
+    for &n in events {
+        let r = r_e(e, n);
+        let ctx = k.delivery_ctx(id, &ev(e, n), &r);
+        let (u, vv, proof) = prove_delivery(e, g, &k.share(g), &r, &k.authority_key(), &ctx, &format!("cost {id} {g} {n}"));
+        v.push_back(DeliveryItem { event: ev(e, n), r_e: r, u, v: vv, proof });
+    }
+    v
+}
+
+#[test]
+#[ignore = "needs target/wasm32v1-none/release/warrant.wasm (stellar contract build)"]
+fn challenge_item_fits_the_transaction_limit_in_wasm() {
+    let k = Kit::with(KitOptions { wasm: Some(wasm()), ..KitOptions::default() });
+    // Measured and compared below, instead of the test environment stopping at the first call above the limit.
+    k.e.cost_estimate().disable_resource_limits();
+    let e = &k.e;
+    let mut c = Costs { k: &k, rows: StdVec::new() };
+    for j in 1..=3u32 {
+        let (a0, a1, pok) = k.dealing(1, j);
+        c.run("post_dkg", || k.c.post_dkg(&1, &k.g[j as usize - 1], &a0, &a1, &pok));
+    }
+    for j in 1..=3u32 {
+        c.run("post_dkg_shares", || k.c.post_dkg_shares(&1, &k.g[j as usize - 1], &k.shares_for(j)));
+    }
+    for j in 0..3 {
+        c.run(if j < 2 { "confirm_dkg" } else { "confirm_dkg (third: K to the registry)" }, || k.c.confirm_dkg(&1, &k.g[j]));
+    }
+    c.run("propose_authority", || k.propose_authority());
+    c.run("approve_authority", || k.c.approve_authority(&k.g[0], &k.authority));
+    k.c.approve_authority(&k.g[1], &k.authority);
+    let all = [1u8, 2, 3, 4, 5, 6, 7, 8];
+    let id = c.run("open_warrant (8 events)", || k.open(&all, DAY, HOUR, None));
+    c.run("approve", || k.c.approve(&id, &k.g[0]));
+    k.c.approve(&id, &k.g[1]);
+    let good = real_items(&k, id, 1, &all);
+    let mut bad = real_items(&k, id, 2, &all);
+    let mut it = bad.get(7).unwrap();
+    it.v = add(e, &it.v, &h(e));
+    bad.set(7, it);
+    c.run("deliver", || k.deliver(id, 1, &good));
+    k.deliver(id, 2, &bad);
+    let order = BytesN::from_array(e, &[0xab; 32]);
+    let later = k.now() + 2 * DAY;
+    c.run("request_extension", || k.c.request_extension(&id, &later, &order));
+    c.run("extend (first vote)", || k.c.extend(&id, &k.g[0], &later, &order));
+    c.run("extend (second vote applies)", || k.c.extend(&id, &k.g[1], &later, &order));
+    k.advance(2 * DAY);
+    c.run("reveal_scope (8 events)", || k.reveal(id, &all));
+    c.run("publish_delivery (8 items)", || k.c.publish_delivery(&id, &1, &good));
+    k.c.publish_delivery(&id, &2, &bad);
+
+    let mut worst = 0u64;
+    for slot in 0..8u32 {
+        let ok = c.run("challenge_item (valid proof)", || k.c.challenge_item(&id, &1, &slot));
+        assert!(ok);
+    }
+    let ok = c.run("challenge_item (invalid proof: violation and suspension)", || k.c.challenge_item(&id, &2, &7));
+    assert!(!ok);
+    for (name, cpu) in c.rows.iter() {
+        println!("{name}: {cpu} instructions");
+        assert!(*cpu <= LIMIT, "{name} costs {cpu}, above the {LIMIT} limit");
+        if name.starts_with("challenge_item") {
+            worst = worst.max(*cpu);
+        }
+    }
+    println!("worst challenge_item: {worst} instructions ({}% of the {LIMIT} limit)", worst * 100 / LIMIT);
+    assert!(worst <= TARGET, "challenge_item costs {worst}, above the {TARGET} target");
+}

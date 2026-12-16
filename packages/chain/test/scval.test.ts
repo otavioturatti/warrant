@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { xdr } from "@stellar/stellar-sdk";
 
-import { ContractError, asContractError, bundleVal, native, scopeVal, toDeliveryItem, toScopeItem, toWarrantStatus, structVal, symVal, u32Val, u64Val, vecVal, voidVal } from "../src/index.js";
+import { ContractError, ERROR_NAMES, asContractError, bundleVal, native, scopeVal, toDeliveryItem, toExtensionRequest, toExtensionVotes, toExtensions, toScopeItem, toViolations, toWarrantStatus, structVal, symVal, u32Val, u64Val, vecVal, voidVal } from "../src/index.js";
 
 const rb = (n: number) => new Uint8Array(randomBytes(n));
 
@@ -55,4 +55,25 @@ test("errors: a contract error code in an RPC message becomes a named ContractEr
   const other = new Error("socket hang up");
   assert.equal(asContractError(other, "approve"), other);
   assert.ok(xdr.ScVal.scvVoid());
+});
+
+test("scval: extension request, votes, applied extensions and BadProof violations decode", () => {
+  const h = new Uint8Array(randomBytes(32));
+  assert.equal(toExtensionRequest(native(voidVal())), null);
+  const req = native(structVal({ new_notice_at: u64Val(1_800_003_600), order_hash: xdr.ScVal.scvBytes(Buffer.from(h)), requested_at: u64Val(1_800_000_000) }));
+  assert.deepEqual(toExtensionRequest(req), { newNoticeAt: 1_800_003_600, orderHash: h, requestedAt: 1_800_000_000 });
+  const vote = structVal({ guardian: u32Val(3), new_notice_at: u64Val(5), order_hash: xdr.ScVal.scvBytes(Buffer.from(h)) });
+  assert.deepEqual(toExtensionVotes(native(vecVal([vote]))), [{ guardian: 3, newNoticeAt: 5, orderHash: h }]);
+  const ext = structVal({
+    order_hash: xdr.ScVal.scvBytes(Buffer.from(h)),
+    previous_notice_at: u64Val(4),
+    new_notice_at: u64Val(5),
+    approvers: vecVal([u32Val(1), u32Val(3)]),
+    recorded_at: u64Val(3),
+  });
+  assert.deepEqual(toExtensions(native(vecVal([ext]))), [{ orderHash: h, previousNoticeAt: 4, newNoticeAt: 5, approvers: [1, 3], recordedAt: 3 }]);
+  const ev = structVal({ tx_hash: xdr.ScVal.scvBytes(Buffer.from(h)), event_index: u32Val(0) });
+  const v = structVal({ guardian: u32Val(2), kind: vecVal([symVal("BadProof")]), event: ev, slot: u32Val(7), recorded_at: u64Val(9) });
+  assert.equal(toViolations(native(vecVal([v])))[0]!.kind, "BadProof");
+  assert.deepEqual([ERROR_NAMES[41], ERROR_NAMES[42], ERROR_NAMES[43]], ["ExtensionNotRequested", "NoSuchItem", "AlreadyChallenged"]);
 });
