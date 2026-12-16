@@ -18,7 +18,6 @@ import {
   H,
   IDENTITY,
   POK_DOMAIN,
-  POP_BINDING_DOMAIN,
   aggregatePop,
   authorityCtx,
   be32,
@@ -56,6 +55,7 @@ import {
   scalarToBytes,
   scopeEnvelopeInfo,
   scopeHash,
+  signedMessage,
   signerSet,
   toHex,
   verificationKey,
@@ -223,7 +223,6 @@ export function sepVectors() {
   const rho3 = bindingFactor(popCtx, 3, set);
   const s1 = popRespond(popCtx, 1, finalShares[0]!, n1, set);
   const s3 = popRespond(popCtx, 3, finalShares[2]!, n3, set);
-  const bindingCtx = concat(instance, be32(epoch), be32(1), utf8(VECTOR_REGISTRY), be32(auditorId), be32(1), be32(1), be32(3));
 
   return {
     what: "Deterministic vectors of the SEP draft docs/sep/sep-draft-quorum-auditor-key.md, written by packages/core/scripts/make-sep-vectors.ts from the public seed below. INSECURE: every *TestOnly value is a secret derived from that seed and protects nothing.",
@@ -242,7 +241,6 @@ export function sepVectors() {
       transcript(POK_DOMAIN, concat(dkg, be32(1)), [H, dealings[0]!.commitments[0]!, schnorrT(dealings[0]!.pok, dealings[0]!.commitments[0]!)]),
       transcript(AUTHORITY_POP_DOMAIN, authCtx, [H, A, schnorrT(pop, A)]),
       transcript(DELIVERY_DOMAIN, concat(dCtx, be32(1)), [H, Ks[0]!, d1.U, d1.V, rE, A, t1, t2, t3]),
-      transcript(POP_BINDING_DOMAIN, bindingCtx, [K, set[0].D, set[0].E, set[1].D, set[1].E]),
       transcript(DLEQ_DOMAIN, dleqCtx, [H, Ks[0]!, rE, dleq.D, dleqA1, dleqA2]),
     ],
     guardians: guardians.map((g) => ({ index: g.index, x25519SecretTestOnly: toHex(g.box.secret), x25519Public: toHex(g.box.publicKey) })),
@@ -296,7 +294,8 @@ export function sepVectors() {
       signers: [1, 3],
       D: [pointHex(set[0].D), pointHex(set[1].D)],
       E: [pointHex(set[0].E), pointHex(set[1].E)],
-      rho: [toHex(scalarToBytes(rho1).subarray(16)), toHex(scalarToBytes(rho3).subarray(16))],
+      msg: toHex(signedMessage(VECTOR_REGISTRY, auditorId)),
+      rho: [scalarHex(rho1), scalarHex(rho3)],
       R: pointHex(R),
       c: toHex(c),
       partials: [scalarHex(s1), scalarHex(s3)],
