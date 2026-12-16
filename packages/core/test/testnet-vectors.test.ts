@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { auditTransfer, auditTransferSenderChannel } from "stellar-confidential-token-sdk";
+import { auditTransfer, auditTransferSenderChannel } from "@warrant/confidential-token-sdk";
 
 import {
   H,

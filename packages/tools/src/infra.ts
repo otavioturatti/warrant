@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 
 import { Address, Keypair, Operation, SorobanDataBuilder, TransactionBuilder, BASE_FEE, rpc, xdr, type Transaction } from "@stellar/stellar-sdk";
 import { TESTNET, addrVal, invokeContract, rpcServer, simulateRead, submitOp, u32Val, waitForTx, bytesVal, symVal } from "@warrant/chain";
-import { CIRCUIT_TYPE } from "stellar-confidential-token-sdk";
+import { CIRCUIT_TYPE } from "@warrant/confidential-token-sdk";
 
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 

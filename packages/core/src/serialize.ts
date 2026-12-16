@@ -1,6 +1,6 @@
 /** JSON forms used by the test vectors and the gate logs (hex, no bigint). */
 
-import type { TransferEvent } from "stellar-confidential-token-sdk";
+import type { TransferEvent } from "@warrant/confidential-token-sdk";
 
 import { fromHex, pointFromHex, pointHex, scalarHex, toHex, bytesToBigInt } from "./group.js";
 import { proofFromBytes, proofToBytes } from "./proofs.js";

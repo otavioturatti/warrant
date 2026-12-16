@@ -476,7 +476,7 @@ packages/tools/            npm run demo, verify, doctor, check-mainnet, report a
 fixtures/                  a recorded demo run, recorded mainnet answers and a token event archive, for --offline and the tests
 reference/testnet.json     which contract the guardians of the reference instance use
 examples/gate/             the Dec 15 testnet runs, with every transaction
-vendor/confidential-sdk/   OpenZeppelin confidential-token SDK at aad1706, MIT, unchanged
+vendor/confidential-sdk/   OpenZeppelin confidential-token SDK at aad1706, MIT: src/ and circuits/ unchanged; package.json renamed (@warrant/confidential-token-sdk, private) and dist/ versioned, see VENDORED.md
 wasm/                      OpenZeppelin v0.8.0 wasm fetched from mainnet, with SHA256SUMS; wasm/warrant/ the pinned Warrant build
 deployments/               every contract wasm we deployed, pinned to its commit
 gate/                      logs and deployment records of the testnet runs

@@ -19,7 +19,7 @@ import { parseArgs } from "node:util";
 
 import { sha256 } from "@noble/hashes/sha2";
 import { Address, xdr } from "@stellar/stellar-sdk";
-import { pointToBytes } from "stellar-confidential-token-sdk";
+import { pointToBytes } from "@warrant/confidential-token-sdk";
 import {
   H,
   combinePartials,

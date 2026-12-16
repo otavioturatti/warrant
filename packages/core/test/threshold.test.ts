@@ -9,7 +9,7 @@ import {
   generateKeys,
   randomScalar,
   type TransferEvent,
-} from "stellar-confidential-token-sdk";
+} from "@warrant/confidential-token-sdk";
 
 import {
   H,

@@ -9,6 +9,10 @@
 
 ## Changes for installation without scripts (15/12/2026)
 
-- package.json: the `prepare` script (`tsc -p tsconfig.json`) was removed, so `npm ci` runs no build step for this package. `npm run build -w stellar-confidential-token-sdk` still rebuilds it.
+- package.json: the `prepare` script (`tsc -p tsconfig.json`) was removed, so `npm ci` runs no build step for this package. `npm run build -w @warrant/confidential-token-sdk` still rebuilds it.
 - dist/ is now versioned (it was ignored upstream). It is the output of `tsc -p tsconfig.json` on the unchanged src/ of commit aad1706 (TypeScript from this repository's lockfile). A fresh build into another folder gives byte-identical .js and .d.ts files; only the source maps differ, by their relative paths.
 - No file in src/ or circuits/ changed.
+
+## Package name (16/12/2026)
+
+- package.json: `name` is `@warrant/confidential-token-sdk` (upstream: `stellar-confidential-token-sdk`, MIT) and `"private": true` was added. The upstream name belongs to another publisher on the public npm registry; our own private scope removes any chance that npm fetches that package instead of this folder. Nothing else changed.

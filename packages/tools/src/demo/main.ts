@@ -46,7 +46,7 @@ import {
   type InstanceFile,
 } from "@warrant/chain";
 import { be32, concat, decodeBundle, fromHex, instanceCtx, lagrangeAtZero, mul, networkId, openDelivery, openEnvelope, openTransfer, opensCommitment, pointFromBytes, pointHex, pointToBytes as corePointToBytes, deliveryProofFromBytes, toHex } from "@warrant/core";
-import { H, auditTransfer, auditTransferRecipientChannel, auditTransferSenderChannel, fetchEvents, pointToBytes, scalarMul } from "stellar-confidential-token-sdk";
+import { H, auditTransfer, auditTransferRecipientChannel, auditTransferSenderChannel, fetchEvents, pointToBytes, scalarMul } from "@warrant/confidential-token-sdk";
 
 import { createAuthority, openResult, openWarrant, publishTrail, registerAuthority, requestExtension, scopeFromTransfers } from "../../../cli/src/authority-core.js";
 import { checkPublishedProofs } from "../../../cli/src/challenge.js";

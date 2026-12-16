@@ -34,7 +34,7 @@ import {
   type Point,
   type PublicDealing,
 } from "@warrant/core";
-import { commit } from "stellar-confidential-token-sdk";
+import { commit } from "@warrant/confidential-token-sdk";
 
 import {
   deliveryItemOf,

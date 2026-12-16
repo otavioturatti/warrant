@@ -28,9 +28,9 @@ import {
   type Point,
   type Signer,
   type TransferEvent,
-} from "stellar-confidential-token-sdk";
-import { loadCircuit, type CircuitName } from "stellar-confidential-token-sdk/proving/artifacts";
-import { JsonFileStore } from "stellar-confidential-token-sdk/state/json-store";
+} from "@warrant/confidential-token-sdk";
+import { loadCircuit, type CircuitName } from "@warrant/confidential-token-sdk/proving/artifacts";
+import { JsonFileStore } from "@warrant/confidential-token-sdk/state/json-store";
 
 import { saveDeployment, type Deployment } from "./deployment.js";
 import { NET, STATE_DIR, confirm, friendbot, keypair, log, type TxRecord } from "./net.js";

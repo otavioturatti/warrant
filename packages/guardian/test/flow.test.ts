@@ -12,7 +12,7 @@ import { test } from "node:test";
 
 import { parseInstance, type DeployedInstance } from "@warrant/chain";
 import { H, mul, pointFromBytes, pointToBytes, toHex } from "@warrant/core";
-import { auditTransfer } from "stellar-confidential-token-sdk";
+import { auditTransfer } from "@warrant/confidential-token-sdk";
 
 import { MemoryTransfers, MemoryWarrant, syntheticTransfer } from "../../chain/testing/memory.js";
 import { createAuthority, openResult, openWarrant, registerAuthority, scopeFromTransfers } from "../../cli/src/authority-core.js";

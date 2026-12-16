@@ -26,9 +26,9 @@ import {
   submitTransfer,
   type KeyPair,
   type Signer,
-} from "stellar-confidential-token-sdk";
-import { loadCircuit, type CircuitName } from "stellar-confidential-token-sdk/proving/artifacts";
-import { JsonFileStore } from "stellar-confidential-token-sdk/state/json-store";
+} from "@warrant/confidential-token-sdk";
+import { loadCircuit, type CircuitName } from "@warrant/confidential-token-sdk/proving/artifacts";
+import { JsonFileStore } from "@warrant/confidential-token-sdk/state/json-store";
 
 import { ProverPool } from "./prover-pool.js";
 

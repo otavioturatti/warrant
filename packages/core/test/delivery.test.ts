@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { auditTransfer, buildTransferWitness, generateKeys, randomScalar, type TransferEvent } from "stellar-confidential-token-sdk";
+import { auditTransfer, buildTransferWitness, generateKeys, randomScalar, type TransferEvent } from "@warrant/confidential-token-sdk";
 
 import {
   H,

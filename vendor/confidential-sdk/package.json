@@ -1,6 +1,7 @@
 {
-  "name": "stellar-confidential-token-sdk",
+  "name": "@warrant/confidential-token-sdk",
   "version": "0.3.0",
+  "private": true,
   "type": "module",
   "description": "TypeScript SDK for confidential tokens on Stellar: Grumpkin/Poseidon2 cryptography, client-side UltraHonk proving, Soroban chain integration, and event-based state reconstruction.",
   "license": "MIT",

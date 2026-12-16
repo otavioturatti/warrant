@@ -38,7 +38,7 @@ import {
   type Point,
   type ScopeItem,
 } from "@warrant/core";
-import { DOMAIN, commit, frMod, poseidonWithDomain, spongeSqueeze2, spongeSqueeze3, type TransferEvent } from "stellar-confidential-token-sdk";
+import { DOMAIN, commit, frMod, poseidonWithDomain, spongeSqueeze2, spongeSqueeze3, type TransferEvent } from "@warrant/confidential-token-sdk";
 
 import { ContractError } from "../src/errors.js";
 import { TESTNET } from "../src/network.js";

@@ -10,7 +10,7 @@
 
 import { rpc, xdr } from "@stellar/stellar-sdk";
 import { toHex, type EventRef } from "@warrant/core";
-import { ChainClient, naturalEventId, pointFromBytes, resolveEventRef, type Point } from "stellar-confidential-token-sdk";
+import { ChainClient, naturalEventId, pointFromBytes, resolveEventRef, type Point } from "@warrant/confidential-token-sdk";
 
 import { TESTNET } from "./network.js";
 import { rpcServer } from "./tx.js";

@@ -21,7 +21,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { Address, Asset, xdr, nativeToScVal } from "@stellar/stellar-sdk";
-import { CIRCUIT_TYPE, H, addressToField, fromBytesBE, pointToBytes, scalarMul, toHex32 } from "stellar-confidential-token-sdk";
+import { CIRCUIT_TYPE, H, addressToField, fromBytesBE, pointToBytes, scalarMul, toHex32 } from "@warrant/confidential-token-sdk";
 import { secureScalar, scalarHex } from "@warrant/core";
 
 import { loadDeployment, saveDeployment } from "./deployment.js";

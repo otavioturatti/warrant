@@ -7,7 +7,7 @@
 
 import type { Keypair } from "@stellar/stellar-sdk";
 import type { DeliveryItem, EventRef, ScopeItem } from "@warrant/core";
-import type { Point, TransferEvent } from "stellar-confidential-token-sdk";
+import type { Point, TransferEvent } from "@warrant/confidential-token-sdk";
 
 export type { DeliveryItem, EventRef, ScopeItem };
 

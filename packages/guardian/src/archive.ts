@@ -21,7 +21,7 @@ import { join } from "node:path";
 import { TransactionBuilder, xdr, type rpc } from "@stellar/stellar-sdk";
 import { TESTNET, cTransferOf, transferPayloadOf, type FoundTransfer, type TransferLookup } from "@warrant/chain";
 import { toHex } from "@warrant/core";
-import { naturalEventId, pointToBytes, resolveEventRef, type ChainClient } from "stellar-confidential-token-sdk";
+import { naturalEventId, pointToBytes, resolveEventRef, type ChainClient } from "@warrant/confidential-token-sdk";
 
 /** One raw event of the token as the RPC returned it (XDR in base64). */
 export interface ArchivedEvent {

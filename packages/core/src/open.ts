@@ -20,7 +20,7 @@ import {
   type AuditedSenderChannel,
   type AuditedTransfer,
   type TransferEvent,
-} from "stellar-confidential-token-sdk";
+} from "@warrant/confidential-token-sdk";
 
 import type { Point } from "./group.js";
 
