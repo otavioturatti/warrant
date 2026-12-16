@@ -41,6 +41,9 @@
     "gate:mainnet": "tsx examples/gate/src/check-mainnet.ts",
     "gate:cycle": "tsx examples/gate/src/cycle.ts"
   },
+  "overrides": {
+    "toml": "5.0.1"
+  },
   "devDependencies": {
     "@types/node": "^22.19.0",
     "tsx": "^4.23.0",

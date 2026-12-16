@@ -87,3 +87,15 @@ test("tools: the demo's own keys are written with mode 600 and never contain a g
   const again = demoKeys(dir);
   assert.equal(again.issuer.publicKey(), demoKeys(dir).issuer.publicKey());
 });
+
+test("npm audit: toml (used by @stellar/stellar-sdk 14 for stellar.toml files) is held at 5.0.1, the release with the fixes", async () => {
+  const root = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8")) as { overrides?: Record<string, string> };
+  assert.equal(root.overrides?.toml, "5.0.1");
+  const lock = JSON.parse(readFileSync(join(REPO_ROOT, "package-lock.json"), "utf8")) as { packages: Record<string, { version?: string }> };
+  assert.equal(lock.packages["node_modules/toml"]?.version, "5.0.1");
+  // The SDK's only use: toml.parse of a stellar.toml file. It still parses one.
+  const { createRequire } = await import("node:module");
+  const toml = createRequire(join(REPO_ROOT, "node_modules", "@stellar", "stellar-sdk", "package.json"))("toml") as { parse: (s: string) => unknown };
+  // toml 5 returns objects without a prototype (its fix for prototype pollution); the SDK only reads fields.
+  assert.deepEqual(JSON.parse(JSON.stringify(toml.parse('NETWORK_PASSPHRASE = "Test SDF Network ; September 2015"\n[[CURRENCIES]]\ncode = "USDC"\n'))), { NETWORK_PASSPHRASE: "Test SDF Network ; September 2015", CURRENCIES: [{ code: "USDC" }] });
+});
