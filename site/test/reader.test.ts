@@ -11,7 +11,7 @@ import { test } from "node:test";
 
 import { compareRecords } from "../src/compare.js";
 import { mergeRecord } from "../src/merge.js";
-import { cursorLedger, readInstance, scanEvents } from "../src/reader.js";
+import { cursorLedger, readInstance, scanEvents, WINDOW_MARGIN } from "../src/reader.js";
 import { recheck } from "../src/recheck.js";
 import { RpcError, makeRpc } from "../src/rpc.js";
 import { RUNS } from "../src/runs.js";
@@ -104,15 +104,43 @@ test("the event scan asks for up to five contracts per filter, pages by cursor a
     };
   };
   const scan = await scanEvents(rpc, ids, 50);
-  assert.equal(scan.from, 100);
+  // A margin inside the RPC window: its first ledger moves while the scan runs.
+  assert.equal(scan.from, 100 + WINDOW_MARGIN);
   assert.equal(asked.length, 2);
   const filters = asked[0]!.filters as { contractIds: string[] }[];
   assert.deepEqual(filters.map((f) => f.contractIds.length), [5, 2]);
-  assert.equal(asked[0]!.startLedger, 100);
+  assert.equal(asked[0]!.startLedger, 100 + WINDOW_MARGIN);
   assert.equal((asked[1]!.pagination as { cursor: string }).cursor, `${toid(150)}-1`);
   assert.equal(scan.byContract.get(ids[0]!)![0]!.name, "scope_revealed");
   assert.equal(scan.byContract.get(ids[6]!)![0]!.ledger, 190);
   assert.equal(cursorLedger(`${toid(6284540)}-3`), 6284540);
+});
+
+test("the event scan asks again from a fresh getHealth when the RPC window moved past its first ledger", async () => {
+  const ids = [RUNS[0]!.contract];
+  let health = 0;
+  let refused = 0;
+  const moved = WINDOW_MARGIN + 30;
+  const rpc = async (method: string, params?: Record<string, unknown>) => {
+    if (method === "getHealth") return { oldestLedger: health++ === 0 ? 100 : 100 + moved, latestLedger: 400 };
+    const p = params as { startLedger?: number };
+    if (p.startLedger !== undefined && p.startLedger < 100 + moved) {
+      refused += 1;
+      throw new RpcError(`startLedger must be within the ledger range: ${100 + moved} - 400`, -32602, false);
+    }
+    return { events: [], cursor: `${(400n << 32n).toString()}-0`, latestLedger: 400 };
+  };
+  const scan = await scanEvents(rpc, ids, null);
+  assert.equal(refused, 1);
+  assert.equal(scan.from, 100 + moved + WINDOW_MARGIN);
+  let calls = 0;
+  const other = async (method: string) => {
+    if (method === "getHealth") return { oldestLedger: 100, latestLedger: 400 };
+    calls += 1;
+    throw new RpcError("invalid filter", -32602, false);
+  };
+  await assert.rejects(scanEvents(other, ids, null), /invalid filter/);
+  assert.equal(calls, 1);
 });
 
 test("the RPC client tries a busy or failing RPC again, and stops at once on a real error", async () => {

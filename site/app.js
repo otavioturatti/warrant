@@ -3979,14 +3979,27 @@
       data: jsonSafe(toNative(decodeScVal(e.value)))
     };
   }
+  var WINDOW_MARGIN = 12;
+  var WINDOW_RETRIES = 3;
+  var OUT_OF_RANGE = /startLedger must be within the ledger range/i;
   function cursorLedger(cursor) {
     const toid = /^(\d+)/.exec(cursor)?.[1];
     return toid ? Number(BigInt(toid) >> 32n) : Number.MAX_SAFE_INTEGER;
   }
   async function scanEvents(rpc, contracts, fromLedger) {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await scanOnce(rpc, contracts, fromLedger);
+      } catch (err) {
+        if (attempt + 1 >= WINDOW_RETRIES || !OUT_OF_RANGE.test(err instanceof Error ? err.message : String(err))) throw err;
+      }
+    }
+  }
+  async function scanOnce(rpc, contracts, fromLedger) {
     const byContract = new Map(contracts.map((c) => [c, []]));
     const health = await rpc("getHealth");
-    let from = Math.max(fromLedger ?? health.oldestLedger, health.oldestLedger);
+    const floor = health.oldestLedger + WINDOW_MARGIN;
+    let from = Math.max(fromLedger ?? floor, floor);
     if (from > health.latestLedger) from = health.latestLedger;
     const groups = [];
     for (let i = 0; i < contracts.length; i += 5) groups.push(contracts.slice(i, i + 5));

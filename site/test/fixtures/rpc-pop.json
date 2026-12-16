@@ -1,5 +1,5 @@
 {
- "note": "Soroban testnet RPC answers recorded by site/test/record.ts; replayed by the site tests.",
+ "note": "Soroban testnet RPC answers recorded by site/test/record.ts; replayed by the site tests. The getEvents requests that started at the recorded oldestLedger were re-keyed to oldestLedger + 12 (the reader keeps that margin inside the RPC window since Dec 16); no event of these contracts is in the 12 ledgers left out, so the answers are the same.",
  "contract": "CAX2FGFYRCEFF7M3OW6QZA3UMWXVTHPDMHXKURM6SQXKXMZ2EOFXIBMT",
  "recordedAt": "2026-12-16T18:54:56.837Z",
  "calls": {
@@ -16,7 +16,7 @@
    "oldestLedgerCloseTime": "1796842490",
    "ledgerRetentionWindow": 120960
   },
-  "getEvents {\"startLedger\":6163768,\"filters\":[{\"type\":\"contract\",\"contractIds\":[\"CAX2FGFYRCEFF7M3OW6QZA3UMWXVTHPDMHXKURM6SQXKXMZ2EOFXIBMT\"]}],\"pagination\":{\"limit\":1000}}": {
+  "getEvents {\"startLedger\":6163780,\"filters\":[{\"type\":\"contract\",\"contractIds\":[\"CAX2FGFYRCEFF7M3OW6QZA3UMWXVTHPDMHXKURM6SQXKXMZ2EOFXIBMT\"]}],\"pagination\":{\"limit\":1000}}": {
    "events": [],
    "cursor": "0026516131653091327-4294967295",
    "latestLedger": 6284727,
