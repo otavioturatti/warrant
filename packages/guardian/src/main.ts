@@ -1,12 +1,14 @@
 /**
- * npm run guardian [-- <command>]
+ * npm run guardian [-- <command>] [--lang en|pt]
  *
  * Without a command: the interactive mode for people who are not
- * programmers (Portuguese). It shows the status, does whatever is pending,
- * and for a warrant waiting for this guardian shows the review and asks.
- * The subcommands (English) are the ones of GUARDIAO-instrucoes-para-o-claude.md.
+ * programmers. It shows the status, does whatever is pending, and for a
+ * warrant waiting for this guardian shows the review and asks.
+ * The subcommands are the ones of GUARDIAO-instrucoes-para-o-claude.md.
+ * One language per run (lang.ts): --lang, else WARRANT_LANG, else the system's.
  */
 
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -30,15 +32,16 @@ import {
 } from "./guardian.js";
 import { warrantHome } from "./home.js";
 import { initIdentity, loadIdentity, cardOf, type Identity } from "./identity.js";
+import { contactFor, operatorContact, pickLang } from "./lang.js";
 import { onceEach, render, when, type GuardianEvent, type Lang } from "./messages.js";
 import { askText, askYesNo, bold, dim, green, okFail, red, say, warn, yellow } from "./ui.js";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const INTERACTIVE_WAIT = 60 * 60;
 
-const HELP = `Warrant guardian (Stellar testnet only)
+const HELP_EN = `Warrant guardian (Stellar testnet only)
 
-  npm run guardian                      interactive mode (Portuguese): shows the status,
+  npm run guardian                      interactive mode: shows the status,
                                         does what is pending and asks before approving
   npm run guardian -- init [--label X]  create your testnet account and X25519 key in
                                         ~/.warrant and print your guardian card
@@ -54,12 +57,49 @@ const HELP = `Warrant guardian (Stellar testnet only)
                                         date under a new order (review <id> shows it)
   npm run guardian -- --help            this text
 
+Language: --lang en or --lang pt (in PowerShell: --lang=en), else WARRANT_LANG, else the system's.
 Files: secrets only in ~/.warrant (WARRANT_HOME overrides), mode 600.
 Instance: reference/testnet.json in this repository (WARRANT_INSTANCE overrides); git pull updates it.
 Network: testnet RPC, Horizon and Friendbot only. In PowerShell, use npm.cmd if npm is blocked.`;
 
+const HELP_PT = `Warrant: guardião (só na testnet da Stellar)
+
+  npm run guardian                      modo simples: mostra a situação, faz o que estiver
+                                        pendente e pergunta antes de aprovar
+  npm run guardian -- init [--label X]  cria a sua conta de testes e a chave X25519 em
+                                        ~/.warrant e mostra o seu cartão de guardião
+  npm run guardian -- status            a instância de referência, o seu número, a DKG e as ordens
+  npm run guardian -- next [--wait 15m] faz o que estiver pendente: rodadas da DKG, a entrega
+                                        depois de uma aprovação, a trilha na data de aviso
+  npm run guardian -- review <id>       quem pede, hash da base legal, tamanho do escopo, datas
+                                        e as conferências automáticas (cada uma ok ou FALHOU)
+  npm run guardian -- approve <id>      vota sim e entrega a sua parcial cifrada
+                                        (espera até 15 min por uma segunda aprovação; --wait)
+  npm run guardian -- reject <id>       vota não
+  npm run guardian -- extend <id>       aprova o pedido da autoridade de mudar a data de aviso
+                                        com uma nova ordem (review <id> mostra o pedido)
+  npm run guardian -- --help            este texto
+
+Idioma: --lang pt ou --lang en (no PowerShell: --lang=pt), senão WARRANT_LANG, senão o do sistema.
+Arquivos: segredos só em ~/.warrant (WARRANT_HOME muda o lugar), modo 600.
+Instância: reference/testnet.json neste repositório (WARRANT_INSTANCE muda); git pull atualiza.
+Rede: só RPC, Horizon e Friendbot da testnet. No PowerShell, use npm.cmd se o npm for bloqueado.`;
+
+/** The operator's contact from the instance file (operator_contact), if any. */
+function readContact(): string | null {
+  try {
+    const path = instancePath(process.env, REPO_ROOT);
+    return existsSync(path) ? operatorContact(JSON.parse(readFileSync(path, "utf8"))) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** "the operator (contact)" in the run's language. */
+const operator = (lang: Lang): string => contactFor(lang, readContact());
+
 const emitter = (lang: Lang) => (e: GuardianEvent) => {
-  const text = render(lang, e);
+  const text = render(lang, e, readContact());
   const head = text.split("\n")[0]!;
   const rest = text.slice(head.length);
   const strong = ["dkg-done", "delivered", "trail-published"].includes(e.kind) ? green(head) : e.kind === "needs-decision" ? yellow(head) : head;
@@ -86,7 +126,7 @@ async function connect(lang: Lang): Promise<Session | null> {
   const instance = loadInstance(path);
   if (!instance.deployed) {
     say(pt ? `Instância de referência: ainda não implantada (${path}).` : `reference instance: not deployed yet (${path})`);
-    say(dim(instance.note));
+    say(dim(pt ? `Rode git pull quando ${operator(lang)} avisar que ela está pronta.` : instance.note));
     return null;
   }
   const chain = new WarrantClient(instance.contract, instance.deployedLedger);
@@ -96,7 +136,7 @@ async function connect(lang: Lang): Promise<Session | null> {
   } catch (err) {
     if (err instanceof NotAGuardianError) {
       say(red(pt ? `O seu endereço ${err.address} NÃO está entre os 3 guardiões da instância ${err.contract}.` : `your address ${err.address} is NOT one of the 3 guardians of the instance ${err.contract}.`));
-      say(pt ? "Pare aqui e avise o Otávio (mande esta tela). Confira também se rodou git pull." : "Stop here and tell Otavio (send this output). Check that you ran git pull.");
+      say(pt ? `Pare aqui e avise ${operator(lang)} (mande esta tela). Confira também se rodou git pull.` : `Stop here and tell ${operator(lang)} (send this output). Check that you ran git pull.`);
       process.exitCode = 3;
       return null;
     }
@@ -121,7 +161,7 @@ async function cmdInit(label: string | undefined, lang: Lang): Promise<void> {
   say("");
   say(bold(r.card));
   say("");
-  say(pt ? "Este cartão é público: mande ao Otávio. Não mande nada da pasta .warrant." : "This card is public: send it to Otavio. Never send anything from ~/.warrant.");
+  say(pt ? `Este cartão é público: mande para ${operator(lang)}. Não mande nada da pasta .warrant.` : `This card is public: send it to ${operator(lang)}. Never send anything from ~/.warrant.`);
   if (!r.identity.label) {
     say(pt ? 'Sem nome no cartão (opcional): npm run guardian -- init --label "seu nome ou apelido", ou mande o nome junto com o cartão.' : 'No label on the card (optional): npm run guardian -- init --label "your name or nickname", or send the name with the card.');
   }
@@ -157,7 +197,12 @@ async function cmdStatus(lang: Lang): Promise<void> {
   const d = r.dkg;
   const stage = d.phase === "Confirmed" ? "done" : "dkg";
   row(pt ? "etapa" : "stage", stage);
-  row("dkg", `epoch ${d.epoch}, ${d.phase}; round 1 [${d.posted.join(",")}], round 2 [${d.shared.join(",")}], confirmed [${d.confirmed.join(",")}]`);
+  row(
+    "dkg",
+    pt
+      ? `época ${d.epoch}, ${d.phase}; rodada 1 [${d.posted.join(",")}], rodada 2 [${d.shared.join(",")}], confirmados [${d.confirmed.join(",")}]`
+      : `epoch ${d.epoch}, ${d.phase}; round 1 [${d.posted.join(",")}], round 2 [${d.shared.join(",")}], confirmed [${d.confirmed.join(",")}]`,
+  );
   if (r.groupKey) {
     row(pt ? "chave" : "group key", `${r.groupKey.slice(0, 16)}...${r.groupKey.slice(-8)}, ${pt ? "no registro" : "in registry"}: ${r.inRegistry ? (pt ? "sim" : "yes") : pt ? "não" : "no"}`);
     row(pt ? "sua parte" : "your share", `${r.shareMatches === null ? red(pt ? "AUSENTE neste computador" : "MISSING on this computer") : r.shareMatches ? green(pt ? "guardada, confere com K_i" : "stored, matches K_i") : red(pt ? "NÃO confere com K_i" : "does NOT match K_i")}`);
@@ -166,9 +211,19 @@ async function cmdStatus(lang: Lang): Promise<void> {
   for (const w of r.warrants) {
     const st = w.status;
     say(
-      `  #${w.id} ${st.state.padEnd(9)} approvals [${st.approvals.join(",")}] rejections [${st.rejections.join(",")}] delivered [${st.delivered.join(",")}] published [${st.published.join(",")}] violations ${st.violations}${w.myVote ? ` (you ${w.myVote})` : ""}`,
+      pt
+        ? `  #${w.id} ${st.state.padEnd(9)} aprovações [${st.approvals.join(",")}] recusas [${st.rejections.join(",")}] entregas [${st.delivered.join(",")}] publicados [${st.published.join(",")}] violações ${st.violations}${w.myVote ? ` (você: ${w.myVote === "approved" ? "aprovou" : "recusou"})` : ""}`
+        : `  #${w.id} ${st.state.padEnd(9)} approvals [${st.approvals.join(",")}] rejections [${st.rejections.join(",")}] delivered [${st.delivered.join(",")}] published [${st.published.join(",")}] violations ${st.violations}${w.myVote ? ` (you ${w.myVote})` : ""}`,
     );
-    if (st.state === "Late") say(red(`     LATE: notice was ${when(st.noticeAt, lang)}; unpublished deliveries of guardians ${st.unpublished.join(" and ")}`));
+    if (st.state === "Late") {
+      say(
+        red(
+          pt
+            ? `     LATE: a data de aviso era ${when(st.noticeAt, lang)}; entregas não publicadas dos guardiões ${st.unpublished.join(" e ")}`
+            : `     LATE: notice was ${when(st.noticeAt, lang)}; unpublished deliveries of guardians ${st.unpublished.join(" and ")}`,
+        ),
+      );
+    }
   }
   const work = r.groupKey ? await warrantWork(s.ctx) : null;
   const reviewId = work ? (work.decide[0] ?? work.extend[0]) : undefined;
@@ -217,7 +272,7 @@ async function cmdReview(id: number, lang: Lang): Promise<Review | null> {
   const rv = await reviewWarrant(s.ctx, id);
   printReview(rv, lang);
   if (!rv.allOk) {
-    say(red(lang === "pt" ? "  Alguma conferência falhou. Recomendação: recusar. Mande esta tela ao Otávio antes de decidir." : "  Some check FAILED. Recommendation: reject. Send this output to Otavio before deciding."));
+    say(red(lang === "pt" ? `  Alguma conferência falhou. Recomendação: recusar. Mande esta tela para ${operator(lang)} antes de decidir.` : `  Some check FAILED. Recommendation: reject. Send this output to ${operator(lang)} before deciding.`));
     process.exitCode = 2;
   }
   return rv;
@@ -249,13 +304,14 @@ async function cmdReject(id: number, lang: Lang): Promise<void> {
   await rejectWarrant(s.ctx, id, emitter(lang));
 }
 
-/** npm run guardian: does whatever is pending, in Portuguese, asking before any decision. */
-async function interactive(): Promise<void> {
-  const lang: Lang = "pt";
+/** npm run guardian: does whatever is pending, asking before any decision. */
+async function interactive(lang: Lang): Promise<void> {
+  const pt = lang === "pt";
+  const t = (ptText: string, enText: string) => (pt ? ptText : enText);
   const home = warrantHome();
   if (!loadIdentity(home)) {
-    say("Você ainda não tem identidade de guardião neste computador. Vou criar agora (só testnet, sem dinheiro).");
-    const label = await askText("Seu nome ou apelido para o README (Enter para pular):");
+    say(t("Você ainda não tem identidade de guardião neste computador. Vou criar agora (só testnet, sem dinheiro).", "There is no guardian identity on this computer yet. Creating it now (testnet only, no money)."));
+    const label = await askText(t("Seu nome ou apelido para o README (Enter para pular):", "Your name or nickname for the README (Enter to skip):"));
     await cmdInit(label, lang);
     return;
   }
@@ -263,7 +319,7 @@ async function interactive(): Promise<void> {
   if (!s) {
     const id = loadIdentity(home)!;
     say("");
-    say("Seu cartão de guardião (público):");
+    say(t("Seu cartão de guardião (público):", "Your guardian card (public):"));
     say(bold(cardOf(id)));
     return;
   }
@@ -272,7 +328,7 @@ async function interactive(): Promise<void> {
   const emit = onceEach(emitter(lang));
   const pending = await runPending(s.ctx, { waitSeconds: INTERACTIVE_WAIT, emit: (e) => (e.kind === "needs-decision" || e.kind === "needs-extension" || e.kind === "nothing-to-do" ? undefined : emit(e)) });
   if (pending !== "done") {
-    say("A chave dividida ainda não terminou. Rode o mesmo comando mais tarde: ele continua de onde parou.");
+    say(t("A chave dividida ainda não terminou. Rode o mesmo comando mais tarde: ele continua de onde parou.", "The split key is not finished yet. Run the same command later: it continues where it stopped."));
     return;
   }
   const work = await warrantWork(s.ctx);
@@ -284,15 +340,15 @@ async function interactive(): Promise<void> {
     if (rv.allOk) {
       if (await askYesNo(render(lang, { kind: "ask-approve", id }))) {
         await approveAndDeliver(s.ctx, id, { waitSeconds: INTERACTIVE_WAIT, emit });
-      } else if (await askYesNo("Registrar a RECUSA desta ordem na rede? (s/n)")) {
+      } else if (await askYesNo(t("Registrar a RECUSA desta ordem na rede? (s/n)", "Record a REJECTION of this warrant on chain? (y/n)"))) {
         await rejectWarrant(s.ctx, id, emit);
       } else {
-        say("Nada foi feito. Rode o mesmo comando quando decidir.");
+        say(t("Nada foi feito. Rode o mesmo comando quando decidir.", "Nothing was done. Run the same command when you decide."));
       }
     } else {
-      say(red("Alguma conferência FALHOU. Recomendação: recusar. Mande esta tela ao Otávio antes de responder."));
-      if (await askYesNo("Recusar esta ordem? (s/n)")) await rejectWarrant(s.ctx, id, emit);
-      else say("Nada foi feito.");
+      say(red(t(`Alguma conferência FALHOU. Recomendação: recusar. Mande esta tela para ${operator(lang)} antes de responder.`, `Some check FAILED. Recommendation: reject. Send this output to ${operator(lang)} before answering.`)));
+      if (await askYesNo(t("Recusar esta ordem? (s/n)", "Reject this warrant? (y/n)"))) await rejectWarrant(s.ctx, id, emit);
+      else say(t("Nada foi feito.", "Nothing was done."));
     }
   }
   for (const id of work.extend) {
@@ -302,11 +358,11 @@ async function interactive(): Promise<void> {
     say("");
     if (!rv.extension || rv.extension.myVote) continue;
     if (!rv.extension.allOk) {
-      say(red("Alguma conferência da prorrogação FALHOU. Não aprove; mande esta tela ao Otávio."));
+      say(red(t(`Alguma conferência da prorrogação FALHOU. Não aprove; mande esta tela para ${operator(lang)}.`, `Some check of the extension FAILED. Do not approve; send this output to ${operator(lang)}.`)));
       continue;
     }
     if (await askYesNo(render(lang, { kind: "ask-extend", id }))) await approveExtension(s.ctx, id, emit);
-    else say("Nada foi feito. Rode o mesmo comando quando decidir.");
+    else say(t("Nada foi feito. Rode o mesmo comando quando decidir.", "Nothing was done. Run the same command when you decide."));
   }
   const after = await warrantWork(s.ctx);
   if (work.decide.length === 0 && work.extend.length === 0 && after.deliver.length === 0 && after.publish.length === 0) {
@@ -316,46 +372,53 @@ async function interactive(): Promise<void> {
   }
 }
 
-async function run(cmd: Command): Promise<void> {
+async function run(cmd: Command, lang: Lang): Promise<void> {
   switch (cmd.command) {
     case "help":
-      say(HELP);
+      say(lang === "pt" ? HELP_PT : HELP_EN);
       return;
     case "interactive":
-      return interactive();
+      return interactive(lang);
     case "init":
-      return cmdInit(cmd.label, "en");
+      return cmdInit(cmd.label, lang);
     case "status":
-      return cmdStatus("en");
+      return cmdStatus(lang);
     case "next":
-      return cmdNext(cmd.wait, "en");
+      return cmdNext(cmd.wait, lang);
     case "review":
-      await cmdReview(cmd.id, "en");
+      await cmdReview(cmd.id, lang);
       return;
     case "approve":
-      return cmdApprove(cmd.id, cmd.wait, "en");
+      return cmdApprove(cmd.id, cmd.wait, lang);
     case "reject":
-      return cmdReject(cmd.id, "en");
+      return cmdReject(cmd.id, lang);
     case "extend":
-      return cmdExtend(cmd.id, "en");
+      return cmdExtend(cmd.id, lang);
   }
 }
 
 async function main(): Promise<void> {
   let cmd: Command;
+  let lang: Lang = "en";
   try {
-    cmd = parseArgs(process.argv.slice(2), process.env);
+    const picked = pickLang(process.argv.slice(2), process.env);
+    lang = picked.lang;
+    cmd = parseArgs(picked.rest, process.env);
   } catch (err) {
-    warn(red(`error: ${(err as Error).message}`));
+    warn(red(`${lang === "pt" ? "erro" : "error"}: ${(err as Error).message}`));
     process.exitCode = 64;
     return;
   }
   try {
-    await run(cmd);
+    await run(cmd, lang);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    warn(red(cmd.command === "interactive" ? `Erro: ${msg}` : `error: ${msg}`));
-    warn(cmd.command === "interactive" ? "Mande esta tela ao Otávio (sem nada da pasta .warrant). Rodar de novo é seguro: o programa continua de onde parou." : "Send this output to Otavio (nothing from ~/.warrant). Running the command again is safe: it resumes.");
+    warn(red(lang === "pt" ? `Erro: ${msg}` : `error: ${msg}`));
+    warn(
+      lang === "pt"
+        ? `Mande esta tela para ${operator(lang)} (sem nada da pasta .warrant). Rodar de novo é seguro: o programa continua de onde parou.`
+        : `Send this output to ${operator(lang)} (nothing from ~/.warrant). Running the command again is safe: it resumes.`,
+    );
     process.exitCode = 1;
   }
 }

@@ -89,8 +89,14 @@ const shortHex = (b: Uint8Array | string) => {
 };
 export const eventLabel = (e: EventRef): string => `${toHex(e.txHash).slice(0, 12)}...#${e.eventIndex}`;
 
-/** Seconds between two looks at the chain while waiting. */
-export const POLL_SECONDS = 10;
+/** Seconds between two looks at the chain while waiting: 10, or WARRANT_POLL_SECONDS (1 to 600; the demo uses 2). */
+export function pollSeconds(env: Record<string, string | undefined> = process.env): number {
+  const v = env.WARRANT_POLL_SECONDS;
+  if (v === undefined || !/^\d+$/.test(v)) return 10;
+  const n = Number(v);
+  return n >= 1 && n <= 600 ? n : 10;
+}
+export const POLL_SECONDS = pollSeconds();
 const realSleep = (s: number) => new Promise<void>((res) => setTimeout(res, s * 1000));
 
 export class NotAGuardianError extends Error {
@@ -167,7 +173,7 @@ function dealingOf(index: number, coeffs: bigint[], params: DkgParams) {
   return deal(index, params, () => (k < coeffs.length ? coeffs[k++]! : secureScalar()));
 }
 
-const LOST = "this computer has no DKG polynomial for a round already on chain (was ~/.warrant deleted or copied from elsewhere?). Tell Otavio.";
+const LOST = "this computer has no DKG polynomial for a round already on chain (was ~/.warrant deleted or copied from elsewhere?). Tell the operator of the instance.";
 
 /** One DKG action, or what it waits for. */
 export async function dkgStep(ctx: GuardianContext): Promise<DkgOutcome> {
@@ -181,8 +187,8 @@ export async function dkgStep(ctx: GuardianContext): Promise<DkgOutcome> {
     const gk = await chain.groupKey();
     const stored = loadShare(home, contract);
     if (!gk) throw new Error("the DKG is confirmed but the contract has no group key");
-    if (!stored || stored.epoch !== epoch) throw new Error("the group key was created, but this computer has no share for it. Tell Otavio; 2 of 3 guardians still work.");
-    if (!same(pointToBytes(mul(stored.share, H)), gk.verification[me - 1]!)) throw new Error("your stored share does not match K_i on chain. Tell Otavio.");
+    if (!stored || stored.epoch !== epoch) throw new Error("the group key was created, but this computer has no share for it. Tell the operator of the instance; 2 of 3 guardians still work.");
+    if (!same(pointToBytes(mul(stored.share, H)), gk.verification[me - 1]!)) throw new Error("your stored share does not match K_i on chain. Tell the operator of the instance.");
     deleteCoefficients(home, contract, epoch);
     const tx = await chain.keySetTx();
     return { kind: "done", key: toHex(gk.key), link: tx ? explorerTx(tx) : explorerContract(contract) };

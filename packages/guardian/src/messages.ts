@@ -1,11 +1,14 @@
 /**
- * Everything the guardian command tells the person, in English (subcommands,
- * as in GUARDIAO-instrucoes-para-o-claude.md) and in Portuguese (plain
- * `npm run guardian`, as in passo-a-passo-guardiao.txt). The phrases the
- * guides quote are fixed by a test.
+ * Everything the guardian command tells the person, in English or in
+ * Portuguese (one language per run, see lang.ts). The phrases the guides
+ * quote are fixed by a test: the Portuguese ones of passo-a-passo-guardiao.txt
+ * and, in Portuguese runs too, the English ones that
+ * GUARDIAO-instrucoes-para-o-claude.md quotes, in parentheses.
  */
 
-export type Lang = "en" | "pt";
+import { contactFor, type Lang } from "./lang.js";
+
+export type { Lang } from "./lang.js";
 export type DkgStep = "round1" | "round2" | "confirm";
 
 export type GuardianEvent =
@@ -49,7 +52,7 @@ export const when = (unix: number, lang: Lang): string => {
 const STEP_EN: Record<DkgStep, string> = { round1: "round 1, commitments", round2: "round 2, sealed shares", confirm: "confirmations" };
 const STEP_PT: Record<DkgStep, string> = { round1: "rodada 1, compromissos", round2: "rodada 2, parcelas cifradas", confirm: "confirmações" };
 
-export function render(lang: Lang, ev: GuardianEvent): string {
+export function render(lang: Lang, ev: GuardianEvent, contact: string | null = null): string {
   const pt = lang === "pt";
   switch (ev.kind) {
     case "dkg-acted":
@@ -61,9 +64,9 @@ export function render(lang: Lang, ev: GuardianEvent): string {
         ? `A parcela do guardião ${ev.against} não confere. Reclamação registrada; a montagem da chave recomeça.\n  ${ev.link}`
         : `The share from guardian ${ev.against} does not verify. Complaint recorded; the DKG starts again.\n  ${ev.link}`;
     case "dkg-waiting":
-      return pt ? `aguardando os outros guardiões (${STEP_PT[ev.step]})` : `waiting for other guardians (DKG ${STEP_EN[ev.step]})`;
+      return pt ? `aguardando os outros guardiões (waiting for other guardians): ${STEP_PT[ev.step]}` : `waiting for other guardians (DKG ${STEP_EN[ev.step]})`;
     case "dkg-done":
-      return pt ? `chave do grupo criada: ${short(ev.key)}\n  ${ev.link}` : `group key created: ${short(ev.key)}\n  ${ev.link}`;
+      return pt ? `chave do grupo criada (group key created): ${short(ev.key)}\n  ${ev.link}` : `group key created: ${short(ev.key)}\n  ${ev.link}`;
     case "authority-endorsed":
       return pt ? `Autoridade da ordem ${ev.id} endossada (primeira ordem dela).\n  ${ev.link}` : `Authority of warrant ${ev.id} endorsed (its first warrant).\n  ${ev.link}`;
     case "voted":
@@ -74,16 +77,16 @@ export function render(lang: Lang, ev: GuardianEvent): string {
         ? `Ordem ${ev.id}: aguardando a aprovação de outro guardião para entregar. Pode deixar esperando ou rodar o mesmo comando mais tarde.`
         : `warrant ${ev.id}: waiting for other guardians (a second approval) before delivering. Run npm run guardian -- next later to deliver.`;
     case "delivered":
-      return pt ? `entrega gravada: ordem ${ev.id}\n  ${ev.link}` : `delivery recorded: warrant ${ev.id}\n  ${ev.link}`;
+      return pt ? `entrega gravada (delivery recorded): ordem ${ev.id}\n  ${ev.link}` : `delivery recorded: warrant ${ev.id}\n  ${ev.link}`;
     case "revealed":
       return pt ? `Escopo da ordem ${ev.id} revelado na rede.\n  ${ev.link}` : `Scope of warrant ${ev.id} revealed on chain.\n  ${ev.link}`;
     case "published":
       return pt ? `Pacote do guardião ${ev.guardian} publicado (ordem ${ev.id}).\n  ${ev.link}` : `Bundle of guardian ${ev.guardian} published (warrant ${ev.id}).\n  ${ev.link}`;
     case "trail-published":
-      return pt ? `trilha publicada: ordem ${ev.id}\n  ${ev.link}` : `trail published: warrant ${ev.id}\n  ${ev.link}`;
+      return pt ? `trilha publicada (trail published): ordem ${ev.id}\n  ${ev.link}` : `trail published: warrant ${ev.id}\n  ${ev.link}`;
     case "needs-decision":
       return pt
-        ? `A ordem ${ev.id} espera a sua decisão.`
+        ? `A ordem ${ev.id} espera a sua decisão: npm run guardian -- review ${ev.id}, depois approve ${ev.id} ou reject ${ev.id} (ou só npm run guardian, que pergunta).`
         : `warrant ${ev.id} awaits your decision: npm run guardian -- review ${ev.id}, then approve ${ev.id} or reject ${ev.id}`;
     case "publish-later":
       return pt
@@ -107,6 +110,6 @@ export function render(lang: Lang, ev: GuardianEvent): string {
     case "ask-extend":
       return pt ? "Aprovar esta prorrogação? (s/n)" : "Approve this extension? (y/n)";
     case "nothing-to-do":
-      return pt ? "Nada pendente agora. Rode o mesmo comando quando o Otávio avisar." : "nothing to do now.";
+      return pt ? `Nada pendente agora. Rode o mesmo comando quando ${contactFor(lang, contact)} avisar.` : `nothing to do now. Run the same command when ${contactFor(lang, contact)} says so.`;
   }
 }
