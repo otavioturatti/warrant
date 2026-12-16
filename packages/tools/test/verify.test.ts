@@ -136,3 +136,16 @@ test("--watch prints what changed between rounds", async () => {
   assert.match(text, /violation: WrongPoint by guardian 2/);
   assert.match(text, /guardian 2 suspended/);
 });
+
+test("verify --archive <file>: transfers the RPC no longer has are read from the token's event archive", async () => {
+  assert.equal(parseVerifyArgs(["--archive", "fixtures/archive/demo-token.json"]).archive, "fixtures/archive/demo-token.json");
+  assert.throws(() => parseVerifyArgs(["--archive"]), /--archive needs a value/);
+  const { lookupWithArchive } = await import("../src/live.js");
+  const { ArchiveTransferLookup, FallbackTransferLookup, loadArchive } = await import("../../guardian/src/archive.js");
+  const { REPO_ROOT } = await import("../src/infra.js");
+  const archive = new ArchiveTransferLookup(loadArchive(join(REPO_ROOT, "fixtures", "archive", "demo-token.json")));
+  const rpcOnly = { transferAt: async () => null, transfersOf: async () => [] };
+  assert.ok(lookupWithArchive(rpcOnly, archive, archive.file.token) instanceof FallbackTransferLookup);
+  assert.equal(lookupWithArchive(rpcOnly, archive, "COTHERTOKEN"), rpcOnly, "an archive of another token is not used");
+  assert.equal(lookupWithArchive(rpcOnly, null, archive.file.token), rpcOnly);
+});

@@ -31,6 +31,7 @@
     "doctor": "tsx packages/tools/src/doctor.ts",
     "check-mainnet": "tsx packages/tools/src/check-mainnet.ts",
     "report": "tsx packages/tools/src/report-cli.ts",
+    "archive": "tsx packages/tools/src/archive-cli.ts",
     "gate:stack": "tsx examples/gate/src/deploy-stack.ts",
     "gate:flow": "tsx examples/gate/src/flow.ts",
     "gate:threshold": "tsx examples/gate/src/threshold.ts",

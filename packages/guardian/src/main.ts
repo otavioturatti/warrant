@@ -31,6 +31,7 @@ import {
   type Review,
 } from "./guardian.js";
 import { warrantHome } from "./home.js";
+import { FallbackTransferLookup, archiveFor, type ArchiveTransferLookup } from "./archive.js";
 import { initIdentity, loadIdentity, cardOf, type Identity } from "./identity.js";
 import { contactFor, operatorContact, pickLang } from "./lang.js";
 import { onceEach, render, when, type GuardianEvent, type Lang } from "./messages.js";
@@ -111,6 +112,8 @@ interface Session {
   identity: Identity;
   instance: DeployedInstance;
   ctx: GuardianContext;
+  /** The token's event archive, for transfers older than the RPC window (null: none). */
+  archive: ArchiveTransferLookup | null;
 }
 
 /** Loads identity and instance and finds this guardian; prints why not and returns null otherwise. */
@@ -131,8 +134,10 @@ async function connect(lang: Lang): Promise<Session | null> {
   }
   const chain = new WarrantClient(instance.contract, instance.deployedLedger);
   try {
-    const ctx = await guardianContext({ home, identity, instance, chain, transfers: new RpcTransferLookup(instance.token) });
-    return { home, identity, instance, ctx };
+    const archive = archiveFor(instance.token, process.env, REPO_ROOT);
+    const rpcTransfers = new RpcTransferLookup(instance.token);
+    const ctx = await guardianContext({ home, identity, instance, chain, transfers: archive ? new FallbackTransferLookup(rpcTransfers, archive) : rpcTransfers });
+    return { home, identity, instance, ctx, archive };
   } catch (err) {
     if (err instanceof NotAGuardianError) {
       say(red(pt ? `O seu endereço ${err.address} NÃO está entre os 3 guardiões da instância ${err.contract}.` : `your address ${err.address} is NOT one of the 3 guardians of the instance ${err.contract}.`));
@@ -254,6 +259,19 @@ function printReview(rv: Review, lang: Lang): void {
   if (rv.extension) printExtension(rv, lang);
 }
 
+/** Where transfers older than the RPC window come from, if an archive is in use. */
+function printArchive(s: Session, lang: Lang): void {
+  if (!s.archive) return;
+  const f = s.archive.file;
+  say(
+    dim(
+      lang === "pt"
+        ? `  transferências mais antigas que a janela da RPC (7 dias): lidas do arquivo de eventos sha256 ${f.sha256.slice(0, 16)}... (ledgers ${f.fromLedger} a ${f.toLedger}), cada uma conferida contra a transação assinada`
+        : `  transfers older than the RPC window (7 days): read from the event archive sha256 ${f.sha256.slice(0, 16)}... (ledgers ${f.fromLedger} to ${f.toLedger}), each checked against its signed transaction`,
+    ),
+  );
+}
+
 /** The authority's pending request to move the notice date. */
 function printExtension(rv: Review, lang: Lang): void {
   const pt = lang === "pt";
@@ -271,6 +289,7 @@ async function cmdReview(id: number, lang: Lang): Promise<Review | null> {
   if (!s) return null;
   const rv = await reviewWarrant(s.ctx, id);
   printReview(rv, lang);
+  printArchive(s, lang);
   if (!rv.allOk) {
     say(red(lang === "pt" ? `  Alguma conferência falhou. Recomendação: recusar. Mande esta tela para ${operator(lang)} antes de decidir.` : `  Some check FAILED. Recommendation: reject. Send this output to ${operator(lang)} before deciding.`));
     process.exitCode = 2;
