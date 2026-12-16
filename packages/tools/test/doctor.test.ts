@@ -47,10 +47,10 @@ test("old Node, a wrong network or no RPC fail with what to do", () => {
   assert.deepEqual(down.actions, []);
 });
 
-test("drand relays are reported for information only (sunsets are not implemented yet)", () => {
-  assert.ok(has(plan(facts({ drand: { ok: true } })).lines, "ok", /drand quicknet relay reachable/));
+test("drand relays are reported for information only (sunsets are not in this version)", () => {
+  assert.ok(has(plan(facts({ drand: { ok: true } })).lines, "ok", /drand quicknet relay reachable.*not in this version/));
   const p = plan(facts({ drand: { ok: false, error: "timeout" } }));
-  assert.ok(has(p.lines, "info", /drand .*timeout.*not needed by the demo/));
+  assert.ok(has(p.lines, "info", /drand .*timeout.*not needed by the demo.*not in this version/));
   assert.deepEqual(p.actions, []);
 });
 

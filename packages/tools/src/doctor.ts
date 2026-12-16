@@ -49,7 +49,7 @@ export interface Facts {
   node: string;
   rpc: { ok: boolean; passphrase?: string; latest?: number; error?: string };
   friendbot: { ok: boolean; status?: number; error?: string };
-  /** drand quicknet, needed only by sunsets (not implemented yet). */
+  /** drand quicknet, needed only by sunsets (not in this version). */
   drand?: { ok: boolean; error?: string };
   verifier: { id: string; ok: boolean; why?: string };
   entries: EntryFact[];
@@ -84,8 +84,8 @@ export function plan(f: Facts): { lines: CheckLine[]; actions: Action[] } {
   else lines.push({ verdict: "warn", text: `Friendbot not reachable (${f.friendbot.error ?? f.friendbot.status}): a new demo cannot fund its accounts now; npm run demo -- --offline shows a recorded run` });
 
   if (f.drand) {
-    if (f.drand.ok) lines.push({ verdict: "ok", text: "drand quicknet relay reachable (only sunsets need it; they are not implemented yet)" });
-    else lines.push({ verdict: "info", text: `drand relays not reachable (${f.drand.error}): not needed by the demo; only sunsets need them, and they are not implemented yet` });
+    if (f.drand.ok) lines.push({ verdict: "ok", text: "drand quicknet relay reachable (only sunsets need it; they are not in this version)" });
+    else lines.push({ verdict: "info", text: `drand relays not reachable (${f.drand.error}): not needed by the demo; only sunsets need them, and they are not in this version` });
   }
   if (f.verifier.ok) lines.push({ verdict: "ok", text: `verifier ${f.verifier.id}: OpenZeppelin v0.8.0, the five keys of the SDK, no admin` });
   else {

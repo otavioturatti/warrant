@@ -56,6 +56,7 @@ import { renderReport } from "../report.js";
 import { toJsonText } from "../snapshot.js";
 import { bold, checkLine, dim, duration, green, red, shortAddr, tally, xlm, yellow, type Sink } from "../ui.js";
 import { recordFixtures, replay, FIXTURES, REPORT_PAGE } from "./offline.js";
+import { DEMO_PROFILE } from "./profile.js";
 import { ROGUE_MODES, type RogueMode } from "./rogue.js";
 import { demoKeys, loadState, runLogPath, saveState, type DemoState, type RunLine } from "./state.js";
 import { closeProvers, deposit, engine, merge, register, registeredUnder, sdkClient, spendable, transfer, wallet } from "./wallets.js";
@@ -81,7 +82,7 @@ const TRANSFERS = [
 
 const LEGAL_TEXT = "Example Court (testnet fiction), order 0001/2026: disclose the amount of transfer 1 between Alice and Bob. Demo only, not a real order.";
 const AUTHORITY_LABEL = "Example Court (testnet fiction)";
-const PROFILE = { name: "transparency", minNotice: 60, maxNotice: 90 * 86400, maxExtension: 30 * 86400, grace: 30, sunset: "Optional" as const, publicTrail: true };
+const PROFILE = DEMO_PROFILE;
 // Deliveries took about 40 s on the testnet; the notice date leaves room for slow ledgers.
 const NOTICE_IN = 160;
 const EXPIRES_IN = 130;
