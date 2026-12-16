@@ -89,6 +89,8 @@ test("evidence_page_cites_only_recorded_transactions", () => {
   // The history of the testnet runs moved from the README to docs/EVIDENCE.md.
   assert.ok(exists("docs/EVIDENCE.md"), "docs/EVIDENCE.md is missing");
   assert.ok(assertCitesOnlyRecordedData("docs/EVIDENCE.md") >= 40);
+  // The pages for an issuer and on the key's lifecycle cite only recorded runs too.
+  for (const doc of ["docs/ISSUERS.md", "docs/KEY_LIFECYCLE.md"]) assert.ok(assertCitesOnlyRecordedData(doc) >= 3, doc);
 });
 
 test("gate_scripts_live_in_examples", () => {
@@ -193,7 +195,7 @@ const DOCS = ["README.md", "REUSE.md", "SECURITY.md", "docs/PROTOCOL.md", "docs/
 
 test("relative_markdown_links_resolve", () => {
   const broken: string[] = [];
-  for (const doc of DOCS.filter(exists)) {
+  for (const doc of [...DOCS, "docs/ISSUERS.md", "docs/KEY_LIFECYCLE.md"].filter(exists)) {
     for (const m of read(doc).matchAll(/\]\(([^)\s]+)\)/g)) {
       const target = m[1]!;
       if (/^(https?:|mailto:|#)/.test(target)) continue;
