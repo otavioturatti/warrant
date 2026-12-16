@@ -223,7 +223,12 @@ export async function checkMainnet(port: MainnetPort, out: Sink): Promise<number
   out(`     rotate_key(0, K, <warrant>): every holder registered under id 0 is covered from then on, nothing changes for them; or`);
   out(`     register_key(1, K, <warrant>): a new auditor id that new or migrating accounts choose when they register.`);
   out(`  5. Transfers made before keep their old encryption: the old id 0 key still reads those, and only those.`);
-  out(`  6. To leave the quorum as the only way in, the admin then renounces its own manager role (renounce_role).`);
+  const holders = managers.length ? managers.map((m) => (m === admin ? `${m}, the admin itself, with renounce_role` : m)).join("; ") : "none";
+  out(`  6. To leave the quorum as the only way in, the admin gives up the power to grant roles:`);
+  out(`     a. revoke_role(<holder>, "manager") for every manager but the Warrant contract (today: ${holders});`);
+  out(`     b. get_role_admin("manager") must be empty, so that no other role can grant it;`);
+  out(`     c. renounce_admin. Its manager role alone is not enough: an admin can grant "manager" again and rotate`);
+  out(`        the key away (docs/THREAT_MODEL.md, "Registry admin"). This cannot be undone.`);
 
   out("");
   out(bold("Step 3 simulated on mainnet (unsigned, not sent)"));
