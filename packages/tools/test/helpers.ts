@@ -115,6 +115,9 @@ export async function scenario(): Promise<Scenario> {
   await registerAuthority(chain, auth);
   const items = await scopeFromTransfers(transfers, [{ txHash: t1.event.txHash }]);
   const opened = await openWarrant(chain, auth, { items, legalText: LEGAL, noticeIn: 120, expiresIn: 100 });
+  // The operator names the authority and records the legal text in the instance file the guardians read.
+  instance.labels[auth.address] = auth.label;
+  instance.documents[toHex(opened.legalHash)] = LEGAL;
   const tjson = [transferJson(t1, "transfer 1 (Alice to Bob, 25 XLM)"), transferJson(t2, "transfer 2 (Alice to Bob, 17.5 XLM)")];
   const reader: InstanceReader = {
     chain,

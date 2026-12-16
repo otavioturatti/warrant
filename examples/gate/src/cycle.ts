@@ -66,6 +66,7 @@ import {
   proveSchnorr,
   scalarHex,
   scalarToBytes,
+  scopeEnvelopeInfo,
   scopeHash,
   sealEnvelope,
   sealTo,
@@ -295,7 +296,7 @@ async function main(): Promise<void> {
     const sh = scopeHash(scope, salt);
     const fromContract = await read(warrant, "scope_hash", [scopeVal(scope), bytes(salt)], src);
     if (toHex(fromContract) !== toHex(sh)) throw new Error("scope_hash differs between TypeScript and the contract");
-    const envelope = sealEnvelope([...G.map((g) => g.box.publicKey), authority.box.publicKey], encodeScope(scope, salt), concat(utf8("WARRANT_SCOPE_ENVELOPE_V1"), instance, sh));
+    const envelope = sealEnvelope([...G.map((g) => g.box.publicKey), authority.box.publicKey], encodeScope(scope, salt), scopeEnvelopeInfo(instance, authority.kp.publicKey(), legal, sh));
     const r = await invoke(`open_warrant ${w}: sealed scope (1 event), notice in ${NOTICE_IN} s, expiry in ${EXPIRES_IN} s`, authority.kp, warrant, "open_warrant", [
       addr(authority.kp.publicKey()),
       bytes(sh),
@@ -316,7 +317,7 @@ async function main(): Promise<void> {
     const w = await read(warrant, "warrant", [u32(id)], src);
     const env = new Uint8Array(await read(warrant, "envelope", [u32(id)], src));
     for (const g of G.slice(0, 2)) {
-      const s = decodeScope(openEnvelope(g.box, g.index - 1, env, concat(utf8("WARRANT_SCOPE_ENVELOPE_V1"), instance, w.scope_hash)));
+      const s = decodeScope(openEnvelope(g.box, g.index - 1, env, scopeEnvelopeInfo(instance, w.authority, w.legal_basis_hash, w.scope_hash)));
       const okHash = toHex(scopeHash(s.items, s.salt)) === toHex(w.scope_hash);
       const okPoint = s.items.every((it) => toHex(it.rE) === toHex(rE));
       log(`guardian ${g.index} reviews warrant ${id}: ${s.items.length} event(s), scope hash ${okHash ? "ok" : "MISMATCH"}, R_e matches the event on chain ${okPoint ? "ok" : "NO"}`);

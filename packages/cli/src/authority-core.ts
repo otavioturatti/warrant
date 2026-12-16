@@ -46,6 +46,7 @@ import {
   proofToBytes,
   proveSchnorr,
   scalarHex,
+  scopeEnvelopeInfo,
   scopeHash,
   sealEnvelope,
   secureScalar,
@@ -153,9 +154,9 @@ export async function openWarrant(chain: WarrantApi, auth: AuthorityIdentity, o:
   const salt = new Uint8Array(randomBytes(32));
   const sh = scopeHash(o.items, salt);
   const guardians = await chain.guardians();
-  const envelope = sealEnvelope([...guardians.map((g) => g.x25519), auth.box.publicKey], encodeScope(o.items, salt), concat(utf8("WARRANT_SCOPE_ENVELOPE_V1"), instanceOf(chain), sh));
-  const now = await chain.now();
   const legalHash = sha256(utf8(o.legalText));
+  const envelope = sealEnvelope([...guardians.map((g) => g.x25519), auth.box.publicKey], encodeScope(o.items, salt), scopeEnvelopeInfo(instanceOf(chain), auth.address, legalHash, sh));
+  const now = await chain.now();
   const noticeAt = now + o.noticeIn;
   const expiresAt = now + o.expiresIn;
   const tx = await chain.openWarrant(auth.keypair, { scopeHash: sh, legalBasisHash: legalHash, envelope, noticeAt, sunsetAt: null, expiresAt });
@@ -231,7 +232,7 @@ export async function openResult(chain: WarrantApi, auth: AuthorityIdentity, tra
   const gk = await chain.groupKey();
   if (!gk) throw new Error("the instance has no group key");
   const instance = instanceOf(chain);
-  const scope = decodeScope(openEnvelope(auth.box, 3, await chain.envelope(id), concat(utf8("WARRANT_SCOPE_ENVELOPE_V1"), instance, w.scopeHash)));
+  const scope = decodeScope(openEnvelope(auth.box, 3, await chain.envelope(id), scopeEnvelopeInfo(instance, w.authority, w.legalBasisHash, w.scopeHash)));
   if (!same(scopeHash(scope.items, scope.salt), w.scopeHash)) throw new Error("the sealed scope does not match scope_hash");
 
   const partials = new Map<string, Map<number, Point>>();
@@ -300,7 +301,7 @@ export async function publishTrail(chain: WarrantApi, auth: AuthorityIdentity, i
     }
   };
   if (w.revealedAt === null) {
-    const scope = decodeScope(openEnvelope(auth.box, 3, await chain.envelope(id), concat(utf8("WARRANT_SCOPE_ENVELOPE_V1"), instance, w.scopeHash)));
+    const scope = decodeScope(openEnvelope(auth.box, 3, await chain.envelope(id), scopeEnvelopeInfo(instance, w.authority, w.legalBasisHash, w.scopeHash)));
     await tolerate(chain.revealScope(auth.keypair, id, scope.items, scope.salt), "AlreadyRevealed");
   }
   for (const g of w.delivered.filter((x) => !w.published.includes(x))) {

@@ -323,10 +323,10 @@ envelope = u8(1) || u8(count) || count x box(data key, 92 bytes) || nonce (12) |
 | What | `info` | Recipients (slot order) | Payload |
 |---|---|---|---|
 | DKG share from dealer j to i | `"WARRANT_DKG_SHARE_V1" \|\| dkg ctx \|\| be32(j) \|\| be32(i)` | guardian i (single box) | `f_j(i)` as 32 bytes big-endian |
-| scope envelope (`open_warrant`) | `"WARRANT_SCOPE_ENVELOPE_V1" \|\| instance \|\| scope_hash` | guardians 1, 2, 3, then the authority | `encodeScope(items, salt)`: `be32(n) \|\| 8 x 100-byte slots \|\| salt` |
+| scope envelope (`open_warrant`) | `"WARRANT_SCOPE_ENVELOPE_V2" \|\| instance \|\| authority strkey \|\| legal_basis_hash \|\| scope_hash` | guardians 1, 2, 3, then the authority | `encodeScope(items, salt)`: `be32(n) \|\| 8 x 100-byte slots \|\| salt` |
 | bundle envelope (`deliver`) | `"WARRANT_BUNDLE_ENVELOPE_V1" \|\| instance \|\| be32(id) \|\| be32(guardian)` | the authority, then guardians 1, 2, 3 | `encodeBundle(items)`: `be32(n) \|\| 8 x 308-byte slots` |
 
-Payloads are padded to 8 slots so envelope sizes do not reveal how many events a warrant covers. Guardian X25519 keys are in `guardians()`, the authority's in `authority(addr).x25519`. Each bundle is sealed to the authority and the three guardians, but never readable by a guardian together with another guardian's partials before notice: see docs/THREAT_MODEL.md on why bundles are not sealed to the other guardians for opening.
+The scope envelope's info names the warrant's authority and legal basis: an envelope copied into a warrant of another account, or under another legal basis, does not open, and the guardians refuse that warrant. Payloads are padded to 8 slots so envelope sizes do not reveal how many events a warrant covers. Guardian X25519 keys are in `guardians()`, the authority's in `authority(addr).x25519`. Each bundle is sealed to the authority and the three guardians, but never readable by a guardian together with another guardian's partials before notice: see docs/THREAT_MODEL.md on why bundles are not sealed to the other guardians for opening.
 
 ## 7. Events
 

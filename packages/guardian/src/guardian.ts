@@ -64,6 +64,7 @@ import {
   proofFromBytes,
   proofToBytes,
   scalarToBytes,
+  scopeEnvelopeInfo,
   scopeHash,
   sealEnvelope,
   sealTo,
@@ -359,7 +360,7 @@ export async function runDkg(ctx: GuardianContext, o: RunOptions): Promise<"done
 
 // ---------------------------------------------------------------- review
 
-export type CheckId = "scope-seal" | "event" | "time-lock" | "authority-pop" | "authority-label" | "dates" | "share" | "extension-order" | "extension-date";
+export type CheckId = "scope-seal" | "event" | "time-lock" | "authority-pop" | "authority-label" | "legal-basis" | "dates" | "share" | "extension-order" | "extension-date";
 
 export interface Check {
   id: CheckId;
@@ -408,14 +409,14 @@ export interface Review {
   extensions: AppliedExtension[];
 }
 
-const scopeInfo = (ctx: GuardianContext, sh: Uint8Array) => concat(utf8("WARRANT_SCOPE_ENVELOPE_V1"), ctx.instanceBytes, sh);
+const scopeInfo = (ctx: GuardianContext, w: Warrant) => scopeEnvelopeInfo(ctx.instanceBytes, w.authority, w.legalBasisHash, w.scopeHash);
 const bundleInfo = (ctx: GuardianContext, id: number, guardian: number) => concat(utf8("WARRANT_BUNDLE_ENVELOPE_V1"), ctx.instanceBytes, be32(id), be32(guardian));
 
-/** The sealed scope opened with this guardian's slot (index - 1), if it opens and matches scope_hash. */
+/** The sealed scope opened with this guardian's slot (index - 1), if it opens under this warrant's authority and legal basis and matches scope_hash. */
 async function openScope(ctx: GuardianContext, id: number, w: Warrant): Promise<{ items: ScopeItem[]; salt: Uint8Array } | null> {
   try {
     const env = await ctx.chain.envelope(id);
-    const s = decodeScope(openEnvelope(ctx.identity.box, ctx.index - 1, env, scopeInfo(ctx, w.scopeHash)));
+    const s = decodeScope(openEnvelope(ctx.identity.box, ctx.index - 1, env, scopeInfo(ctx, w)));
     return same(scopeHash(s.items, s.salt), w.scopeHash) ? s : null;
   } catch {
     return null;
@@ -480,10 +481,34 @@ export async function reviewWarrant(ctx: GuardianContext, id: number): Promise<R
         }
       : { id: "authority-pop", ok: false, en: "the authority is not registered in the contract", pt: "a autoridade não está cadastrada no contrato" },
   );
+  // Any account can register itself as an authority: only one the instance file names (the operator vouched for it) is approved.
   if (auth && label !== null) {
     const ok = same(sha256(utf8(label)), auth.labelHash);
     checks.push({ id: "authority-label", ok, en: `authority name "${label}" ${ok ? "matches" : "does NOT match"} its hash on chain`, pt: `nome da autoridade "${label}" ${ok ? "confere" : "NÃO confere"} com o hash na rede` });
+  } else if (auth) {
+    checks.push({
+      id: "authority-label",
+      ok: false,
+      en: "the instance file does not name this authority: an account nobody vouched for. Run git pull; if it is still unnamed, reject",
+      pt: "o arquivo da instância não dá nome a esta autoridade: é uma conta que ninguém apresentou. Rode git pull; se continuar sem nome, recuse",
+    });
   }
+
+  const legalHash = toHex(w.legalBasisHash);
+  const legalText = ctx.instance.documents[legalHash] ?? null;
+  const legalOk = legalText !== null && same(sha256(utf8(legalText)), w.legalBasisHash);
+  checks.push(
+    legalOk
+      ? { id: "legal-basis", ok: true, en: "the text of the legal basis is in the instance file and matches its hash on chain", pt: "o texto da base legal está no arquivo da instância e confere com o hash na rede" }
+      : legalText === null
+        ? {
+            id: "legal-basis",
+            ok: false,
+            en: `the text of the legal basis (sha256 ${shortHex(legalHash)}) is not in the instance file: run git pull, or ask the authority to record it`,
+            pt: `o texto da base legal (sha256 ${shortHex(legalHash)}) não está no arquivo da instância: rode git pull, ou peça à autoridade que o registre`,
+          }
+        : { id: "legal-basis", ok: false, en: "the text recorded for the legal basis does NOT match its hash on chain", pt: "o texto registrado para a base legal NÃO confere com o hash na rede" },
+  );
 
   const open = w.decision === "Pending";
   const datesOk = !open || (now <= w.expiresAt && w.expiresAt <= w.noticeAt);
@@ -503,7 +528,6 @@ export async function reviewWarrant(ctx: GuardianContext, id: number): Promise<R
     pt: shareOk ? `a sua parte da chave (época ${w.epoch}) está neste computador` : `este computador não tem a sua parte da chave (época ${w.epoch})`,
   });
 
-  const legalHash = toHex(w.legalBasisHash);
   const request = await ctx.chain.extensionRequest(id);
   const extensions = (await ctx.chain.extensions(id)).map((x) => ({
     previousNoticeAt: x.previousNoticeAt,
@@ -519,7 +543,7 @@ export async function reviewWarrant(ctx: GuardianContext, id: number): Promise<R
     status,
     now,
     authority: { address: w.authority, record: auth, label },
-    legalBasis: { hash: legalHash, text: ctx.instance.documents[legalHash] ?? null },
+    legalBasis: { hash: legalHash, text: legalOk ? legalText : null },
     items: scope?.items ?? null,
     transfers: found,
     checks,

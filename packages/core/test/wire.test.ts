@@ -22,6 +22,7 @@ import {
   fromHex,
   instanceCtx,
   networkId,
+  scopeEnvelopeInfo,
   openEnvelope,
   openSealed,
   pointFromHex,
@@ -131,4 +132,19 @@ test("envelopes_open_for_every_listed_recipient_only", () => {
   assert.throws(() => openEnvelope(rs[0]!, 1, env, info));
   assert.throws(() => openEnvelope(outsider, 0, env, info));
   assert.throws(() => openEnvelope(rs[0]!, 3, env, info));
+});
+
+test("scopeEnvelopeInfo: the sealed scope is bound to the warrant's authority, legal basis and scope_hash (review C1)", () => {
+  const inst = instanceCtx(networkId("Test SDF Network ; September 2015"), "CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO");
+  const a = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
+  const b = "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7";
+  const legal = new Uint8Array(32).fill(1);
+  const sh = new Uint8Array(32).fill(2);
+  const info = scopeEnvelopeInfo(inst, a, legal, sh);
+  assert.equal(new TextDecoder().decode(info.slice(0, 25)), "WARRANT_SCOPE_ENVELOPE_V2");
+  assert.equal(info.length, 25 + 88 + 56 + 32 + 32);
+  assert.notDeepEqual(scopeEnvelopeInfo(inst, b, legal, sh), info, "another authority");
+  assert.notDeepEqual(scopeEnvelopeInfo(inst, a, new Uint8Array(32).fill(3), sh), info, "another legal basis");
+  assert.throws(() => scopeEnvelopeInfo(inst, a, legal, new Uint8Array(31)));
+  assert.throws(() => scopeEnvelopeInfo(inst, "not an address", legal, sh));
 });
