@@ -17,6 +17,7 @@ import { pathToFileURL } from "node:url";
 
 import { errorMessage } from "@warrant/chain";
 
+import { pinnedBuilds } from "./facts.js";
 import { renderReport } from "./report.js";
 import { parseSnapshot, type Snapshot } from "./snapshot.js";
 import { dim } from "./ui.js";
@@ -42,7 +43,7 @@ export async function runReport(argv: string[], d: VerifyDeps, cwd = d.root): Pr
     s = await liveSnapshot(r.info, d);
   }
   const out = resolve(cwd, opt("--out") ?? "warrant-report.html");
-  writeFileSync(out, renderReport(s));
+  writeFileSync(out, renderReport(s, pinnedBuilds(d.root)));
   d.out(`report of ${s.contract} at ledger ${s.ledger}: ${s.warrants.length} warrant(s), written to ${out}`);
   return 0;
 }

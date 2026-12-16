@@ -51,7 +51,7 @@ test("the replay prints the recorded run, then recomputes everything offline: ex
   const dir = await fixtureDir();
   const outDir = mkdtempSync(join(tmpdir(), "warrant-offline-"));
   const out: string[] = [];
-  const code = await replay({ fast: true, fixtures: dir, outDir, out: (l) => out.push(l) });
+  const code = await replay({ fast: true, fixtures: dir, pinned: undefined, outDir, out: (l) => out.push(l) });
   const text = out.join("\n");
   assert.equal(code, 0, text);
   assert.match(text, /recorded run/i);
@@ -68,7 +68,7 @@ test("the replay prints the recorded run, then recomputes everything offline: ex
 test("a tampered recording is caught by the offline recomputation: exit 1", async () => {
   const dir = await fixtureDir(true);
   const out: string[] = [];
-  const code = await replay({ fast: true, fixtures: dir, outDir: mkdtempSync(join(tmpdir(), "warrant-offline-")), out: (l) => out.push(l) });
+  const code = await replay({ fast: true, fixtures: dir, pinned: undefined, outDir: mkdtempSync(join(tmpdir(), "warrant-offline-")), out: (l) => out.push(l) });
   assert.equal(code, 1);
   assert.match(out.join("\n"), /FAIL/);
 });
@@ -97,7 +97,7 @@ test("the replay names the report it writes relative to the working folder, and 
   const dir = await fixtureDir();
   const out: string[] = [];
   const outDir = mkdtempSync(join(tmpdir(), "warrant-offline-"));
-  await replay({ fast: true, fixtures: dir, outDir, out: (l) => out.push(l) });
+  await replay({ fast: true, fixtures: dir, pinned: undefined, outDir, out: (l) => out.push(l) });
   const line = out.find((l) => /audit report written/.test(l))!;
   assert.match(line, /warrant-report-offline\.html/);
   assert.ok(existsSync(join(outDir, "warrant-report-offline.html")));
@@ -107,8 +107,9 @@ test("the replay names the report it writes relative to the working folder, and 
 test("docs/report/index.html is the report of the committed recording", { skip: !existsSync(join(REPO_ROOT, "fixtures/demo/snapshot.json")) }, async () => {
   const { renderReport } = await import("../src/report.js");
   const { parseSnapshot } = await import("../src/snapshot.js");
+  const { pinnedBuilds } = await import("../src/facts.js");
   const s = parseSnapshot(readFileSync(join(REPO_ROOT, "fixtures/demo/snapshot.json"), "utf8"));
-  assert.equal(readFileSync(join(REPO_ROOT, "docs/report/index.html"), "utf8"), renderReport(s));
+  assert.equal(readFileSync(join(REPO_ROOT, "docs/report/index.html"), "utf8"), renderReport(s, pinnedBuilds()));
 });
 
 test("the committed recording in fixtures/demo replays and checks clean", { skip: !existsSync(join(REPO_ROOT, "fixtures/demo/run.json")) }, async () => {

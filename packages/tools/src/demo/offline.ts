@@ -13,7 +13,8 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 
-import { evidenceChecks, setupChecks, warrantChecks, type Evidence } from "../checks.js";
+import { evidenceChecks, type Evidence } from "../checks.js";
+import { factLines, pinnedBuilds } from "../facts.js";
 import { REPO_ROOT, demoDir } from "../infra.js";
 import { renderReport } from "../report.js";
 import { parseSnapshot } from "../snapshot.js";
@@ -32,6 +33,8 @@ interface RunFile {
 export interface ReplayOptions {
   fast: boolean;
   fixtures?: string;
+  /** The pinned builds the recorded instance must run (default: this checkout's, facts.ts); undefined for none. */
+  pinned?: readonly string[];
   outDir?: string;
   out?: Sink;
 }
@@ -54,10 +57,16 @@ export async function replay(o: ReplayOptions): Promise<number> {
   out("");
   out(bold("Recomputed here, offline, from the recorded public data"));
   const s = parseSnapshot(readFileSync(join(dir, "snapshot.json"), "utf8"), "snapshot.json");
-  const lines = [...setupChecks(s), ...s.warrants.flatMap((w) => warrantChecks(s, w.id))];
+  const pinned = "pinned" in o ? o.pinned : pinnedBuilds();
+  const lines = factLines(s, pinned);
   for (const l of lines) if (l.verdict === "fail" || l.verdict === "warn") out(checkLine(l));
   const t = tally(lines);
-  out(`  ${t.ok + t.warn + t.fail} facts checked: ${green(`${t.ok} ok`)}, ${t.warn ? yellow(`${t.warn} warnings`) : "0 warnings"} (misbehaviour or lateness the contract recorded), ${t.fail ? red(`${t.fail} failed`) : "0 failed"}`);
+  const counted = t.ok + t.warn + t.fail;
+  out(`  ${counted} facts checked: ${green(`${t.ok} ok`)}, ${t.warn ? yellow(`${t.warn} warnings`) : "0 warnings"} (misbehaviour or lateness the contract recorded), ${t.fail ? red(`${t.fail} failed`) : "0 failed"}`);
+  const recorded = run.lines.map((l) => /recomputed (\d+) facts/.exec(l.text)).find((m) => m !== null);
+  if (recorded && Number(recorded[1]) !== counted) {
+    out(dim(`  (the recorded run counted ${recorded[1]} facts: the demo of that day left out a check that npm run verify makes, such as the pinned-build check; it counts them now)`));
+  }
   let code = t.fail > 0 ? 1 : 0;
   const evPath = join(dir, "evidence.json");
   if (existsSync(evPath)) {
@@ -70,7 +79,7 @@ export async function replay(o: ReplayOptions): Promise<number> {
   mkdirSync(outDir, { recursive: true });
   // Its own name, so a live demo's warrant-report.html in the same folder is never overwritten.
   const report = join(outDir, "warrant-report-offline.html");
-  writeFileSync(report, renderReport(s));
+  writeFileSync(report, renderReport(s, pinned));
   const shown = relative(process.cwd(), report);
   out(`  audit report written: ${shown.startsWith("..") ? report : shown} (one file, opens offline)`);
   out(dim("  the same checks run live with npm run verify; npm run demo runs it all again on the testnet"));
@@ -91,5 +100,5 @@ export function recordFixtures(from: string, to = FIXTURES, page = REPORT_PAGE):
   writeFileSync(join(to, "snapshot.json"), snap);
   copyFileSync(join(from, `evidence-warrant-${st.warrantId ?? 1}.json`), join(to, "evidence.json"));
   mkdirSync(dirname(page), { recursive: true });
-  writeFileSync(page, renderReport(parseSnapshot(snap, "snapshot.json")));
+  writeFileSync(page, renderReport(parseSnapshot(snap, "snapshot.json"), pinnedBuilds()));
 }

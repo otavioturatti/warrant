@@ -51,9 +51,10 @@ import { H, auditTransfer, auditTransferRecipientChannel, auditTransferSenderCha
 
 import { createAuthority, deliveredItems, openResult, openWarrant, publishTrail, registerAuthority, requestExtension, scopeFromTransfers } from "../../../cli/src/authority-core.js";
 import { checkPublishedProofs } from "../../../cli/src/challenge.js";
-import { evidenceChecks, setupChecks, warrantChecks } from "../checks.js";
+import { evidenceChecks } from "../checks.js";
 import { collect } from "../collect.js";
 import { evidenceFromOpening } from "../evidence.js";
+import { factLines, pinnedBuilds } from "../facts.js";
 import { REPO_ROOT, currentVerifier, deployContract, deployVerifier, demoDir, ensureWasm, saveVerifier, verifierHealthy, wasmBytes } from "../infra.js";
 import { LiveReader } from "../live.js";
 import { renderReport } from "../report.js";
@@ -711,14 +712,14 @@ async function stepVerify(d: Demo): Promise<void> {
   });
   const snapText = toJsonText(snap);
   writeFileSync(join(d.dir, "snapshot.json"), snapText);
-  const lines = [...setupChecks(snap), ...snap.warrants.flatMap((w) => warrantChecks(snap, w.id))];
+  const lines = factLines(snap, pinnedBuilds());
   const t = tally(lines);
   for (const l of lines.filter((x) => x.verdict === "warn" || x.verdict === "fail")) d.say(checkLine(l));
   d.say(`  npm run verify recomputed ${t.ok + t.warn + t.fail} facts from public chain data: ${green(`${t.ok} ok`)}, ${t.warn ? yellow(`${t.warn} warnings`) : "0 warnings"} (misbehaviour, correctly recorded), ${t.fail ? red(`${t.fail} FAIL`) : "0 FAIL"}`);
   const evPath = join(d.dir, `evidence-warrant-${d.s.warrantId}.json`);
   const ev = evidenceChecks(snap, JSON.parse(readFileSync(evPath, "utf8")));
   d.say(`  the court's evidence package checked against the chain: ${ev.verdict === "ACCEPTED" ? green(ev.verdict) : red(ev.verdict)}`);
-  const html = renderReport(snap);
+  const html = renderReport(snap, pinnedBuilds());
   writeFileSync(join(d.dir, "warrant-report.html"), html);
   d.say(`  audit report written: ${rel(join(d.dir, "warrant-report.html"))} (one file, opens offline)`);
   d.say(`  contract on stellar.expert: ${explorerContract(d.s.contract!)}`);

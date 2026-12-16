@@ -20,12 +20,13 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { errorMessage, explorerContract, loadInstance, warrantPins, type Instance } from "@warrant/chain";
+import { errorMessage, explorerContract, loadInstance, type Instance } from "@warrant/chain";
 
 import { ArchiveTransferLookup, loadArchive } from "../../guardian/src/archive.js";
 import { evidenceChecks, setupChecks, warrantChecks, type CheckLine, type Evidence } from "./checks.js";
 import { collect, type InstanceInfo, type InstanceReader } from "./collect.js";
 import { readEvidence } from "./evidence.js";
+import { pinnedBuilds } from "./facts.js";
 import { REPO_ROOT, demoDir } from "./infra.js";
 import { LiveReader, infoOf } from "./live.js";
 import { parseSnapshot, type Snapshot } from "./snapshot.js";
@@ -271,8 +272,7 @@ export async function runVerify(a: VerifyArgs, d: VerifyDeps): Promise<number> {
     out(dim(`  ${explorerContract(s.contract)}`));
   }
   // The builds this repository pins (none outside a checkout of it, as in the unit tests).
-  const pins = warrantPins(d.root).map((p) => p.sha256);
-  const lines = verifySnapshot(s, a, out, pins.length > 0 ? pins : undefined);
+  const lines = verifySnapshot(s, a, out, pinnedBuilds(d.root));
   let code = 0;
   if (a.evidence) {
     const e = evidenceSection(s, a.evidence, out);

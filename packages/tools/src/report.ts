@@ -332,8 +332,9 @@ footer{margin-top:48px;padding-top:12px;border-top:1px solid var(--line);color:v
 @media print{html{background:#fff}body{box-shadow:none;padding:0;max-width:none}a{border:0;color:var(--ink)}details{display:block}article.warrant{break-inside:avoid}}
 `;
 
-export function renderReport(s: Snapshot): string {
-  const setup = setupChecks(s);
+/** `pinned`: the pinned builds (facts.ts), so the report counts the same facts as npm run verify. */
+export function renderReport(s: Snapshot, pinned?: readonly string[]): string {
+  const setup = setupChecks(s, pinned);
   const all = [...setup, ...s.warrants.flatMap((w) => warrantChecks(s, w.id))];
   const warrants = s.warrants.length ? s.warrants.map((w) => warrantArticle(s, w)).join("\n") : `<p class="muted">No warrant yet.</p>`;
   const gaps = s.gaps.length ? `<p><strong>Not available:</strong> ${s.gaps.map(esc).join("; ")}.</p>` : "";
