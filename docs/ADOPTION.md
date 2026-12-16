@@ -47,25 +47,25 @@ is not seen. The share is a file on the guardian's computer
 
 ## Who pays, and how much
 
-Measured on the testnet on Dec 16, 2026 ([docs/COSTS.md](COSTS.md) has each
-transaction). Mainnet fees were not measured; mainnet sets its own rent rates.
+Testnet fees paid on Dec 16, 2026, and the mainnet estimate of
+`npm run costs` for that day, signing nothing ([docs/COSTS.md](COSTS.md)).
+Most of each fee is storage rent, whose rate follows each network's state, so
+these are ranges.
 
-<!-- NUMBERS:costs -->
-| What | Who pays | XLM on testnet | How often |
+| What | Who pays | Testnet, XLM | Mainnet, XLM |
 |---|---|---|---|
-| Upload the Warrant wasm, if nobody on the network has yet | anyone | 20.7433726 | once per network |
-| Deploy the Warrant contract and grant it the manager role | issuer | 0.5919949 | once |
-| Create the quorum key | the three guardians | 1.0523448 | once per key |
-| One warrant of one transfer, no extension, no violation | authority about 3.02, each of two guardians about 0.55 | 4.1295639 | per warrant |
-| Move the notice date: the request and two votes | authority and two guardians | 0.4345613 | per extension |
-| `challenge_item` on one published proof | anyone | 0.0079034 | per challenge |
-| Keep the instance alive 30 more days | issuer (anyone may) | 0.2160146 | every 30 days without calls |
-| Keep the wasm alive 30 more days | anyone; shared by every instance of the build | 89.0262706 | every 30 days |
-<!-- /NUMBERS -->
+| Upload the wasm, once per network | anyone | 20.74 to 23.39 | about 86.1 |
+| Deploy, then grant the role or bind, once | issuer | 0.59 to 0.74 | 0.32 to 0.35 |
+| Create the key, once | guardians | 1.04 to 1.18 | 0.39 to 0.57 |
+| One warrant of one transfer, no extension or violation | authority, two guardians | 4.12 to 4.64 | 1.85 to 1.95 |
+| Move a notice date | authority, two guardians | 0.43 to 0.49 | 0.15 to 0.17 |
+| `challenge_item` | anyone | 0.008 | 0.008 |
+| Instance alive 30 more days without calls | issuer (anyone may) | 0.22 to 0.24 | 0.05 |
+| Wasm alive 30 more days, shared by every instance | anyone | 89.03 to 100.13 | about 21.5 |
 
-Almost all of each fee is storage rent. The wasm's rent is shared by every
-instance of the build; anyone may renew it, else the first write under 15
-days left pays it.
+Per honest warrant on the testnet, the authority paid about 3.02 XLM and each
+guardian about 0.55 XLM. Anyone may renew the wasm; otherwise the first write
+with under 15 days left pays its rent.
 
 ## Clawback and mixed mode
 
@@ -91,7 +91,7 @@ violation. If nobody publishes, anyone can record the warrant as `LATE`.
 
 Regimes whose tipping-off rules forbid ever telling the customer need an
 instance without a public trail (`public_trail: false`):
-`npm run operator -- deploy ... --profile br_judicial`<!--DEPENDS:f5-code-->.
+`npm run operator -- deploy ... --profile br_judicial`.
 The contract then refuses scope reveals, published deliveries, challenges and
 `LATE` flags, so a deviation is seen only by the guardians and the authority.
 
@@ -131,5 +131,6 @@ key back; `npm run verify -- --watch` reports it, and the admin can renounce.
 With the registry from our fix for OpenZeppelin #983
 ([upstream/openzeppelin-983](../upstream/openzeppelin-983/README.md)), the
 manager instead binds the id to the Warrant contract once (`bind_auditor`),
-and the quorum proves possession of the key without assembling it
-(`npm run demo:pop`). That fix is a proposal, not an OpenZeppelin release.
+and the guardians prove possession of the key without assembling it, with
+the same `npm run guardian` commands. That fix is a proposal, not an
+OpenZeppelin release.

@@ -33,6 +33,7 @@ const STALE: [RegExp, string][] = [
   [/Planned reuse/i, "tlock-js is not used"],
   [/specified, not built/i, "the threshold proof of possession runs (npm run demo:pop)"],
   [/once they are in the repository/i, "the guardian command and the CLIs are in the repository"],
+  [/Mainnet fees were not measured/i, "npm run costs estimates the mainnet fees (docs/COSTS.md)"],
 ];
 
 test("no document calls a built feature planned", () => {
@@ -95,5 +96,12 @@ test("the README lists demo:pop as runnable and every judge command it names exi
   assert.ok(!/Not runnable yet/.test(readme), "nothing listed in the README is unrunnable now");
   for (const f of readdirSync(join(ROOT, "docs")).filter((f) => f.endsWith(".md"))) {
     assert.ok(readme.includes(`(docs/${f})`), `README.md must link docs/${f}`);
+  }
+});
+
+test("the README lists every command a judge runs, npm run costs included", () => {
+  const readme = read("README.md");
+  for (const s of ["demo", "verify", "doctor", "check-mainnet", "report", "archive", "costs", "demo:pop"]) {
+    assert.match(readme, new RegExp(`^npm run ${s}(\\s|$)`, "m"), `README.md must list npm run ${s}`);
   }
 });

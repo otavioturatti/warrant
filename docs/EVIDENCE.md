@@ -20,7 +20,11 @@ Two words used below:
 In every run below the three guardians were three accounts on one machine:
 driven by one script in the gate runs and in `npm run demo:pop`, and three
 separate processes with separate state folders in the guardian command runs
-and in `npm run demo`. That shows the protocol, not separate operators.
+(sections 2, 6 and 7) and in `npm run demo`. That shows the protocol, not
+separate operators. The fees of these runs are in [COSTS.md](COSTS.md):
+`npm run costs` recomputes 96 of their transactions and prices them for the
+mainnet, in
+[contracts/warrant/evidence/costs-mainnet.json](../contracts/warrant/evidence/costs-mainnet.json).
 
 ## 1. Dec 15: the gate runs on the OpenZeppelin contracts
 
@@ -112,7 +116,10 @@ the same run on `warrant-phase3` is kept in
 | The registry's manager tries `rotate_key` on id 0 with a valid proof for a key of its own: the transaction fails on chain (`invokeHostFunctionTrapped`; the recorded evidence keeps only that result) | [f13099c0...](https://stellar.expert/explorer/testnet/tx/f13099c0a51324b7d28ae2eca0493d876cc12ca1232e2ebf9147be6de4d57b73) |
 
 In that run one script drove the three guardians, each reading only its own
-share from its own folder.
+share from its own folder. Since then `npm run demo:pop` writes its log to
+`.warrant-demo/pop`, and only `npm run demo:pop -- --record` replaces this
+evidence file; simulated before it is sent, the manager's `rotate_key` stops
+at the registry's request for the bound contract's authorization.
 
 ## 5. Dec 16: the recorded `npm run demo -- --full` on the current build
 
@@ -131,7 +138,60 @@ in [fixtures/demo](../fixtures/demo/README.md), its audit report in
 | Publication: the scope is revealed, delivery 1 is published, and guardian 2's smuggled item becomes a `WrongPoint` violation that suspends guardian 2 | reveal [b536ccf3...](https://stellar.expert/explorer/testnet/tx/b536ccf33b2c19ebe837c0f2c14937648d899f0bc2e95d82c4cda7f720edadc9); publish [66a50e50...](https://stellar.expert/explorer/testnet/tx/66a50e501503172508a1a7c698e543025376da90767aaf1e0c2e45a8dd386960), [0eaea068...](https://stellar.expert/explorer/testnet/tx/0eaea068111e35760b6f593a8e0b49a0ffcbdb7bb2b2e17e63dd23661047bb97) |
 | Bob has the contract check guardian 1's published delivery proof (`challenge_item`): valid, 253.7M instructions | [f5a4f0a5...](https://stellar.expert/explorer/testnet/tx/f5a4f0a5f6ec7d05491c2126dc641017f0c7f34a30f6830c802a82fdad7f6ccc) |
 
-## 6. Why the delivery proof is checked after publication
+## 6. Dec 16: the proof of possession inside the guardian command
+
+In `Bound` mode the guardian command runs the threshold proof of possession by
+itself, right after the DKG confirms, with the commands of the guides. Three
+guardian processes, each with its own `WARRANT_HOME`, ran at the same time on
+one machine against a fresh registry of our #983 fix (guardians 1 and 2:
+`npm run guardian -- next --wait 15m` in English; guardian 3: plain
+`npm run guardian` in Portuguese), on contract
+`CBFDC27WDCVCTC62QDWIEKT4CNKBZ7YF6VGW2LWWLS3GPYPQVWJXVACW`
+(`packages/guardian/test/e2e/pop.e2e.ts`; every hash, instruction count and fee
+in
+[contracts/warrant/evidence/testnet-pop-guardians.json](../contracts/warrant/evidence/testnet-pop-guardians.json)):
+
+| What | Evidence |
+|---|---|
+| `npm run operator -- deploy --mode bound` deploys the instance and binds auditor id 0 of the registry to it (`bind_auditor`) | deploy [73dab67e...](https://stellar.expert/explorer/testnet/tx/73dab67e74aace2ca9c9aaf15354cc681b79fc56b5ce0a740d31ab235ccc37cf); bind [42d1e8e1...](https://stellar.expert/explorer/testnet/tx/42d1e8e1e26b17500aa1c34459e9706f81cd7f7b948ac94c86b0abcc1f03129e) |
+| The three processes run the DKG (nine transactions, all in the evidence file); the third confirmation opens the proof of possession | [2d7e9e94...](https://stellar.expert/explorer/testnet/tx/2d7e9e94a4bc5b8e8e55351173d42662d86e3792a267de28fb1b7ef60e1b0705) |
+| Guardians 1 and 3 commit their nonces; guardian 2 waits, since two signers are enough | [091ab38a...](https://stellar.expert/explorer/testnet/tx/091ab38a1dd87f1b2d99f3bd2a917eaa7a385b17d24da7b5cf2340267652dd1d), [933e8341...](https://stellar.expert/explorer/testnet/tx/933e834124ec2c3b73cc5f1b8055411bc7552350ee44c79f5b26aea8cd03a039) |
+| Guardian 3 responds, then guardian 1: the contract checks both partials and the aggregate and writes the key into the registry, 101 s after the start | [df20999a...](https://stellar.expert/explorer/testnet/tx/df20999a4142875b17a69a744836b8eb8237d24b9085650d703921990b8cd41f), [b56bc37b...](https://stellar.expert/explorer/testnet/tx/b56bc37b68a5d77704773c96db07a7744b58f2847eefed8804c379488241808e) |
+
+The test then read `get_key(0)` (the group key) and the binding of id 0 to the
+contract, recomputed the proof off chain, and checked that each guardian's
+nonce file was deleted and that `status` shows the proof complete, for the
+guardians and for the operator.
+
+## 7. Dec 16: a guardian goes silent during the proof of possession
+
+A proof-of-possession session that nobody finishes within an hour
+(`POP_SESSION_TIMEOUT`, a constant of the contract) can be restarted by
+anyone, and a signer that committed and did not respond while the other did
+is blamed. This ran once, on a short-lived instance (trail and working entries
+live 17,280 ledgers), contract
+`CAUKTL2VEDPLQUAEFMOFKVTV54PRS2MGT2ZGYSODKMS53EVHFE5NUZ3I`
+(`WARRANT_E2E_SLOW=1 node --import tsx --test packages/guardian/test/e2e/pop-silent.e2e.ts`;
+every hash in
+[contracts/warrant/evidence/testnet-pop-silent.json](../contracts/warrant/evidence/testnet-pop-silent.json)).
+The DKG ran with the guardian code inside the test process, each guardian from
+its own folder; the proof of possession ran as separate guardian processes:
+
+| What | Evidence |
+|---|---|
+| Guardian 2's process commits and is killed 6.5 s later | [9f769655...](https://stellar.expert/explorer/testnet/tx/9f7696553f58615a18a399fa348aceb4cba3197f0ee8670a0ddd2027bcbf0bf3) |
+| Guardian 1 commits, which fixes the signer set to guardians 1 and 2, and responds; guardian 2 never does | [98a9fa0e...](https://stellar.expert/explorer/testnet/tx/98a9fa0ecdf4c5a4984fad91afe89adab5d7141c5a43f4fbf4e26e82078919e1), [67ccea07...](https://stellar.expert/explorer/testnet/tx/67ccea07871a99d5665418eea7722f2cce0f33e62be61364a5600941476d53e0) |
+| An hour of ledger time later, guardian 1's `npm run guardian -- next` calls `pop_restart`: the contract emits `pop_silent` for guardian 2 and opens session 2 | [384bae04...](https://stellar.expert/explorer/testnet/tx/384bae04aeea37afe8f60de4858489f6f2582c23bbedb845916fa110daa843c5) |
+| Guardians 1 and 3 commit and respond in session 2; guardian 1's response puts the key in the registry, 44 s after the hour ran out | [1bc69da4...](https://stellar.expert/explorer/testnet/tx/1bc69da4e55e9013747ff649d0925cd2249802b2192ba5de6969b29aea420d24) |
+| Guardian 2 comes back: `npm run guardian -- next` tells it that the contract left it out of this proof, and that its share still counts for warrants | no transaction |
+
+The other deadline, `dkg_timeout` for a DKG stalled for a day
+(`DKG_STEP_WINDOW`, 86,400 s, also a constant), did not run on testnet: it
+would need a day of waiting or another build. It is covered by
+`contracts/warrant/src/test/review.rs` and
+`packages/guardian/test/dkg-timeout.test.ts`.
+
+## 8. Why the delivery proof is checked after publication
 
 Checking one encrypted-delivery proof on chain first asked for 412,693,039
 instructions, above the 400M per-transaction limit (Dec 15). Splitting each
@@ -143,7 +203,7 @@ before the notice date. Until someone challenges, the authority checks the
 proofs off chain when it receives them, and `npm run verify` rechecks every
 published one.
 
-## 7. Times measured on Dec 16, 2026
+## 9. Times measured on Dec 16, 2026
 
 On a Linux VM (Node 22.24, 8 cores), in a fresh clone, on the testnet with
 fresh accounts: `npm ci` 2 s (npm's cache was warm), `npm run typecheck` 14 s,

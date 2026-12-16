@@ -471,7 +471,8 @@ There is no proof for this variant (section 13).
 
 A session nobody finishes within an hour can be restarted by anyone (`pop_restart`); when one signer responded and the
 other did not, the silent signer is blamed (`pop_silent`), so a guardian that
-commits and never answers cannot hold every session. Shared vectors:
+commits and never answers cannot hold every session (run on testnet, see
+below). Shared vectors:
 `packages/core/test/vectors/pop-v1.json`, checked by both test suites.
 
 **On testnet** (`npm run demo:pop`, every hash in
@@ -482,9 +483,24 @@ the partial check, the aggregate check and the registry's `register_key`, took
 269.8M instructions, 67% of the limit (260.0M on the phase 3 build, in
 `testnet-pop-phase3.json`); `get_key(0)` returns `K`; and the
 registry's manager, trying `rotate_key` with a valid proof of a key of its own,
-was refused on chain. In that run the three guardians were driven by one
-script, each reading only its own share from its own folder; the guardian
-command has no `pop` step yet.
+was refused on chain; simulated first with authorization enforced, the call
+stops at the registry's `require_auth` for the bound Warrant contract, a host
+error rather than one of the registry's own error codes
+(`fixtures/simulation/rotate-key-enforced.json`). In that run one script
+drove the three guardians, each reading only its own share from its own
+folder.
+
+**In the guardian command.** In `Bound` mode, `npm run guardian` and
+`npm run guardian -- next` run these rounds by themselves once the key is
+confirmed: `pop_commit`, with the two nonces written to
+`pop-epoch<e>.json` before the commitment is sent and deleted once the proof
+exists; `pop_respond` when the signer set is fixed; and `pop_restart` after
+the hour. Three guardian processes ran it on testnet, the key reaching the
+registry 101 s after the start
+(`contracts/warrant/evidence/testnet-pop-guardians.json`), and a second run
+killed guardian 2 after its commitment: an hour later `pop_restart` blamed it
+and guardians 1 and 3 finished
+(`contracts/warrant/evidence/testnet-pop-silent.json`).
 
 ## 10. Storage lifetimes and the RPC window (implemented, run on testnet)
 

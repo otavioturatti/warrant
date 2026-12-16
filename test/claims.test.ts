@@ -15,7 +15,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -182,7 +182,7 @@ test("the README is organized for a first reader", () => {
   assert.doesNotMatch(flatBody, /\bphase [234] build\b/i, "README.md uses the internal phase names");
   if (/\bgate\b/i.test(flatBody)) assert.ok(terms.includes("Gate runs"), "README.md says gate without defining it");
   assert.doesNotMatch(flatBody, /the life \(TTL\)/);
-  assert.match(body, /<!-- NUMBERS/, "README.md must mark where the final measured numbers go");
+  for (const doc of PROSE) assert.doesNotMatch(read(doc), /<!--\s*(NUMBERS|DEPENDS)/, `${doc} still has a marker for the integration`);
   assert.ok(body.includes("(docs/EVIDENCE.md)"), "README.md must link the evidence history");
   const issuer = section("README.md", "For a regulated issuer");
   for (const s of ["mixed mode", "tipping off", "public_trail"]) assert.ok(issuer.toLowerCase().includes(s), `README.md, "For a regulated issuer", must cover ${s}`);
@@ -218,4 +218,43 @@ test("English, dates and references are consistent", () => {
   if (/assistant guide/.test(guardian)) problems.push("packages/guardian/README.md: 'assistant guide' is not explained");
   for (const doc of PROSE) if (/In construction/.test(read(doc))) problems.push(`${doc}: "In construction" (English: "Under construction")`);
   assert.deepEqual(problems, []);
+});
+
+test("the documents put the proof of possession in the guardian command and cite its testnet runs", () => {
+  const evidence = read("docs/EVIDENCE.md");
+  for (const f of readdirSync(join(ROOT, "contracts/warrant/evidence")).filter((x) => x.endsWith(".json"))) {
+    assert.ok(evidence.includes(f), `docs/EVIDENCE.md must cite contracts/warrant/evidence/${f}`);
+  }
+  for (const doc of PROSE) {
+    assert.doesNotMatch(flat(doc), /no `pop` step|not have a `pop` step|`pop` step in the guardian command/i, `${doc} says the guardian command has no proof-of-possession step`);
+  }
+  const protocol = section("docs/PROTOCOL.md", "9. Threshold proof of possession for the #983 registry (implemented, run on testnet)");
+  for (const f of ["testnet-pop-guardians.json", "testnet-pop-silent.json", "npm run guardian"]) assert.ok(protocol.includes(f), `PROTOCOL.md, section 9, must cite ${f}`);
+  const threat = flat("docs/THREAT_MODEL.md");
+  assert.doesNotMatch(threat, /\(`pop_silent`\)[^|]*\|[^|]*not run on testnet/, "THREAT_MODEL.md: the silent signer of the proof of possession was blamed on testnet");
+  assert.doesNotMatch(flat("docs/INTERNAL_REVIEW.md"), /`pop_silent` blame ran in tests only/);
+});
+
+test("the fees the README quotes are the ranges of docs/COSTS.md", () => {
+  const costs = read("docs/COSTS.md");
+  const limits = section("README.md", "Limits, stated plainly");
+  const quoted = [...limits.matchAll(/\b\d+\.\d+\b(?=[^.;]{0,30}XLM)/g)].map((m) => m[0]);
+  assert.ok(quoted.length >= 4, `README.md, Limits, quotes ${quoted.length} fees`);
+  for (const q of quoted) assert.ok(costs.includes(q), `README.md quotes ${q} XLM, which docs/COSTS.md does not give`);
+});
+
+test("the README states how many tests npm test and npm run test:repo declare", () => {
+  const scripts = (JSON.parse(read("package.json")) as { scripts: Record<string, string> }).scripts;
+  const declared = (script: string): number => {
+    let n = 0;
+    for (const arg of scripts[script]!.split(/\s+/).filter((a) => a.endsWith(".test.ts"))) {
+      const dir = dirname(arg);
+      const suffix = basename(arg).replace("*", "");
+      for (const f of readdirSync(join(ROOT, dir)).filter((x) => x.endsWith(suffix))) n += (read(join(dir, f)).match(/^\s*test\(/gm) ?? []).length;
+    }
+    return n;
+  };
+  const readme = flat("README.md");
+  assert.ok(readme.includes(`\`npm test\` runs ${declared("test")} tests`), `README.md must say that npm test runs ${declared("test")} tests`);
+  assert.ok(readme.includes(`\`npm run test:repo\` runs ${declared("test:repo")} repository checks`), `README.md must say that npm run test:repo runs ${declared("test:repo")} repository checks`);
 });

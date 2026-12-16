@@ -44,7 +44,9 @@ all ok. These counts are those of that run; later commits added checks, so
 `npm run verify` reports more facts today. Evidence in
 `contracts/warrant/evidence/testnet-pop.json` and `fixtures/demo`, costs in
 [COSTS.md](COSTS.md).
-<!-- NUMBERS:verify. Integration: the current fact count of npm run verify, if it is quoted here. -->
+Read again today with `npm run verify -- --snapshot fixtures/demo/snapshot.json`,
+the recorded `--full` run gives 29 facts (27 ok, the same 2 warnings, 0
+failed): the extra fact is the check that the instance runs a pinned build.
 
 ## Summary
 
@@ -338,7 +340,9 @@ that the trail can show refused requests too.
   possession and the delivery proofs rest on arguments in
   [PROTOCOL.md](PROTOCOL.md), tests, shared vectors and differential tests
   against arkworks, not on proofs.
-- `dkg_timeout` and the `pop_silent` blame ran in tests only, not on testnet.
+- `dkg_timeout` ran in tests only, not on testnet: its window is a day. The
+  `pop_silent` blame ran in tests for this review, and later the same day on
+  testnet (`contracts/warrant/evidence/testnet-pop-silent.json`).
 - The machines, key storage and operational security of the people who will
   run the guardians.
 - The OpenZeppelin v0.8.0 stack and the #983 registry patches beyond the calls

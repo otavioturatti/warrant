@@ -58,14 +58,17 @@ npm run demo -- --full    # the demo plus an extension approved by two guardians
 npm run report            # writes warrant-report.html, one file that opens offline
 npm run check-mainnet     # read-only: Remura's mainnet contracts, who controls their auditor key, the adoption plan
 npm run archive           # read-only: saves the token's events beyond the RPC's 7-day window (run it daily)
+npm run costs             # read-only: recomputes the recorded testnet fees and estimates the mainnet ones
 npm run demo:pop          # the quorum proves possession of its key to the registry of our #983 fix, about 6 minutes
 ```
 
 `npm run doctor -- --fix` extends what is about to expire, after printing
 what it will sign. Times measured on Linux and Windows 11 are in
-[docs/EVIDENCE.md](docs/EVIDENCE.md), section 7; macOS was not tried.
+[docs/EVIDENCE.md](docs/EVIDENCE.md), section 9; macOS was not tried.
 
-<!-- NUMBERS:tests. Integration: the test counts of npm test and npm run test:repo at the final commit, with the date. -->
+On Dec 16, 2026, `npm test` runs 288 tests and `npm run test:repo` runs 41
+repository checks, all passing on Linux; `cargo test --release` runs 70
+contract tests and ignores 3 (the cost runs in wasm and the vector writer).
 
 `npm run demo` tells the story in numbered steps, with a stellar.expert link
 for every transaction: the issuer adopts the quorum key with one role grant
@@ -135,7 +138,8 @@ share that matches is used and blames nobody.
 
 With the registry of our fix for OpenZeppelin #983 (`Bound` mode), the
 guardians also prove possession of the key with a two-round threshold Schnorr
-signature in the style of FROST, without assembling it. Details, with what is
+signature in the style of FROST, without assembling it; the same
+`npm run guardian` commands run it right after the key ceremony. Details, with what is
 proven and what is not: [docs/PROTOCOL.md](docs/PROTOCOL.md) and
 [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
@@ -192,22 +196,33 @@ The same build ran `npm run demo:pop` on the registry of our #983 fix
 | The registry's manager binds auditor id 0 to the Warrant contract | [d1b3f9c7...](https://stellar.expert/explorer/testnet/tx/d1b3f9c726c888ef5fb112278a5b73060db815dc16d52a391894eb474eca5d0c) |
 | Guardian 2 sends a wrong partial on purpose: refused and blamed | [8eb36d31...](https://stellar.expert/explorer/testnet/tx/8eb36d3151923154b5d635e1717f4c2a148161331ebc1edaddca31c9a873f82b) |
 | Guardians 1 and 3 finish; the registry accepts the threshold proof of possession (269.8M instructions) | [0d944cd0...](https://stellar.expert/explorer/testnet/tx/0d944cd0bc86db807e57397253af2e716ac6e288508cf540ee591ba521c599f4) |
-| The registry's manager tries `rotate_key` on id 0 with a proof for a key of its own: fails on chain | [f13099c0...](https://stellar.expert/explorer/testnet/tx/f13099c0a51324b7d28ae2eca0493d876cc12ca1232e2ebf9147be6de4d57b73) |
+| The registry's manager tries `rotate_key` on id 0 with a proof for a key of its own: fails on chain (simulated first, the registry asks for the bound contract's authorization, which the manager cannot give) | [f13099c0...](https://stellar.expert/explorer/testnet/tx/f13099c0a51324b7d28ae2eca0493d876cc12ca1232e2ebf9147be6de4d57b73) |
 
-In both runs the three guardians were three accounts on one machine: that
+The guardian command itself ran the proof of possession as three processes
+with separate state folders, on contract
+`CBFDC27WDCVCTC62QDWIEKT4CNKBZ7YF6VGW2LWWLS3GPYPQVWJXVACW`, and again with
+a guardian that goes silent:
+
+| What | Transaction |
+|---|---|
+| `npm run operator -- deploy --mode bound` binds auditor id 0 of the registry to the new contract | [42d1e8e1...](https://stellar.expert/explorer/testnet/tx/42d1e8e1e26b17500aa1c34459e9706f81cd7f7b948ac94c86b0abcc1f03129e) |
+| Guardians 1 and 3 commit and respond from `npm run guardian`; the key is in the registry 101 s after the start | [b56bc37b...](https://stellar.expert/explorer/testnet/tx/b56bc37b68a5d77704773c96db07a7744b58f2847eefed8804c379488241808e) |
+| Guardian 2 is killed after its commitment; an hour later `pop_restart` blames it (`pop_silent`) and guardians 1 and 3 finish | [384bae04...](https://stellar.expert/explorer/testnet/tx/384bae04aeea37afe8f60de4858489f6f2582c23bbedb845916fa110daa843c5), [1bc69da4...](https://stellar.expert/explorer/testnet/tx/1bc69da4e55e9013747ff649d0925cd2249802b2192ba5de6969b29aea420d24) |
+
+In every run the three guardians were three accounts on one machine: that
 shows the protocol, not separate operators ([Guardians](#guardians)). Earlier
 runs, including `OutOfScope` and `BadProof`, are in [docs/EVIDENCE.md](docs/EVIDENCE.md).
+On the recorded `--full` run, `npm run verify` counts 29 facts: 27 ok, the 2
+expected warnings (guardian 2 suspended, its `WrongPoint` violation), 0
+failed. The demo, its offline replay and `npm run report` count the same; the
+recorded log says 28, from before the demo checked for a pinned build.
 
-<!-- NUMBERS:verify. Integration: what npm run verify reports on the recorded instance (facts ok, info, failed) at the final commit. -->
-
-**Under construction:** a `pop` step in the guardian command. Today the
-threshold proof of possession runs only in `npm run demo:pop`, where one
-script drives the three guardians. **Still missing:** the reference instance
-run by three guardians who are different people, each on their own computer
-(until it exists, [reference/testnet.json](reference/testnet.json) has no
-contract and `npm run verify -- --reference` says so), and the video. **Not in
-this version:** sunset dates; the drand time lock that would have opened a
-trail for anyone at a sunset date was cut, and new instances refuse a sunset.
+**Under construction:** the reference instance run by three guardians who are
+different people, each on their own computer (until it exists,
+[reference/testnet.json](reference/testnet.json) has no contract and
+`npm run verify -- --reference` says so), and the video. **Not in this
+version:** sunset dates; the drand time lock that would have opened a trail
+for anyone at a sunset date was cut, and new instances refuse a sunset.
 
 ## Claims and how to check each one
 
@@ -221,7 +236,8 @@ trail for anyone at a sunset date was cut, and new instances refuse a sunset.
 | Deviations in a delivery become on-chain violations | `WrongPoint` above; `OutOfScope` and `BadProof` in [docs/EVIDENCE.md](docs/EVIDENCE.md); `npm run demo -- --rogue label`; contract tests | Works |
 | A silent trail shows on chain as `LATE`; notice moves only by a new order two guardians approve | Transactions above; `npm run demo -- --full` | Works |
 | Institutional accounts keep a standing compliance key while retail accounts sit behind warrants, in one token | `npm run demo` (Carol under the compliance desk); `testnet-mixed` test | Works |
-| The quorum passes the proof of possession of our #983 fix without assembling the key | `npm run demo:pop`; `src/test/pop.rs`, `packages/core/test/pop.test.ts`, vectors `pop-v1.json` | Works (no `pop` step in the guardian command yet) |
+| The quorum passes the proof of possession of our #983 fix without assembling the key | `npm run demo:pop`; three `npm run guardian` processes on testnet ([docs/EVIDENCE.md](docs/EVIDENCE.md)); `src/test/pop.rs`, `packages/core/test/pop.test.ts`, `packages/guardian/test/pop.test.ts`, vectors `pop-v1.json` | Works |
+| A signer that goes silent in the proof of possession is blamed, and the other two finish | `pop_restart` on testnet ([docs/EVIDENCE.md](docs/EVIDENCE.md)); `src/test/review.rs`, `packages/guardian/test/pop.test.ts` | Works |
 | A bad or silent DKG dealer is disqualified; the other two make the key | `src/test/dkg.rs`, `src/test/review.rs`, `complaint.test.ts`, `dkg-timeout.test.ts` | Works in tests; on testnet only the complaint |
 | The contract's Grumpkin arithmetic agrees with a reference library | `cargo test --release` in `contracts/warrant-diff` (against `ark-grumpkin`) | Works |
 | Nobody ever held the whole key | **Not provable from outside.** The protocol never needs it, but nothing public can show that it was never assembled | Stated, not proven |
@@ -245,7 +261,7 @@ can move under a new order that two guardians approve, up to a cap fixed at
 deployment; after it, the published trail shows that a transfer was opened.
 A regime that forbids ever telling the customer needs an instance without a
 public trail (`public_trail: false`), deployed with
-`npm run operator -- deploy ... --profile br_judicial`<!-- DEPENDS: the --profile option of branch f5-code; the integration confirms the name -->.
+`npm run operator -- deploy ... --profile br_judicial`.
 The contract then refuses scope reveals, published deliveries, challenges and
 `LATE` flags, so a guardian's deviation is seen only by the guardians and the
 authority, off chain. More in [docs/ADOPTION.md](docs/ADOPTION.md) (not legal
@@ -314,7 +330,8 @@ npm ci
 npm run guardian
 ```
 
-`npm run guardian` with no arguments shows what is pending and does your part.
+`npm run guardian` with no arguments shows what is pending and does your part
+(on an instance for the #983 registry, that includes the proof of possession).
 The same steps, one at a time:
 
 ```
@@ -398,8 +415,12 @@ none does threshold opening; others may exist that we cannot see.
     `npm run archive` daily, and a missed day older than a week is a gap.
 11. **Publication depends on one honest guardian or the authority**; there is
     no time lock, and `LATE` makes silence visible.
-12. **Fees are mostly rent** ([docs/COSTS.md](docs/COSTS.md)).
-    <!-- NUMBERS:costs. Integration: the fee of an honest one-transfer warrant and the 30-day rent of the build, from docs/COSTS.md. -->
+12. **Fees are mostly rent** ([docs/COSTS.md](docs/COSTS.md)), and rent rates
+    move with the state of each network. An honest warrant of one transfer
+    cost 4.12 to 4.64 XLM on the testnet, an estimated 1.85 to 1.95 XLM on
+    the mainnet; keeping the wasm alive 30 more days, shared by every
+    instance of the build, 89.03 to 100.13 XLM on the testnet and about
+    21.5 XLM on the mainnet.
 13. **No external review.** The internal adversarial review, which is not an
     audit, is in [docs/INTERNAL_REVIEW.md](docs/INTERNAL_REVIEW.md);
     [test-vectors/INSECURE](test-vectors/INSECURE/README.md) publishes test
@@ -414,7 +435,7 @@ packages/core/             DKG, proofs, threshold combination, encrypted deliver
 packages/chain/            client of the Warrant contract, transactions, host allowlist, in-memory contract
 packages/guardian/         npm run guardian, the command each guardian runs on their own computer
 packages/cli/              npm run authority and npm run operator
-packages/tools/            npm run demo, verify, doctor, check-mainnet, report and archive
+packages/tools/            npm run demo, verify, doctor, check-mainnet, report, archive and costs
 examples/gate/, gate/      the gate runs of Dec 15, with their logs and deployment records
 examples/pop/              npm run demo:pop
 upstream/openzeppelin-983/ our patches for OpenZeppelin issue #983; wasm/oz-983/ the registry built from them
