@@ -8,18 +8,25 @@
  * The archive is not trusted blindly. For each archived transfer:
  *   - the envelope must hash to the transaction hash the scope names (the
  *     signed transaction, so its arguments, are exactly what was sent);
+ *   - it must call the token, and its source account must be the sender of
+ *     the transfer and must have signed it (the hash does not cover the
+ *     signatures: a copy with another fee has a new hash that never entered a
+ *     ledger, and only the sender can sign it);
  *   - the R_e of the event must be the r_e_point of the signed payload, and
  *     C_transfer is read from the signed payload itself.
  * The review and `npm run verify` read the RPC first and the archive only for
- * what the RPC no longer has.
+ * what the RPC no longer has; the guardian also refuses an archived
+ * transaction inside the RPC window that the RPC does not know. What this
+ * cannot catch: a sender who signs a second copy of its own transfer that it
+ * never submits (docs/THREAT_MODEL.md).
  */
 
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { TransactionBuilder, xdr, type rpc } from "@stellar/stellar-sdk";
-import { TESTNET, cTransferOf, transferPayloadOf, type FoundTransfer, type TransferLookup } from "@warrant/chain";
+import { Address, Keypair, StrKey, Transaction, TransactionBuilder, xdr, type rpc } from "@stellar/stellar-sdk";
+import { TESTNET, cTransferOf, rpcServer, transferPayloadOf, type FoundTransfer, type TransferLookup } from "@warrant/chain";
 import { toHex } from "@warrant/core";
 import { naturalEventId, pointToBytes, resolveEventRef, type ChainClient } from "@warrant/confidential-token-sdk";
 
@@ -133,8 +140,17 @@ export class ArchiveTransferLookup implements TransferLookup {
     const b64 = this.file.envelopes[hex];
     if (events.length === 0 || !b64) return [];
     const tx = TransactionBuilder.fromXDR(b64, this.file.networkPassphrase);
-    if (tx.hash().toString("hex") !== hex) throw new Error(`archive: the envelope of transaction ${hex.slice(0, 12)}... does not hash to it (the archive was changed)`);
+    const short = `${hex.slice(0, 12)}...`;
+    if (tx.hash().toString("hex") !== hex) throw new Error(`archive: the envelope of transaction ${short} does not hash to it (the archive was changed)`);
+    if (!(tx instanceof Transaction)) throw new Error(`archive: transaction ${short} is not a plain signed transaction (the archive was changed)`);
     const envelope = xdr.TransactionEnvelope.fromXDR(b64, "base64");
+    const invoked = Address.fromScAddress(envelope.v1().tx().operations()[0]!.body().invokeHostFunctionOp().hostFunction().invokeContract().contractAddress()).toString();
+    if (invoked !== this.file.token) throw new Error(`archive: transaction ${short} calls another contract (${invoked}), not the token (the archive was changed)`);
+    // The hash does not cover the signatures: a copy of a transfer with another fee or sequence has a new hash that never
+    // entered a ledger. Only the sender can sign such a copy, so the source account must be the sender and must have signed.
+    const sender = tx.source;
+    const kp = StrKey.isValidEd25519PublicKey(sender) ? Keypair.fromPublicKey(sender) : null;
+    const signed = kp !== null && tx.signatures.some((s) => s.hint().equals(kp.signatureHint()) && kp.verify(tx.hash(), s.signature()));
     const signedRe = transferPayloadOf(envelope)["r_e_point"];
     const out: FoundTransfer[] = [];
     for (const e of events) {
@@ -145,8 +161,9 @@ export class ArchiveTransferLookup implements TransferLookup {
       const eventIndex = Number(order ?? "0");
       const ev = await resolveEventRef(fake, { ledger: e.ledger, id: naturalEventId({ ledger: e.ledger, txHash: hex, opIndex, eventIndex }), txHash: hex });
       if (ev?.type !== "transfer") continue;
+      if (!signed || ev.from !== sender) throw new Error(`archive: transaction ${short} is not signed by the sender of its transfer (the archive was changed)`);
       if (!signedRe || toHex(signedRe) !== toHex(pointToBytes(ev.rE))) throw new Error(`archive: the R_e of event ${e.id} is not the r_e_point the sender signed (the archive was changed)`);
-      out.push({ event: { txHash: new Uint8Array(txHash), eventIndex }, ledger: e.ledger, transfer: ev, cTransfer: cTransferOf(envelope) });
+      out.push({ event: { txHash: new Uint8Array(txHash), eventIndex }, ledger: e.ledger, transfer: ev, cTransfer: cTransferOf(envelope), source: "archive" });
     }
     return out;
   }
@@ -156,21 +173,43 @@ export class ArchiveTransferLookup implements TransferLookup {
   }
 }
 
-/** The RPC first; the archive for what the RPC no longer has (older than its window). */
+/**
+ * The RPC first; the archive for what the RPC no longer has (older than its
+ * window). With `oldestLedger` (the RPC's first ledger), an archived
+ * transaction inside the RPC window that the RPC does not know is refused:
+ * it never entered a ledger.
+ */
 export class FallbackTransferLookup implements TransferLookup {
   constructor(
     readonly primary: TransferLookup,
     readonly archive: TransferLookup,
+    readonly oldestLedger: (() => Promise<number>) | null = null,
   ) {}
+
+  private async older(found: FoundTransfer[]): Promise<FoundTransfer[]> {
+    if (found.length === 0 || !this.oldestLedger) return found;
+    const oldest = await this.oldestLedger();
+    const bad = found.find((t) => t.ledger >= oldest);
+    if (bad) throw new Error(`archive: transaction ${toHex(bad.event.txHash).slice(0, 12)}... is at ledger ${bad.ledger}, inside the RPC window (from ledger ${oldest}), but the RPC does not know it: it never entered a ledger (the archive was changed)`);
+    return found;
+  }
 
   async transfersOf(txHash: Uint8Array): Promise<FoundTransfer[]> {
     const p = await this.primary.transfersOf(txHash);
-    return p.length > 0 ? p : this.archive.transfersOf(txHash);
+    return p.length > 0 ? p : this.older(await this.archive.transfersOf(txHash));
   }
 
   async transferAt(ref: { txHash: Uint8Array; eventIndex: number }): Promise<FoundTransfer | null> {
-    return (await this.primary.transferAt(ref)) ?? this.archive.transferAt(ref);
+    const p = await this.primary.transferAt(ref);
+    if (p) return p;
+    const a = await this.archive.transferAt(ref);
+    return a ? ((await this.older([a]))[0] ?? null) : null;
   }
+}
+
+/** The RPC's first ledger (its window), for FallbackTransferLookup. */
+export async function rpcOldestLedger(): Promise<number> {
+  return (await rpcServer().getHealth()).oldestLedger;
 }
 
 /**

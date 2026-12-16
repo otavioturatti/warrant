@@ -294,6 +294,8 @@ export interface FoundTransfer {
   transfer: TransferEvent;
   /** C_transfer from the transaction's arguments (the commitment the verifier accepted). */
   cTransfer: Point;
+  /** Where it was read: the RPC (default), or the event archive for a transfer older than the RPC window. */
+  source?: "rpc" | "archive";
 }
 
 /** Looks up transfer events of the instance's token on chain. */

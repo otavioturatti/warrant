@@ -31,7 +31,7 @@ import {
   type Review,
 } from "./guardian.js";
 import { warrantHome } from "./home.js";
-import { FallbackTransferLookup, archiveFor, type ArchiveTransferLookup } from "./archive.js";
+import { FallbackTransferLookup, archiveFor, rpcOldestLedger, type ArchiveTransferLookup } from "./archive.js";
 import { initIdentity, loadIdentity, cardOf, type Identity } from "./identity.js";
 import { contactFor, operatorContact, pickLang } from "./lang.js";
 import { errorText, onceEach, render, when, type GuardianEvent, type Lang } from "./messages.js";
@@ -136,7 +136,7 @@ async function connect(lang: Lang): Promise<Session | null> {
   try {
     const archive = archiveFor(instance.token, process.env, REPO_ROOT);
     const rpcTransfers = new RpcTransferLookup(instance.token);
-    const ctx = await guardianContext({ home, identity, instance, chain, transfers: archive ? new FallbackTransferLookup(rpcTransfers, archive) : rpcTransfers });
+    const ctx = await guardianContext({ home, identity, instance, chain, transfers: archive ? new FallbackTransferLookup(rpcTransfers, archive, rpcOldestLedger) : rpcTransfers });
     return { home, identity, instance, ctx, archive };
   } catch (err) {
     if (err instanceof NotAGuardianError) {

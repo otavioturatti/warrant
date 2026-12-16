@@ -22,7 +22,7 @@ import {
 } from "@warrant/chain";
 import { pointHex, toHex, transferEventToJson } from "@warrant/core";
 
-import { FallbackTransferLookup, type ArchiveTransferLookup } from "../../guardian/src/archive.js";
+import { FallbackTransferLookup, rpcOldestLedger, type ArchiveTransferLookup } from "../../guardian/src/archive.js";
 import type { InstanceInfo, InstanceReader } from "./collect.js";
 import { eventRefJson, hex, type EventJson, type ExtensionJson, type TransferJson, type TxJson } from "./snapshot.js";
 
@@ -82,9 +82,9 @@ export function cursorLedger(cursor: string): number {
   return toid ? Number(BigInt(toid) >> 32n) : Number.MAX_SAFE_INTEGER;
 }
 
-/** The RPC lookup of `token`, falling back to the event archive when it is the archive of that token. */
-export function lookupWithArchive(rpcLookup: TransferLookup, archive: ArchiveTransferLookup | null, token: string): TransferLookup {
-  return archive && archive.file.token === token ? new FallbackTransferLookup(rpcLookup, archive) : rpcLookup;
+/** The RPC lookup of `token`, falling back to the event archive (for ledgers older than the RPC window) when it is the archive of that token. */
+export function lookupWithArchive(rpcLookup: TransferLookup, archive: ArchiveTransferLookup | null, token: string, oldestLedger: (() => Promise<number>) | null = rpcOldestLedger): TransferLookup {
+  return archive && archive.file.token === token ? new FallbackTransferLookup(rpcLookup, archive, oldestLedger) : rpcLookup;
 }
 
 export class LiveReader implements InstanceReader {
