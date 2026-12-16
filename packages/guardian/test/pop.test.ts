@@ -12,10 +12,11 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
 
-import { ContractError, POP_SESSION_TIMEOUT, parseInstance, type DeployedInstance } from "@warrant/chain";
-import { bytesToBigInt, pointFromBytes, popNonces, scalarHex, toHex, verifyKeyPossession } from "@warrant/core";
+import { ContractError, POP_SESSION_TIMEOUT, parseInstance, popBindings, warrantPins, type DeployedInstance } from "@warrant/chain";
+import { bytesToBigInt, pointFromBytes, popNonces, scalarHex, toHex, verifyKeyPossession, type PopBinding } from "@warrant/core";
 
 import { MemoryTransfers, MemoryWarrant } from "../../chain/testing/memory.js";
 import { dkgStep, guardianContext, popStep, runNext, runPending, statusReport, type GuardianContext } from "../src/guardian.js";
@@ -28,7 +29,9 @@ after(() => {
 });
 const posix = process.platform !== "win32";
 
-async function setup(o: { registryAccepts?: boolean } = {}) {
+const REPO = fileURLToPath(new URL("../../..", import.meta.url));
+
+async function setup(o: { registryAccepts?: boolean; popBinding?: PopBinding; wasm?: string } = {}) {
   const root = mkdtempSync(join(tmpdir(), "warrant-pop-"));
   made.push(root);
   const homes = [1, 2, 3].map((i) => join(root, `g${i}`));
@@ -37,9 +40,12 @@ async function setup(o: { registryAccepts?: boolean } = {}) {
     ids.map((r) => ({ address: r.identity.address, x25519: r.identity.box.publicKey })),
     undefined,
     0,
-    { mode: "Bound" },
+    { mode: "Bound", ...(o.popBinding ? { popBinding: o.popBinding } : {}) },
   );
   if (o.registryAccepts === false) chain.registryAccepts = false;
+  if (o.wasm) chain.wasm = o.wasm;
+  /** What npm run guardian passes: the pinned builds and the binding factors of each (deployments/warrant-wasm.json). */
+  const pins = o.wasm ? { pinnedWasm: warrantPins(REPO).map((p) => p.sha256), popBindings: popBindings(warrantPins(REPO)) } : {};
   const instance = parseInstance(
     {
       network: "testnet",
@@ -55,7 +61,7 @@ async function setup(o: { registryAccepts?: boolean } = {}) {
   ) as DeployedInstance;
   const transfers = new MemoryTransfers();
   /** A fresh context from guardian i's own home folder: what a new process of npm run guardian builds. */
-  const proc = async (i: number): Promise<GuardianContext> => guardianContext({ home: homes[i - 1]!, identity: loadIdentity(homes[i - 1]!)!, instance, chain, transfers });
+  const proc = async (i: number): Promise<GuardianContext> => guardianContext({ home: homes[i - 1]!, identity: loadIdentity(homes[i - 1]!)!, instance, chain, transfers, ...pins });
   const events: { who: number; e: GuardianEvent }[] = [];
   /** One run of `npm run guardian -- next` (no waiting) for guardian i, in a new process. */
   const next = async (i: number) => runNext(await proc(i), { waitSeconds: 0, emit: (e) => events.push({ who: i, e }), sleep: async () => {} });
@@ -266,4 +272,43 @@ test("in V080 mode nothing of the proof runs (the registry takes K at the third 
   assert.ok((await chain.groupKey())!.inRegistry);
   assert.equal(chain.txs.filter((t) => t.method.startsWith("pop_")).length, 0);
   await assert.rejects(chain.popState(1).then(() => chain.popCommit(ids[0]!.identity.keypair, 1, new Uint8Array(64), new Uint8Array(64))), (e: unknown) => e instanceof ContractError && e.errorName === "WrongMode");
+});
+
+test("the pins name the binding factors of every build with the proof of possession: 128 bits up to warrant-phase4, RFC 9591 since", () => {
+  const pins = warrantPins(REPO);
+  const byName = new Map(pins.map((p) => [p.name, p.popBinding]));
+  assert.equal(byName.get("warrant-phase3"), "v1");
+  assert.equal(byName.get("warrant-phase4"), "v1");
+  assert.equal(pins.at(-1)!.popBinding, "rfc9591", "the current build");
+  const map = popBindings(pins);
+  assert.equal(map[pins.find((p) => p.name === "warrant-phase4")!.sha256], "v1");
+  assert.equal(map[pins.at(-1)!.sha256], "rfc9591");
+  assert.equal(map[pins.find((p) => p.name === "warrant-phase2")!.sha256], undefined, "no proof of possession before phase 3");
+});
+
+for (const name of ["warrant-phase4", "the current build"])
+  test(`an instance of ${name}: the guardian reads the binding factors from the instance's wasm hash, and three processes take the key to the registry`, async () => {
+    const pins = warrantPins(REPO);
+    const pin = name === "the current build" ? pins.at(-1)! : pins.find((p) => p.name === name)!;
+    const { chain, next, proc } = await setup({ popBinding: pin.popBinding!, wasm: pin.sha256 });
+    assert.equal((await proc(1)).popBinding, pin.popBinding);
+    for (let r = 0; r < 8; r += 1) for (const i of [1, 2, 3]) await next(i);
+    const gk = (await chain.groupKey())!;
+    assert.ok(gk.inRegistry, "the key reached the registry");
+    assert.deepEqual(
+      chain.txs.filter((t) => t.method.startsWith("pop_")).map((t) => t.method),
+      ["pop_commit", "pop_commit", "pop_respond", "pop_respond"],
+      "no partial refused",
+    );
+  });
+
+test("a guardian that used the other build's binding factors would be refused and blamed: the variant matters", async () => {
+  const pins = warrantPins(REPO);
+  const phase4 = pins.find((p) => p.name === "warrant-phase4")!;
+  // The contract plays warrant-phase4 (128-bit factors), but reports the current build's hash: the guardians pick RFC 9591.
+  const { chain, next } = await setup({ popBinding: "v1", wasm: pins.at(-1)!.sha256 });
+  assert.notEqual(phase4.sha256, pins.at(-1)!.sha256);
+  for (let r = 0; r < 4; r += 1) for (const i of [1, 2, 3]) await next(i).catch(() => {});
+  const ps = (await chain.popState((await chain.groupKey())!.epoch))!;
+  assert.ok(ps.blamed.length > 0, "the contract refused a partial made with the wrong binding factors");
 });

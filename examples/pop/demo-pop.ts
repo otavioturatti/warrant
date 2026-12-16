@@ -57,6 +57,8 @@ import {
   structVal,
   submitOp,
   u32Val,
+  popBindings,
+  warrantPins,
   type DeployedInstance,
   type InstanceFile,
   type TxResult,
@@ -226,7 +228,8 @@ async function run(tmp: string): Promise<void> {
   const instance = parseInstance(file, "demo:pop") as DeployedInstance;
   const transfers = new MemoryTransfers();
   const ctxs: GuardianContext[] = [];
-  for (const [i, r] of ids.entries()) ctxs.push(await guardianContext({ home: homes[i]!, identity: r.identity, instance, chain, transfers }));
+  const pins = warrantPins(REPO_ROOT);
+  for (const [i, r] of ids.entries()) ctxs.push(await guardianContext({ home: homes[i]!, identity: r.identity, instance, chain, transfers, pinnedWasm: pins.map((p) => p.sha256), popBindings: popBindings(pins) }));
   for (let round = 0; round < 20; round += 1) {
     const outs = [];
     for (const c of ctxs) {
@@ -245,6 +248,8 @@ async function run(tmp: string): Promise<void> {
   // ------------------------------------------------------------ 4. threshold proof of possession
   say("\n4. Threshold proof of possession (two rounds on the contract; nobody forms k)");
   const epoch = gk.epoch;
+  const binding = ctxs[0]!.popBinding;
+  say(`  binding factors of this build (${warrantSha.slice(0, 8)}): ${binding === "rfc9591" ? "RFC 9591, section 4.4 (full size)" : "128 bits (v1)"}`);
   const popCtx = (session: number): PopSessionContext => ({
     instance: instanceCtx(networkId(TESTNET.passphrase), contract),
     epoch,
@@ -252,6 +257,7 @@ async function run(tmp: string): Promise<void> {
     registry: registry.contractId,
     auditorId: AUDITOR_ID,
     key: K,
+    binding,
   });
   /** Each guardian's own state: its share comes from its own home folder only. */
   const guardian = (i: number) => {
@@ -393,6 +399,7 @@ async function run(tmp: string): Promise<void> {
     guardians: ids.map((r, i) => ({ index: i + 1, address: r.identity.address })),
     groupKey: toHex(gk.key),
     pop: {
+      bindingFactors: binding,
       session1: { signers: st1.signers, r: toHex(st1.r!), c: toHex(st1.c!), blamed: st2.blamed, wrongPartialFrom: 2 },
       final: { session: 2, signers: [1, 3], c: toHex(proof.c), s: toHex(proof.s), r: toHex(proof.r) },
       registryKeyEqualsK: true,

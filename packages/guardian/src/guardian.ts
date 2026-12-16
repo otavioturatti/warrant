@@ -89,6 +89,7 @@ import {
   type DkgParams,
   type EventRef,
   type PopCommitment,
+  type PopBinding,
   type PopSessionContext,
   type PublicDealing,
   type ScopeItem,
@@ -144,6 +145,8 @@ export interface GuardianContext {
   /** The registry and auditor id from the contract's own config: the proof of possession binds them. */
   registry: string;
   auditorId: number;
+  /** The binding factors of the instance's build, read from its wasm hash (RFC 9591 unless the pins say otherwise). */
+  popBinding: PopBinding;
 }
 
 export interface ContextInput {
@@ -154,6 +157,8 @@ export interface ContextInput {
   transfers: TransferLookup;
   /** SHA-256 of the Warrant builds this repository pins (deployments/warrant-wasm.json): the instance must run one of them. */
   pinnedWasm?: readonly string[];
+  /** wasm SHA-256 to the binding factors of that build (popBindings of deployments/warrant-wasm.json). */
+  popBindings?: Readonly<Record<string, PopBinding>>;
 }
 
 /** Finds this guardian in the instance and cross-checks the instance file against the chain (and, with `pinnedWasm`, the contract's code against the pins). */
@@ -168,8 +173,8 @@ export async function guardianContext(i: ContextInput): Promise<GuardianContext>
     }
   });
   if (!same(me.x25519, i.identity.box.publicKey)) throw new Error("the x25519 key on chain for your address is not the one in your ~/.warrant identity");
+  const wasm = i.pinnedWasm || i.popBindings ? await i.chain.wasmHash() : null;
   if (i.pinnedWasm) {
-    const wasm = await i.chain.wasmHash();
     if (wasm === null || !i.pinnedWasm.includes(wasm)) {
       throw new Error(`the contract ${i.chain.contractId} runs wasm ${wasm ?? "(unknown)"}, which is not a pinned build of deployments/warrant-wasm.json: run git pull; if it is still not pinned, do not act on this instance and tell the operator`);
     }
@@ -184,6 +189,7 @@ export async function guardianContext(i: ContextInput): Promise<GuardianContext>
     mode: cfg.mode,
     registry: cfg.registry,
     auditorId: cfg.auditorId,
+    popBinding: (wasm !== null && i.popBindings?.[wasm]) || "rfc9591",
   };
 }
 
@@ -433,6 +439,7 @@ const popCtx = (ctx: GuardianContext, epoch: number, session: number, key: Uint8
   registry: ctx.registry,
   auditorId: ctx.auditorId,
   key: pointFromBytes(key),
+  binding: ctx.popBinding,
 });
 
 const popSet = (ps: PopState): [PopCommitment, PopCommitment] => signerSet(ps.commitments.map((c) => ({ guardian: c.guardian, D: pointFromBytes(c.d), E: pointFromBytes(c.e) })));

@@ -49,6 +49,7 @@ import {
   verifyKeyPossession,
   verifyPopPartial,
   type PopCommitment,
+  type PopBinding,
   type PopSessionContext,
 } from "@warrant/core";
 import { DOMAIN, commit, frMod, poseidonWithDomain, spongeSqueeze2, spongeSqueeze3, type TransferEvent } from "@warrant/confidential-token-sdk";
@@ -143,6 +144,8 @@ export class MemoryWarrant implements WarrantApi {
   private readonly warrants: WarrantRec[] = [];
   private readonly instance: Uint8Array;
   readonly mode: RegistryMode;
+  /** The binding factors of the build this instance plays (RFC 9591 by default; "v1" for warrant-phase3 and warrant-phase4). */
+  readonly popBinding: PopBinding;
   /** The registry's contract id (a strkey: the proof of possession binds it). */
   readonly registryId: string;
   /** Bound mode: false plays a registry that has not bound this contract yet (register_key fails, the key stays pending). */
@@ -157,13 +160,14 @@ export class MemoryWarrant implements WarrantApi {
     cards: { address: string; x25519: Uint8Array }[],
     readonly profile: Profile = FAST_PROFILE,
     auditorId = 0,
-    opts: { mode?: RegistryMode } = {},
+    opts: { mode?: RegistryMode; popBinding?: PopBinding } = {},
   ) {
     if (cards.length !== 3) throw new Error("3 cards");
     if (cards.some((c) => lowOrderX25519(c.x25519))) fail(13, "__constructor");
     this.contractId = StrKey.encodeContract(randomBytes(32));
     this.registryId = StrKey.encodeContract(randomBytes(32));
     this.mode = opts.mode ?? "V080";
+    this.popBinding = opts.popBinding ?? "rfc9591";
     this.auditorId = auditorId;
     this.g = cards.map((c, i) => ({ index: i + 1, address: c.address, x25519: c.x25519, suspended: false, suspendedIn: null }));
     this.instance = instanceCtx(networkId(TESTNET.passphrase), this.contractId);
@@ -381,7 +385,7 @@ export class MemoryWarrant implements WarrantApi {
   }
 
   private popCtx(epoch: number, session: number): PopSessionContext {
-    return { instance: this.instance, epoch, session, registry: this.registryId, auditorId: this.auditorId, key: pointFromBytes(this.gk!.key) };
+    return { instance: this.instance, epoch, session, registry: this.registryId, auditorId: this.auditorId, key: pointFromBytes(this.gk!.key), binding: this.popBinding };
   }
 
   private popSet(ps: PopState): [PopCommitment, PopCommitment] {
