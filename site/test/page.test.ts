@@ -1,0 +1,140 @@
+/**
+ * The page as a judge opens it: from disk, with no network, the archive
+ * alone fills it, and every proof npm run verify checks is checked again by
+ * the page's own code. The files it loads are only the two next to it, the
+ * bundle is built from the sources in the repository, and the archive holds
+ * the reference file and the pins as they are now.
+ */
+
+import assert from "node:assert/strict";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { bundle } from "../src/build.js";
+import { boot } from "../src/main.js";
+import { APP_PATH, ARCHIVE_PATH, PAGE_PATH, REPO_ROOT, SITE_DIR } from "../src/paths.js";
+import { TESTNET_RPC } from "../src/rpc.js";
+import { RUNS } from "../src/runs.js";
+import { loadArchive, loadPins, loadReferenceFile } from "../src/snapshot-cli.js";
+
+import { FakeDocument, FakeElement } from "./fake-dom.js";
+
+const archive = loadArchive()!;
+const html = readFileSync(PAGE_PATH, "utf8");
+const MOUNTS = ["summary", "reference-body", "sources", "docket-body", "cases"];
+
+function pageDocument(): FakeDocument {
+  const doc = new FakeDocument();
+  for (const id of MOUNTS) {
+    assert.match(html, new RegExp(`id="${id}"`), `site/index.html has no #${id}`);
+    const el = doc.createElement("div");
+    el.setAttribute("id", id);
+    doc.body.appendChild(el);
+  }
+  return doc;
+}
+
+const sync = (f: () => void) => f();
+const instant = async () => {};
+
+test("opened from disk with no network, the archive alone fills the page and the proofs are rechecked by the page's code", async () => {
+  const doc = pageDocument();
+  const asked: string[] = [];
+  const noNetwork = (async (url: string | URL | Request) => {
+    asked.push(String(url));
+    throw new TypeError("Failed to fetch");
+  }) as typeof fetch;
+  const page = boot({ document: doc as unknown as Document, archive: archive, href: "file:///C:/warrant/site/index.html", fetch: noNetwork, offline: false, defer: sync, sleep: instant });
+  await page.done;
+  assert.equal(page.live.state, "failed");
+  assert.ok(asked.length > 0 && asked.every((u) => u === TESTNET_RPC), asked.join(", "));
+
+  const text = doc.body.textContent;
+  assert.match(text, /could not be read/);
+  assert.match(text, /Archive: read from the testnet on/);
+  assert.match(text, /Not yet in service/);
+  const docket = doc.getElementById("docket-body")!;
+  assert.equal(docket.byClass("docket-row").length, 12);
+  const cases = doc.getElementById("cases")!.childNodes as FakeElement[];
+  assert.equal(cases.length, RUNS.length);
+  for (const c of cases) assert.match(c.textContent, /Demonstration\. Three guardian accounts on one computer/);
+
+  const counts = Object.fromEntries(page.entries.filter((e) => e.recheck).map((e) => [e.contract.slice(0, 8), [e.recheck!.ok, e.recheck!.warn, e.recheck!.fail]]));
+  assert.deepEqual(counts, { CBIVJ4Q4: [27, 2, 0], CAX2FGFY: [24, 0, 0], CBFDC27W: [11, 0, 0], CAUKTL2V: [11, 0, 0] });
+  assert.match(text, /Rechecked here/);
+  for (const a of doc.body.all().filter((e) => e.tagName === "a")) {
+    const href = a.getAttribute("href")!;
+    assert.match(href, /^(#|https:\/\/stellar\.expert\/explorer\/testnet\/|https:\/\/github\.com\/otavioturatti\/warrant\/)/, href);
+  }
+});
+
+test("with ?offline, or no fetch at all, the page asks the network for nothing", async () => {
+  for (const offline of [true, false]) {
+    let asked = 0;
+    const doc = pageDocument();
+    const page = boot({ document: doc as unknown as Document, archive, href: "file:///x/site/index.html", fetch: offline ? ((async () => (asked++, new Response())) as unknown as typeof fetch) : undefined, offline, defer: sync });
+    await page.done;
+    assert.equal(asked, 0);
+    assert.equal(page.live.state, "off");
+    assert.equal(doc.getElementById("docket-body")!.byClass("docket-row").length, 12);
+  }
+});
+
+test("without the archive the page says so instead of breaking", async () => {
+  const doc = pageDocument();
+  const page = boot({ document: doc as unknown as Document, archive: undefined, href: "file:///x/site/index.html", fetch: undefined, offline: true, defer: sync });
+  await page.done;
+  assert.match(doc.body.textContent, /Archive: not found next to this page/);
+  assert.match(doc.body.textContent, /No warrant has been opened/);
+});
+
+test("the page loads only the archive and the bundle next to it: no CDN, no web font, no remote style", () => {
+  const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(scripts, ["data/archive.js", "app.js"]);
+  assert.doesNotMatch(html, /<link\b[^>]*rel="(stylesheet|preload|preconnect|icon)"/);
+  assert.doesNotMatch(html, /@import|@font-face|url\(/);
+  assert.doesNotMatch(html, /\bsrc="https?:/);
+  for (const m of html.matchAll(/href="([^"]+)"/g)) assert.match(m[1]!, /^(#|https:\/\/github\.com\/otavioturatti\/warrant)/, m[1]);
+});
+
+test("the page's code reaches only the testnet RPC, and links only to stellar.expert and the repository", () => {
+  const hosts = new Set<string>();
+  for (const f of readdirSync(join(SITE_DIR, "src"), { recursive: true }).map(String).filter((x) => x.endsWith(".ts"))) {
+    for (const m of readFileSync(join(SITE_DIR, "src", f), "utf8").matchAll(/https?:\/\/([a-z0-9.-]+)/g)) hosts.add(m[1]!);
+  }
+  assert.deepEqual([...hosts].sort(), ["github.com", "soroban-testnet.stellar.org", "stellar.expert"]);
+});
+
+test("site/app.js is the bundle of the sources in the repository (run npm run site:build after a change)", async () => {
+  assert.ok(existsSync(APP_PATH), "site/app.js is missing: run npm run site:build");
+  assert.ok((await bundle()) === readFileSync(APP_PATH, "utf8"), "site/app.js is out of date: run npm run site:build");
+});
+
+test("the archive holds reference/testnet.json and the wasm pins as they are now (run npm run site:snapshot after a change)", () => {
+  assert.ok(existsSync(ARCHIVE_PATH));
+  assert.deepEqual(archive.reference.file, loadReferenceFile(), "reference/testnet.json changed: run npm run site:snapshot");
+  const contract = loadReferenceFile().contract;
+  if (typeof contract === "string") assert.equal(archive.reference.record?.contract, contract, "the reference instance is not archived: run npm run site:snapshot");
+  else assert.equal(archive.reference.record, null);
+  assert.deepEqual(archive.pins, loadPins());
+  for (const r of RUNS) assert.ok(archive.records[r.contract], `${r.contract} is not archived`);
+  assert.equal(archive.network, "testnet");
+});
+
+test("every transaction a demonstration lists was recorded by its run, and every evidence link names a real section", () => {
+  const recorded = ["docs/EVIDENCE.md", ...readdirSync(join(REPO_ROOT, "contracts/warrant/evidence")).map((f) => `contracts/warrant/evidence/${f}`), "fixtures/demo/snapshot.json", "fixtures/demo/evidence.json"]
+    .map((f) => readFileSync(join(REPO_ROOT, f), "utf8"))
+    .join("\n");
+  const evidence = readFileSync(join(REPO_ROOT, "docs/EVIDENCE.md"), "utf8");
+  // GitHub's heading anchors: lower case, punctuation dropped, each space a hyphen.
+  const anchors = new Set([...evidence.matchAll(/^#{1,6} (.+)$/gm)].map((m) => m[1]!.toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, "").replace(/ /g, "-")));
+  for (const r of RUNS) {
+    for (const t of r.recordedTxs) assert.ok(recorded.includes(t.hash), `${r.name}: ${t.hash} is not recorded in the repository`);
+    for (const e of r.evidence) {
+      const [path, anchor] = e.href.replace("https://github.com/otavioturatti/warrant/blob/main/", "").split("#");
+      assert.ok(existsSync(join(REPO_ROOT, path!)), e.href);
+      if (path === "docs/EVIDENCE.md") assert.ok(anchor && anchors.has(anchor), `${r.name}: no section #${anchor} in docs/EVIDENCE.md`);
+    }
+  }
+});

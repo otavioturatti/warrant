@@ -20,9 +20,10 @@
   "scripts": {
     "test": "node --import tsx --test packages/core/test/*.test.ts packages/chain/test/*.test.ts packages/guardian/test/*.test.ts packages/tools/test/*.test.ts",
     "test:repo": "node --import tsx --test test/*.test.ts",
+    "test:site": "node --import tsx --test site/test/*.test.ts",
     "test:e2e": "node --import tsx --test --test-concurrency=1 packages/guardian/test/e2e/*.e2e.ts packages/tools/test/e2e/*.e2e.ts",
     "coverage": "node --import tsx --test --experimental-test-coverage \"--test-coverage-include=packages/core/src/**\" --test-coverage-lines=85 --test-coverage-functions=85 --test-coverage-branches=80 packages/core/test/*.test.ts",
-    "typecheck": "tsc -p packages/core && tsc -p packages/chain && tsc -p packages/guardian && tsc -p packages/cli && tsc -p packages/tools && tsc -p examples/gate && tsc -p examples/pop && tsc -p test",
+    "typecheck": "tsc -p packages/core && tsc -p packages/chain && tsc -p packages/guardian && tsc -p packages/cli && tsc -p packages/tools && tsc -p examples/gate && tsc -p examples/pop && tsc -p test && tsc -p site",
     "guardian": "tsx packages/guardian/src/main.ts",
     "authority": "tsx packages/cli/src/authority.ts",
     "operator": "tsx packages/cli/src/operator.ts",
@@ -34,6 +35,8 @@
     "costs": "tsx packages/tools/src/costs-cli.ts",
     "report": "tsx packages/tools/src/report-cli.ts",
     "archive": "tsx packages/tools/src/archive-cli.ts",
+    "site:snapshot": "tsx site/src/snapshot-cli.ts",
+    "site:build": "tsx site/src/build.ts",
     "gate:stack": "tsx examples/gate/src/deploy-stack.ts",
     "gate:flow": "tsx examples/gate/src/flow.ts",
     "gate:threshold": "tsx examples/gate/src/threshold.ts",
@@ -49,6 +52,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.19.0",
+    "esbuild": "0.28.2",
     "tsx": "^4.23.0",
     "typescript": "~5.9.3"
   }
