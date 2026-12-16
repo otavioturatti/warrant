@@ -121,3 +121,10 @@ test("the timeline names the events of the gaps contract: extension requests and
   assert.match(html, /guardian 1&#39;s item 0 checked on chain: the proof verifies/);
   assert.match(html, /guardian 2&#39;s item 1 checked on chain: the proof does NOT verify/);
 });
+
+test("costs: a short payer name such as guardian 3 stays on one line", async () => {
+  const sc = await scenario();
+  const s = await sc.snapshot();
+  s.txs = [{ hash: "ab".repeat(32), ledger: 1, closedAt: "2026-12-16T01:00:00Z", fn: "post_dkg", source: s.guardians[2]!.address, feeCharged: "100", who: "guardian 3" } as TxJson];
+  assert.match(renderReport(s), /<td class="nw">guardian 3<\/td>/);
+});

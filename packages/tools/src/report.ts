@@ -268,7 +268,8 @@ function costsSection(s: Snapshot): string {
     for (const t of txs) {
       const fee = BigInt(t.feeCharged);
       sub += fee;
-      body += `<tr><td class="nw">${t.closedAt ? esc(t.closedAt.replace("T", " ").replace(/\.\d+Z$|Z$/, "")) : ""}</td><td>${esc(t.who ?? who(s, t.source))}</td><td>${esc(t.label ?? t.fn)}</td><td class="r mono">${xlmText(fee)}</td><td>${txLink(t.hash)}</td></tr>`;
+      const payer = t.who ?? who(s, t.source);
+      body += `<tr><td class="nw">${t.closedAt ? esc(t.closedAt.replace("T", " ").replace(/\.\d+Z$|Z$/, "")) : ""}</td><td${payer.length <= 12 ? ' class="nw"' : ""}>${esc(payer)}</td><td>${esc(t.label ?? t.fn)}</td><td class="r mono">${xlmText(fee)}</td><td>${txLink(t.hash)}</td></tr>`;
     }
     total += sub;
     body += `<tr class="sub"><td colspan="3">Subtotal</td><td class="r mono">${xlmText(sub)}</td><td></td></tr>`;
