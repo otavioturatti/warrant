@@ -37,6 +37,16 @@ export interface ArchiveRpc {
 }
 
 const PAGE = 200;
+/**
+ * Ledgers kept clear of the RPC's oldest one. The window moves about one
+ * ledger every 5 s, and the nodes behind a public RPC's load balancer can
+ * disagree on where it starts, so asking for exactly `oldestLedger` can be
+ * refused ("startLedger must be within the ledger range").
+ */
+export const WINDOW_MARGIN = 12;
+/** Fresh getHealth reads after such a refusal, before giving up. */
+const WINDOW_RETRIES = 3;
+const OUT_OF_RANGE = /startLedger must be within the ledger range/i;
 
 export interface Fetched {
   fromLedger: number;
@@ -49,17 +59,32 @@ export interface Fetched {
 
 /** Every event of `token` from `fromLedger` to the RPC's latest ledger, and the envelope of each transfer transaction. */
 export async function fetchTokenEvents(server: ArchiveRpc, token: string, fromLedger: number | null): Promise<Fetched> {
-  const h = await server.getHealth();
-  const start = Math.max(fromLedger ?? h.oldestLedger, h.oldestLedger);
-  const gap = fromLedger !== null && fromLedger < h.oldestLedger ? { from: fromLedger, to: h.oldestLedger - 1 } : null;
+  const filters = [{ type: "contract", contractIds: [token] }];
+  // The first page fixes the range. A refusal because the window moved is
+  // asked again from a fresh getHealth; any other error stops the run.
+  let h: { oldestLedger: number; latestLedger: number };
+  let start: number;
+  let first: { events: rpc.Api.EventResponse[]; cursor?: string } | null = null;
+  for (let attempt = 0; ; attempt++) {
+    h = await server.getHealth();
+    const floor = h.oldestLedger + WINDOW_MARGIN;
+    start = fromLedger !== null && fromLedger >= floor ? fromLedger : floor;
+    if (start > h.latestLedger) break;
+    try {
+      first = await server.getEvents({ filters, startLedger: start, limit: PAGE });
+      break;
+    } catch (err) {
+      if (attempt + 1 >= WINDOW_RETRIES || !OUT_OF_RANGE.test(errorMessage(err))) throw err;
+    }
+  }
+  const gap = fromLedger !== null && fromLedger < start ? { from: fromLedger, to: start - 1 } : null;
   const end = h.latestLedger;
   const events: ArchivedEvent[] = [];
   const envelopes: Record<string, string> = {};
-  if (start > end) return { fromLedger: start, toLedger: end, events, envelopes, gap };
-  const filters = [{ type: "contract", contractIds: [token] }];
+  if (start > end || !first) return { fromLedger: start, toLedger: end, events, envelopes, gap };
   let cursor: string | undefined;
   for (;;) {
-    const page = cursor ? await server.getEvents({ filters, cursor, limit: PAGE }) : await server.getEvents({ filters, startLedger: start, limit: PAGE });
+    const page = cursor ? await server.getEvents({ filters, cursor, limit: PAGE }) : first;
     for (const e of page.events) {
       if (e.ledger > end) continue;
       events.push({ id: e.id, ledger: e.ledger, txHash: e.txHash, topic: e.topic.map((t) => t.toXDR("base64")), value: e.value.toXDR("base64") });
@@ -84,7 +109,7 @@ export async function archiveOnce(o: { server: ArchiveRpc; token: string; out: s
   const prev = existsSync(o.out) ? loadArchive(o.out) : null;
   const from = prev ? prev.toLedger + 1 : (o.from ?? null);
   const f = await fetchTokenEvents(o.server, o.token, from);
-  if (f.gap) o.log(`WARNING: ledgers ${f.gap.from} to ${f.gap.to} are already outside the RPC window; their events are not in this archive (run npm run archive every day)`);
+  if (f.gap) o.log(`WARNING: ledgers ${f.gap.from} to ${f.gap.to} are already outside the RPC window, or within ${WINDOW_MARGIN} ledgers of its edge; their events are not in this archive (run npm run archive every day)`);
   const merged = mergeArchive(prev, { token: o.token, fromLedger: f.fromLedger, toLedger: f.toLedger, events: f.events, envelopes: f.envelopes, now: o.now ?? new Date().toISOString() });
   mkdirSync(dirname(o.out), { recursive: true });
   writeFileSync(o.out, `${JSON.stringify(merged, null, 1)}\n`);
