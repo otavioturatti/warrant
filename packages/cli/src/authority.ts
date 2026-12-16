@@ -4,6 +4,8 @@
  *   init --label "Example Court, testnet fiction"
  *   register                       propose_authority with the proof of possession
  *   open --tx <hash>[:<index>] [--tx ...] --legal "<order text>" [--notice 5m] [--expires 4m] [--record]
+ *   extend <id> --notice <5m | 2026-12-30T12:00Z> --order "<new order text>" [--record]
+ *                                  ask to move the notice date; two guardians approve it
  *   result <id>                    open the deliveries, combine, check against C_transfer
  *   publish <id>                   at the notice date: reveal the scope and publish the bundles
  *   status [<id>]
@@ -19,7 +21,7 @@ import { RpcTransferLookup, WarrantClient, explorerTx, fundWithFriendbot, instan
 import { fromHex, pointToBytes, toHex } from "@warrant/core";
 
 import { idArg, one, parseCommandLine, required } from "./args.js";
-import { createAuthority, loadAuthority, openResult, openWarrant, publishTrail, registerAuthority, scopeFromTransfers, type AuthorityIdentity } from "./authority-core.js";
+import { createAuthority, loadAuthority, openResult, openWarrant, publishTrail, registerAuthority, requestExtension, scopeFromTransfers, type AuthorityIdentity } from "./authority-core.js";
 import { warrantHome, writeSecretJson } from "./store.js";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -31,6 +33,9 @@ const HELP = `Warrant authority (testnet only)
   npm run authority -- open --tx <hash>[:<event index>] [--tx ...] --legal "<order text>"
                         [--notice 5m] [--expires 4m] [--record]
                                                  open a warrant scoped to those transfers
+  npm run authority -- extend <id> --notice <5m | 2026-12-30T12:00Z> --order "<new order text>" [--record]
+                                                 ask to move the notice date under a new order;
+                                                 two guardians approve it (npm run guardian -- extend <id>)
   npm run authority -- result <id>               open what the guardians delivered, check C_transfer
   npm run authority -- publish <id>              at the notice date, publish the trail
   npm run authority -- status [<id>]`;
@@ -39,6 +44,12 @@ function seconds(text: string): number {
   const m = /^(\d+)([smhd]?)$/.exec(text.trim());
   if (!m) throw new Error(`not a duration: ${text}`);
   return Number(m[1]) * ({ "": 1, s: 1, m: 60, h: 3600, d: 86400 } as Record<string, number>)[m[2]!]!;
+}
+
+function dateSeconds(text: string): number {
+  const ms = Date.parse(text);
+  if (Number.isNaN(ms)) throw new Error(`not a duration (5m, 2h, 3d) nor a date (2026-12-30T12:00Z): ${text}`);
+  return Math.floor(ms / 1000);
 }
 
 function deployed(): DeployedInstance {
@@ -91,6 +102,7 @@ async function main(): Promise<void> {
         return idx === undefined ? { txHash: fromHex(hash!) } : { txHash: fromHex(hash!), eventIndex: Number(idx) };
       });
       if (refs.length === 0) throw new Error("open needs at least one --tx <hash>");
+      if (one(p, "sunset") !== undefined) throw new Error("this version has no sunset (it makes no drand time-locked copy): open the warrant without --sunset");
       const items = await scopeFromTransfers(transfers, refs);
       const legal = required(p, "legal");
       const noticeIn = seconds(one(p, "notice") ?? "5m");
@@ -103,6 +115,24 @@ async function main(): Promise<void> {
       if (one(p, "record") !== undefined) {
         saveInstance(inst.source, { ...inst.file, labels: { ...inst.labels, [a.address]: a.label }, documents: { ...inst.documents, [toHex(w.legalHash)]: legal } });
         say(`legal basis text recorded in ${inst.source}`);
+      }
+      return;
+    }
+    case "extend": {
+      const inst = deployed();
+      const a = me();
+      const id = idArg(p, "extend");
+      const notice = required(p, "notice");
+      const order = required(p, "order");
+      const chain = new WarrantClient(inst.contract, inst.deployedLedger);
+      const at = /^\d+[smhd]?$/.test(notice.trim()) ? { noticeIn: seconds(notice) } : { noticeAt: dateSeconds(notice) };
+      const r = await requestExtension(chain, a, id, { orderText: order, ...at });
+      say(`extension of warrant ${id} requested: new notice date ${new Date(r.newNoticeAt * 1000).toISOString()}, order sha256 ${toHex(r.orderHash)}`);
+      say(`  two guardians approve it with: npm run guardian -- extend ${id}`);
+      say(`  ${explorerTx(r.tx.hash)}`);
+      if (one(p, "record") !== undefined) {
+        saveInstance(inst.source, { ...inst.file, documents: { ...inst.documents, [toHex(r.orderHash)]: order } });
+        say(`order text recorded in ${inst.source}`);
       }
       return;
     }

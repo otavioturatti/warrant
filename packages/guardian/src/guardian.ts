@@ -8,6 +8,8 @@
  *             chain, the authority's registration and the dates
  *   approve   endorse a new authority if needed, vote, and once the warrant is
  *             approved deliver the encrypted partials with their proofs
+ *   extend    vote for the authority's request to move the notice date, with
+ *             exactly its parameters, once the new order's text checks out
  *   publish   at the notice date, reveal the scope and publish the bundles
  *
  * The share k_i never leaves this computer and is never combined with
@@ -23,6 +25,7 @@ import {
   explorerTx,
   type Authority,
   type DeployedInstance,
+  type ExtensionRequest,
   type FoundTransfer,
   type GuardianInfo,
   type TransferLookup,
@@ -47,6 +50,7 @@ import {
   dkgCtx,
   encodeBundle,
   finalShare,
+  fromHex,
   instanceCtx,
   mul,
   networkId,
@@ -73,7 +77,7 @@ import {
 } from "@warrant/core";
 
 import type { Identity } from "./identity.js";
-import type { DkgStep, GuardianEvent } from "./messages.js";
+import { when, type DkgStep, type GuardianEvent } from "./messages.js";
 import { coefficientsFor, deleteCoefficients, loadCoefficients, loadShare, saveShare } from "./secrets.js";
 import { loadTold, saveTold } from "./told.js";
 
@@ -281,13 +285,36 @@ export async function runDkg(ctx: GuardianContext, o: RunOptions): Promise<"done
 
 // ---------------------------------------------------------------- review
 
-export type CheckId = "scope-seal" | "event" | "time-lock" | "authority-pop" | "authority-label" | "dates" | "share";
+export type CheckId = "scope-seal" | "event" | "time-lock" | "authority-pop" | "authority-label" | "dates" | "share" | "extension-order" | "extension-date";
 
 export interface Check {
   id: CheckId;
   ok: boolean;
   en: string;
   pt: string;
+}
+
+/** The authority's pending request to move the notice date, as a guardian sees it. */
+export interface ExtensionReview {
+  newNoticeAt: number;
+  orderHash: string;
+  /** The new order's text from the instance file, or null when it is not there. */
+  orderText: string | null;
+  requestedAt: number;
+  /** Guardians who already voted for this request. */
+  votes: number[];
+  myVote: boolean;
+  checks: Check[];
+  allOk: boolean;
+}
+
+export interface AppliedExtension {
+  previousNoticeAt: number;
+  newNoticeAt: number;
+  orderHash: string;
+  orderText: string | null;
+  approvers: number[];
+  recordedAt: number;
 }
 
 export interface Review {
@@ -302,6 +329,9 @@ export interface Review {
   checks: Check[];
   allOk: boolean;
   myVote: "approved" | "rejected" | null;
+  /** The pending extension request, if any; its checks do not count in allOk. */
+  extension: ExtensionReview | null;
+  extensions: AppliedExtension[];
 }
 
 const scopeInfo = (ctx: GuardianContext, sh: Uint8Array) => concat(utf8("WARRANT_SCOPE_ENVELOPE_V1"), ctx.instanceBytes, sh);
@@ -358,8 +388,8 @@ export async function reviewWarrant(ctx: GuardianContext, id: number): Promise<R
       : {
           id: "time-lock",
           ok: false,
-          en: "seal: a sunset was requested, but this version has no time-locked (drand) copy, so it would not open at the sunset",
-          pt: "selo: a ordem pede sunset, mas esta versão não tem a cópia travada por tempo (drand); ela não abriria no sunset",
+          en: `sunset: this warrant asks for a sunset (${when(w.sunsetAt, "en")}), but this version makes no time-locked (drand) copy, so nothing would open at that date. Reject it; the authority can open it again without a sunset`,
+          pt: `sunset: esta ordem pede um sunset (${when(w.sunsetAt, "pt")}), mas esta versão não faz a cópia travada por tempo (drand), então nada abriria nessa data. Recuse; a autoridade pode abrir de novo sem sunset`,
         },
   );
 
@@ -400,6 +430,15 @@ export async function reviewWarrant(ctx: GuardianContext, id: number): Promise<R
   });
 
   const legalHash = toHex(w.legalBasisHash);
+  const request = await ctx.chain.extensionRequest(id);
+  const extensions = (await ctx.chain.extensions(id)).map((x) => ({
+    previousNoticeAt: x.previousNoticeAt,
+    newNoticeAt: x.newNoticeAt,
+    orderHash: toHex(x.orderHash),
+    orderText: ctx.instance.documents[toHex(x.orderHash)] ?? null,
+    approvers: x.approvers,
+    recordedAt: x.recordedAt,
+  }));
   return {
     id,
     warrant: w,
@@ -412,10 +451,61 @@ export async function reviewWarrant(ctx: GuardianContext, id: number): Promise<R
     checks,
     allOk: checks.every((c) => c.ok),
     myVote: w.approvals.includes(ctx.index) ? "approved" : w.rejections.includes(ctx.index) ? "rejected" : null,
+    extension: request ? await extensionReview(ctx, id, w, request, now) : null,
+    extensions,
   };
 }
 
+async function extensionReview(ctx: GuardianContext, id: number, w: Warrant, req: ExtensionRequest, now: number): Promise<ExtensionReview> {
+  const hash = toHex(req.orderHash);
+  const text = ctx.instance.documents[hash] ?? null;
+  const votes = (await ctx.chain.extensionVotes(id)).filter((v) => v.newNoticeAt === req.newNoticeAt && same(v.orderHash, req.orderHash)).map((v) => v.guardian);
+  const checks: Check[] = [];
+  if (text === null) {
+    checks.push({
+      id: "extension-order",
+      ok: false,
+      en: `the text of the new order (sha256 ${shortHex(hash)}) is not in the instance file: run git pull, or ask the authority to record it`,
+      pt: `o texto da nova ordem (sha256 ${shortHex(hash)}) não está no arquivo da instância: rode git pull, ou peça à autoridade que o registre`,
+    });
+  } else {
+    const ok = same(sha256(utf8(text)), req.orderHash);
+    checks.push({
+      id: "extension-order",
+      ok,
+      en: ok ? `the text of the new order matches its hash on chain` : `the text recorded for the new order does NOT match its hash on chain`,
+      pt: ok ? `o texto da nova ordem confere com o hash na rede` : `o texto registrado para a nova ordem NÃO confere com o hash na rede`,
+    });
+  }
+  const dateOk = w.decision !== "Rejected" && now < w.noticeAt && req.newNoticeAt > w.noticeAt;
+  checks.push({
+    id: "extension-date",
+    ok: dateOk,
+    en: dateOk
+      ? `the new notice date ${when(req.newNoticeAt, "en")} is later than the current one, ${when(w.noticeAt, "en")}, which has not passed`
+      : `the extension cannot apply: the warrant is rejected, the current notice date has passed, or the new date is not later`,
+    pt: dateOk
+      ? `a nova data de aviso ${when(req.newNoticeAt, "pt")} é depois da atual, ${when(w.noticeAt, "pt")}, que ainda não passou`
+      : `a prorrogação não pode valer: a ordem foi recusada, a data de aviso atual já passou, ou a nova data não é depois dela`,
+  });
+  return { newNoticeAt: req.newNoticeAt, orderHash: hash, orderText: text, requestedAt: req.requestedAt, votes, myVote: votes.includes(ctx.index), checks, allOk: checks.every((c) => c.ok) };
+}
+
 // ---------------------------------------------------------------- vote, deliver, publish
+
+/** Votes for the authority's pending extension request with exactly its parameters; two votes apply it. */
+export async function approveExtension(ctx: GuardianContext, id: number, emit: (e: GuardianEvent) => void): Promise<TxResult> {
+  const rv = await reviewWarrant(ctx, id);
+  const x = rv.extension;
+  if (!x) throw new Error(`warrant ${id} has no extension request from its authority`);
+  if (x.myVote) throw new Error(`you already voted for this extension of warrant ${id}; a vote from another guardian applies it`);
+  const failed = x.checks.filter((c) => !c.ok);
+  if (failed.length > 0) throw new Error(`refusing to approve the extension of warrant ${id}: ${failed.length} check(s) failed (see review ${id})`);
+  const tx = await ctx.chain.extend(signer(ctx), id, x.newNoticeAt, fromHex(x.orderHash));
+  const w = await getWarrant(ctx, id);
+  emit({ kind: "extension-voted", id, applied: w.noticeAt === x.newNoticeAt, at: x.newNoticeAt, link: link(tx) });
+  return tx;
+}
 
 export async function rejectWarrant(ctx: GuardianContext, id: number, emit: (e: GuardianEvent) => void): Promise<TxResult> {
   const tx = await ctx.chain.reject(signer(ctx), id);
@@ -543,6 +633,8 @@ function tellTrail(ctx: GuardianContext, id: number, url: string, emit: (e: Guar
 
 export interface Work {
   decide: number[];
+  /** Warrants whose authority asks to move the notice date and this guardian has not voted for it. */
+  extend: number[];
   deliver: number[];
   publish: number[];
   waitingApproval: number[];
@@ -552,13 +644,18 @@ export interface Work {
 }
 
 export async function warrantWork(ctx: GuardianContext): Promise<Work> {
-  const out: Work = { decide: [], deliver: [], publish: [], waitingApproval: [], publishLater: [], published: [] };
+  const out: Work = { decide: [], extend: [], deliver: [], publish: [], waitingApproval: [], publishLater: [], published: [] };
   const n = await ctx.chain.warrantCount();
   const now = await ctx.chain.now();
   const me = ctx.index;
   const suspended = (await ctx.chain.guardians())[me - 1]!.suspended;
   for (let id = 1; id <= n; id += 1) {
     const w = (await ctx.chain.warrant(id))!;
+    const live = w.decision === "Approved" || (w.decision === "Pending" && now <= w.expiresAt);
+    if (live && now < w.noticeAt && !suspended) {
+      const req = await ctx.chain.extensionRequest(id);
+      if (req && !(await ctx.chain.extensionVotes(id)).some((v) => v.guardian === me)) out.extend.push(id);
+    }
     if (w.decision === "Pending") {
       if (now > w.expiresAt) continue;
       if (!w.approvals.includes(me) && !w.rejections.includes(me)) {
@@ -595,6 +692,10 @@ export async function runNext(ctx: GuardianContext, o: RunOptions): Promise<void
     if (work.deliver.length > 0 || work.publish.length > 0) continue;
     for (const id of work.published) tellTrail(ctx, id, explorerContract(ctx.chain.contractId), o.emit, false);
     for (const id of work.decide) tell(`d${id}`, { kind: "needs-decision", id });
+    for (const id of work.extend) {
+      const req = await ctx.chain.extensionRequest(id);
+      if (req) tell(`x${id}`, { kind: "needs-extension", id, at: req.newNoticeAt });
+    }
     for (const id of work.waitingApproval) tell(`w${id}`, { kind: "waiting-approval", id });
     for (const p of work.publishLater) tell(`p${p.id}`, { kind: "publish-later", id: p.id, at: p.at });
     const now = await ctx.chain.now();

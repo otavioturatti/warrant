@@ -10,7 +10,8 @@ export type Command =
   | { command: "next"; wait: number }
   | { command: "review"; id: number }
   | { command: "approve"; id: number; wait: number }
-  | { command: "reject"; id: number };
+  | { command: "reject"; id: number }
+  | { command: "extend"; id: number };
 
 /** The environment; only the npm_config_<option> variables are read. */
 export type Env = Record<string, string | undefined>;
@@ -96,6 +97,10 @@ export function parseArgs(argv: string[], env: Env = {}): Command {
     case "reject": {
       const { pos } = options(rest, [], 1, env);
       return { command: "reject", id: warrantId(pos[0], "reject") };
+    }
+    case "extend": {
+      const { pos } = options(rest, [], 1, env);
+      return { command: "extend", id: warrantId(pos[0], "extend") };
     }
     default:
       throw new Error(`unknown command "${cmd}" (see npm run guardian -- --help)`);

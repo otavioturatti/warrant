@@ -23,6 +23,9 @@ export type GuardianEvent =
   | { kind: "needs-decision"; id: number }
   | { kind: "publish-later"; id: number; at: number }
   | { kind: "ask-approve"; id: number }
+  | { kind: "needs-extension"; id: number; at: number }
+  | { kind: "extension-voted"; id: number; applied: boolean; at: number; link: string }
+  | { kind: "ask-extend"; id: number }
   | { kind: "nothing-to-do" };
 
 /** Wraps an emitter so that one run of the command never says the same thing twice. */
@@ -88,6 +91,21 @@ export function render(lang: Lang, ev: GuardianEvent): string {
         : `the trail of warrant ${ev.id} can be published from ${when(ev.at, lang)}. Run npm run guardian -- next after that.`;
     case "ask-approve":
       return pt ? "Aprovar esta ordem? (s/n)" : "Approve this warrant? (y/n)";
+    case "needs-extension":
+      return pt
+        ? `A autoridade pediu para prorrogar a data de aviso da ordem ${ev.id} para ${when(ev.at, lang)}. Espera a sua decisão.`
+        : `warrant ${ev.id}: the authority asks to move the notice date to ${when(ev.at, lang)}: npm run guardian -- review ${ev.id}, then npm run guardian -- extend ${ev.id} to approve`;
+    case "extension-voted":
+      if (ev.applied) {
+        return pt
+          ? `Prorrogação aplicada: a data de aviso da ordem ${ev.id} passou para ${when(ev.at, lang)}.\n  ${ev.link}`
+          : `extension applied: notice date moved to ${when(ev.at, lang)} (warrant ${ev.id}).\n  ${ev.link}`;
+      }
+      return pt
+        ? `Voto na prorrogação da ordem ${ev.id} gravado; aguardando o voto de outro guardião.\n  ${ev.link}`
+        : `Extension vote for warrant ${ev.id} recorded; waiting for other guardians (a second vote applies it).\n  ${ev.link}`;
+    case "ask-extend":
+      return pt ? "Aprovar esta prorrogação? (s/n)" : "Approve this extension? (y/n)";
     case "nothing-to-do":
       return pt ? "Nada pendente agora. Rode o mesmo comando quando o Otávio avisar." : "nothing to do now.";
   }

@@ -160,6 +160,32 @@ export async function openWarrant(chain: WarrantApi, auth: AuthorityIdentity, o:
   return { id: tx.id, tx, scopeHash: sh, legalHash, noticeAt, expiresAt };
 }
 
+export interface ExtensionOptions {
+  /** The text of the new court order; only its SHA-256 goes on chain. */
+  orderText: string;
+  /** The new notice date, as seconds from now or as a unix time. */
+  noticeIn?: number;
+  noticeAt?: number;
+}
+
+export interface RequestedExtension {
+  tx: TxResult;
+  newNoticeAt: number;
+  orderHash: Uint8Array;
+}
+
+/** The authority asks to move the notice date of its warrant `id` under a new order (request_extension). Two guardians then approve it. */
+export async function requestExtension(chain: WarrantApi, auth: AuthorityIdentity, id: number, o: ExtensionOptions): Promise<RequestedExtension> {
+  const w = await chain.warrant(id);
+  if (!w) throw new Error(`warrant ${id} does not exist`);
+  if (w.authority !== auth.address) throw new Error(`warrant ${id} belongs to another authority (${w.authority})`);
+  if ((o.noticeIn === undefined) === (o.noticeAt === undefined)) throw new Error("give the new notice date either as a duration from now or as a date");
+  const newNoticeAt = o.noticeAt ?? (await chain.now()) + o.noticeIn!;
+  const orderHash = sha256(utf8(o.orderText));
+  const tx = await chain.requestExtension(auth.keypair, id, newNoticeAt, orderHash);
+  return { tx, newNoticeAt, orderHash };
+}
+
 export interface OpenedEvent {
   event: EventRef;
   txHash: string;

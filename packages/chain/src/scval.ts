@@ -16,6 +16,9 @@ import type {
   Dealing,
   DeliveryRecord,
   DkgStatus,
+  Extension,
+  ExtensionRequest,
+  ExtensionVote,
   GroupKey,
   GuardianInfo,
   RevealedScope,
@@ -245,6 +248,28 @@ export function toRevealedScope(v: unknown): RevealedScope {
   const o = obj(v);
   return { items: (o.items as unknown[]).map(toScopeItem), salt: bytes(o.salt), revealedAt: num(o.revealed_at) };
 }
+
+export function toExtensionRequest(v: unknown): ExtensionRequest | null {
+  if (v === null || v === undefined) return null;
+  const o = obj(v);
+  return { newNoticeAt: num(o.new_notice_at), orderHash: bytes(o.order_hash), requestedAt: num(o.requested_at) };
+}
+
+export function toExtensionVotes(v: unknown): ExtensionVote[] {
+  return (v as unknown[]).map((x) => {
+    const o = obj(x);
+    return { guardian: num(o.guardian), newNoticeAt: num(o.new_notice_at), orderHash: bytes(o.order_hash) };
+  });
+}
+
+export function toExtensions(v: unknown): Extension[] {
+  return (v as unknown[]).map((x) => {
+    const o = obj(x);
+    return { orderHash: bytes(o.order_hash), previousNoticeAt: num(o.previous_notice_at), newNoticeAt: num(o.new_notice_at), approvers: nums(o.approvers), recordedAt: num(o.recorded_at) };
+  });
+}
+
+export const toDeliveryItems = (v: unknown): DeliveryItem[] => (v as unknown[]).map(toDeliveryItem);
 
 export function toViolations(v: unknown): Violation[] {
   return (v as unknown[]).map((x) => {
