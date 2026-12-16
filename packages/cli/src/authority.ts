@@ -17,7 +17,7 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { RpcTransferLookup, WarrantClient, explorerTx, fundWithFriendbot, instancePath, loadInstance, saveInstance, type DeployedInstance } from "@warrant/chain";
+import { RpcTransferLookup, WarrantClient, errorMessage, explorerTx, fundWithFriendbot, instancePath, loadInstance, saveInstance, type DeployedInstance } from "@warrant/chain";
 import { fromHex, pointToBytes, toHex } from "@warrant/core";
 
 import { idArg, one, parseCommandLine, required } from "./args.js";
@@ -185,6 +185,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((err: unknown) => {
-  process.stderr.write(`error: ${err instanceof Error ? err.message : String(err)}\n`);
+  process.stderr.write(`error: ${errorMessage(err)}\n`);
   process.exitCode = 1;
 });

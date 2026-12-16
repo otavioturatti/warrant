@@ -10,7 +10,7 @@
 import { join } from "node:path";
 
 import { Keypair } from "@stellar/stellar-sdk";
-import { formatCard } from "@warrant/chain";
+import { formatCard, toError } from "@warrant/chain";
 import { fromHex, toHex, x25519Keypair, type X25519Keypair } from "@warrant/core";
 
 import { ensureDir, readSecretJson, writePublicText, writeSecretJson } from "./home.js";
@@ -79,7 +79,7 @@ export async function initIdentity(home: string, opts: InitOptions): Promise<Ini
   try {
     funding = await opts.fund(identity.address);
   } catch (err) {
-    funding = err instanceof Error ? err : new Error(String(err));
+    funding = toError(err);
   }
   return { identity, created, funding, card };
 }

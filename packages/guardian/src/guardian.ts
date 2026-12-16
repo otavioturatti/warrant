@@ -23,6 +23,7 @@ import {
   DKG_ANSWER_WINDOW,
   DKG_STEP_WINDOW,
   TESTNET,
+  errorMessage,
   explorerContract,
   explorerTx,
   type Authority,
@@ -810,7 +811,7 @@ export async function runNext(ctx: GuardianContext, o: RunOptions): Promise<void
     try {
       await step();
     } catch (err) {
-      o.emit({ kind: "warrant-error", id, message: err instanceof Error ? err.message : String(err) });
+      o.emit({ kind: "warrant-error", id, message: errorMessage(err) });
     }
   };
   for (;;) {

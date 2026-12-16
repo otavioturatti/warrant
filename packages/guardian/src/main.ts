@@ -12,7 +12,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { RpcTransferLookup, WarrantClient, explorerAccount, explorerContract, fundWithFriendbot, instancePath, loadInstance, warrantPins, type DeployedInstance } from "@warrant/chain";
+import { RpcTransferLookup, WarrantClient, errorMessage, explorerAccount, explorerContract, fundWithFriendbot, instancePath, loadInstance, warrantPins, type DeployedInstance } from "@warrant/chain";
 
 import { parseArgs, type Command } from "./args.js";
 import { formatDuration } from "./duration.js";
@@ -425,14 +425,14 @@ async function main(): Promise<void> {
     lang = picked.lang;
     cmd = parseArgs(picked.rest, process.env);
   } catch (err) {
-    warn(red(`${lang === "pt" ? "erro" : "error"}: ${errorText(lang, (err as Error).message)}`));
+    warn(red(`${lang === "pt" ? "erro" : "error"}: ${errorText(lang, errorMessage(err))}`));
     process.exitCode = 64;
     return;
   }
   try {
     await run(cmd, lang);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = errorMessage(err);
     warn(red(lang === "pt" ? `Erro: ${errorText(lang, msg)}` : `error: ${msg}`));
     warn(
       lang === "pt"

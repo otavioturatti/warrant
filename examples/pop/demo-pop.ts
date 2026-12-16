@@ -39,6 +39,7 @@ import {
   addrVal,
   bytesVal,
   deployWarrant,
+  errorMessage,
   fundWithFriendbot,
   invokeContract,
   parseCard,
@@ -160,7 +161,7 @@ async function run(tmp: string): Promise<void> {
     const up = await submitOp(issuer, Operation.uploadContractWasm({ wasm: regWasm }), "upload #983 registry wasm");
     await record("issuer", `#983 registry wasm uploaded (sha256 ${REGISTRY_983_SHA})`, up);
   } catch (err) {
-    say(`  #983 registry wasm already installed (${String(err).slice(0, 80)})`);
+    say(`  #983 registry wasm already installed (${errorMessage(err).slice(0, 80)})`);
   }
   const registry = await deployContract(issuer, REGISTRY_983_SHA, [addrVal(me), addrVal(me)], "deploy #983 registry");
   await record("issuer", `#983 auditor registry deployed: ${registry.contractId} (admin and manager: the issuer)`, { hash: registry.tx, instructions: 0, feeCharged: registry.fee });
@@ -403,6 +404,6 @@ function secureScalarBytes(): Uint8Array {
 }
 
 main().catch((err) => {
-  console.error(err instanceof Error ? err.message : err);
+  console.error(errorMessage(err));
   process.exit(1);
 });

@@ -3,7 +3,7 @@
 import { Address, Contract, Keypair, Operation, scValToNative, xdr } from "@stellar/stellar-sdk";
 import type { DeliveryItem, ScopeItem } from "@warrant/core";
 
-import { ContractError } from "./errors.js";
+import { ContractError, SimulationError } from "./errors.js";
 import {
   addrVal,
   bundleVal,
@@ -348,11 +348,16 @@ export async function grantManager(admin: Keypair, registry: string, warrant: st
   return strip(await invokeContract(admin, registry, "grant_role", [addrVal(warrant), xdr.ScVal.scvSymbol("manager"), addrVal(admin.publicKey())]));
 }
 
-/** registry.get_key(id) as 64 bytes, or null when the id has no key. */
-export async function registryKey(registry: string, auditorId: number): Promise<Uint8Array | null> {
+/**
+ * registry.get_key(id) as 64 bytes, or null when the id has no key (the
+ * simulation fails on the ledger: a contract error, or no such contract).
+ * A failure of the RPC itself is thrown, not reported as "no key".
+ */
+export async function registryKey(registry: string, auditorId: number, read: typeof simulateRead = simulateRead): Promise<Uint8Array | null> {
   try {
-    return new Uint8Array(scValToNative(await simulateRead(registry, "get_key", [u32Val(auditorId)])) as Uint8Array);
-  } catch {
-    return null;
+    return new Uint8Array(scValToNative(await read(registry, "get_key", [u32Val(auditorId)])) as Uint8Array);
+  } catch (err) {
+    if (err instanceof ContractError || err instanceof SimulationError) return null;
+    throw err;
   }
 }

@@ -20,7 +20,7 @@ import { existsSync, readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { FETCH_HOSTS, QUICKNET, TESTNET, accountExists, explorerTx, fundWithFriendbot, loadInstance, rpcServer } from "@warrant/chain";
+import { FETCH_HOSTS, QUICKNET, TESTNET, accountExists, errorMessage, explorerTx, fundWithFriendbot, loadInstance, rpcServer } from "@warrant/chain";
 import { toHex } from "@warrant/core";
 import type { xdr } from "@stellar/stellar-sdk";
 
@@ -133,14 +133,14 @@ async function probe(dir: string): Promise<Facts> {
     const [health, net, latest] = await Promise.all([server.getHealth(), server.getNetwork(), server.getLatestLedger()]);
     facts.rpc = { ok: health.status === "healthy", passphrase: net.passphrase, latest: latest.sequence, ...(health.status === "healthy" ? {} : { error: `status ${health.status}` }) };
   } catch (err) {
-    facts.rpc = { ok: false, error: (err as Error).message };
+    facts.rpc = { ok: false, error: errorMessage(err) };
     return facts;
   }
   try {
     const r = await fetch(TESTNET.friendbotUrl, { signal: AbortSignal.timeout(15_000) });
     facts.friendbot = r.status < 500 ? { ok: true, status: r.status } : { ok: false, status: r.status, error: `HTTP ${r.status}` };
   } catch (err) {
-    facts.friendbot = { ok: false, error: (err as Error).message };
+    facts.friendbot = { ok: false, error: errorMessage(err) };
   }
   facts.drand = { ok: false, error: "no relay answered" };
   for (const host of FETCH_HOSTS.filter((x) => x.includes("drand"))) {
@@ -152,7 +152,7 @@ async function probe(dir: string): Promise<Facts> {
       }
       facts.drand = { ok: false, error: `HTTP ${r.status}` };
     } catch (err) {
-      facts.drand = { ok: false, error: (err as Error).message };
+      facts.drand = { ok: false, error: errorMessage(err) };
     }
   }
   const h = await verifierHealthy(facts.verifier.id);
@@ -293,7 +293,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     doctor(argv, (l) => process.stdout.write(`${l}\n`))
       .then((c) => (process.exitCode = c))
       .catch((err: unknown) => {
-        process.stderr.write(`error: ${err instanceof Error ? err.message : String(err)}\n`);
+        process.stderr.write(`error: ${errorMessage(err)}\n`);
         process.exitCode = 1;
       });
 }

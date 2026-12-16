@@ -20,7 +20,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { explorerContract, loadInstance, warrantPins, type Instance } from "@warrant/chain";
+import { errorMessage, explorerContract, loadInstance, warrantPins, type Instance } from "@warrant/chain";
 
 import { ArchiveTransferLookup, loadArchive } from "../../guardian/src/archive.js";
 import { evidenceChecks, setupChecks, warrantChecks, type CheckLine, type Evidence } from "./checks.js";
@@ -138,7 +138,7 @@ export async function resolveInstance(a: Pick<VerifyArgs, "contract" | "token" |
   try {
     inst = loadInstance(path);
   } catch (err) {
-    return { missing: (err as Error).message };
+    return { missing: errorMessage(err) };
   }
   if (!inst.deployed) {
     const what = path === reference ? "The reference instance with the three real guardians" : `The instance in ${path}`;
@@ -185,7 +185,7 @@ function evidenceSection(s: Snapshot, path: string, out: Sink): { lines: CheckLi
   try {
     e = readEvidence(path);
   } catch (err) {
-    out(red(`  ${(err as Error).message}`));
+    out(red(`  ${errorMessage(err)}`));
     return { lines: [], code: 1 };
   }
   if (e.contract !== s.contract) {
@@ -306,7 +306,7 @@ async function main(): Promise<void> {
   try {
     a = parseVerifyArgs(argv);
   } catch (err) {
-    process.stderr.write(`${(err as Error).message}\n`);
+    process.stderr.write(`${errorMessage(err)}\n`);
     process.exitCode = 2;
     return;
   }
@@ -315,7 +315,7 @@ async function main(): Promise<void> {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().catch((err: unknown) => {
-    process.stderr.write(`error: ${err instanceof Error ? err.message : String(err)}\n`);
+    process.stderr.write(`error: ${errorMessage(err)}\n`);
     process.exitCode = 1;
   });
 }

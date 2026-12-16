@@ -31,6 +31,7 @@ import {
   QUICKNET,
   WarrantClient,
   deployWarrant,
+  errorMessage,
   explorerContract,
   explorerTx,
   fundWithFriendbot,
@@ -127,7 +128,7 @@ async function main(): Promise<void> {
         grantTx = (await grantManager(kp, registry, d.contractId)).hash;
         say(`registry manager role granted to the contract\n  ${explorerTx(grantTx)}`);
       } catch (err) {
-        say(`could not grant the manager role as ${kp.publicKey()} (${(err as Error).message}).`);
+        say(`could not grant the manager role as ${kp.publicKey()} (${errorMessage(err)}).`);
         say(`The registry admin must call: grant_role(${d.contractId}, "manager", <admin>) on ${registry}; until then the third confirmation leaves the key pending and finalize_key writes it later.`);
       }
       const out = one(p, "out") ?? instancePath(process.env, REPO_ROOT);
@@ -212,6 +213,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((err: unknown) => {
-  process.stderr.write(`error: ${err instanceof Error ? err.message : String(err)}\n`);
+  process.stderr.write(`error: ${errorMessage(err)}\n`);
   process.exitCode = 1;
 });

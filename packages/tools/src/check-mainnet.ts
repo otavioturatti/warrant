@@ -16,6 +16,7 @@ import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { Account, Address, Contract, StrKey, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { errorMessage, retrying } from "@warrant/chain";
 
 import { wasmBytes } from "./infra.js";
 import { bold, dim, green, red, yellow, type Sink } from "./ui.js";
@@ -94,7 +95,7 @@ function plain(v: unknown): unknown {
 
 /** The public mainnet RPC and Horizon, read-only. Unsigned transactions are only simulated. */
 export class LivePort implements MainnetPort {
-  private readonly server = new rpc.Server(MAINNET_RPC);
+  private readonly server = retrying(new rpc.Server(MAINNET_RPC));
   readonly answers: Record<string, unknown> = {};
   private keep<T>(k: string, v: T): T {
     this.answers[k] = v;
@@ -249,7 +250,7 @@ async function main(): Promise<void> {
   try {
     process.exitCode = await checkMainnet(port, (l) => process.stdout.write(`${l}\n`));
   } catch (err) {
-    process.stderr.write(`could not read the mainnet: ${(err as Error).message}\n`);
+    process.stderr.write(`could not read the mainnet: ${errorMessage(err)}\n`);
     process.exitCode = 2;
     return;
   }
