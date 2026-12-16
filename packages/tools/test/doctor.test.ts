@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { LEDGERS_PER_DAY, plan, type Facts } from "../src/doctor.js";
+import { LEDGERS_PER_DAY, doctor, plan, type Facts } from "../src/doctor.js";
 
 const day = LEDGERS_PER_DAY;
 
@@ -88,4 +88,61 @@ test("a live demo gets its instance TTLs checked like the rest", () => {
   const p = plan(facts({ demo: { exists: true, contract: "CDFG", token: "CBII", contractLive: true, tokenLive: true } }));
   assert.ok(has(p.lines, "ok", /demo contracts are live/));
   assert.ok(!p.actions.some((a) => a.kind === "redeploy-demo"));
+});
+
+// ---------------------------------------------------------------- read only by default, --fix signs
+
+function run(argv: string[], f: Facts) {
+  const out: string[] = [];
+  const signed: string[] = [];
+  const deps = {
+    probe: async () => f,
+    repair: async (actions: { kind: string }[]) => {
+      out.push("<signing>");
+      for (const a of actions) signed.push(a.kind);
+      return 0;
+    },
+    payerAddress: () => "GISSUER",
+  };
+  return doctor(argv, (l) => out.push(l), deps).then((code) => ({ code, out, signed, text: out.join("\n") }));
+}
+
+const lowTtl = () => facts({ entries: [{ name: "Warrant wasm", kind: "code", id: "7b53", live: true, left: 3 * day, role: "warrant" }] });
+
+test("doctor without options only reads: nothing is signed, and it says how to repair", async () => {
+  const r = await run([], lowTtl());
+  assert.deepEqual(r.signed, []);
+  assert.match(r.text, /read only/i);
+  assert.match(r.text, /npm run doctor -- --fix/);
+  assert.match(r.text, /renew Warrant wasm/);
+  assert.doesNotMatch(r.text, /renewing to/);
+  assert.equal(r.code, 0);
+});
+
+test("doctor --check is still accepted and still only reads", async () => {
+  const r = await run(["--check"], lowTtl());
+  assert.deepEqual(r.signed, []);
+});
+
+test("doctor --fix says what it will sign, and with which account, before signing", async () => {
+  const r = await run(["--fix"], lowTtl());
+  assert.deepEqual(r.signed, ["extend"]);
+  const warnAt = r.out.findIndex((l) => /will sign/.test(l));
+  const signAt = r.out.indexOf("<signing>");
+  assert.ok(warnAt >= 0 && warnAt < signAt, r.text);
+  assert.match(r.out[warnAt]!, /GISSUER/);
+  assert.match(r.text, /renew Warrant wasm to 30 days/);
+});
+
+test("doctor --fix with nothing to repair signs nothing", async () => {
+  const r = await run(["--fix"], facts());
+  assert.deepEqual(r.signed, []);
+  assert.match(r.text, /all good/);
+});
+
+test("a gone demo is redeployed only with --fix", async () => {
+  const gone = facts({ demo: { exists: true, contract: "CDFG", token: "CBII", contractLive: false, tokenLive: false } });
+  assert.deepEqual((await run([], gone)).signed, []);
+  assert.match((await run([], gone)).text, /--fix/);
+  assert.deepEqual((await run(["--fix"], gone)).signed, ["redeploy-demo"]);
 });
