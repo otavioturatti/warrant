@@ -49,7 +49,7 @@ test("error text: an Error with a cause names the cause (fetch failed, then the 
   assert.equal(errorMessage(ax), "Request failed with status code 503: RPC error -32603: overloaded");
 });
 
-test("transient: timeouts, 5xx, 429, TRY_AGAIN_LATER, txBadSeq, lost connections and the RPC's internal errors; not a contract error, bad params or a missing account", () => {
+test("transient: timeouts, 5xx, 429, TRY_AGAIN_LATER, a full preflight queue, txBadSeq, lost connections and the RPC's internal errors; not a contract error, bad params or a missing account", () => {
   for (const e of [
     RPC_TIMEOUT,
     { code: -32603, message: "internal error" },
@@ -61,6 +61,8 @@ test("transient: timeouts, 5xx, 429, TRY_AGAIN_LATER, txBadSeq, lost connections
     new Error("fetch failed", { cause: new Error("connect ETIMEDOUT 1.2.3.4:443") }),
     new Error("socket hang up"),
     new Error("timeout of 60000ms exceeded"),
+    { code: -32004, message: "preflight queue full; retry later" },
+    new Error("simulateTransaction: RPC error -32004: preflight queue full; retry later"),
   ]) {
     assert.equal(isTransient(e), true, errorMessage(e));
   }

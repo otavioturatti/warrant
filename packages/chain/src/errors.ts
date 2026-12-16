@@ -191,12 +191,12 @@ export function toError(err: unknown, label?: string): Error {
 /** JSON-RPC codes the Stellar RPC uses for an internal failure, a timeout or a cancelled request. */
 const TRANSIENT_CODES = new Set([-32603, -32098, -32097, -32096]);
 const TRANSIENT_TEXT =
-  /time(d)? ?out|deadline exceeded|context canceled|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EPIPE|socket hang up|fetch failed|network error|status code (429|5\d\d)|HTTP (429|5\d\d)|too many requests|rate limit|TRY_AGAIN_LATER|try again later|txBadSeq|service unavailable|bad gateway|database is locked/i;
+  /time(d)? ?out|deadline exceeded|context canceled|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EPIPE|socket hang up|fetch failed|network error|status code (429|5\d\d)|HTTP (429|5\d\d)|too many requests|rate limit|TRY_AGAIN_LATER|try again later|retry later|queue full|txBadSeq|service unavailable|bad gateway|database is locked/i;
 
 /**
  * Whether trying again later may succeed: a timeout, a lost connection, an
- * HTTP 5xx or 429, TRY_AGAIN_LATER, a stale sequence number (txBadSeq), or
- * the RPC's internal error. Never a contract error: those are decided by
+ * HTTP 5xx or 429, TRY_AGAIN_LATER, a full preflight queue ("retry later"),
+ * a stale sequence number (txBadSeq), or the RPC's internal error. Never a contract error: those are decided by
  * the contract and come back the same. Never a call that already went
  * through its own retries.
  */
