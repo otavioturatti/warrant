@@ -1,10 +1,10 @@
 {
-  "takenAt": "2026-12-16T15:54:20.076Z",
+  "takenAt": "2026-12-16T16:39:30.213Z",
   "note": "npm run costs -- --write. Read-only: testnet transactions fetched from the testnet RPC; mainnet settings read and mainnet transactions only simulated (unsigned, not sent). Fees in stroops (1 XLM = 10,000,000 stroops). The mainnet range comes from packages/tools/src/fees.ts (mainnetRent): new entries pay the mainnet's minimum TTL, extensions of older entries are left out (low) or kept (high).",
   "testnet": {
     "rpc": "https://soroban-testnet.stellar.org",
-    "ledger": 6282553,
-    "rentRatePer1Kb": "4581",
+    "ledger": 6283093,
+    "rentRatePer1Kb": "4640",
     "params": {
       "feePerInstructionIncrement": "3",
       "feeDiskReadEntry": "781",
@@ -20,7 +20,7 @@
       "growthFactor": "5000",
       "persistentDenominator": "1215",
       "temporaryDenominator": "2430",
-      "stateSize": "5594984120",
+      "stateSize": "5610112613",
       "minPersistentTtl": 120960,
       "minTemporaryTtl": 720,
       "maxEntryTtl": 3110400
@@ -28,7 +28,7 @@
   },
   "mainnet": {
     "rpc": "https://mainnet.sorobanrpc.com",
-    "ledger": 66029020,
+    "ledger": 66029560,
     "rentRatePer1Kb": "1000",
     "params": {
       "feePerInstructionIncrement": "3",
@@ -45,7 +45,7 @@
       "growthFactor": "5000",
       "persistentDenominator": "1215",
       "temporaryDenominator": "2430",
-      "stateSize": "1718535438",
+      "stateSize": "1713500018",
       "minPersistentTtl": 2073600,
       "minTemporaryTtl": 17280,
       "maxEntryTtl": 3110400
@@ -54,7 +54,7 @@
   },
   "simulationMargin": {
     "note": "resource fee a transaction declared (from its simulation) minus the non-refundable fee it was charged, divided by the refundable fee (rent and events) it was charged; transactions with at least 0.1 XLM of refundable fee",
-    "transactions": 30,
+    "transactions": 31,
     "min": 1.15,
     "max": 1.1532
   },
@@ -63,10 +63,10 @@
     "note": "the size the host bills for rent for the Warrant code entry: its 89,288 XDR bytes plus the memory of the parsed module; solved from the testnet upload (wasmUpload) and checked on the other transactions that touch the code entry (rentReproduced)",
     "wasm30Days": {
       "mainnet": "215247521",
-      "testnetAtCurrentRate": "986044343",
+      "testnetAtCurrentRate": "998743871",
       "note": "rent of 518,400 more ledgers for the billed size at each network's current rate; the extend transaction adds a few thousand stroops"
     },
-    "uploadTestnetAtCurrentRate": "230335829"
+    "uploadTestnetAtCurrentRate": "233299052"
   },
   "simulations": {
     "mainnetUpload": {
@@ -83,27 +83,27 @@
     "warrantCodeExtendTestnet": {
       "present": true,
       "liveUntil": 7313199,
-      "latestLedger": 6282553,
-      "ledgersAdded": 2079753,
-      "minResourceFee": "4549264610"
+      "latestLedger": 6283093,
+      "ledgersAdded": 2080293,
+      "minResourceFee": "4609052196"
     },
     "tokenCodeExtend": {
       "wasmSha256": "c8464491d0a9e1d3f0b26ec2d1a7d1fa8aae4601cacad8b732c935711a136cd3",
       "testnet": {
         "present": true,
         "liveUntil": 9281232,
-        "latestLedger": 6282553,
-        "ledgersAdded": 111720,
-        "minResourceFee": "165684480"
+        "latestLedger": 6283093,
+        "ledgersAdded": 112260,
+        "minResourceFee": "168629399"
       },
       "mainnet": {
         "present": true,
         "liveUntil": 69045008,
-        "latestLedger": 66029020,
-        "ledgersAdded": 94411,
-        "minResourceFee": "30570242"
+        "latestLedger": 66029561,
+        "ledgersAdded": 94952,
+        "minResourceFee": "30745375"
       },
-      "testnetOverMainnetPerLedger": 4.58
+      "testnetOverMainnetPerLedger": 4.64
     },
     "grantRoleOnRemuraRegistry": {
       "ok": true,
@@ -127,7 +127,7 @@
           "testnetRentRates": [
             "4125"
           ],
-          "testnetFeeAtCurrentRate": "230336068",
+          "testnetFeeAtCurrentRate": "233299310",
           "mainnet": {
             "low": "861244210",
             "high": "861244210"
@@ -149,7 +149,7 @@
           "testnetRentRates": [
             "4125"
           ],
-          "testnetFeeAtCurrentRate": "762383691",
+          "testnetFeeAtCurrentRate": "772202528",
           "mainnet": {
             "low": "2928469",
             "high": "167953111"
@@ -172,7 +172,7 @@
           "testnetRentRates": [
             "4130"
           ],
-          "testnetFeeAtCurrentRate": "6564559",
+          "testnetFeeAtCurrentRate": "6648887",
           "mainnet": {
             "low": "3498740",
             "high": "3498740"
@@ -189,7 +189,7 @@
           "testnetRentRates": [
             "4554"
           ],
-          "testnetFeeAtCurrentRate": "7278380",
+          "testnetFeeAtCurrentRate": "7371944",
           "mainnet": {
             "low": "3154125",
             "high": "3330618"
@@ -220,7 +220,7 @@
             "4130",
             "4136"
           ],
-          "testnetFeeAtCurrentRate": "11641289",
+          "testnetFeeAtCurrentRate": "11788842",
           "mainnet": {
             "low": "3924963",
             "high": "5297113"
@@ -244,7 +244,7 @@
           "testnetRentRates": [
             "4125"
           ],
-          "testnetFeeAtCurrentRate": "11527892",
+          "testnetFeeAtCurrentRate": "11674031",
           "mainnet": {
             "low": "4509173",
             "high": "5709434"
@@ -268,7 +268,7 @@
           "testnetRentRates": [
             "4554"
           ],
-          "testnetFeeAtCurrentRate": "11525096",
+          "testnetFeeAtCurrentRate": "11671204",
           "mainnet": {
             "low": "4508622",
             "high": "5708887"
@@ -293,7 +293,7 @@
           "testnetRentRates": [
             "4554"
           ],
-          "testnetFeeAtCurrentRate": "6141658",
+          "testnetFeeAtCurrentRate": "6218619",
           "mainnet": {
             "low": "2343763",
             "high": "3273565"
@@ -317,7 +317,7 @@
           "testnetRentRates": [
             "4136"
           ],
-          "testnetFeeAtCurrentRate": "5051744",
+          "testnetFeeAtCurrentRate": "5116108",
           "mainnet": {
             "low": "1145491",
             "high": "1148036"
@@ -335,7 +335,7 @@
           "testnetRentRates": [
             "4130"
           ],
-          "testnetFeeAtCurrentRate": "5049376",
+          "testnetFeeAtCurrentRate": "5113740",
           "mainnet": {
             "low": "1143119",
             "high": "1145663"
@@ -363,7 +363,7 @@
           "testnetRentRates": [
             "4136"
           ],
-          "testnetFeeAtCurrentRate": "45729107",
+          "testnetFeeAtCurrentRate": "46316917",
           "mainnet": {
             "low": "18514888",
             "high": "19481436"
@@ -386,7 +386,7 @@
           "testnetRentRates": [
             "4130"
           ],
-          "testnetFeeAtCurrentRate": "45729182",
+          "testnetFeeAtCurrentRate": "46316991",
           "mainnet": {
             "low": "18514885",
             "high": "19481442"
@@ -410,7 +410,7 @@
           "testnetRentRates": [
             "4136"
           ],
-          "testnetFeeAtCurrentRate": "4810817",
+          "testnetFeeAtCurrentRate": "4872497",
           "mainnet": {
             "low": "1507318",
             "high": "1683802"
@@ -452,7 +452,7 @@
           "testnetRentRates": [
             "4136"
           ],
-          "testnetFeeAtCurrentRate": "2392426",
+          "testnetFeeAtCurrentRate": "2423222",
           "mainnet": {
             "low": "524193",
             "high": "524193"
@@ -474,10 +474,30 @@
           "testnetRentRates": [
             "4136"
           ],
-          "testnetFeeAtCurrentRate": "986047609",
+          "testnetFeeAtCurrentRate": "998747181",
           "mainnet": {
             "low": "215249164",
             "high": "215249164"
+          },
+          "complete": true
+        }
+      ]
+    },
+    {
+      "id": "popRestart",
+      "what": "pop_restart after a silent signer (anyone, after an hour), in a short-lived instance (storage lifetimes of 17,280 ledgers)",
+      "runs": [
+        {
+          "run": "pop-silent",
+          "transactions": [
+            "384bae04aeea37afe8f60de4858489f6f2582c23bbedb845916fa110daa843c5"
+          ],
+          "testnetFee": "4466",
+          "testnetRentRates": [],
+          "testnetFeeAtCurrentRate": "4466",
+          "mainnet": {
+            "low": "4466",
+            "high": "4466"
           },
           "complete": true
         }
@@ -1792,6 +1812,329 @@
       "mainnet": {
         "low": "1126970",
         "high": "1282956"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-silent.json",
+      "hash": "974f8a729b436da37c6c04a756c18ff67917e5fb878bb4df66f1a98690602b71",
+      "what": "Warrant deployed: CAUKTL2VEDPLQUAEFMOFKVTV54PRS2MGT2ZGYSODKMS53EVHFE5NUZ3I (mode Bound; trail and working TTL 17280 ledgers, about a day)",
+      "ledger": 6282330,
+      "feeCharged": "2480576",
+      "inclusionFee": "100",
+      "nonRefundable": "9063",
+      "events": "98",
+      "rent": "2471315",
+      "rentRate": "4561",
+      "rentReproduced": true,
+      "mainnet": {
+        "low": "2631803",
+        "high": "2631803"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-silent.json",
+      "hash": "13ffa067bc44007a351ab7a4cf2bbb8ff6c74c0062d812aedae4b6ad455df784",
+      "what": "registry bind_auditor(0, CAUKTL2VEDPLQUAEFMOFKVTV54PRS2MGT2ZGYSODKMS53EVHFE5NUZ3I, GAOS7UBAU57EDFNHFYQOPEC2ROBJADFVBJT7SZXNCQEXLK73BNC4K6D4): only this contract can now register or rotate the key of id 0, and only with a proof of possession",
+      "ledger": 6282331,
+      "feeCharged": "864650",
+      "inclusionFee": "100",
+      "nonRefundable": "3904",
+      "events": "381",
+      "rent": "860265",
+      "rentRate": "4561",
+      "rentReproduced": true,
+      "mainnet": {
+        "low": "225656",
+        "high": "402149"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-silent.json",
+      "hash": "c5271a220b82c72b7a31a1fa513f765ef1c42589ef0cc011adb9dad0d7a42f1b",
+      "what": "guardian 1: DKG round1",
+      "ledger": 6282332,
+      "feeCharged": "217335",
+      "inclusionFee": "100",
+      "nonRefundable": "44855",
+      "events": "831",
+      "rent": "171549",
+      "rentRate": "4561",
+      "rentReproduced": true,
+      "mainnet": {
+        "low": "674502",
+        "high": "687058"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-silent.json",
+      "hash": "adcec97caddb0b66b82081c5680536bd92cce31f099e944d5678675ca97485b9",
+      "what": "guardian 2: DKG round1",
+      "ledger": 6282333,
+      "feeCharged": "218256",
+      "inclusionFee": "100",
+      "nonRefundable": "45776",
+      "events": "831",
+      "rent": "171549",
+      "rentRate": "4561",
+      "rentReproduced": true,
+      "mainnet": {
+        "low": "675423",
+        "high": "687979"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-silent.json",
+      "hash": "a986a3fa856b631e12ceb8ba53671a98ebd86a5fccb696b11faebc47e2423345",
+      "what": "guardian 3: DKG round1",
+      "ledger": 6282334,
+      "feeCharged": "219424",
+      "inclusionFee": "100",
+      "nonRefundable": "46944",
+      "events": "831",
+      "rent": "171549",
+      "rentRate": "4561",
+      "rentReproduced": true,
+      "mainnet": {
+        "low": "676591",
+        "high": "689147"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-silent.json",
+      "hash": "47ccaf697ff4a71b3daf0fde50ac40de9d0953d5df5330f502f37882808261f1",
+      "what": "guardian 1: DKG round2",
+      "ledger": 6282335,
+      "feeCharged": "146407",
+      "inclusionFee": "100",
+      "nonRefundable": "6894",
+      "events": "1065",
+      "rent": "138348",
+      "rentRate": "4561",
+      "rentReproduced": true,
+      "mainnet": {
+        "low": "38392",
+        "high": "528060"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-silent.json",
+      "hash": "59530b2e63b6c85cca0e418ebf4020bed2adbaada5fb982151caf070e6934306",
+      "what": "guardian 2: DKG round2",
+      "ledger": 6282336,
+      "feeCharged": "146414",
+      "inclusionFee": "100",
+      "nonRefundable": "6901",
+      "events": "1065",
+      "rent": "138348",
+      "rentRate": "4561",
+      "rentReproduced": true,
+      "mainnet": {
+        "low": "38399",
+        "high": "528067"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-silent.json",
+      "hash": "9c78ebc89355c2bb97d66686545771d505cefb2ddc6469b1debfbe9adf00a233",
+      "what": "guardian 3: DKG round2",
+      "ledger": 6282337,
+      "feeCharged": "146420",
+      "inclusionFee": "100",
+      "nonRefundable": "6907",
+      "events": "1065",
+      "rent": "138348",
+      "rentRate": "4561",
+      "rentReproduced": true,
+      "mainnet": {
+        "low": "38405",
+        "high": "528073"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-silent.json",
+      "hash": "a12365dbc7b55f4ad64637e9ac588b5151bf1f4056c6143ff274290f1b4f446c",
+      "what": "guardian 1: DKG confirm",
+      "ledger": 6282338,
+      "feeCharged": "7612",
+      "inclusionFee": "100",
+      "nonRefundable": "3700",
+      "events": "264",
+      "rent": "3548",
+      "rentRate": "4561",
+      "rentReproduced": true,
+      "mainnet": {
+        "low": "4842",
+        "high": "17398"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-silent.json",
+      "hash": "b677a8af3927adb13452252bf2d4682c1c299d4dc67cb1af482a6ac0cccfd958",
+      "what": "guardian 2: DKG confirm",
+      "ledger": 6282339,
+      "feeCharged": "7618",
+      "inclusionFee": "100",
+      "nonRefundable": "3706",
+      "events": "264",
+      "rent": "3548",
+      "rentRate": "4561",
+      "rentReproduced": true,
+      "mainnet": {
+        "low": "4848",
+        "high": "17404"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-silent.json",
+      "hash": "f3c32468c2f97306f334b9a09525e0dd91a162251ef58915305f4ec0be0a41cf",
+      "what": "guardian 3: DKG confirm",
+      "ledger": 6282340,
+      "feeCharged": "469119",
+      "inclusionFee": "100",
+      "nonRefundable": "10639",
+      "events": "752",
+      "rent": "457628",
+      "rentRate": "4561",
+      "rentReproduced": true,
+      "mainnet": {
+        "low": "1469811",
+        "high": "1527367"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-silent.json",
+      "hash": "9f7696553f58615a18a399fa348aceb4cba3197f0ee8670a0ddd2027bcbf0bf3",
+      "what": "Proof of possession of the key, round 1 (session 1): nonce commitments posted.",
+      "ledger": 6282342,
+      "feeCharged": "218589",
+      "inclusionFee": "100",
+      "nonRefundable": "7661",
+      "events": "762",
+      "rent": "210066",
+      "rentRate": "4561",
+      "rentReproduced": true,
+      "mainnet": {
+        "low": "470898",
+        "high": "791064"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-silent.json",
+      "hash": "98a9fa0ecdf4c5a4984fad91afe89adab5d7141c5a43f4fbf4e26e82078919e1",
+      "what": "Proof of possession of the key, round 1 (session 1): nonce commitments posted.",
+      "ledger": 6282343,
+      "feeCharged": "295670",
+      "inclusionFee": "100",
+      "nonRefundable": "30800",
+      "events": "1495",
+      "rent": "263275",
+      "rentRate": "4561",
+      "rentReproduced": true,
+      "mainnet": {
+        "low": "506436",
+        "high": "1014936"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-silent.json",
+      "hash": "67ccea07871a99d5665418eea7722f2cce0f33e62be61364a5600941476d53e0",
+      "what": "Proof of possession of the key, round 2 (session 1): partial response posted; the contract checked it against your public share K_i.",
+      "ledger": 6282344,
+      "feeCharged": "72093",
+      "inclusionFee": "100",
+      "nonRefundable": "32483",
+      "events": "489",
+      "rent": "39021",
+      "rentRate": "4561",
+      "rentReproduced": true,
+      "mainnet": {
+        "low": "41628",
+        "high": "179739"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-silent.json",
+      "hash": "384bae04aeea37afe8f60de4858489f6f2582c23bbedb845916fa110daa843c5",
+      "what": "Proof of possession session 1 stood still for more than an hour: a new session is open. Guardian 2 committed and did not answer, and sits out this proof.",
+      "ledger": 6283070,
+      "feeCharged": "4466",
+      "inclusionFee": "100",
+      "nonRefundable": "3526",
+      "events": "840",
+      "rent": "0",
+      "rentRate": null,
+      "rentReproduced": true,
+      "mainnet": {
+        "low": "4466",
+        "high": "4466"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-silent.json",
+      "hash": "6f75628ede1e1424c2498d9433bd4b6c60834142bf959392032e0e6c6ea9448b",
+      "what": "Proof of possession of the key, round 1 (session 2): nonce commitments posted.",
+      "ledger": 6283071,
+      "feeCharged": "221312",
+      "inclusionFee": "100",
+      "nonRefundable": "7662",
+      "events": "762",
+      "rent": "212788",
+      "rentRate": "4633",
+      "rentReproduced": true,
+      "mainnet": {
+        "low": "470779",
+        "high": "791065"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-silent.json",
+      "hash": "ec5fb9c270491401fdf018a2c74fecf0f65ee0806b1b0a2f8bacbd33915358cf",
+      "what": "Proof of possession of the key, round 1 (session 2): nonce commitments posted.",
+      "ledger": 6283073,
+      "feeCharged": "300267",
+      "inclusionFee": "100",
+      "nonRefundable": "31762",
+      "events": "1495",
+      "rent": "266910",
+      "rentRate": "4640",
+      "rentReproduced": true,
+      "mainnet": {
+        "low": "507208",
+        "high": "1015898"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-silent.json",
+      "hash": "ea90a996db4f45cbe81d139dd2f359404a4b53ed829106fb7de2225e81a4275f",
+      "what": "Proof of possession of the key, round 2 (session 2): partial response posted; the contract checked it against your public share K_i.",
+      "ledger": 6283074,
+      "feeCharged": "73090",
+      "inclusionFee": "100",
+      "nonRefundable": "33044",
+      "events": "489",
+      "rent": "39457",
+      "rentRate": "4640",
+      "rentReproduced": true,
+      "mainnet": {
+        "low": "42137",
+        "high": "180300"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-silent.json",
+      "hash": "1bc69da4e55e9013747ff649d0925cd2249802b2192ba5de6969b29aea420d24",
+      "what": "Proof of possession of the key, round 2 (session 2): partial response posted; the contract checked it against your public share K_i.",
+      "ledger": 6283076,
+      "feeCharged": "534943",
+      "inclusionFee": "100",
+      "nonRefundable": "89618",
+      "events": "2032",
+      "rent": "443193",
+      "rentRate": "4640",
+      "rentReproduced": true,
+      "mainnet": {
+        "low": "856129",
+        "high": "1037809"
       }
     }
   ]
