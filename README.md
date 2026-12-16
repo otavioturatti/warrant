@@ -59,12 +59,14 @@ files a warrant with a sealed scope. After two approvals, each guardian sends
 its partial for exactly the transfers in scope, encrypted to the authority,
 with a proof anyone can check. Two partials open one transfer, field for field
 what OpenZeppelin's own `auditTransfer` returns, and the amount matches the
-Pedersen commitment on chain. At the notice date the trail is published; a
-court can extend the date through a new order approved 2-of-3, recorded on
+Pedersen commitment on chain. At the notice date the trail is published. To
+move that date, the authority files a new order and two guardians approve it on
 chain. A trail nobody publishes shows on chain as late, naming the guardians.
 When it opens, any item a guardian slipped into its committed delivery outside
 the scope, or under another event's point, becomes an on-chain violation, and
-that guardian is suspended. The token contract does not change.
+that guardian is suspended. After that, anyone can have the contract check a
+published delivery proof; an invalid one becomes a `BadProof` violation. The
+token contract does not change.
 
 Built from known pieces (Feldman DKG, Schnorr and Chaum-Pedersen proofs,
 ElGamal on Grumpkin), credited in [Prior art](#prior-art). The cryptography is
@@ -109,15 +111,47 @@ log in `gate/logs/8-guardian-e2e.log`, every hash in
 | Warrant 2 left silent and flagged `LATE` on chain; warrant 3 rejected by two guardians | [d41541a5...](https://stellar.expert/explorer/testnet/tx/d41541a55f1a55d30fe2fa60df4963da61e6a2459aff61e19359dc05e5ea6fdc) |
 | The interactive mode in Portuguese: two guardians answered `s` to "Aprovar esta ordem? (s/n)" for warrant 5 and delivered; later the same command, with no input, published the trail | [0c686db7...](https://stellar.expert/explorer/testnet/tx/0c686db77a13da7dbecce918831ecf711da3e8ad20baa89b58869c68617fb9e6) |
 
-What did **not** fit: checking one encrypted-delivery proof on chain asks for
-412,693,039 instructions, above the 400M per-transaction limit (measured in
-simulation, submission refused). Delivery proofs are checked off chain by the
-authority; the contract records commitments and catches `OutOfScope` and
-`WrongPoint` items when the trail is published.
+On Dec 16, 2026 (UTC) the current contract build (pin `warrant-phase2` in
+[deployments/warrant-wasm.json](deployments/warrant-wasm.json)) ran the parts
+the first runs had not reached, on a fresh test instance,
+`CCZYXO4H2QNSSOHCOZ3PMCNP7HUJ7QAJMSE5PNGSZSFZGNJVCAINVVJC` (auditor id 13 of the
+same registry), with the real guardian, authority and operator commands
+(`packages/guardian/test/e2e/network-gaps.e2e.ts`; every hash, instruction count
+and fee in
+[contracts/warrant/evidence/testnet-phase2.json](contracts/warrant/evidence/testnet-phase2.json)):
+
+| What | Evidence |
+|---|---|
+| A guardian whose DKG share does not verify is named in a complaint and the epoch starts again (`complain`) | [7abc484a...](https://stellar.expert/explorer/testnet/tx/7abc484ab4f3588baab147e1ec408dcbf743715d33f22ede991af0f2e4c4015f) |
+| The key waits while the contract is not yet a manager of the registry; anyone writes it later (`finalize_key`, `npm run operator -- finalize-key`) | [5584eca3...](https://stellar.expert/explorer/testnet/tx/5584eca3654cf318646ada863d3e9c1547f09d5cf8829b8d5fce9d9130cf917b) |
+| The authority asks to move a notice date under a new order (`npm run authority -- extend`); two guardians approve the same date and order hash (`npm run guardian -- extend`), and the second vote applies it | request [a966d71f...](https://stellar.expert/explorer/testnet/tx/a966d71f75b5a4894557cb4a52b848d12b4f10021414f9f2a9ba1503aee844b8); votes [70ea19c6...](https://stellar.expert/explorer/testnet/tx/70ea19c6cb90755a0807b6f5ea30fd8e4c28745a22a8bd08bec2af973f5f265d), [72ed3d54...](https://stellar.expert/explorer/testnet/tx/72ed3d549b58184db3748c2e5d7fdf3212d9e9e347900d879d2bd1240fa6484e) |
+| At the new date the scope is revealed; an item outside it becomes an `OutOfScope` violation and that guardian is suspended | reveal [678e6296...](https://stellar.expert/explorer/testnet/tx/678e6296ede0697a8ab462029fdddb6d5ca5ddab6cfc40bde12c76afda713b0d); publish [8662163c...](https://stellar.expert/explorer/testnet/tx/8662163cf7fd79f6d474a5622e38ea7e631864d150660345fcc95417f33c5efa) |
+| The contract checks one published delivery proof (`challenge_item`, `npm run operator -- challenge <id>`): 255.2M instructions for a valid proof; an invalid one, 248.0M, is recorded as a `BadProof` violation | [b5dffceb...](https://stellar.expert/explorer/testnet/tx/b5dffceb2ad163f04aa34a20be12301dd1b74ac82a8993f8770ecc6d4371a3d3), [240c0ad3...](https://stellar.expert/explorer/testnet/tx/240c0ad3c8ec132fb9b489d9f74b944a1d70b5b0b8f4f35cd3fb435661e34ed3) |
+| Two guardians reject a warrant | [e8433065...](https://stellar.expert/explorer/testnet/tx/e8433065e141cf7c2e6aa072ad188136ef17061614ccb88db0dac3f0901315b5), [4651737e...](https://stellar.expert/explorer/testnet/tx/4651737e38e846484f86a3492dc2034437bf458363351191126a4c7d7209dcfb) |
+| A warrant left silent is flagged `LATE` | [f91ecb39...](https://stellar.expert/explorer/testnet/tx/f91ecb39888a1b069cfebd63fa499020ccd4eab939e7aa26d1433a9968c39579) |
+| A warrant that asks for a sunset date is refused (`BadTimes`, seen in simulation; new instances forbid sunsets) | no transaction |
+
+In that run the scoped transfers were synthetic: built the way the SDK builds
+them, under the group key, but not sent, because the contract never reads the
+token. The bad share and the bad bundle were written by the test with the
+dishonest guardian's own key. Real transfers are opened in the runs above and
+in `npm run demo`, which deploys the same build: its recorded run (contract
+`CDS7SK34B43VMABOLIOEKWRJ4CC5Z4ZVLBXTMJ5QPG3RW2KS6BN35ZSQ`, Dec 16) is in
+[fixtures/demo](fixtures/demo/README.md), and its audit report in
+[docs/report/index.html](docs/report/index.html).
+
+Checking one encrypted-delivery proof on chain first asked for 412,693,039
+instructions, above the 400M per-transaction limit (Dec 15). Splitting each
+scalar with the GLV endomorphism of Grumpkin brought it to the figures above.
+The check runs in `challenge_item`, after the trail is published, and not in
+`deliver`: at delivery the scope is still sealed, and checking there would put
+the scoped event and its point on chain before the notice date. Until someone
+challenges, the authority checks the proofs off chain when it receives them,
+and `npm run verify` rechecks every published one.
 
 In those runs the three guardians were three accounts on one machine: driven
 by one script in the gate runs, and three separate processes with separate
-state folders in the guardian command run. That shows the protocol, not
+state folders in the guardian command runs. That shows the protocol, not
 separate operators. Separate people on separate computers is what the
 [Guardians](#guardians) section is for.
 
@@ -130,7 +164,7 @@ Requirements: Node 22.12 or newer and npm. No Rust, no Docker, no secret.
 ```
 git clone https://github.com/otavioturatti/warrant.git
 cd warrant
-npm ci                    # about 5 s and 100 MB on our VM
+npm ci                    # a few seconds and 100 MB on our VM
 npm test                  # threshold core, chain client, guardian command and judge tools, no network
 npm run typecheck
 npm run doctor            # Node, testnet RPC, Friendbot, our verifier, the life (TTL) of every contract the demo uses
@@ -140,6 +174,16 @@ npm run verify            # read-only: recomputes the setup and every warrant of
 npm run report            # writes warrant-report.html, one file that opens offline
 npm run check-mainnet     # read-only: Remura's mainnet contracts, who controls their auditor key, the adoption plan
 ```
+
+Measured on Dec 16, 2026 from a fresh clone on our VM (Linux, Node 22.24):
+the first `npm run demo` took 7 min 23 s; run again right after, it took 19 s
+and sent no transaction, because it only shows the finished result;
+`npm run demo -- --fresh` then ran the whole story again in 7 min 22 s. The
+recorded run in [fixtures/demo](fixtures/demo/README.md) took 7 min 05 s. In
+the same clone `npm run doctor` took 4 s, `npm run demo -- --offline` 2 s,
+`npm run verify` 9 s, `npm run report` 8 s and `npm run check-mainnet` 6 s
+(`npm ci` took 2 s there because npm's cache was already warm). Windows and
+macOS were not tried for these commands yet.
 
 What `npm run demo` does, in ten numbered steps with a stellar.expert link for
 every transaction: fund fresh accounts; deploy the auditor registry and the
@@ -159,7 +203,11 @@ violation and suspends it; then recompute everything with the independent
 verifier, check the authority's evidence package and write the report. Run it
 again after an interruption and it continues where it stopped. The example
 report of a recorded run is [docs/report/index.html](docs/report/index.html);
-measured fees are in [docs/COSTS.md](docs/COSTS.md).
+measured fees are in [docs/COSTS.md](docs/COSTS.md). With
+`npm run demo -- --rogue label`, guardian 2 smuggles an item with an
+out-of-scope label instead, and the contract records `OutOfScope`. The demo
+does not show the extension of a notice date or `challenge_item`; both ran on
+testnet in the Dec 16 run above.
 
 `npm test` includes an offline run of three guardians (three state folders),
 an authority and three warrants against an in-memory contract that follows
@@ -169,28 +217,42 @@ scripts in [examples/gate](examples/gate/README.md) rerun the Dec 15 testnet
 runs with fresh Friendbot accounts. The contract tests need Rust 1.100.1 and
 run with `cargo test` in `contracts/warrant`.
 
-**In construction** (these commands do not exist yet):
+**In construction** (this command does not exist yet):
 
 ```
 npm run demo:pop                    # optional: the quorum key passes the proof of possession
                                     # required by our fix for OpenZeppelin issue #983
-npm run demo -- --no-tlock          # only with sunsets, which need the drand time lock (not implemented)
 ```
+
+**Not in this version:** sunset dates. The drand time lock that would open a
+trail for anyone at a sunset date was cut. New instances refuse a sunset when a
+warrant is opened, and `npm run authority -- open` refuses `--sunset`. A trail
+nobody publishes shows on chain as `LATE`, naming the guardians whose bundles
+are unpublished.
+
+**Still missing** (Dec 16):
+
+- the reference instance run by three guardians who are different people, each
+  on their own computer. It is deployed when their cards arrive; until then
+  [reference/testnet.json](reference/testnet.json) has no contract, and
+  `npm run verify -- --reference` says so;
+- the video.
 
 ## Claims and how to check each one
 
 | Claim | How a judge confirms it alone | Today |
 |---|---|---|
-| The token, registry and verifier are byte-identical to Remura's mainnet confidential USDC pilot | `npm run gate:mainnet` prints the wasm hashes from both networks; any explorer shows the same | Works |
+| The token, registry and verifier are byte-identical to Remura's mainnet confidential USDC pilot | `npm run check-mainnet` (or `npm run gate:mainnet`) prints the wasm hashes from both networks; any explorer shows the same | Works |
 | Threshold opening returns exactly what OpenZeppelin's `auditTransfer` returns | `npm test`: `threshold_equals_sdk` and three differential tests on real testnet transfers produced by the unmodified SDK | Works |
 | The registry key is the output of the DKG, and every commitment carries a proof of knowledge checked on chain | The `post_dkg` and third `confirm_dkg` transactions above; `npm run verify -- --setup` recomputes the proofs, K, each K_i and the registry key | Works |
 | One opening covers one event; one share opens nothing | Tests `opening_is_per_event`, `single_share_fails` | Works |
 | Deliveries are correct without revealing the share | `verifyDelivery` in `packages/core`, shared vectors with the Rust code; `npm run verify -- --warrant <id>` rechecks every published item of any warrant | Works |
-| An out-of-scope item, or an in-scope label with another event's point, becomes an on-chain violation | `WrongPoint` transaction above; contract tests for both kinds | Works (`OutOfScope` in tests only) |
-| A trail nobody publishes shows on chain as late | `flag_late` transaction above | Works |
-| Notice can be extended by a new order approved 2-of-3, recorded on chain | Contract tests | In tests; not yet on testnet |
+| An invalid published delivery proof becomes an on-chain violation | `challenge_item` transactions above (one valid, one recorded as `BadProof`); contract tests | Works |
+| An out-of-scope item, or an in-scope label with another event's point, becomes an on-chain violation | `WrongPoint` and `OutOfScope` transactions above; `npm run demo` (and `--rogue label`); contract tests for both kinds | Works |
+| A trail nobody publishes shows on chain as late | `flag_late` transactions above; `npm run demo` step 9 | Works |
+| Notice can be extended only by a new order the authority files and two guardians approve, recorded on chain | `request_extension` and the two `extend` votes above; contract and command tests | Works |
 | Institutional accounts can keep a standing compliance key while retail accounts sit behind warrants, in the same token | Mixed-mode transaction above; `testnet-mixed` test; `npm run demo` step 8 (Carol's transfer under the compliance desk) | Works |
-| With a sunset, a correctly sealed trail opens for anyone at that date through drand | Not checkable yet: the drand time-lock copy is not implemented, so the demo uses no sunset | In construction |
+| A sunset date is refused, not silently ignored | `npm run authority -- open --sunset ...` refuses; the contract refuses it too (`BadTimes`, listed in the phase 2 evidence) | Works (sunsets themselves are not in this version) |
 | The quorum key passes the proof of possession required by our fix for OpenZeppelin #983 | `npm run demo:pop` | In construction (specified in [docs/PROTOCOL.md](docs/PROTOCOL.md), section 9) |
 | Nobody ever held the whole key | **Not provable from outside.** No production code path sums shares (test plus source scan) | Stated, not proven |
 | The token did not change | The token wasm hash is the one on mainnet and in the OpenZeppelin v0.8.0 build | Works |
@@ -252,6 +314,12 @@ npm run guardian -- next                    # at the notice date: publish what y
 npm run guardian -- --help
 ```
 
+If the authority asks to move a notice date, `npm run guardian` shows the
+request, with the new order's text checked against its hash on chain, and asks
+"Aprovar esta prorrogação? (s/n)". One step at a time, the same is
+`npm run guardian -- review <warrantId>`, then
+`npm run guardian -- extend <warrantId>`.
+
 On Windows, if PowerShell refuses to run `npm`, use `npm.cmd` instead of `npm`
 in every command. When PowerShell does run `npm`, it drops the `--`: npm then
 warns about an unknown config `--label` or `--wait`, and the command still
@@ -272,7 +340,7 @@ cannot know whether someone else is building the same thing.
 | [IPTF pattern](https://ethsystems.org/patterns/pattern-regulatory-disclosure-keys-proofs/) "Selective Disclosure (Viewing Keys + Zero-Knowledge Proofs)", revised Oct 21, 2026 | Viewing-key shares across independent operators, warrant-gated policy, access log | Document; no open implementation found | **The concept is this.** But its example reconstitutes "a time-limited viewing key" from threshold shares, and the regulator keeps access after the review. Warrant never reconstitutes the key: each opening covers one event |
 | [CipherProtocol](https://github.com/CiipherProtocol/CipherProtocol) (Stellar, MIT) | Encrypted-order DEX: Joint-Feldman DKG with complaints, Chaum-Pedersen proofs per share (ristretto255), batch seal on Soroban, decryption off chain | Testnet | **The same cryptographic core already runs on Stellar**, so Warrant does not claim to be first. The difference: OpenZeppelin's Grumpkin auditor format, warrants and the trail |
 | Fairblock, [SCF #40](https://communityfund.stellar.org/submissions/recJbAw5nnUU1ZUmb) | Threshold IBE with policy-gated decryption, on-chain request, off-chain aggregation; MVP opens one transaction | Own chain; nothing public on Stellar | Uses the OpenZeppelin contracts already deployed, no extra chain; public trail |
-| [Sealmarket](https://github.com/sealmarket-co/sealmarket) (Stellar, MIT) | Sealed bids with drand tlock and BLS beacon checks on chain | Testnet | Uses a time lock only for the optional trail sunset (in construction) |
+| [Sealmarket](https://github.com/sealmarket-co/sealmarket) (Stellar, MIT) | Sealed bids with drand tlock and BLS beacon checks on chain | Testnet | A time lock was planned only for an optional trail sunset, which is not in this version |
 | [Obiba Confidential](https://github.com/Obibalabs/obiba-stellar-confidential) (Stellar testnet, Dec 3, 2026, on OpenZeppelin Confidential Tokens) | "Auditor keys are held under shared custody, and compliance actions go through a public timelock"; one auditor key per pool, with key history; explicitly no "off-chain key committee" or "decryption committee" | Testnet | Not threshold decryption: each Obiba auditor key opens its whole pool. Warrant opens one event at a time from a key nobody holds |
 | Arcane, [SCF #42](https://communityfund.stellar.org/submissions/reccH830ZyGpt6aR1) | Disclosure scoped by role, application and time window, with an internal access log | Nothing public on Stellar | Threshold and a public trail |
 | [Zama KMS](https://docs.zama.org/protocol/protocol/overview/kms) | MPC decryption 9 of 13, permissions checked on chain | Ethereum mainnet | OpenZeppelin's Grumpkin ECDH format, per event, with warrants and a trail |
@@ -297,26 +365,30 @@ cannot know whether someone else is building the same thing.
    compatibility with the fix we built for OpenZeppelin #983, where the quorum
    produces the proof of possession (**in construction**).
 4. A guardian's committed deviation inside a delivery becomes a violation
-   recorded on chain (**proven** for `WrongPoint`; invalid proofs are caught off
-   chain today).
+   recorded on chain (**run on testnet** for `WrongPoint`, `OutOfScope` and,
+   through `challenge_item`, an invalid proof as `BadProof`).
 5. A trail with a notice date that can be extended only by a recorded 2-of-3
-   order, and a `LATE` state on chain (**built**; `LATE` run on testnet), with an
-   optional drand sunset (**in construction**).
+   approval of the authority's new order, and a `LATE` state on chain (**run on
+   testnet**). There is no sunset in this version.
 
 ## Limits, stated plainly
 
 1. **Testnet only.** Warrant is not deployed on mainnet. The read-only checks
    against Remura's public mainnet contracts imply no relationship with Remura
    or Remi.
-2. **Guardians in the recorded runs** were three accounts on one machine:
-   driven by one script in the gate runs, three separate processes in the
-   guardian command run. Physical separation comes from the reference instance
-   and its three guardians.
+2. **Guardians in the recorded runs and in `npm run demo`** are three accounts
+   on one machine: driven by one script in the gate runs, three separate
+   processes with separate state folders in the guardian command runs and the
+   demo. Physical separation comes from the reference instance and its three
+   guardians, which does not exist yet.
 3. **The authority is fictional.** Legal profiles will be illustrative, not
    legal advice.
-4. **Delivery proofs are verified off chain.** A single on-chain check costs
-   412.7M instructions, above the 400M limit. The contract checks scope labels
-   and points, hashes, timing and votes.
+4. **Delivery proofs are not checked at delivery.** Checking there would put
+   the scoped event on chain before the notice date. The authority checks them
+   off chain when it receives them; after publication, `challenge_item` checks
+   any item on chain (about 255M of the 400M instruction limit) and records an
+   invalid one as `BadProof`. The contract checks scope labels and points,
+   hashes, timing and votes on its own.
 5. **Shares sent outside the contract are undetectable**, as in any t-of-n
    scheme. An opening derived from them has no on-chain commitment and is not
    Warrant evidence.
@@ -350,13 +422,26 @@ cannot know whether someone else is building the same thing.
 15. **No external review** of the cryptography yet.
 16. **The guardian command checks each scoped event through the testnet RPC**,
     which keeps events for about 7 days, so a warrant must be reviewed within
-    a week of the transfer it opens. A warrant that asks for a sunset is
-    refused at review until the drand time lock exists.
+    a week of the transfer it opens.
+17. **No drand time lock.** Sunset dates were cut from this version and new
+    instances refuse them; on an instance deployed before Dec 16, review
+    recommends rejecting a warrant that asks for one. Publication at the
+    notice date depends on one honest guardian or the authority; `LATE` makes
+    silence visible on chain.
+18. **Fees are mostly rent.** Between 98.8% and 99.9% of each Warrant fee is
+    rent, because the contract extends every record it writes to the
+    network's maximum TTL ([docs/COSTS.md](docs/COSTS.md)).
+19. **`npm ci` reports two high-severity advisories** in `toml`, a dependency
+    of `@stellar/stellar-sdk` 14.6.1 (see limit 9 for why that version).
+    Warrant never parses TOML.
+20. **Not yet done:** the reference instance with three guardians who are
+    different people, and the video.
 
 ## Repository
 
 ```
-contracts/warrant/         Soroban contract, soroban-sdk 30.0.0 (interface: contracts/warrant/INTERFACE.md)
+contracts/warrant/         Soroban contract, soroban-sdk 30.0.0 (interface: contracts/warrant/INTERFACE.md;
+                           testnet evidence of the Dec 16 run: contracts/warrant/evidence/)
 contracts/grumpkin-bench/  cost bench of Grumpkin with OpenZeppelin v0.8.0 arithmetic
 packages/core/             DKG, proofs, threshold combination, encrypted delivery, sealed envelopes, opening
 packages/chain/            typed client of the Warrant contract, transaction sending, host allowlist, in-memory contract for tests
@@ -388,7 +473,9 @@ contracts; `npm ci`, `tsc`, the Node tests of the core, the chain client and
 the guardian command (including its safety checks: allowed hosts only, no
 install scripts, no secret printed), the repository checks, and line coverage
 of at least 85% on `packages/core`; the offline replay of the recorded demo
-with every check recomputed; the rebuild of every pinned wasm. The testnet runs
+with every check recomputed; the rebuild of every pinned wasm, and a test that
+the build the demo deploys is the current contract source with every function
+the guardian command calls. The testnet runs
 (`npm run test:e2e`: the guardian command, and the demo end to end compared
 with `auditTransfer` through a test-only key reconstruction) need Friendbot and
 run by hand or with the manual `testnet` job of the workflow.
