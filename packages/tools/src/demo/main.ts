@@ -644,6 +644,7 @@ async function main(): Promise<void> {
   const d = new Demo(dir, o.rogue, (l) => process.stdout.write(`${l}\n`));
   if (d.s.rogue !== o.rogue && d.s.warrantId !== undefined) d.say(yellow(`  (this demo already runs with --rogue ${d.s.rogue}; keeping it)`));
   else d.s.rogue = o.rogue;
+  const wasDone = d.s.done === true;
   d.s.runs += 1;
   d.save();
   d.say(bold("Warrant demo on the Stellar testnet"));
@@ -670,7 +671,12 @@ async function main(): Promise<void> {
     d.say(dim("run npm run demo again to continue from here; npm run doctor checks the network"));
     process.exitCode = 1;
   } finally {
-    writeFileSync(runLogPath(dir), `${JSON.stringify({ startedAt: d.s.startedAt, run: d.s.runs, totalMs: d.s.elapsedMs, lines: d.log }, null, 1)}\n`);
+    // The recorded run (for --offline) keeps every run that did work, in order; a rerun of a finished demo adds nothing.
+    if (!wasDone) {
+      const prev = existsSync(runLogPath(dir)) ? (JSON.parse(readFileSync(runLogPath(dir), "utf8")) as { lines: RunLine[] }).lines : [];
+      const lines = prev.length ? [...prev, { t: 0, step: 0, text: `(run ${d.s.runs}: continuing where the previous run stopped)` }, ...d.log] : d.log;
+      writeFileSync(runLogPath(dir), `${JSON.stringify({ startedAt: d.s.startedAt, runs: d.s.runs, totalMs: d.s.elapsedMs, lines }, null, 1)}\n`);
+    }
     await closeProvers();
   }
 }

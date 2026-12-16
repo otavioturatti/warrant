@@ -119,7 +119,7 @@ function summary(out: Sink, lines: CheckLine[]): number {
 }
 
 /** The instance to read: --instance, --contract, --reference, the demo's, or the reference file. */
-async function resolveInstance(a: VerifyArgs, d: VerifyDeps): Promise<{ info: InstanceInfo; source: string } | { missing: string }> {
+export async function resolveInstance(a: Pick<VerifyArgs, "contract" | "token" | "instance" | "reference">, d: VerifyDeps): Promise<{ info: InstanceInfo; source: string } | { missing: string }> {
   if (a.contract) {
     return { info: { contract: a.contract, registry: "", auditorId: -1, token: a.token ?? "" }, source: "--contract" };
   }
@@ -140,7 +140,7 @@ async function resolveInstance(a: VerifyArgs, d: VerifyDeps): Promise<{ info: In
   return { info: infoOf(inst), source: path === reference ? "reference/testnet.json" : path === demo ? "the demo (.warrant-demo/instance.json)" : path };
 }
 
-async function liveSnapshot(info: InstanceInfo, d: VerifyDeps): Promise<Snapshot> {
+export async function liveSnapshot(info: InstanceInfo, d: VerifyDeps): Promise<Snapshot> {
   const { reader, info: full } = d.reader(info);
   if (!full.registry || full.auditorId < 0) {
     // --contract alone: the contract's own config names the registry and the auditor id.
@@ -273,7 +273,7 @@ export async function runVerify(a: VerifyArgs, d: VerifyDeps): Promise<number> {
   return Math.max(code, summary(out, lines));
 }
 
-function liveDeps(): VerifyDeps {
+export function liveDeps(): VerifyDeps {
   return {
     out: (l) => process.stdout.write(`${l}\n`),
     root: REPO_ROOT,

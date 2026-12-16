@@ -24,7 +24,7 @@ export const FIXTURES = join(REPO_ROOT, "fixtures", "demo");
 
 interface RunFile {
   startedAt: string;
-  run: number;
+  runs?: number;
   totalMs?: number;
   lines: RunLine[];
 }
