@@ -90,8 +90,14 @@ What Warrant defends against and what it does not. The cryptography is in
 
 Two guardians who send each other their shares, or their partials, outside the
 contract can open any transfer under the key, and nothing on chain can see it.
-That is the limit of every t-of-n scheme, and such a side channel is
-undetectable. What Warrant adds is narrower: an opening that did not go
+In this scheme such a side channel is undetectable. Schemes with tracing
+exist: traceable secret sharing (Goyal, Song and Srinivasan, CRYPTO 2021,
+[eprint 2021/871](https://eprint.iacr.org/2021/871); Boneh, Partap and Rotem,
+CRYPTO 2024, [eprint 2024/405](https://eprint.iacr.org/2024/405)) and
+threshold traitor tracing (Boneh, Partap and Rotem, CRYPTO 2024,
+[eprint 2023/1724](https://eprint.iacr.org/2023/1724)) identify parties whose
+shares end up in a decryption box. They are future work here, not built.
+What Warrant adds is narrower: an opening that did not go
 through a warrant has no on-chain commitment, no approval and no trail, so it
 is not Warrant evidence, and a court can ask for the trail.
 
