@@ -46,10 +46,10 @@ const SECRET_KEYS = ["singleKeySecret", "sharesTestOnly", "complianceKeySecret"]
 const INSECURE = "test-vectors/INSECURE";
 const INSECURE_VECTORS = ["testnet-single-key.json", "testnet-quorum-key-id0.json", "testnet-mixed.json"];
 
-/** Everything the testnet runs wrote down: deployments, transaction lists, logs, wasm sums, the phase 2 evidence and the recorded demo. */
+/** Everything the testnet runs wrote down: deployments, transaction lists, logs, wasm sums, the phase 2 evidence, the sealed-records run and the recorded demo. */
 function recordedText(): string {
   return projectFiles()
-    .filter((p) => /^gate\/(deployments|logs)\//.test(p) || /^contracts\/warrant\/evidence\//.test(p) || /^fixtures\/demo\//.test(p) || p === "wasm/SHA256SUMS" || p === "wasm/README.md" || p.startsWith("examples/gate/src/"))
+    .filter((p) => /^gate\/(deployments|logs)\//.test(p) || /^contracts\/warrant\/evidence\//.test(p) || /^examples\/sealed-records\/evidence\//.test(p) || /^fixtures\/demo\//.test(p) || p === "wasm/SHA256SUMS" || p === "wasm/README.md" || p.startsWith("examples/gate/src/"))
     .map(read)
     .join("\n");
 }
@@ -189,7 +189,7 @@ test("no_stellar_secret_seed_in_project_files", () => {
   assert.deepEqual(offenders, []);
 });
 
-const DOCS = ["README.md", "REUSE.md", "SECURITY.md", "docs/PROTOCOL.md", "docs/THREAT_MODEL.md", "docs/INTERNAL_REVIEW.md", "docs/COSTS.md", "docs/EVIDENCE.md", "packages/guardian/README.md", "wasm/README.md", "examples/gate/README.md", "fixtures/demo/README.md", "test-vectors/INSECURE/README.md", "wasm/warrant/README.md", "docs/ADOPTION.md", "wasm/oz-983/README.md", "upstream/openzeppelin-983/README.md"];
+const DOCS = ["README.md", "REUSE.md", "SECURITY.md", "docs/PROTOCOL.md", "docs/THREAT_MODEL.md", "docs/INTERNAL_REVIEW.md", "docs/COSTS.md", "docs/EVIDENCE.md", "packages/guardian/README.md", "wasm/README.md", "examples/gate/README.md", "fixtures/demo/README.md", "test-vectors/INSECURE/README.md", "wasm/warrant/README.md", "docs/ADOPTION.md", "wasm/oz-983/README.md", "upstream/openzeppelin-983/README.md", "examples/sealed-records/README.md"];
 
 test("relative_markdown_links_resolve", () => {
   const broken: string[] = [];

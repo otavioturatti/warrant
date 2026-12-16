@@ -1,0 +1,129 @@
+npm run example:records: a sealed register of aid beneficiaries, opened one record per warrant (testnet)
+
+1. Accounts (fresh, funded by Friendbot)
+  organization (keeps the register, deploys and anchors) GC6ZWWNFYIJB3PHIZXHVWTFTZ5NVI2QAEY6VHIXTRCUFTSFLE6AYC4WI
+  guardian 1, the paying organization: GBNIV5ZUJVCHDIVHZNGPLZYXARGE5L7Y3VSOZEBINDFYACK6SMCCHPN5
+  guardian 2, the auditor: GCJIVXAV5ZKCL75JJTKDJHSOKXJNVA6MABKV7Q5BGRNJATMRNRL72HYO
+  guardian 3, the public prosecutor: GCIJEJKSUIVLM4Y3LKMZQPWUNYFKC6NP44LW5OFVDC2YBBD5AKXMUMQL
+
+2. The auditor registry and the Warrant contract (no token: there is no money here)
+  organization: OpenZeppelin v0.8.0 auditor registry deployed: CDUQDWWVNHWWDWUJYZVDOUB3MS3IZQXVTS2VZJA3Q3BWYL3O73MNVMBT (the Warrant contract writes its key there)
+    https://stellar.expert/explorer/testnet/tx/489fa78955f0c6d6ce5738bb7bd94457fdc84dacfc45c36eca3321b63be90caf
+  organization: Warrant contract deployed: CBYSFPZLHTOQ7UMK5HEEDPWJJLOGTMQH6WPQDWLQBMPSVW7LHQT5MSI5 (wasm a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e; 3 guardians, 2 needed; public trail; min notice 60 s)
+    https://stellar.expert/explorer/testnet/tx/29182811b434deee0dec7ccbe81aa0f05a4dbdac2cef3dadd798d5358f777dbc
+  organization: registry.grant_role(Warrant, manager): the contract may write its group key to the registry
+    https://stellar.expert/explorer/testnet/tx/d5f2db0dce5c7577edee093c05eb33c994bd0363f4985d052e627956a987bd2b
+
+3. DKG: each guardian from its own home folder, with the guardian code; the protocol never assembles the key
+  guardian 1: DKG round1
+    https://stellar.expert/explorer/testnet/tx/b6ce19501b8c22bfc8a66fdfd75dd84138e9ca4ebc2e5c16a31c5f8502050f97
+  guardian 2: DKG round1
+    https://stellar.expert/explorer/testnet/tx/18da822e162238f8eb908f036fc34e46ea850a0d0e2c7db4c5fdbb770c58e905
+  guardian 3: DKG round1
+    https://stellar.expert/explorer/testnet/tx/0fa880ad1fe45646673c866f898e9a615f8d1d0b03902840dcf92463e1733ad2
+  guardian 1: DKG round2
+    https://stellar.expert/explorer/testnet/tx/8e3d1bb37a80d6671a417fc054a2edea28647ed20007ad37347e9b2e9b736e23
+  guardian 2: DKG round2
+    https://stellar.expert/explorer/testnet/tx/70157328a52c9280b56b1081357b9ac42898886ec0c3c0bf74f71a7fea58eed3
+  guardian 3: DKG round2
+    https://stellar.expert/explorer/testnet/tx/a0eaae4569ad82cf6588c05140f7b0fb1ffadaae52cc26d5863b2960b4139384
+  guardian 1: DKG confirm
+    https://stellar.expert/explorer/testnet/tx/96ed08dbcd78dcf81340e98a0ab06a716e228eea230f95e742f399544e9973f5
+  guardian 2: DKG confirm
+    https://stellar.expert/explorer/testnet/tx/b5d5e9b8928f31575709e71bd423e7ac1e070571608614c9621ec7de1b709ab9
+  guardian 3: DKG confirm
+    https://stellar.expert/explorer/testnet/tx/af684e8d1449947b274e84b8cfb63a8c86576e23d7ffa99aaccb9ed9e0e0fe7d
+  group key K = 2b17d2da8d680b59e903e5faed7a0213aa12f265037fddc64fddda942a345c7d1fd14777449ecbec0964c1847699365a7dcf52423ff00674e409422313c09d18 (registry get_key(0) == K: true)
+
+4. The organization seals three fictitious records to K and anchors the register's digest
+  record 0: R = 221f8b92aeab31d1396465de..., 272 sealed bytes (every record the same size)
+  record 1: R = 108fee9632c36f9ca06ed41f..., 272 sealed bytes (every record the same size)
+  record 2: R = 09e5f3533b486818cc88b53e..., 272 sealed bytes (every record the same size)
+  organization: manage_data warrant-register:b866f4061c4edeb2 = register digest 4c0ca9b70b368819e2a58ae8d42fb9800f91192a2dbd9aea8e338d4f90e52ce9
+    https://stellar.expert/explorer/testnet/tx/901ff83b22e694b1f38875e2ec93725071815469cbcde4cf3e4256a56a2d114c
+  read back from the RPC: source is the organization, value is the digest
+
+5. A warrant for record 1 (suspected duplicate payment)
+  authority: propose_authority (its key with a proof of possession, checked on chain)
+    https://stellar.expert/explorer/testnet/tx/21eb0dd07f1e71f368bcdbd32b20f8269ace14275a4dec773c4a6584323618bf
+  authority: open_warrant 1: scope = (anchor transaction, index 1, R of record 1), sealed to the 3 guardians and the authority
+    https://stellar.expert/explorer/testnet/tx/95375239264f359b97935531b8d28e7900b24da0958e0d61ab393feffd4e19e5
+  review by guardian 2 (the auditor): every check passes
+    [ok] sealed scope opens with your key and matches scope_hash 37a04348...216d1a
+    [ok] seal: no sunset requested; scope and bundles are sealed to the 3 guardians and the authority
+    [ok] authority registered with a proof of possession of its key 14208bb3...c0373a, checked on chain; state Pending
+    [ok] authority name "Example Court, testnet fiction" matches its hash on chain
+    [ok] the text of the legal basis is in the instance file and matches its hash on chain
+    [ok] dates: the request is still open and expires before the notice date
+    [ok] your share for key epoch 1 is on this computer
+    [ok] record 1 of anchor 901ff83b22e6...: the point in the scope is the record's R, in the register whose digest the organization anchored on chain
+  guardian 2: approve_authority (endorse the court)
+    https://stellar.expert/explorer/testnet/tx/b1607162fbd829861271d95f528bd2dc29ca35ef4a34289c79372a4b1328cce1
+  guardian 2: approve warrant 1
+    https://stellar.expert/explorer/testnet/tx/2d40bb07ea76b276689e9b1559d92a351339d1b6446da4e1fbdef399f463d942
+  review by guardian 3 (the public prosecutor): every check passes
+    [ok] sealed scope opens with your key and matches scope_hash 37a04348...216d1a
+    [ok] seal: no sunset requested; scope and bundles are sealed to the 3 guardians and the authority
+    [ok] authority registered with a proof of possession of its key 14208bb3...c0373a, checked on chain; state Pending (endorsed by 2)
+    [ok] authority name "Example Court, testnet fiction" matches its hash on chain
+    [ok] the text of the legal basis is in the instance file and matches its hash on chain
+    [ok] dates: the request is still open and expires before the notice date
+    [ok] your share for key epoch 1 is on this computer
+    [ok] record 1 of anchor 901ff83b22e6...: the point in the scope is the record's R, in the register whose digest the organization anchored on chain
+  guardian 3: approve_authority (endorse the court)
+    https://stellar.expert/explorer/testnet/tx/0a80be1c22d409b6503078f10675cbabb21cf197b2c908b75661e05e8014a8fe
+  guardian 3: approve warrant 1
+    https://stellar.expert/explorer/testnet/tx/bf9d96512d7dd1d78edc3dbc597d59d7f25b3a27cffd16d2c55e2bb47cefb5fa
+  decision: Approved; guardian 1 (the paying organization) took no part
+
+6. The opening: two deliveries needed, one record opened, the others stay sealed
+  guardian 2: deliver: k_2*R encrypted to the court's key, with its proof, sealed and committed
+    https://stellar.expert/explorer/testnet/tx/244bd33de933c011c6e6e9771f24e654e4a10ccd9818917710456693d6479092
+  the court tries with one delivery: refused (an opening needs the partials of 2 guardians; have 1 (guardian 2))
+  guardian 3: deliver: k_3*R encrypted to the court's key, with its proof, sealed and committed
+    https://stellar.expert/explorer/testnet/tx/35e52693c853fb642da5d8f7fe9caae5fcdaba75d8504469b44e030e40d419ee
+  delivery proofs: guardian 2 valid, guardian 3 valid; combined: guardians 2 and 3
+  record 1 opened: Joao Inventado Lima (fictitious), CPF 987.654.321-99 (fictitious, fails the check digits), Sitio Imaginario, rural zone, Petrolina PE (fictitious); emergency aid, BRL 600 a month (fictitious programme)
+  the same opening point tried on the other records: record 0 stays sealed, record 2 stays sealed
+
+7. The public trail at the notice date
+  authority: reveal_scope (the scope, checked against scope_hash)
+    https://stellar.expert/explorer/testnet/tx/7630752cb44d055d6ef458d35a674a5f0edb517390188a6f53e9cfe9b14a9f5b
+  authority: publish_delivery (a guardian's items, checked against its commitment)
+    https://stellar.expert/explorer/testnet/tx/b5701dc3b7b7285ebe5b494c60cd82a44722d175d10c5ffffa36e9647e86654d
+  authority: publish_delivery (a guardian's items, checked against its commitment)
+    https://stellar.expert/explorer/testnet/tx/c0ef9e218026e4aac9f1edcec8b9337759f5403e3413b2e4d0527cb098c3587a
+  revealed scope: 1 item: transaction = the anchor, index 1, r_e = R of record 1
+  organization: challenge_item(warrant 1, guardian 2, slot 0): the contract checks the delivery proof against K_2, the court's key and R: valid
+    https://stellar.expert/explorer/testnet/tx/ec72ad0fb1c79b03ab2c5b9ef34d73b15f9a39fb6f6016787b5b34ddf3772e2d
+  warrant 1: Published; violations: 0
+
+8. A warrant whose point is not the record's: the contract cannot tell, the guardians can
+  authority: open_warrant 2: accepted by the contract, which never reads the register
+    https://stellar.expert/explorer/testnet/tx/5d0b0b126a7f0cf511e846fd37dc52dd01c99c575193171a5c63c85bffe0bbc6
+  review by guardian 2 (the auditor): a check FAILS
+    [ok] sealed scope opens with your key and matches scope_hash 4c39e95e...19fdea
+    [ok] seal: no sunset requested; scope and bundles are sealed to the 3 guardians and the authority
+    [ok] authority registered with a proof of possession of its key 14208bb3...c0373a, checked on chain; state Active (endorsed by 2, 3)
+    [ok] authority name "Example Court, testnet fiction" matches its hash on chain
+    [ok] the text of the legal basis is in the instance file and matches its hash on chain
+    [ok] dates: the request is still open and expires before the notice date
+    [ok] your share for key epoch 1 is on this computer
+    [FAIL] record 0 of anchor 901ff83b22e6...: the point in the scope differs from the record's R
+  guardian 2: reject warrant 2
+    https://stellar.expert/explorer/testnet/tx/57b8962419d984bec58262398fedc9bafb05bc87ba0835a65c2a83eb79468c48
+  review by guardian 3 (the public prosecutor): a check FAILS
+    [ok] sealed scope opens with your key and matches scope_hash 4c39e95e...19fdea
+    [ok] seal: no sunset requested; scope and bundles are sealed to the 3 guardians and the authority
+    [ok] authority registered with a proof of possession of its key 14208bb3...c0373a, checked on chain; state Active (endorsed by 2, 3)
+    [ok] authority name "Example Court, testnet fiction" matches its hash on chain
+    [ok] the text of the legal basis is in the instance file and matches its hash on chain
+    [ok] dates: the request is still open and expires before the notice date
+    [ok] your share for key epoch 1 is on this computer
+    [FAIL] record 0 of anchor 901ff83b22e6...: the point in the scope differs from the record's R
+  guardian 3: reject warrant 2
+    https://stellar.expert/explorer/testnet/tx/2dcd5d56b61791f47607cf2e66d1b17f7882eb4e99ab1d6beba1ed6c6a3ac492
+  warrant 2: Rejected
+
+28 transactions, 8.2867 XLM in fees.
+wrote examples/sealed-records/evidence/testnet-records.json and examples/sealed-records/evidence/testnet-records.log (the versioned evidence)

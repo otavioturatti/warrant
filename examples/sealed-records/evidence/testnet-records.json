@@ -1,0 +1,334 @@
+{
+  "run": "2026-12-16T1846",
+  "network": "testnet",
+  "note": "npm run example:records. Fresh accounts (Friendbot); the three guardians run the guardian code from separate home folders in one process. Every beneficiary is fictitious and every CPF fails the check digits. No token is deployed. opening.S is the opening point of record 1 only, recorded so the opening can be replayed offline; no secret key is recorded.",
+  "organization": "GC6ZWWNFYIJB3PHIZXHVWTFTZ5NVI2QAEY6VHIXTRCUFTSFLE6AYC4WI",
+  "authority": {
+    "address": "GAUBESXQ56D3DUKIVDQZNBWN3B2HCHWQ34DPWRTFOTBZMFRBT2SXLZDF",
+    "label": "Example Court, testnet fiction"
+  },
+  "registry": {
+    "contract": "CDUQDWWVNHWWDWUJYZVDOUB3MS3IZQXVTS2VZJA3Q3BWYL3O73MNVMBT",
+    "wasmSha256": "b8b247677b7d8148a4f82fabebf787eb0a43f995373adb6cc6e9d3564952c137"
+  },
+  "warrant": {
+    "contract": "CBYSFPZLHTOQ7UMK5HEEDPWJJLOGTMQH6WPQDWLQBMPSVW7LHQT5MSI5",
+    "wasmSha256": "a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e",
+    "deployTx": "29182811b434deee0dec7ccbe81aa0f05a4dbdac2cef3dadd798d5358f777dbc",
+    "mode": "V080",
+    "profile": {
+      "name": "transparency",
+      "minNotice": 60,
+      "grace": 30,
+      "publicTrail": true
+    }
+  },
+  "guardians": [
+    {
+      "index": 1,
+      "label": "the paying organization",
+      "address": "GBNIV5ZUJVCHDIVHZNGPLZYXARGE5L7Y3VSOZEBINDFYACK6SMCCHPN5"
+    },
+    {
+      "index": 2,
+      "label": "the auditor",
+      "address": "GCJIVXAV5ZKCL75JJTKDJHSOKXJNVA6MABKV7Q5BGRNJATMRNRL72HYO"
+    },
+    {
+      "index": 3,
+      "label": "the public prosecutor",
+      "address": "GCIJEJKSUIVLM4Y3LKMZQPWUNYFKC6NP44LW5OFVDC2YBBD5AKXMUMQL"
+    }
+  ],
+  "groupKey": "2b17d2da8d680b59e903e5faed7a0213aa12f265037fddc64fddda942a345c7d1fd14777449ecbec0964c1847699365a7dcf52423ff00674e409422313c09d18",
+  "register": {
+    "id": "b866f4061c4edeb27c8731c2b19a73d4231ad6e45bc17b41037ef5c305e2db0e",
+    "groupKey": "2b17d2da8d680b59e903e5faed7a0213aa12f265037fddc64fddda942a345c7d1fd14777449ecbec0964c1847699365a7dcf52423ff00674e409422313c09d18",
+    "records": [
+      {
+        "index": 0,
+        "R": "221f8b92aeab31d1396465de7d4a51eb712e861548e99fac0d0fd53c9c8ef7e0235efb61f252f55887eb6bf5da3ee14cf38c86550fb98476206121cff9eb11ef",
+        "nonce": "51923f2fc2f2d0227bdea5eb",
+        "sealed": "a5313f32d85cc3cc9203bb4c5e9b6a0b1a5c599314d405be82e46763c708f0e0c798610dbd846e69c3761686716e0512faf61488ad311b031f5c3ce12c2adfce2b6203896cfdc8c42009cdf8581ce856128f043d33d89c7b45bc2198f668998a7df4ee07615c47249bd2059728d9bd4c48e11c493f45751140b10f3cf858d444417949c59976258a76743680277b9b768e194fa302639f1baf5b6fade4c8db402ee962c2f322d63dd07bd66b981e1852a2473c8546bc366ee1db60cbd58b119ef66d1585658f8bd8570a835a315b2300b29f1f3af78870cc0dc6eaf772bdf87fd7c2860ddf38684b75f582e263597a76f0953799908fb95d894965cda00c341e5c05b7e9077146cfdbfdaa5453b13aa2"
+      },
+      {
+        "index": 1,
+        "R": "108fee9632c36f9ca06ed41f2fbb7a876f1ef0b091837379b2b42a0484916a232530e4a0ecffe1d48e6ea0f6c8706e61e61fdd14b0cf099dae26d2b219291581",
+        "nonce": "ae78c01c22a786e739050c46",
+        "sealed": "e06c2040b647f900a2acb5ae98cc3281ca6fbee72e198074f01160bdf8505a58913a363a51a81b23ea5f39bc6ccff504f0c572e08c125cb5d51f3e8b347423fdffd974f3e29bdba5a2e693cc1c5f4fbbbf0b83430215ab4f1b601fa18fc9d889c2b0b0fdebb7a79176980cc021852f80bc5345dc7e7dec8ec93913cdd1aa1be10dac1d97a78fcd4926cceb93475d2845b2c5e32da8f4f6ae2cf4ec984c50b8f13c3b110fd73bb7f8c1377474b46837c99d2d2d269515a25c75182ea3a277734cf9b75684f4a3401b54912d3dd553a7e8eb16629f9655182e88582346062c307a77449f28e1c7c82d2f1bce1474c7d373e464a1b1f447789e7e86e5261f95e3e0ea372bf1e3defb22cfc6457c09492385"
+      },
+      {
+        "index": 2,
+        "R": "09e5f3533b486818cc88b53ee7fbf02023df87d2535a582ed6be411bd1ba6d34083b99d5cb000237fb6bd6aca0a1e6aab6fae3ade78b2f5fdb3c1f995890e99b",
+        "nonce": "0f33ab986b3daa5a5c704fa4",
+        "sealed": "ec6087ca722559343a0a7229091de6625ad306d1bd5d25131246392a8da9fc0b02ae86501b9e80b917e36ad0f86541b4e8462b052d8eb96ba0b59b1a5fac0371f33aecddc2f4c99550308dc029e912e72715ab3abd3f0b4e53daab5fa6d8a803173be3ff85d2d777125a0796779d319a9c90459735cde1ce81ad4e7cf0c75cc063c029f202a1f88f499a52680f23363dd62f479f80aa5667df8ceb34fc30cd831dc829e03c8e4fc28203d5e3b567e4873ee8a3551ff2f515b2daa447bf2d8362ed7a6c04df63ad00f930e58c4081bcd9db37c2387c45750127b13634efa86c6649cc18bfcbb7dbbde63b4da95c3b52e38b02b818aeca3dbd2e8b532cca965ac3259a9df244a4ff0e964b5bb222ed5044"
+      }
+    ],
+    "organization": "GC6ZWWNFYIJB3PHIZXHVWTFTZ5NVI2QAEY6VHIXTRCUFTSFLE6AYC4WI",
+    "anchorTx": "901ff83b22e694b1f38875e2ec93725071815469cbcde4cf3e4256a56a2d114c",
+    "anchorName": "warrant-register:b866f4061c4edeb2",
+    "digest": "4c0ca9b70b368819e2a58ae8d42fb9800f91192a2dbd9aea8e338d4f90e52ce9"
+  },
+  "warrant1": {
+    "id": 1,
+    "legalBasis": "Example Court, testnet fiction: order records/1, suspected duplicate payment to record 1 of the register anchored in transaction 901ff83b22e694b1f38875e2ec93725071815469cbcde4cf3e4256a56a2d114c",
+    "scopeHash": "37a043486b7644a92330cb1f58c4f3148bb87b79fba9f270acf6ab6843216d1a",
+    "approvals": [
+      2,
+      3
+    ],
+    "delivered": [
+      2,
+      3
+    ],
+    "oneDeliveryRefused": "an opening needs the partials of 2 guardians; have 1 (guardian 2)",
+    "opening": {
+      "index": 1,
+      "used": [
+        2,
+        3
+      ],
+      "S": "101a018e57bc0cd9a1404b47ac08a7b24e378801eee98d8abc4347b215edb38c0c2195ee121510841040c8af59fe717abb08a9ec7f673b7f27eee5f5f92efbfa",
+      "record": {
+        "fictitious": true,
+        "name": "Joao Inventado Lima (fictitious)",
+        "cpf": "987.654.321-99",
+        "address": "Sitio Imaginario, rural zone, Petrolina PE (fictitious)",
+        "benefit": "emergency aid, BRL 600 a month (fictitious programme)"
+      }
+    },
+    "stillSealed": [
+      0,
+      2
+    ],
+    "revealedScope": [
+      {
+        "txHash": "901ff83b22e694b1f38875e2ec93725071815469cbcde4cf3e4256a56a2d114c",
+        "eventIndex": 1,
+        "rE": "108fee9632c36f9ca06ed41f2fbb7a876f1ef0b091837379b2b42a0484916a232530e4a0ecffe1d48e6ea0f6c8706e61e61fdd14b0cf099dae26d2b219291581"
+      }
+    ],
+    "challenge": {
+      "guardian": 2,
+      "slot": 0,
+      "valid": true
+    },
+    "state": "Published",
+    "violations": 0
+  },
+  "warrant2": {
+    "id": 2,
+    "legalBasis": "Example Court, testnet fiction: order records/0, with a point that is not the R of record 0, on purpose",
+    "scope": [
+      {
+        "txHash": "901ff83b22e694b1f38875e2ec93725071815469cbcde4cf3e4256a56a2d114c",
+        "eventIndex": 0,
+        "rE": "28d414b060e878c720d6fcdeff2473f6d49c311c0295e495be7f606182541af921c44797f6c40dffe0224ca05952c486d5ca3dba5ab503c4bb65eb088ebf5e26"
+      }
+    ],
+    "refusal": "record 0 of anchor 901ff83b22e6...: the point in the scope differs from the record's R",
+    "rejectedBy": [
+      2,
+      3
+    ],
+    "state": "Rejected"
+  },
+  "transactions": [
+    {
+      "who": "organization",
+      "what": "OpenZeppelin v0.8.0 auditor registry deployed: CDUQDWWVNHWWDWUJYZVDOUB3MS3IZQXVTS2VZJA3Q3BWYL3O73MNVMBT (the Warrant contract writes its key there)",
+      "hash": "489fa78955f0c6d6ce5738bb7bd94457fdc84dacfc45c36eca3321b63be90caf",
+      "feeCharged": "371453",
+      "instructions": 0
+    },
+    {
+      "who": "organization",
+      "what": "Warrant contract deployed: CBYSFPZLHTOQ7UMK5HEEDPWJJLOGTMQH6WPQDWLQBMPSVW7LHQT5MSI5 (wasm a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e; 3 guardians, 2 needed; public trail; min notice 60 s)",
+      "hash": "29182811b434deee0dec7ccbe81aa0f05a4dbdac2cef3dadd798d5358f777dbc",
+      "feeCharged": "6631064",
+      "instructions": 2048185
+    },
+    {
+      "who": "organization",
+      "what": "registry.grant_role(Warrant, manager): the contract may write its group key to the registry",
+      "hash": "d5f2db0dce5c7577edee093c05eb33c994bd0363f4985d052e627956a987bd2b",
+      "feeCharged": "167139",
+      "instructions": 866672
+    },
+    {
+      "who": "guardian 1",
+      "what": "DKG round1",
+      "hash": "b6ce19501b8c22bfc8a66fdfd75dd84138e9ca4ebc2e5c16a31c5f8502050f97",
+      "feeCharged": "886789",
+      "instructions": 130905614
+    },
+    {
+      "who": "guardian 2",
+      "what": "DKG round1",
+      "hash": "18da822e162238f8eb908f036fc34e46ea850a0d0e2c7db4c5fdbb770c58e905",
+      "feeCharged": "886410",
+      "instructions": 129632717
+    },
+    {
+      "who": "guardian 3",
+      "what": "DKG round1",
+      "hash": "0fa880ad1fe45646673c866f898e9a615f8d1d0b03902840dcf92463e1733ad2",
+      "feeCharged": "888069",
+      "instructions": 135153304
+    },
+    {
+      "who": "guardian 1",
+      "what": "DKG round2",
+      "hash": "8e3d1bb37a80d6671a417fc054a2edea28647ed20007ad37347e9b2e9b736e23",
+      "feeCharged": "706543",
+      "instructions": 1525153
+    },
+    {
+      "who": "guardian 2",
+      "what": "DKG round2",
+      "hash": "70157328a52c9280b56b1081357b9ac42898886ec0c3c0bf74f71a7fea58eed3",
+      "feeCharged": "706550",
+      "instructions": 1534887
+    },
+    {
+      "who": "guardian 3",
+      "what": "DKG round2",
+      "hash": "a0eaae4569ad82cf6588c05140f7b0fb1ffadaae52cc26d5863b2960b4139384",
+      "feeCharged": "706556",
+      "instructions": 1544620
+    },
+    {
+      "who": "guardian 1",
+      "what": "DKG confirm",
+      "hash": "96ed08dbcd78dcf81340e98a0ab06a716e228eea230f95e742f399544e9973f5",
+      "feeCharged": "100237",
+      "instructions": 1260590
+    },
+    {
+      "who": "guardian 2",
+      "what": "DKG confirm",
+      "hash": "b5d5e9b8928f31575709e71bd423e7ac1e070571608614c9621ec7de1b709ab9",
+      "feeCharged": "100243",
+      "instructions": 1268076
+    },
+    {
+      "who": "guardian 3",
+      "what": "DKG confirm",
+      "hash": "af684e8d1449947b274e84b8cfb63a8c86576e23d7ffa99aaccb9ed9e0e0fe7d",
+      "feeCharged": "7140851",
+      "instructions": 6932830
+    },
+    {
+      "who": "organization",
+      "what": "manage_data warrant-register:b866f4061c4edeb2 = register digest 4c0ca9b70b368819e2a58ae8d42fb9800f91192a2dbd9aea8e338d4f90e52ce9",
+      "hash": "901ff83b22e694b1f38875e2ec93725071815469cbcde4cf3e4256a56a2d114c",
+      "feeCharged": "100",
+      "instructions": 0
+    },
+    {
+      "who": "authority",
+      "what": "propose_authority (its key with a proof of possession, checked on chain)",
+      "hash": "21eb0dd07f1e71f368bcdbd32b20f8269ace14275a4dec773c4a6584323618bf",
+      "feeCharged": "5027442",
+      "instructions": 128875229
+    },
+    {
+      "who": "authority",
+      "what": "open_warrant 1: scope = (anchor transaction, index 1, R of record 1), sealed to the 3 guardians and the authority",
+      "hash": "95375239264f359b97935531b8d28e7900b24da0958e0d61ab393feffd4e19e5",
+      "feeCharged": "10677982",
+      "instructions": 1780276
+    },
+    {
+      "who": "guardian 2",
+      "what": "approve_authority (endorse the court)",
+      "hash": "b1607162fbd829861271d95f528bd2dc29ca35ef4a34289c79372a4b1328cce1",
+      "feeCharged": "100728",
+      "instructions": 1253199
+    },
+    {
+      "who": "guardian 2",
+      "what": "approve warrant 1",
+      "hash": "2d40bb07ea76b276689e9b1559d92a351339d1b6446da4e1fbdef399f463d942",
+      "feeCharged": "102300",
+      "instructions": 1529770
+    },
+    {
+      "who": "guardian 3",
+      "what": "approve_authority (endorse the court)",
+      "hash": "0a80be1c22d409b6503078f10675cbabb21cf197b2c908b75661e05e8014a8fe",
+      "feeCharged": "101183",
+      "instructions": 1292910
+    },
+    {
+      "who": "guardian 3",
+      "what": "approve warrant 1",
+      "hash": "bf9d96512d7dd1d78edc3dbc597d59d7f25b3a27cffd16d2c55e2bb47cefb5fa",
+      "feeCharged": "102669",
+      "instructions": 1570023
+    },
+    {
+      "who": "guardian 2",
+      "what": "deliver: k_2*R encrypted to the court's key, with its proof, sealed and committed",
+      "hash": "244bd33de933c011c6e6e9771f24e654e4a10ccd9818917710456693d6479092",
+      "feeCharged": "6243894",
+      "instructions": 1764271
+    },
+    {
+      "who": "guardian 3",
+      "what": "deliver: k_3*R encrypted to the court's key, with its proof, sealed and committed",
+      "hash": "35e52693c853fb642da5d8f7fe9caae5fcdaba75d8504469b44e030e40d419ee",
+      "feeCharged": "6243902",
+      "instructions": 1777156
+    },
+    {
+      "who": "authority",
+      "what": "reveal_scope (the scope, checked against scope_hash)",
+      "hash": "7630752cb44d055d6ef458d35a674a5f0edb517390188a6f53e9cfe9b14a9f5b",
+      "feeCharged": "5136527",
+      "instructions": 1489608
+    },
+    {
+      "who": "authority",
+      "what": "publish_delivery (a guardian's items, checked against its commitment)",
+      "hash": "b5701dc3b7b7285ebe5b494c60cd82a44722d175d10c5ffffa36e9647e86654d",
+      "feeCharged": "9437568",
+      "instructions": 2060693
+    },
+    {
+      "who": "authority",
+      "what": "publish_delivery (a guardian's items, checked against its commitment)",
+      "hash": "c0ef9e218026e4aac9f1edcec8b9337759f5403e3413b2e4d0527cb098c3587a",
+      "feeCharged": "9437571",
+      "instructions": 2061494
+    },
+    {
+      "who": "organization",
+      "what": "challenge_item(warrant 1, guardian 2, slot 0): the contract checks the delivery proof against K_2, the court's key and R: valid",
+      "hash": "ec72ad0fb1c79b03ab2c5b9ef34d73b15f9a39fb6f6016787b5b34ddf3772e2d",
+      "feeCharged": "76771",
+      "instructions": 246172072
+    },
+    {
+      "who": "authority",
+      "what": "open_warrant 2: accepted by the contract, which never reads the register",
+      "hash": "5d0b0b126a7f0cf511e846fd37dc52dd01c99c575193171a5c63c85bffe0bbc6",
+      "feeCharged": "10684722",
+      "instructions": 1780532
+    },
+    {
+      "who": "guardian 2",
+      "what": "reject warrant 2",
+      "hash": "57b8962419d984bec58262398fedc9bafb05bc87ba0835a65c2a83eb79468c48",
+      "feeCharged": "100508",
+      "instructions": 1303291
+    },
+    {
+      "who": "guardian 3",
+      "what": "reject warrant 2",
+      "hash": "2dcd5d56b61791f47607cf2e66d1b17f7882eb4e99ab1d6beba1ed6c6a3ac492",
+      "feeCharged": "100874",
+      "instructions": 1344015
+    }
+  ]
+}
