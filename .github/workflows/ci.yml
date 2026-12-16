@@ -35,6 +35,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run test:repo
+      # The examples beyond the token: the sealed register of examples/sealed-records, no network.
+      - run: npm run test:examples
       # Fails under 85% of lines and functions, or 80% of branches, of packages/core/src.
       - run: npm run coverage
       # The judge's offline path: replays the recorded testnet run and recomputes
