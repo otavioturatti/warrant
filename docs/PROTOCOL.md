@@ -174,6 +174,8 @@ cryptographic guarantee: nothing public can show that no one assembled `k`
 (Gennaro, Jarecki, Krawczyk and Rabin), here by forcing restarts until `K` has
 some property. It does not reveal `k`. We accept it and state it.
 
+**After the key.** The guardian set and the key are fixed for the life of an instance; replacing a guardian, a lost share and a suspension are in [KEY_LIFECYCLE.md](KEY_LIFECYCLE.md).
+
 ## 4. Partial decryption and threshold combination (implemented, run on testnet)
 
 For an event with point `R_e`, guardian `i` computes the partial

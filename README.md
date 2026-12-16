@@ -252,7 +252,7 @@ which need one prover holding the whole key. For accounts under the Warrant
 key it still sees what the chain shows everyone (which accounts transact,
 when, and the public amounts of deposits), but not the amounts or balances
 of confidential transfers: those it gets only through a warrant. Continuous
-monitoring of retail transfers is therefore not available, by design.
+monitoring of retail transfers is therefore not available, by design; the options, what regulators usually ask and the mainnet costs are in [docs/ISSUERS.md](docs/ISSUERS.md).
 
 **Tipping off.** Anti-money-laundering rules in many jurisdictions forbid
 telling a customer that a report or an investigation concerns them. By
@@ -398,7 +398,7 @@ NeonZK, below), none does threshold opening; others may exist that we cannot see
    publication; at delivery the scope is still sealed. The authority checks
    them off chain on receipt.
 6. **The DKG complaint answer, decision and one-day deadline ran in tests**,
-   not yet on testnet. No proactive share refresh.
+   not yet on testnet. No proactive share refresh; replacing a guardian, a lost share and the admin's renunciation: [docs/KEY_LIFECYCLE.md](docs/KEY_LIFECYCLE.md).
 7. **No clawback, D-auditor or continuous monitoring** under a Warrant key:
    those circuits need one prover with the whole key (use mixed mode). Only
    `Transfer` events are opened.
@@ -443,7 +443,7 @@ vendor/confidential-sdk/   brozorec/stellar-confidential-token-sdk at aad1706, M
 wasm/                      the wasm of Remura's mainnet contracts, with SHA256SUMS; wasm/warrant/ the pinned build
 deployments/               every Warrant build we deployed, pinned to its commit
 fixtures/, reference/      a recorded demo run and archives; the reference instance (no contract yet)
-docs/                      PROTOCOL, THREAT_MODEL, ADOPTION, COSTS, EVIDENCE, INTERNAL_REVIEW, report/
+docs/                      PROTOCOL, THREAT_MODEL, ADOPTION, ISSUERS, KEY_LIFECYCLE, COSTS, EVIDENCE, INTERNAL_REVIEW, report/
 ```
 
 **Reproducible builds and CI** ([.github/workflows/ci.yml](.github/workflows/ci.yml)):

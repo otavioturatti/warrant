@@ -175,7 +175,7 @@ contract can register or rotate the key, and only with a proof of possession.
 On testnet the manager's own `rotate_key`, with a valid proof for a key it
 holds, was refused (`npm run demo:pop`): the registry asks for the bound
 contract's authorization, which the manager cannot give. Until OpenZeppelin ships such a fix,
-the v0.8.0 limit applies to every live deployment.
+the v0.8.0 limit applies to every live deployment. What renouncing costs in recovery, and what each lost share leaves: [KEY_LIFECYCLE.md](KEY_LIFECYCLE.md).
 
 ## Known limits
 
