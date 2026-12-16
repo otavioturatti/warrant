@@ -4,7 +4,7 @@
  * Without a command: the interactive mode for people who are not
  * programmers. It shows the status, does whatever is pending, and for a
  * warrant waiting for this guardian shows the review and asks.
- * The subcommands are the ones of GUARDIAO-instrucoes-para-o-claude.md.
+ * The subcommands are the ones of the guardian guide for AI assistants.
  * One language per run (lang.ts): --lang, else WARRANT_LANG, else the system's.
  */
 

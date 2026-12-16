@@ -3,7 +3,7 @@
  * Portuguese (one language per run, see lang.ts). The phrases the guides
  * quote are fixed by a test: the Portuguese ones of passo-a-passo-guardiao.txt
  * and, in Portuguese runs too, the English ones that
- * GUARDIAO-instrucoes-para-o-claude.md quotes, in parentheses.
+ * the guardian guide for AI assistants quotes, in parentheses.
  */
 
 import { contactFor, type Lang } from "./lang.js";

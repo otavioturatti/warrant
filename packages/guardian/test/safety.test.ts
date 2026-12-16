@@ -1,6 +1,6 @@
 /**
  * What a guardian's own assistant checks before running the command
- * (GUARDIAO-instrucoes-para-o-claude.md, limit 6), as tests: no install
+ * (the guardian guide for AI assistants, limit 6), as tests: no install
  * scripts, only testnet hosts, no secret printed, no share arithmetic.
  */
 
