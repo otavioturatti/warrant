@@ -18,9 +18,11 @@ import {
   type DeliveryItem,
   type DeployedInstance,
   type EventRef,
+  type TransferLookup,
 } from "@warrant/chain";
 import { pointHex, toHex, transferEventToJson } from "@warrant/core";
 
+import { FallbackTransferLookup, type ArchiveTransferLookup } from "../../guardian/src/archive.js";
 import type { InstanceInfo, InstanceReader } from "./collect.js";
 import { eventRefJson, hex, type EventJson, type ExtensionJson, type TransferJson, type TxJson } from "./snapshot.js";
 
@@ -80,17 +82,25 @@ export function cursorLedger(cursor: string): number {
   return toid ? Number(BigInt(toid) >> 32n) : Number.MAX_SAFE_INTEGER;
 }
 
+/** The RPC lookup of `token`, falling back to the event archive when it is the archive of that token. */
+export function lookupWithArchive(rpcLookup: TransferLookup, archive: ArchiveTransferLookup | null, token: string): TransferLookup {
+  return archive && archive.file.token === token ? new FallbackTransferLookup(rpcLookup, archive) : rpcLookup;
+}
+
 export class LiveReader implements InstanceReader {
   readonly chain: WarrantClient;
-  private readonly lookups = new Map<string, RpcTransferLookup>();
+  private readonly lookups = new Map<string, TransferLookup>();
   private readonly txCache = new Map<string, rpc.Api.GetSuccessfulTransactionResponse | null>();
 
-  constructor(readonly info: InstanceInfo) {
+  constructor(
+    readonly info: InstanceInfo,
+    readonly archive: ArchiveTransferLookup | null = null,
+  ) {
     this.chain = new WarrantClient(info.contract, info.deployedLedger);
   }
 
   /** The token's transfer lookup; without a token id, the contract the transfer transaction called. */
-  private async lookupFor(txHash: string): Promise<RpcTransferLookup | null> {
+  private async lookupFor(txHash: string): Promise<TransferLookup | null> {
     let token = this.info.token;
     if (!token) {
       const tx = await this.tx(txHash);
@@ -99,7 +109,7 @@ export class LiveReader implements InstanceReader {
     }
     let l = this.lookups.get(token);
     if (!l) {
-      l = new RpcTransferLookup(token);
+      l = lookupWithArchive(new RpcTransferLookup(token), this.archive, token);
       this.lookups.set(token, l);
     }
     return l;

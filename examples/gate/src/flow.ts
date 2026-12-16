@@ -12,7 +12,7 @@
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
-import { H, auditTransfer, scalarMul } from "stellar-confidential-token-sdk";
+import { H, auditTransfer, scalarMul } from "@warrant/confidential-token-sdk";
 import { opensCommitment, pointHex, scalarHex, transferEventToJson } from "@warrant/core";
 
 import { chainClient, closeProvers, confidentialTransfer, engine, ensureRegistered, participant } from "./confidential.js";

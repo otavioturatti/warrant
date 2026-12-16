@@ -26,9 +26,11 @@ import {
   submitTransfer,
   type KeyPair,
   type Signer,
-} from "stellar-confidential-token-sdk";
-import { loadCircuit, type CircuitName } from "stellar-confidential-token-sdk/proving/artifacts";
-import { JsonFileStore } from "stellar-confidential-token-sdk/state/json-store";
+} from "@warrant/confidential-token-sdk";
+import { loadCircuit, type CircuitName } from "@warrant/confidential-token-sdk/proving/artifacts";
+import { JsonFileStore } from "@warrant/confidential-token-sdk/state/json-store";
+
+import { ProverPool } from "./prover-pool.js";
 
 export interface Stack {
   token: string;
@@ -57,22 +59,18 @@ export function wallet(name: string, keypair: Keypair, token: string): Wallet {
   return { name, keypair, address: keypair.publicKey(), signer: keypairSigner(keypair.secret(), TESTNET.passphrase), keys: deriveKeys(d.sk, d.addrF) };
 }
 
-const provers = new Map<CircuitName, CircuitProver>();
+const provers = new ProverPool<CircuitName, CircuitProver>((name) => new CircuitProver(loadCircuit(name)));
 
 export async function prove(name: CircuitName, inputs: Record<string, string>): Promise<{ proof: Uint8Array; ms: number }> {
-  let p = provers.get(name);
-  if (!p) {
-    p = new CircuitProver(loadCircuit(name));
-    provers.set(name, p);
-  }
-  const t0 = Date.now();
-  const { proof } = await p.prove(inputs);
-  return { proof, ms: Date.now() - t0 };
+  return provers.use(name, async (p) => {
+    const t0 = Date.now();
+    const { proof } = await p.prove(inputs);
+    return { proof, ms: Date.now() - t0 };
+  });
 }
 
 export async function closeProvers(): Promise<void> {
-  await Promise.all([...provers.values()].map((p) => p.destroy()));
-  provers.clear();
+  await provers.close();
 }
 
 export function engine(client: ChainClient, w: Wallet, fromLedger: number, dir: string): StateEngine {

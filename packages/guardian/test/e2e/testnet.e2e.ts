@@ -28,7 +28,7 @@ import { test } from "node:test";
 
 import { WarrantClient, ledgerTime, loadInstance, registryKey, type DeployedInstance } from "@warrant/chain";
 import { toHex } from "@warrant/core";
-import { auditTransfer } from "stellar-confidential-token-sdk";
+import { auditTransfer } from "@warrant/confidential-token-sdk";
 
 import { reconstructSecretTestOnly } from "../../../core/test/helpers.js";
 import { chainClient, closeProvers, confidentialTransfer, engine, ensureRegistered, participant } from "../../../../examples/gate/src/confidential.js";

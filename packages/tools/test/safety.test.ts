@@ -6,15 +6,26 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { mkdtempSync as mkdtempSyncFs, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 
 import { FETCH_HOSTS, LINK_HOSTS } from "@warrant/chain";
 
 import { demoKeys } from "../src/demo/state.js";
 import { REPO_ROOT } from "../src/infra.js";
+
+// Every temporary folder a test makes is removed when the file ends.
+const made: string[] = [];
+const mkdtempSync = (prefix: string): string => {
+  const d = mkdtempSyncFs(prefix);
+  made.push(d);
+  return d;
+};
+after(() => {
+  for (const d of made) rmSync(d, { recursive: true, force: true });
+});
 
 const SRC = "packages/tools/src";
 const MAINNET_READER = `${SRC}/check-mainnet.ts`;
@@ -86,4 +97,16 @@ test("tools: the demo's own keys are written with mode 600 and never contain a g
   assert.equal(statSync(join(dir, "keys.json")).mode & 0o777, 0o600);
   const again = demoKeys(dir);
   assert.equal(again.issuer.publicKey(), demoKeys(dir).issuer.publicKey());
+});
+
+test("npm audit: toml (used by @stellar/stellar-sdk 14 for stellar.toml files) is held at 5.0.1, the release with the fixes", async () => {
+  const root = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8")) as { overrides?: Record<string, string> };
+  assert.equal(root.overrides?.toml, "5.0.1");
+  const lock = JSON.parse(readFileSync(join(REPO_ROOT, "package-lock.json"), "utf8")) as { packages: Record<string, { version?: string }> };
+  assert.equal(lock.packages["node_modules/toml"]?.version, "5.0.1");
+  // The SDK's only use: toml.parse of a stellar.toml file. It still parses one.
+  const { createRequire } = await import("node:module");
+  const toml = createRequire(join(REPO_ROOT, "node_modules", "@stellar", "stellar-sdk", "package.json"))("toml") as { parse: (s: string) => unknown };
+  // toml 5 returns objects without a prototype (its fix for prototype pollution); the SDK only reads fields.
+  assert.deepEqual(JSON.parse(JSON.stringify(toml.parse('NETWORK_PASSPHRASE = "Test SDF Network ; September 2015"\n[[CURRENCIES]]\ncode = "USDC"\n'))), { NETWORK_PASSPHRASE: "Test SDF Network ; September 2015", CURRENCIES: [{ code: "USDC" }] });
 });

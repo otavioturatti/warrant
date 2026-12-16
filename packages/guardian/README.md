@@ -6,14 +6,21 @@
 
 | Command | What it does |
 |---|---|
-| `npm run guardian` | Interactive mode, in Portuguese, for people who do not program: shows the status, does what is pending (key rounds, delivery, publication) and, for a warrant waiting for this guardian, shows the review and asks `Aprovar esta ordem? (s/n)`. Without a terminal it never approves. |
+| `npm run guardian` | Interactive mode for people who do not program: shows the status, does what is pending (key rounds, delivery, publication) and, for a warrant waiting for this guardian, shows the review and asks `Aprovar esta ordem? (s/n)` (in English: `Approve this warrant? (y/n)`). Without a terminal it never approves. |
 | `npm run guardian -- init [--label X]` | Creates the testnet account (Friendbot), the X25519 key and `~/.warrant`, and prints the guardian card. Run again, it reuses the same identity. |
 | `npm run guardian -- status` | The reference instance, this guardian's index, the key generation (DKG) stage and the recent warrants. Says clearly when this address is not one of the three guardians. |
 | `npm run guardian -- next [--wait 15m]` | Everything automatic: DKG rounds (`waiting for other guardians`, then `group key created`), the delivery after an approval (`delivery recorded`), the publication at the notice date (`trail published`). Each line has a stellar.expert testnet link. |
 | `npm run guardian -- review <id>` | Authority, legal basis hash, scope size, dates, and the automatic checks, each `ok` or `FAIL` (red): the sealed scope opens and matches its hash, every `R_e` matches the transfer event on chain, the seal has no unsupported time lock, the authority is registered with a proof of possession checked on chain (and its name matches its hash when the instance file has it), the dates, and that this computer holds the share for the warrant's key. |
 | `npm run guardian -- approve <id> [--wait 15m]` | Refuses if any check fails. Otherwise endorses a new authority if needed, votes, waits for a second approval, then delivers: for each event, `U = t·H`, `V = k_i·R_e + t·A` and an 80-byte proof, sealed to the authority and the guardians, with its hash committed on chain. |
 | `npm run guardian -- reject <id>` | Votes no. |
+| `npm run guardian -- extend <id>` | Approves the authority's request to move the notice date under a new order (`review <id>` shows the new date and checks the order text against its hash). Two votes apply it. |
 | `npm run guardian -- --help` | The list above. |
+
+**Language.** One language per run: `--lang en` or `--lang pt`, else `WARRANT_LANG`, else the system's language (Portuguese when the system is in Portuguese, English otherwise). In Portuguese the English phrases quoted by the assistant guide stay next to the Portuguese ones (`entrega gravada (delivery recorded)`), so both guides keep matching. In PowerShell write `--lang=en`.
+
+**Who to tell.** When something needs a person, the messages say "the operator" ("o operador"), followed by `operator_contact` from the instance file when it is set.
+
+**Transfers older than 7 days.** The testnet RPC forgets events after about a week. If the operator commits the token's event archive (`npm run archive`) to `reference/archive/<token>.json`, or `WARRANT_ARCHIVE` points to one, `review` reads older transfers from it, each checked against its signed transaction (the envelope must hash to the transaction the scope names, and the event's `R_e` must be the `r_e_point` the sender signed).
 
 In Windows PowerShell, `npm` runs through `npm.ps1`, which drops the `--`. npm then warns `Unknown cli config "--label"` (or `"--wait"`) and the command recovers the value from npm (`npm_config_label`, `npm_config_wait`), so the card keeps its label and `next --wait 15m` still waits. `--help` cannot be recovered (npm prints its own help): use `npm.cmd run guardian -- --help`.
 

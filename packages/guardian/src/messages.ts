@@ -1,11 +1,14 @@
 /**
- * Everything the guardian command tells the person, in English (subcommands,
- * as in GUARDIAO-instrucoes-para-o-claude.md) and in Portuguese (plain
- * `npm run guardian`, as in passo-a-passo-guardiao.txt). The phrases the
- * guides quote are fixed by a test.
+ * Everything the guardian command tells the person, in English or in
+ * Portuguese (one language per run, see lang.ts). The phrases the guides
+ * quote are fixed by a test: the Portuguese ones of passo-a-passo-guardiao.txt
+ * and, in Portuguese runs too, the English ones that
+ * GUARDIAO-instrucoes-para-o-claude.md quotes, in parentheses.
  */
 
-export type Lang = "en" | "pt";
+import { contactFor, type Lang } from "./lang.js";
+
+export type { Lang } from "./lang.js";
 export type DkgStep = "round1" | "round2" | "confirm" | "answer" | "resolve";
 
 export type GuardianEvent =
@@ -61,7 +64,7 @@ const STEP_PT: Record<DkgStep, string> = {
   resolve: "decisão de uma reclamação",
 };
 
-export function render(lang: Lang, ev: GuardianEvent): string {
+export function render(lang: Lang, ev: GuardianEvent, contact: string | null = null): string {
   const pt = lang === "pt";
   switch (ev.kind) {
     case "dkg-acted":
@@ -81,9 +84,9 @@ export function render(lang: Lang, ev: GuardianEvent): string {
         ? `A parcela do guardião ${ev.against} não confere. Reclamação registrada; ele tem um dia para revelar a parcela, e o contrato decide quem errou.\n  ${ev.link}`
         : `The share from guardian ${ev.against} does not verify. Complaint recorded; it has a day to reveal the share, and the contract decides who was at fault.\n  ${ev.link}`;
     case "dkg-waiting":
-      return pt ? `aguardando os outros guardiões (${STEP_PT[ev.step]})` : `waiting for other guardians (DKG ${STEP_EN[ev.step]})`;
+      return pt ? `aguardando os outros guardiões (waiting for other guardians): ${STEP_PT[ev.step]}` : `waiting for other guardians (DKG ${STEP_EN[ev.step]})`;
     case "dkg-done":
-      return pt ? `chave do grupo criada: ${short(ev.key)}\n  ${ev.link}` : `group key created: ${short(ev.key)}\n  ${ev.link}`;
+      return pt ? `chave do grupo criada (group key created): ${short(ev.key)}\n  ${ev.link}` : `group key created: ${short(ev.key)}\n  ${ev.link}`;
     case "authority-endorsed":
       return pt ? `Autoridade da ordem ${ev.id} endossada (primeira ordem dela).\n  ${ev.link}` : `Authority of warrant ${ev.id} endorsed (its first warrant).\n  ${ev.link}`;
     case "voted":
@@ -94,16 +97,16 @@ export function render(lang: Lang, ev: GuardianEvent): string {
         ? `Ordem ${ev.id}: aguardando a aprovação de outro guardião para entregar. Pode deixar esperando ou rodar o mesmo comando mais tarde.`
         : `warrant ${ev.id}: waiting for other guardians (a second approval) before delivering. Run npm run guardian -- next later to deliver.`;
     case "delivered":
-      return pt ? `entrega gravada: ordem ${ev.id}\n  ${ev.link}` : `delivery recorded: warrant ${ev.id}\n  ${ev.link}`;
+      return pt ? `entrega gravada (delivery recorded): ordem ${ev.id}\n  ${ev.link}` : `delivery recorded: warrant ${ev.id}\n  ${ev.link}`;
     case "revealed":
       return pt ? `Escopo da ordem ${ev.id} revelado na rede.\n  ${ev.link}` : `Scope of warrant ${ev.id} revealed on chain.\n  ${ev.link}`;
     case "published":
       return pt ? `Pacote do guardião ${ev.guardian} publicado (ordem ${ev.id}).\n  ${ev.link}` : `Bundle of guardian ${ev.guardian} published (warrant ${ev.id}).\n  ${ev.link}`;
     case "trail-published":
-      return pt ? `trilha publicada: ordem ${ev.id}\n  ${ev.link}` : `trail published: warrant ${ev.id}\n  ${ev.link}`;
+      return pt ? `trilha publicada (trail published): ordem ${ev.id}\n  ${ev.link}` : `trail published: warrant ${ev.id}\n  ${ev.link}`;
     case "needs-decision":
       return pt
-        ? `A ordem ${ev.id} espera a sua decisão.`
+        ? `A ordem ${ev.id} espera a sua decisão: npm run guardian -- review ${ev.id}, depois approve ${ev.id} ou reject ${ev.id} (ou só npm run guardian, que pergunta).`
         : `warrant ${ev.id} awaits your decision: npm run guardian -- review ${ev.id}, then approve ${ev.id} or reject ${ev.id}`;
     case "publish-later":
       return pt
@@ -127,6 +130,53 @@ export function render(lang: Lang, ev: GuardianEvent): string {
     case "ask-extend":
       return pt ? "Aprovar esta prorrogação? (s/n)" : "Approve this extension? (y/n)";
     case "nothing-to-do":
-      return pt ? "Nada pendente agora. Rode o mesmo comando quando o Otávio avisar." : "nothing to do now.";
+      return pt ? `Nada pendente agora. Rode o mesmo comando quando ${contactFor(lang, contact)} avisar.` : `nothing to do now. Run the same command when ${contactFor(lang, contact)} says so.`;
   }
+}
+
+const checksFailed = (n: string, adjective = ""): string =>
+  n === "1" ? `1 checagem${adjective ? ` ${adjective}` : ""} falhou` : `${n} checagens${adjective ? ` ${adjective}s` : ""} falharam`;
+
+/** The guardian's own errors, in Portuguese. Anything else (the network, the contract) keeps its text and says it is technical text in English. */
+const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
+  [/^refusing to approve warrant (\d+): (\d+) automatic check\(s\) failed \(see review \d+\)\. The recommendation is to reject it\.$/, (m) => `não aprovo a ordem ${m[1]}: ${checksFailed(m[2]!, "automática")} (veja npm run guardian -- review ${m[1]}). A recomendação é recusar.`],
+  [/^refusing to approve the extension of warrant (\d+): (\d+) check\(s\) failed \(see review \d+\)$/, (m) => `não aprovo a prorrogação da ordem ${m[1]}: ${checksFailed(m[2]!)} (veja npm run guardian -- review ${m[1]})`],
+  [/^you already voted for this extension of warrant (\d+); a vote from another guardian applies it$/, (m) => `você já votou nesta prorrogação da ordem ${m[1]}; o voto de outro guardião a aplica`],
+  [/^warrant (\d+) has no extension request from its authority$/, (m) => `a ordem ${m[1]} não tem pedido de prorrogação da autoridade`],
+  [/^warrant (\d+) does not exist in (\S+) \(there are (\d+)\)$/, (m) => `a ordem ${m[1]} não existe em ${m[2]} (existem ${m[3]})`],
+  [/^you already rejected warrant (\d+)$/, (m) => `você já recusou a ordem ${m[1]}`],
+  [/^warrant (\d+) was rejected by two guardians$/, (m) => `a ordem ${m[1]} foi recusada por dois guardiões`],
+  [/^warrant (\d+) is already approved by two other guardians; there is nothing for you to deliver$/, (m) => `a ordem ${m[1]} já foi aprovada por dois outros guardiões; não há nada para você entregar`],
+  [/^warrant (\d+) is not approved \(decision (\w+)\)$/, (m) => `a ordem ${m[1]} não está aprovada (decisão ${m[2]})`],
+  [/^you did not approve warrant (\d+); only approvers deliver$/, (m) => `você não aprovou a ordem ${m[1]}; só quem aprovou entrega`],
+  [/^this computer has no share for key epoch (\d+)$/, (m) => `este computador não tem a parte da chave da época ${m[1]}`],
+  [/^the sealed scope of warrant (\d+) does not open or does not match scope_hash$/, (m) => `o escopo selado da ordem ${m[1]} não abre ou não confere com scope_hash`],
+  [/^the authority of warrant (\d+) is not registered$/, (m) => `a autoridade da ordem ${m[1]} não está registrada`],
+  [/^refusing to deliver: the R_e of event (\S+) in the scope is not the one on chain$/, (m) => `entrega recusada: o R_e do evento ${m[1]} no escopo não é o da rede`],
+  [/^the group key was created, but this computer has no share for it\. Tell the operator of the instance; 2 of 3 guardians still work\.$/, () => "a chave do grupo foi criada, mas este computador não tem a parte dela. Avise o operador da instância; 2 de 3 guardiões ainda funcionam."],
+  [/^your stored share does not match K_i on chain\. Tell the operator of the instance\.$/, () => "a sua parte guardada não confere com K_i na rede. Avise o operador da instância."],
+  [/^the instance file (.+) does not match the contract's guardian (\d+); run git pull$/, (m) => `o arquivo da instância ${m[1]} não confere com o guardião ${m[2]} do contrato; rode git pull`],
+  [/^the x25519 key on chain for your address is not the one in your ~\/\.warrant identity$/, () => "a chave x25519 do seu endereço na rede não é a da sua identidade em ~/.warrant"],
+  [
+    /^(the round 1 on chain is not this computer's polynomial\. )?this computer has no DKG polynomial for a round already on chain \(was ~\/\.warrant deleted or copied from elsewhere\?\)\. Tell the operator of the instance\.$/,
+    (m) => `${m[1] ? "a rodada 1 na rede não é o polinômio deste computador. " : ""}este computador não tem o polinômio da cerimônia de chave de uma rodada que já está na rede (a pasta ~/.warrant foi apagada ou copiada de outro lugar?). Avise o operador da instância.`,
+  ],
+  [/^the DKG is confirmed but the contract has no group key$/, () => "a cerimônia de chave terminou, mas o contrato não tem chave do grupo"],
+  [/^internal error: a delivery proof did not verify$/, () => "erro interno: uma prova de entrega não conferiu"],
+  [/^(\w+) needs a warrant id \(a number such as 1\): npm run guardian -- \w+ <warrantId>$/, (m) => `${m[1]} precisa do número da ordem (por exemplo 1): npm run guardian -- ${m[1]} <número>`],
+  [/^unknown command "(.*)" \(see npm run guardian -- --help\)$/, (m) => `comando desconhecido "${m[1]}" (veja npm run guardian -- --help)`],
+  [/^unknown option --(\S+) \(see npm run guardian -- --help\)$/, (m) => `opção desconhecida --${m[1]} (veja npm run guardian -- --help)`],
+  [/^--(\S+) needs a value$/, (m) => `--${m[1]} precisa de um valor`],
+  [/^unexpected argument "(.*)" \(see npm run guardian -- --help\)$/, (m) => `argumento inesperado "${m[1]}" (veja npm run guardian -- --help)`],
+  [/^not a duration: "(.*)" \(use 30s, 15m, 2h or 1d\)$/, (m) => `não é uma duração: "${m[1]}" (use 30s, 15m, 2h ou 1d)`],
+];
+
+/** An error message in the language of the run. */
+export function errorText(lang: Lang, message: string): string {
+  if (lang === "en") return message;
+  for (const [re, pt] of ERRORS_PT) {
+    const m = message.match(re);
+    if (m) return pt(m);
+  }
+  return `${message} (texto técnico em inglês)`;
 }

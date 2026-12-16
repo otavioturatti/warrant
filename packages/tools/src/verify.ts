@@ -9,6 +9,7 @@
  *   npm run verify -- --reference           the reference instance with the three real guardians
  *   npm run verify -- --watch [seconds]     keep reading and print what changes (Ctrl+C stops)
  *   npm run verify -- --snapshot <file>     verify a recorded snapshot, no network (fixtures/demo)
+ *   npm run verify -- --archive <file>      transfers older than the RPC's 7 days from npm run archive's file
  *
  * Instance: --instance <file>, or --contract C... [--token C...]. Exit code 0
  * when the records are consistent (misbehaviour that the contract recorded is
@@ -21,6 +22,7 @@ import { pathToFileURL } from "node:url";
 
 import { explorerContract, loadInstance, type Instance } from "@warrant/chain";
 
+import { ArchiveTransferLookup, loadArchive } from "../../guardian/src/archive.js";
 import { evidenceChecks, setupChecks, warrantChecks, type CheckLine, type Evidence } from "./checks.js";
 import { collect, type InstanceInfo, type InstanceReader } from "./collect.js";
 import { readEvidence } from "./evidence.js";
@@ -42,6 +44,8 @@ export interface VerifyArgs {
   token?: string;
   instance?: string;
   snapshot?: string;
+  /** The token's event archive (npm run archive), for transfers the RPC no longer has. */
+  archive?: string;
 }
 
 export interface VerifyDeps {
@@ -94,6 +98,9 @@ export function parseVerifyArgs(argv: string[]): VerifyArgs {
         break;
       case "--snapshot":
         a.snapshot = value("--snapshot");
+        break;
+      case "--archive":
+        a.archive = value("--archive");
         break;
       default:
         throw new Error(`unknown option ${k} (npm run verify -- --help)`);
@@ -273,13 +280,14 @@ export async function runVerify(a: VerifyArgs, d: VerifyDeps): Promise<number> {
   return Math.max(code, summary(out, lines));
 }
 
-export function liveDeps(): VerifyDeps {
+export function liveDeps(archivePath?: string): VerifyDeps {
+  const archive = archivePath ? new ArchiveTransferLookup(loadArchive(archivePath)) : null;
   return {
     out: (l) => process.stdout.write(`${l}\n`),
     root: REPO_ROOT,
     env: process.env,
     reader: (info) => {
-      const r = new LiveReader(info);
+      const r = new LiveReader(info, archive);
       return { reader: r, info: r.info };
     },
     sleep: (ms) => new Promise((res) => setTimeout(res, ms)),
@@ -300,7 +308,7 @@ async function main(): Promise<void> {
     process.exitCode = 2;
     return;
   }
-  process.exitCode = await runVerify(a, liveDeps());
+  process.exitCode = await runVerify(a, liveDeps(a.archive));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

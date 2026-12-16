@@ -18,7 +18,7 @@ import {
   pointToBytes,
   scalarMul,
   type Point,
-} from "stellar-confidential-token-sdk";
+} from "@warrant/confidential-token-sdk";
 
 export { H, IDENTITY, pointFromBytes, pointToBytes, type Point };
 

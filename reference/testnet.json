@@ -2,5 +2,6 @@
   "network": "testnet",
   "networkPassphrase": "Test SDF Network ; September 2015",
   "contract": null,
-  "note": "The reference instance is deployed once the three guardian cards arrive (around 18/12/2026). Run git pull when Otavio says it is ready, then npm run guardian."
+  "note": "The reference instance is deployed once the three guardian cards arrive (around 18/12/2026). Run git pull when the operator says it is ready, then npm run guardian.",
+  "operator_contact": null
 }

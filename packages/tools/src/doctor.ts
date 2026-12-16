@@ -1,17 +1,18 @@
 /**
  * npm run doctor: is this machine and the testnet ready for the demo?
  *
- *   npm run doctor                checks, then renews what is low and repairs what is gone
- *   npm run doctor -- --check     checks only, changes nothing
- *   npm run doctor -- --no-redeploy   never starts a new demo by itself
+ *   npm run doctor                    checks only: reads the testnet, signs nothing
+ *   npm run doctor -- --fix           also repairs, after saying what it will sign
+ *   npm run doctor -- --fix --no-redeploy   repairs, but never starts a new demo by itself
  *
  * Checks Node, the testnet RPC, Friendbot, our verifier (v0.8.0, five keys,
  * no admin), the life (TTL) of the wasm and contract instances the demo
- * uses, the demo's contracts and the reference instance. Renews entries
- * with less than 14 days left to 30 days; restores or uploads a wasm that is
- * gone; deploys a new verifier if ours is unusable; and if the testnet was
- * reset or the demo expired, moves the old demo folder aside and runs the
- * demo again, saying so. Testnet only; fees are paid by the demo's issuer.
+ * uses, the demo's contracts and the reference instance. With --fix it
+ * renews entries with less than 14 days left to 30 days, restores or uploads
+ * a wasm that is gone, deploys a new verifier if ours is unusable, and if the
+ * testnet was reset or the demo expired, moves the old demo folder aside and
+ * runs the demo again. Testnet only; fees are paid by the demo's issuer.
+ * (--check, the old name of the default, is still accepted.)
  */
 
 import { spawn } from "node:child_process";
@@ -89,14 +90,14 @@ export function plan(f: Facts): { lines: CheckLine[]; actions: Action[] } {
   }
   if (f.verifier.ok) lines.push({ verdict: "ok", text: `verifier ${f.verifier.id}: OpenZeppelin v0.8.0, the five keys of the SDK, no admin` });
   else {
-    lines.push({ verdict: "warn", text: `verifier ${f.verifier.id} not usable (${f.verifier.why}): a new one with the same five keys will be deployed` });
+    lines.push({ verdict: "warn", text: `verifier ${f.verifier.id} not usable (${f.verifier.why}): npm run doctor -- --fix deploys a new one with the same five keys` });
     actions.push({ kind: "verifier", why: f.verifier.why ?? "unusable" });
   }
 
   const demoGone = f.demo.exists && f.demo.contract !== undefined && (!f.demo.contractLive || !f.demo.tokenLive);
   if (demoGone) {
     const why = "the testnet was reset or the demo expired";
-    lines.push({ verdict: "warn", text: `the demo's contracts are gone (${f.demo.contractLive ? "" : `Warrant ${f.demo.contract}`}${!f.demo.contractLive && !f.demo.tokenLive ? ", " : ""}${f.demo.tokenLive ? "" : `token ${f.demo.token}`}): ${why}; a new demo will be deployed (about 8 minutes)` });
+    lines.push({ verdict: "warn", text: `the demo's contracts are gone (${f.demo.contractLive ? "" : `Warrant ${f.demo.contract}`}${!f.demo.contractLive && !f.demo.tokenLive ? ", " : ""}${f.demo.tokenLive ? "" : `token ${f.demo.token}`}): ${why}; npm run doctor -- --fix deploys a new demo (about 5 minutes)` });
     actions.push({ kind: "redeploy-demo", why });
   } else if (f.demo.exists && f.demo.contract) lines.push({ verdict: "ok", text: `demo contracts are live (Warrant ${f.demo.contract}, token ${f.demo.token})` });
 
@@ -107,13 +108,13 @@ export function plan(f: Facts): { lines: CheckLine[]; actions: Action[] } {
       if (e.left >= MIN_DAYS * LEDGERS_PER_DAY) lines.push({ verdict: "ok", text: `${e.name}: live, about ${days(e.left)} days left` });
       else if (e.reportOnly) lines.push({ verdict: "warn", text: `${e.name}: about ${days(e.left)} days left; its operator should renew it` });
       else {
-        lines.push({ verdict: "warn", text: `${e.name}: about ${days(e.left)} days left; renewing to ${TARGET_DAYS} days` });
+        lines.push({ verdict: "warn", text: `${e.name}: about ${days(e.left)} days left; npm run doctor -- --fix renews it to ${TARGET_DAYS} days` });
         low.push(e);
       }
       continue;
     }
     if (e.kind === "code" && e.role) {
-      lines.push({ verdict: "warn", text: `${e.name}: not live (archived, or gone after a reset): restoring it, or uploading the same bytes again` });
+      lines.push({ verdict: "warn", text: `${e.name}: not live (archived, or gone after a reset): npm run doctor -- --fix restores it, or uploads the same bytes again` });
       actions.push({ kind: "wasm", role: e.role });
     } else if (e.name.startsWith("verifier")) {
       /* covered by the verifier action */
@@ -204,27 +205,19 @@ function runDemo(): Promise<number> {
   });
 }
 
-export async function doctor(argv: string[], out: Sink): Promise<number> {
-  const checkOnly = argv.includes("--check");
-  const noRedeploy = argv.includes("--no-redeploy");
+/** What an action signs, in one line. */
+export function describeAction(a: Action): string {
+  if (a.kind === "extend") return `renew ${a.names.join(", ")} to ${TARGET_DAYS} days (extend_footprint_ttl)`;
+  if (a.kind === "wasm") return `restore or upload the ${a.role} wasm`;
+  if (a.kind === "verifier") return "deploy a new verifier with the same five keys";
+  return "deploy a new demo (npm run demo, about 5 minutes, many transactions)";
+}
+
+async function repair(actions: Action[], o: { noRedeploy: boolean }, out: Sink): Promise<number> {
   let dir = demoDir();
-  out(bold("Warrant doctor") + dim(checkOnly ? " (checks only, changes nothing)" : " (testnet only)"));
-  const facts = await probe(dir);
-  const p = plan(facts);
-  for (const l of p.lines) out(checkLine(l));
-  const failed = p.lines.some((l) => l.verdict === "fail");
-  if (p.actions.length === 0) {
-    out(failed ? "fix the FAIL lines above, then run npm run doctor again" : "all good: npm run demo is ready");
-    return failed ? 1 : 0;
-  }
-  if (checkOnly) {
-    out(`would do: ${p.actions.map((a) => (a.kind === "extend" ? `renew ${a.names.join(", ")}` : a.kind === "wasm" ? `restore or upload the ${a.role} wasm` : a.kind === "verifier" ? "deploy a new verifier" : "deploy a new demo")).join("; ")}`);
-    return failed ? 1 : 0;
-  }
-  out("");
   let redeploy = false;
-  for (const a of p.actions.filter((x) => x.kind === "redeploy-demo")) {
-    if (noRedeploy) {
+  for (const a of actions.filter((x) => x.kind === "redeploy-demo")) {
+    if (o.noRedeploy) {
       out(`the demo needs a new deployment (${a.why}); run npm run demo -- --fresh`);
       continue;
     }
@@ -235,7 +228,7 @@ export async function doctor(argv: string[], out: Sink): Promise<number> {
     dir = demoDir();
   }
   const signer = await payer(dir, out);
-  for (const a of p.actions) {
+  for (const a of actions) {
     if (a.kind === "verifier") {
       const id = await deployVerifier(signer, (l) => out(`  ${l}`));
       saveVerifier(dir, id, `deployed by npm run doctor on ${new Date().toISOString()}: ${a.why}`);
@@ -254,7 +247,43 @@ export async function doctor(argv: string[], out: Sink): Promise<number> {
     out(bold("deploying a new demo (npm run demo)"));
     return runDemo();
   }
-  return failed ? 1 : 0;
+  return 0;
+}
+
+export interface DoctorDeps {
+  probe: () => Promise<Facts>;
+  repair: (actions: Action[], o: { noRedeploy: boolean }, out: Sink) => Promise<number>;
+  /** The account that signs and pays the repairs (the demo's issuer). */
+  payerAddress: () => string;
+}
+
+const liveDeps = (): DoctorDeps => ({
+  probe: () => probe(demoDir()),
+  repair,
+  payerAddress: () => demoKeys(demoDir()).issuer.publicKey(),
+});
+
+export async function doctor(argv: string[], out: Sink, deps: DoctorDeps = liveDeps()): Promise<number> {
+  const fix = argv.includes("--fix");
+  const noRedeploy = argv.includes("--no-redeploy");
+  out(bold("Warrant doctor") + dim(fix ? " (--fix: repairs after saying what it signs; testnet only)" : " (read only: reads the testnet, signs nothing)"));
+  const facts = await deps.probe();
+  const p = plan(facts);
+  for (const l of p.lines) out(checkLine(l));
+  const failed = p.lines.some((l) => l.verdict === "fail");
+  if (p.actions.length === 0) {
+    out(failed ? "fix the FAIL lines above, then run npm run doctor again" : "all good: npm run demo is ready");
+    return failed ? 1 : 0;
+  }
+  if (!fix) {
+    out(`to repair, run npm run doctor -- --fix; it would sign: ${p.actions.map(describeAction).join("; ")}`);
+    return failed ? 1 : 0;
+  }
+  const signing = p.actions.filter((a) => !(noRedeploy && a.kind === "redeploy-demo"));
+  out("");
+  if (signing.length) out(`--fix will sign now, with the demo's issuer ${deps.payerAddress()} (testnet XLM from Friendbot): ${signing.map(describeAction).join("; ")}`);
+  const code = await deps.repair(p.actions, { noRedeploy }, out);
+  return failed ? 1 : code;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

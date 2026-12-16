@@ -18,7 +18,7 @@ import { test } from "node:test";
 
 import { RpcTransferLookup, loadInstance, registryKey } from "@warrant/chain";
 import { fromHex, toHex } from "@warrant/core";
-import { H, auditTransfer, pointToBytes, scalarMul } from "stellar-confidential-token-sdk";
+import { H, auditTransfer, pointToBytes, scalarMul } from "@warrant/confidential-token-sdk";
 
 import { reconstructSecretTestOnly } from "../../../core/test/helpers.js";
 import { loadShare } from "../../../guardian/src/secrets.js";

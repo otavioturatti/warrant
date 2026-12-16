@@ -1,7 +1,9 @@
 /**
  * npm run demo: the whole Warrant story on the Stellar testnet, end to end.
  *
- *   npm run demo                       run (or resume) the demo; state in .warrant-demo/
+ *   npm run demo                       run (or resume) the demo; state in .warrant-demo/ (about 5 min)
+ *   npm run demo -- --full             also the authority's extension, approved by two guardians,
+ *                                      and challenge_item on a published proof (about 8 min)
  *   npm run demo -- --rogue label      guardian 2 smuggles an out-of-scope label instead
  *   npm run demo -- --fresh            start over in a new folder (the old one is kept)
  *   npm run demo -- --offline [--fast] replay the recorded run in fixtures/demo/, no network
@@ -44,9 +46,10 @@ import {
   type InstanceFile,
 } from "@warrant/chain";
 import { be32, concat, decodeBundle, fromHex, instanceCtx, lagrangeAtZero, mul, networkId, openDelivery, openEnvelope, openTransfer, opensCommitment, pointFromBytes, pointHex, pointToBytes as corePointToBytes, deliveryProofFromBytes, toHex } from "@warrant/core";
-import { H, auditTransfer, auditTransferRecipientChannel, auditTransferSenderChannel, fetchEvents, pointToBytes, scalarMul } from "stellar-confidential-token-sdk";
+import { H, auditTransfer, auditTransferRecipientChannel, auditTransferSenderChannel, fetchEvents, pointToBytes, scalarMul } from "@warrant/confidential-token-sdk";
 
-import { createAuthority, openResult, openWarrant, publishTrail, registerAuthority, scopeFromTransfers } from "../../../cli/src/authority-core.js";
+import { createAuthority, openResult, openWarrant, publishTrail, registerAuthority, requestExtension, scopeFromTransfers } from "../../../cli/src/authority-core.js";
+import { checkPublishedProofs } from "../../../cli/src/challenge.js";
 import { evidenceChecks, setupChecks, warrantChecks } from "../checks.js";
 import { collect } from "../collect.js";
 import { evidenceFromOpening } from "../evidence.js";
@@ -56,23 +59,12 @@ import { renderReport } from "../report.js";
 import { toJsonText } from "../snapshot.js";
 import { bold, checkLine, dim, duration, green, red, shortAddr, tally, xlm, yellow, type Sink } from "../ui.js";
 import { recordFixtures, replay, FIXTURES, REPORT_PAGE } from "./offline.js";
+import { countdownLine, demoSteps, demoTiming, parseDemoOptions, type DemoStep, type StepKey } from "./plan.js";
 import { DEMO_PROFILE } from "./profile.js";
-import { ROGUE_MODES, type RogueMode } from "./rogue.js";
-import { demoKeys, loadState, runLogPath, saveState, type DemoState, type RunLine } from "./state.js";
+import type { RogueMode } from "./rogue.js";
+import { demoKeys, loadState, runLogPath, saveState, statePath, type DemoState, type RunLine } from "./state.js";
 import { closeProvers, deposit, engine, merge, register, registeredUnder, sdkClient, spendable, transfer, wallet } from "./wallets.js";
 
-const STEPS = [
-  "Accounts",
-  "The issuer today: confidential token, one auditor key",
-  "Alice, Bob and Carol join the token",
-  "Adoption: Warrant takes over the auditor key",
-  "Three confidential transfers",
-  "An authority asks for transfer 1",
-  "The guardians decide",
-  "The authority opens transfer 1, and only transfer 1",
-  "Notice date: LATE, then the trail is published",
-  "Independent check and report",
-] as const;
 
 const TRANSFERS = [
   { label: "transfer 1: Alice to Bob, 25 XLM", amount: 250_000_000n, from: "alice" as const },
@@ -82,10 +74,8 @@ const TRANSFERS = [
 
 const LEGAL_TEXT = "Example Court (testnet fiction), order 0001/2026: disclose the amount of transfer 1 between Alice and Bob. Demo only, not a real order.";
 const AUTHORITY_LABEL = "Example Court (testnet fiction)";
+const EXTENSION_TEXT = "Example Court (testnet fiction), order 0002/2026: the investigation continues; the notice date of warrant 1 moves later. Demo only, not a real order.";
 const PROFILE = DEMO_PROFILE;
-// Deliveries took about 40 s on the testnet; the notice date leaves room for slow ledgers.
-const NOTICE_IN = 160;
-const EXPIRES_IN = 130;
 const DEPOSIT = 500_000_000n;
 const CAROL_DEPOSIT = 200_000_000n;
 
@@ -95,34 +85,6 @@ const rel = (p: string): string => {
   return r && !r.startsWith("..") ? r : p;
 };
 
-interface Options {
-  record: boolean;
-  offline: boolean;
-  fast: boolean;
-  fresh: boolean;
-  rogue: RogueMode;
-}
-
-function options(argv: string[]): Options {
-  const o: Options = { record: false, offline: false, fast: false, fresh: false, rogue: "disguise" };
-  for (let i = 0; i < argv.length; i += 1) {
-    const a = argv[i]!;
-    if (a === "--offline") o.offline = true;
-    else if (a === "--record") o.record = true;
-    else if (a === "--fast") o.fast = true;
-    else if (a === "--fresh") o.fresh = true;
-    else if (a === "--rogue" || a.startsWith("--rogue=")) {
-      const v = a.includes("=") ? a.split("=")[1]! : argv[++i];
-      if (!ROGUE_MODES.includes(v as RogueMode)) throw new Error(`--rogue must be one of ${ROGUE_MODES.join(", ")}`);
-      o.rogue = v as RogueMode;
-    } else if (a === "--help" || a === "-h") {
-      process.stdout.write(`${readFileSync(new URL(import.meta.url), "utf8").split("*/")[0]!.replace(/^\/\*\*?|^ \* ?/gm, "")}\n`);
-      process.exit(0);
-    } else throw new Error(`unknown option ${a} (try --help)`);
-  }
-  return o;
-}
-
 class Demo {
   readonly dir: string;
   readonly s: DemoState;
@@ -131,11 +93,18 @@ class Demo {
   private step = 0;
   private readonly t0 = Date.now();
   private stepStart = Date.now();
+  readonly steps: DemoStep[];
 
-  constructor(dir: string, rogue: RogueMode, private readonly out: Sink) {
+  constructor(dir: string, rogue: RogueMode, full: boolean, private readonly out: Sink) {
     this.dir = dir;
     this.s = loadState(dir, rogue);
+    this.s.full ??= full;
     this.keys = demoKeys(dir);
+    this.steps = demoSteps(this.s.full);
+  }
+
+  get timing() {
+    return demoTiming(this.s.full === true);
   }
 
   say(text = ""): void {
@@ -155,13 +124,48 @@ class Demo {
     saveState(this.dir, this.s);
   }
 
-  begin(n: number): void {
+  begin(key: StepKey): void {
     this.endStep();
+    const n = this.steps.findIndex((s) => s.key === key) + 1;
     this.step = n;
     this.stepStart = Date.now();
     this.say("");
-    this.say(bold(`[${n}/${STEPS.length}] ${STEPS[n - 1]}`));
+    this.say(bold(`[${n}/${this.steps.length}] ${this.steps[n - 1]!.title}`));
   }
+
+  /**
+   * Waits until the ledger clock passes `at`, with a countdown: on a terminal
+   * one line counts down every second; otherwise a line every 15 s.
+   */
+  async waitForLedger(chain: WarrantClient, at: number, what: string): Promise<void> {
+    let ledgerNow = await chain.now();
+    if (ledgerNow > at) return;
+    let base = Date.now();
+    const tty = Boolean(process.stdout.isTTY) && this.live;
+    this.say(dim(countdownLine(at - ledgerNow + 1, what)));
+    let lastLine = Date.now();
+    let lastLook = Date.now();
+    for (;;) {
+      const est = ledgerNow + Math.floor((Date.now() - base) / 1000);
+      if (est > at || Date.now() - lastLook >= 10_000) {
+        ledgerNow = await chain.now();
+        base = Date.now();
+        lastLook = Date.now();
+        if (ledgerNow > at) break;
+      }
+      const left = at - Math.max(est, ledgerNow) + 1;
+      if (tty) process.stdout.write(`\r${dim(countdownLine(left, what))}\u001b[K`);
+      else if (Date.now() - lastLine >= 15_000) {
+        this.say(dim(countdownLine(left, what)));
+        lastLine = Date.now();
+      }
+      await sleep(1000);
+    }
+    if (tty) process.stdout.write("\r\u001b[K");
+  }
+
+  /** Whether lines go to this terminal (not to a test's sink). */
+  live = true;
 
   endStep(): void {
     if (this.step === 0) return;
@@ -185,7 +189,8 @@ class Demo {
 
   child(i: number, argv: string[], tag: string, keep: (line: string) => boolean = () => true): Promise<number> {
     return new Promise((resolve) => {
-      const env = { ...process.env, WARRANT_HOME: this.home.guardian(i), WARRANT_INSTANCE: this.home.instance, NO_COLOR: "1" };
+      // The demo speaks English; its guardians too. They look at the chain every second instead of every 10 s.
+      const env = { ...process.env, WARRANT_HOME: this.home.guardian(i), WARRANT_INSTANCE: this.home.instance, NO_COLOR: "1", WARRANT_LANG: "en", WARRANT_POLL_SECONDS: "1" };
       const c = spawn(process.execPath, ["--import", "tsx", ...argv], { cwd: REPO_ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
       for (const stream of [c.stdout, c.stderr]) {
         createInterface({ input: stream }).on("line", (line) => {
@@ -231,7 +236,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // ---------------------------------------------------------------- steps
 
 async function stepAccounts(d: Demo): Promise<void> {
-  d.begin(1);
+  d.begin("accounts");
   const { issuer, alice, bob, carol } = d.keys;
   if (!(await accountExists(issuer.publicKey()))) {
     try {
@@ -243,11 +248,8 @@ async function stepAccounts(d: Demo): Promise<void> {
   d.say(`  issuer   ${issuer.publicKey()} funded by Friendbot`);
   d.say(`    ${dim(explorerAccount(issuer.publicKey()))}`);
 
-  for (let i = 1; i <= 3; i += 1) {
-    if (!existsSync(join(d.home.guardian(i), "card.txt"))) {
-      await d.guardian(i, ["init", "--label", `demo guardian ${i}`], (l) => /testnet account|Friendbot/.test(l));
-    }
-  }
+  // The three guardians create their identities at the same time, each in its own folder.
+  await Promise.all([1, 2, 3].filter((i) => !existsSync(join(d.home.guardian(i), "card.txt"))).map((i) => d.guardian(i, ["init", "--label", `demo guardian ${i}`], (l) => /testnet account|Friendbot/.test(l))));
   const auth = createAuthority(d.home.authority, AUTHORITY_LABEL);
   const cards = [1, 2, 3].map((i) => parseCard(readFileSync(join(d.home.guardian(i), "card.txt"), "utf8")));
   const missing: string[] = [];
@@ -263,7 +265,7 @@ async function stepAccounts(d: Demo): Promise<void> {
 }
 
 async function stepIssuer(d: Demo): Promise<void> {
-  d.begin(2);
+  d.begin("issuer");
   const issuer = d.keys.issuer;
   const me = issuer.publicKey();
   if (!d.s.verifier) {
@@ -322,48 +324,55 @@ async function stepIssuer(d: Demo): Promise<void> {
 }
 
 async function stepWallets(d: Demo): Promise<void> {
-  d.begin(3);
+  d.begin("wallets");
   const client = sdkClient({ token: d.s.token!, verifier: d.s.verifier!, registry: d.s.registry! });
   d.s.wallets ??= { fromLedger: d.s.tokenLedger ?? (await latestLedger()) };
   d.save();
-  for (const [name, kp, id] of [["alice", d.keys.alice, 0], ["bob", d.keys.bob, 0], ["carol", d.keys.carol, 1]] as const) {
-    const w = wallet(name, kp, d.s.token!);
-    const under = await registeredUnder(client, w);
-    if (under === null) {
-      const r = await register(client, w, id);
-      d.link(`${name} registered under auditor id ${id}${id === 1 ? " (the compliance desk)" : ""} (register proof made locally in ${duration(r.proofMs)})`, r.hash);
-    } else d.say(`  ${name} already registered under auditor id ${under}`);
-    d.s.wallets[name] = true;
-    d.save();
-  }
-  if (!d.s.wallets.funded) {
+  const wallets = d.s.wallets;
+  // Each account sends its own transactions, so the three join at the same time.
+  await Promise.all(
+    ([["alice", d.keys.alice, 0], ["bob", d.keys.bob, 0], ["carol", d.keys.carol, 1]] as const).map(async ([name, kp, id]) => {
+      const w = wallet(name, kp, d.s.token!);
+      const under = await registeredUnder(client, w);
+      if (under === null) {
+        const r = await register(client, w, id);
+        d.link(`${name} registered under auditor id ${id}${id === 1 ? " (the compliance desk)" : ""} (register proof made locally in ${duration(r.proofMs)})`, r.hash);
+      } else d.say(`  ${name} already registered under auditor id ${under}`);
+      wallets[name] = true;
+      d.save();
+    }),
+  );
+  const fundAlice = async () => {
+    if (wallets.funded) return;
     const alice = wallet("alice", d.keys.alice, d.s.token!);
-    const e = engine(client, alice, d.s.wallets.fromLedger, d.dir);
+    const e = engine(client, alice, wallets.fromLedger, d.dir);
     await e.sync();
     const st = await e.sync();
     if (st.spendable.v < DEPOSIT) {
       d.link(`alice deposits ${xlm(DEPOSIT)} XLM into her confidential balance (a public amount, like any on-ramp)`, await deposit(client, alice, DEPOSIT));
       d.link("alice merges it into her spendable balance", await merge(client, alice));
     }
-    d.s.wallets.funded = true;
+    wallets.funded = true;
     d.save();
-  }
-  if (!d.s.wallets.carolFunded) {
+  };
+  const fundCarol = async () => {
+    if (wallets.carolFunded) return;
     const carol = wallet("carol", d.keys.carol, d.s.token!);
-    const e = engine(client, carol, d.s.wallets.fromLedger, d.dir);
+    const e = engine(client, carol, wallets.fromLedger, d.dir);
     const st = await e.sync();
     if (st.spendable.v < CAROL_DEPOSIT) {
       d.link(`carol deposits ${xlm(CAROL_DEPOSIT)} XLM and merges it`, await deposit(client, carol, CAROL_DEPOSIT));
       d.link("carol merges it into her spendable balance", await merge(client, carol));
     }
-    d.s.wallets.carolFunded = true;
+    wallets.carolFunded = true;
     d.save();
-  }
+  };
+  await Promise.all([fundAlice(), fundCarol()]);
   d.say("  from here on, amounts move encrypted: to the recipient's key and to each party's auditor key");
 }
 
 async function stepAdoption(d: Demo): Promise<void> {
-  d.begin(4);
+  d.begin("adoption");
   const issuer = d.keys.issuer;
   if (!d.s.contract) {
     const w = await ensureWasm(issuer, "warrant");
@@ -393,19 +402,25 @@ async function stepAdoption(d: Demo): Promise<void> {
     saveInstance(d.home.instance, file);
     d.link(`Warrant contract deployed: ${r.contractId} (no admin; 3 guardians, 2 needed; profile transparency)`, r.tx.hash);
   } else d.say(`  Warrant contract ${d.s.contract}`);
-  if (!d.s.granted) {
-    const t = await grantManager(issuer, d.s.registry!, d.s.contract);
+  const grant = async () => {
+    if (d.s.granted) return;
+    const t = await grantManager(issuer, d.s.registry!, d.s.contract!);
     d.s.granted = true;
     d.link("the issuer makes the Warrant contract a manager of the registry (one role grant, the only step it signs)", t.hash);
-  }
+  };
   const chain = new WarrantClient(d.s.contract, d.s.deployedLedger);
   if (!d.s.keyReady) {
-    d.say("  the three guardians run the key ceremony, each with npm run guardian -- next (DKG, nobody ever holds the whole key):");
-    const codes = await Promise.all([1, 2, 3].map((i) => d.guardian(i, ["next", "--wait", "15m"], (l) => !/^npm run guardian|^Next:/.test(l))));
+    d.say("  the three guardians run the key ceremony, each with npm run guardian -- next (DKG, nobody ever holds the whole key), while the issuer grants the role:");
+    // The grant lands long before the third confirmation (three rounds of the ceremony); if not, finalize_key below writes the key.
+    const [codes] = await Promise.all([Promise.all([1, 2, 3].map((i) => d.guardian(i, ["next", "--wait", "15m"], (l) => !/^npm run guardian|^Next:/.test(l)))), grant()]);
     if (codes.some((c) => c !== 0)) throw new Error(`a guardian stopped during the key ceremony (exit codes ${codes.join(", ")}); run npm run demo again to continue`);
-  }
-  const gk = await chain.groupKey();
+  } else await grant();
+  let gk = await chain.groupKey();
   if (!gk) throw new Error("the key ceremony did not finish; run npm run demo again to continue");
+  if (!gk.inRegistry) {
+    d.link("finalize_key: the key was confirmed before the role grant landed; anyone writes it to the registry now", (await chain.finalizeKey(issuer, gk.epoch)).hash);
+    gk = (await chain.groupKey())!;
+  }
   const reg = await registryKey(d.s.registry!, 0);
   const same = reg !== null && toHex(reg) === toHex(gk.key);
   d.s.keyReady = true;
@@ -425,14 +440,15 @@ async function findTransfer(d: Demo, from: string, fromLedger: number, skip: Set
 }
 
 async function stepTransfers(d: Demo): Promise<void> {
-  d.begin(5);
+  d.begin("transfers");
   const client = sdkClient({ token: d.s.token!, verifier: d.s.verifier!, registry: d.s.registry! });
   const alice = wallet("alice", d.keys.alice, d.s.token!);
   const carol = wallet("carol", d.keys.carol, d.s.token!);
   const bob = wallet("bob", d.keys.bob, d.s.token!);
   const e = engine(client, alice, d.s.wallets!.fromLedger, d.dir);
   const ec = engine(client, carol, d.s.wallets!.fromLedger, d.dir);
-  for (const [i, t] of TRANSFERS.entries()) {
+  const sendOne = async (i: number) => {
+    const t = TRANSFERS[i]!;
     const rec = (d.s.transfers[i] ??= { label: t.label, amount: t.amount.toString(), from: t.from });
     const sender = t.from === "carol" ? carol : alice;
     if (!rec.hash && rec.pendingFrom !== undefined) {
@@ -455,14 +471,20 @@ async function stepTransfers(d: Demo): Promise<void> {
     } else d.say(`  ${t.label}: ${dim(explorerTx(rec.hash))}`);
     if (rec.aliceBalanceAfter === undefined && i === 0) rec.aliceBalanceAfter = (await spendable(e)).v.toString();
     d.save();
-  }
+  };
+  for (let i = 0; i < TRANSFERS.length; i += 1) d.s.transfers[i] ??= { label: TRANSFERS[i]!.label, amount: TRANSFERS[i]!.amount.toString(), from: TRANSFERS[i]!.from };
+  // Alice's two transfers one after the other (each spends her new balance); Carol's at the same time.
+  await Promise.all([(async () => {
+    await sendOne(0);
+    await sendOne(1);
+  })(), sendOne(2)]);
   d.say(`  Alice's own wallet after transfer 1: balance ${xlm(d.s.transfers[0]!.aliceBalanceAfter ?? "0")} XLM (only Alice can read this)`);
   d.say("  transfers 1 and 2 are encrypted to the quorum key (Alice and Bob are on id 0); transfer 3 to the compliance desk on Carol's side and to the quorum on Bob's");
   d.say("  on chain the amounts are ciphertexts; stellar.expert shows no amount");
 }
 
 async function stepWarrant(d: Demo): Promise<void> {
-  d.begin(6);
+  d.begin("warrant");
   const chain = new WarrantClient(d.s.contract!, d.s.deployedLedger);
   const auth = createAuthority(d.home.authority, AUTHORITY_LABEL);
   if (!d.s.authorityRegistered) {
@@ -474,20 +496,20 @@ async function stepWarrant(d: Demo): Promise<void> {
   if (d.s.warrantId === undefined) {
     const transfers = new RpcTransferLookup(d.s.token!);
     const items = await scopeFromTransfers(transfers, [{ txHash: fromHex(d.s.transfers[0]!.hash!) }]);
-    const o = await openWarrant(chain, auth, { items, legalText: LEGAL_TEXT, noticeIn: NOTICE_IN, expiresIn: EXPIRES_IN });
+    const o = await openWarrant(chain, auth, { items, legalText: LEGAL_TEXT, noticeIn: d.timing.noticeIn, expiresIn: d.timing.expiresIn });
     d.s.warrantId = o.id;
     d.s.noticeAt = o.noticeAt;
     d.s.expiresAt = o.expiresAt;
     const inst = JSON.parse(readFileSync(d.home.instance, "utf8")) as InstanceFile;
     inst.documents = { ...(inst.documents ?? {}), [toHex(o.legalHash)]: LEGAL_TEXT };
     saveInstance(d.home.instance, inst);
-    d.link(`warrant ${o.id} opened: scope = transfer 1, sealed to the guardians; notice date ${new Date(o.noticeAt * 1000).toISOString().slice(11, 19)} UTC`, o.tx.hash);
+    d.link(`warrant ${o.id} opened: scope = transfer 1, sealed to the guardians; approvals until ${new Date(o.expiresAt * 1000).toISOString().slice(11, 19)} UTC, notice date ${new Date(o.noticeAt * 1000).toISOString().slice(11, 19)} UTC`, o.tx.hash);
   } else d.say(`  warrant ${d.s.warrantId} is open (notice date ${new Date(d.s.noticeAt! * 1000).toISOString().slice(11, 19)} UTC)`);
   d.say(`  legal basis (only its SHA-256 is on chain): "${LEGAL_TEXT}"`);
 }
 
 async function stepGuardians(d: Demo): Promise<void> {
-  d.begin(7);
+  d.begin("guardians");
   const id = d.s.warrantId!;
   const chain = new WarrantClient(d.s.contract!, d.s.deployedLedger);
   if (!d.s.decided) {
@@ -520,7 +542,7 @@ async function stepGuardians(d: Demo): Promise<void> {
 }
 
 async function stepOpen(d: Demo): Promise<void> {
-  d.begin(8);
+  d.begin("open");
   const id = d.s.warrantId!;
   const chain = new WarrantClient(d.s.contract!, d.s.deployedLedger);
   const transfers = new RpcTransferLookup(d.s.token!);
@@ -590,17 +612,13 @@ async function stepOpen(d: Demo): Promise<void> {
 }
 
 async function stepNotice(d: Demo): Promise<void> {
-  d.begin(9);
+  d.begin("notice");
   const id = d.s.warrantId!;
   const chain = new WarrantClient(d.s.contract!, d.s.deployedLedger);
   const lateAt = d.s.noticeAt! + PROFILE.grace;
   if (!d.s.lateFlagged) {
-    for (;;) {
-      const now = await chain.now();
-      if (now > lateAt) break;
-      d.say(dim(`  waiting for the notice date plus ${PROFILE.grace} s of grace: ${lateAt - now + 1} s left (ledger clock)`));
-      await sleep(Math.min(30, lateAt - now + 3) * 1000);
-    }
+    d.say(`  nobody publishes at the notice date (${new Date(d.s.noticeAt! * 1000).toISOString().slice(11, 19)} UTC) on purpose: after ${PROFILE.grace} s of grace the contract calls it LATE`);
+    await d.waitForLedger(chain, lateAt, `the notice date plus ${PROFILE.grace} s of grace`);
     const st = await chain.status(id);
     d.say(`  nobody published at the notice date: the contract computes ${yellow(st.state)} by itself`);
     try {
@@ -627,8 +645,59 @@ async function stepNotice(d: Demo): Promise<void> {
   d.say(`  warrant ${id}: ${st.state}`);
 }
 
+/** --full: the authority asks to move the notice date under a new order; guardians 3 and 1 approve it with npm run guardian -- extend. */
+async function stepExtension(d: Demo): Promise<void> {
+  d.begin("extension");
+  const id = d.s.warrantId!;
+  const chain = new WarrantClient(d.s.contract!, d.s.deployedLedger);
+  const auth = createAuthority(d.home.authority, AUTHORITY_LABEL);
+  if (!d.s.extension) {
+    const r = await requestExtension(chain, auth, id, { orderText: EXTENSION_TEXT, noticeAt: d.s.noticeAt! + d.timing.extendBy });
+    const inst = JSON.parse(readFileSync(d.home.instance, "utf8")) as InstanceFile;
+    inst.documents = { ...(inst.documents ?? {}), [toHex(r.orderHash)]: EXTENSION_TEXT };
+    saveInstance(d.home.instance, inst);
+    d.s.extension = { newNoticeAt: r.newNoticeAt, previousNoticeAt: d.s.noticeAt!, applied: false };
+    d.link(`request_extension: the authority asks to move the notice date from ${new Date(d.s.noticeAt! * 1000).toISOString().slice(11, 19)} to ${new Date(r.newNoticeAt * 1000).toISOString().slice(11, 19)} UTC under a new order (only its SHA-256 on chain)`, r.tx.hash);
+  }
+  d.say(`  new order: "${EXTENSION_TEXT}"`);
+  if (!d.s.extension.applied) {
+    d.say("  guardian 3 comes online: it reviews the request (new date, order text against its hash) and approves; guardian 1 approves too; the second vote applies it");
+    for (const g of [3, 1]) {
+      const w = (await chain.warrant(id))!;
+      if (w.noticeAt === d.s.extension.newNoticeAt) break;
+      const code = await d.guardian(g, ["extend", String(id)], (l) => !/^npm run guardian|^\s*$/.test(l));
+      if (code !== 0) throw new Error(`guardian ${g} could not approve the extension (exit code ${code}); run npm run demo -- --full again to continue`);
+    }
+    const w = (await chain.warrant(id))!;
+    if (w.noticeAt !== d.s.extension.newNoticeAt) throw new Error("the extension was not applied");
+    d.s.noticeAt = w.noticeAt;
+    d.s.extension.applied = true;
+    d.save();
+  }
+  const ext = (await chain.extensions(id)).at(-1);
+  d.say(`  notice date on chain is now ${new Date(d.s.noticeAt! * 1000).toISOString().slice(11, 19)} UTC${ext ? `, approved by guardians [${ext.approvers.join(",")}]` : ""}; the guardians still cannot publish before it`);
+}
+
+/** --full: anyone (here Bob) makes the contract recompute a published delivery proof: challenge_item. */
+async function stepChallenge(d: Demo): Promise<void> {
+  d.begin("challenge");
+  const id = d.s.warrantId!;
+  const chain = new WarrantClient(d.s.contract!, d.s.deployedLedger);
+  const checked = await checkPublishedProofs(chain, id);
+  for (const c of checked) d.say(`  guardian ${c.guardian}, item ${c.slot}: delivery proof checked off chain (free): ${c.valid ? green("valid") : red("INVALID")}`);
+  if (!d.s.challenge) {
+    const target = checked.find((c) => c.guardian === 1) ?? checked[0];
+    if (!target) throw new Error("no published item to challenge");
+    const tx = await chain.challengeItem(d.keys.bob, id, target.guardian, target.slot);
+    d.s.challenge = { guardian: target.guardian, slot: target.slot, valid: tx.valid, hash: tx.hash, instructions: tx.instructions };
+    d.link(`challenge_item(guardian ${target.guardian}, item ${target.slot}) sent by Bob: the contract recomputes the proof on chain (${(tx.instructions / 1e6).toFixed(1)}M of the 400M instruction limit)`, tx.hash);
+  }
+  const c = d.s.challenge;
+  d.say(`  result on chain: the proof is ${c.valid ? green("valid") : red("INVALID")}; ${c.valid ? "no violation (a wrong proof would be recorded as BadProof and suspend the guardian)" : "BadProof recorded, the guardian is suspended"}`);
+}
+
 async function stepVerify(d: Demo): Promise<void> {
-  d.begin(10);
+  d.begin("verify");
   const inst = JSON.parse(readFileSync(d.home.instance, "utf8")) as InstanceFile;
   const info = {
     contract: d.s.contract!,
@@ -667,7 +736,7 @@ async function stepVerify(d: Demo): Promise<void> {
 // ---------------------------------------------------------------- main
 
 async function main(): Promise<void> {
-  const o = options(process.argv.slice(2));
+  const o = parseDemoOptions(process.argv.slice(2));
   if (o.offline) {
     process.exitCode = await replay({ fast: o.fast });
     return;
@@ -678,18 +747,21 @@ async function main(): Promise<void> {
     return;
   }
   const dir = demoDir();
-  if (o.fresh && existsSync(dir)) {
+  // A demo folder holds one kind of run: asking for the other kind starts a new one (the old one is kept).
+  const prev = existsSync(statePath(dir)) ? (JSON.parse(readFileSync(statePath(dir), "utf8")) as DemoState) : null;
+  const otherKind = prev !== null && prev.warrantId !== undefined && (prev.full === true) !== o.full;
+  if ((o.fresh || otherKind) && existsSync(dir)) {
     const old = `${dir}-${new Date().toISOString().replace(/[:.]/g, "")}`;
     renameSync(dir, old);
-    process.stdout.write(`previous demo kept in ${old}\n`);
+    process.stdout.write(`${otherKind ? `the demo in ${rel(dir)} is a ${prev!.full ? "--full" : "default"} run; ` : ""}previous demo kept in ${old}\n`);
   }
-  const d = new Demo(dir, o.rogue, (l) => process.stdout.write(`${l}\n`));
+  const d = new Demo(dir, o.rogue, o.full, (l) => process.stdout.write(`${l}\n`));
   if (d.s.rogue !== o.rogue && d.s.warrantId !== undefined) d.say(yellow(`  (this demo already runs with --rogue ${d.s.rogue}; keeping it)`));
   else d.s.rogue = o.rogue;
   const wasDone = d.s.done === true;
   d.s.runs += 1;
   d.save();
-  d.say(bold("Warrant demo on the Stellar testnet"));
+  d.say(bold(`Warrant demo on the Stellar testnet${d.s.full ? " (--full: with the extension and challenge_item)" : ""}`));
   d.say(dim(`state in ${rel(dir)}; if anything stops, run npm run demo again and it continues (run ${d.s.runs})`));
   if (d.s.done) d.say(green("this demo already finished; showing the result again (npm run demo -- --fresh starts a new one)"));
   try {
@@ -701,7 +773,9 @@ async function main(): Promise<void> {
     await stepWarrant(d);
     await stepGuardians(d);
     await stepOpen(d);
+    if (d.s.full) await stepExtension(d);
     await stepNotice(d);
+    if (d.s.full) await stepChallenge(d);
     await stepVerify(d);
     d.finish();
     d.say("");

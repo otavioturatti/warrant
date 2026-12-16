@@ -20,10 +20,16 @@ No code, text, keys or deployments from it are in this repository.
 | OpenZeppelin stellar-contracts v0.8.0 confidential contracts: verifier, auditor registry, compliant token (wasm) | `wasm/` | Fetched read-only from Stellar mainnet with `stellar contract fetch`, from the contracts behind Remura's confidential USDC pilot (`CARRN6VURPPLNO2PGHERBD5IMGSBJT4DGECFKBJP7TWOCPOP4SJVIKXF`, `CCS2242HA3OB5F7NBYGEHK63YQWKLKCUOXHFRZ4DKPPD6VUIRQ46RJOC`, `CBMEYDHUGZRLMDI5H6URYGZ2XNBBQDQG7C6Z3JXYRMTADX6F24RXVDW4`). SHA-256 in `wasm/SHA256SUMS`; wasm metadata `rsver 1.99.1`, `rssdkver 28.0.0`, `cliver 28.1.0` | MIT (OpenZeppelin) |
 | OpenZeppelin confidential-token SDK (TypeScript), with its circuits and verification keys | `vendor/confidential-sdk/` | https://github.com/brozorec/stellar-confidential-token-sdk at commit `aad17069714713bcb36fa376d0f2a87743e8e2a7` (`aad1706`), the commit the Stellar Field Note runbook pins for v0.8.0. Copied with `git archive`; no source file changed; only tooling files were left out (listed in `vendor/confidential-sdk/VENDORED.md`). Its verification keys are byte-identical to OpenZeppelin stellar-contracts v0.8.0 `packages/confidential/circuits/vks` | MIT (`vendor/confidential-sdk/LICENSE`, unchanged) |
 
-The vendored SDK keeps its upstream package name, `stellar-confidential-token-sdk`
-0.3.0. npm resolves it to `vendor/confidential-sdk` as a workspace link and never
-downloads a package of that name. The name on the public npm registry belongs to
-another publisher, so a rename of the local package is planned.
+The vendored SDK is installed under our own private name,
+`@warrant/confidential-token-sdk` 0.3.0 (`"private": true` in its
+`package.json`, so it can never be published). Its upstream package name was
+`stellar-confidential-token-sdk`, MIT, which on the public npm registry belongs
+to another publisher; with the rename no `package.json` of this repository
+names that package any more, so npm cannot fetch it by mistake. The `@warrant/`
+packages are all workspace folders of this repository, none is published, and
+the registry answered 404 for `@warrant/confidential-token-sdk` on Dec 16, 2026.
+Only `package.json` changed for this (name and `private`); `src/`, `dist/` and
+`circuits/` are as before, so their comments still say the upstream name.
 
 What our code takes from the SDK, by import and not by copy: the Grumpkin
 curve and its 64-byte point encoding, the generator `H`, Poseidon2 with the

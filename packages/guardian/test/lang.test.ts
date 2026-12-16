@@ -1,0 +1,87 @@
+/**
+ * One language per run (src/lang.ts): --lang en|pt, else WARRANT_LANG, else
+ * the language of the system (Portuguese when it is Portuguese, English
+ * otherwise). The operator's contact comes from the instance file.
+ */
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { contactFor, operatorContact, pickLang, systemLang } from "../src/lang.js";
+
+test("system language: LC_ALL, LC_MESSAGES, LANG, then the locale of the machine; C and POSIX say nothing", () => {
+  assert.equal(systemLang({}, "pt-BR"), "pt");
+  assert.equal(systemLang({}, "pt-PT"), "pt");
+  assert.equal(systemLang({}, "en-US"), "en");
+  assert.equal(systemLang({}, "es-ES"), "en");
+  assert.equal(systemLang({ LANG: "pt_BR.UTF-8" }, "en-US"), "pt");
+  assert.equal(systemLang({ LANG: "en_US.UTF-8" }, "pt-BR"), "en");
+  assert.equal(systemLang({ LANG: "C.UTF-8" }, "pt-BR"), "pt");
+  assert.equal(systemLang({ LANG: "POSIX" }, "en-GB"), "en");
+  assert.equal(systemLang({ LC_ALL: "en_US.UTF-8", LANG: "pt_BR.UTF-8" }, "pt-BR"), "en");
+  assert.equal(systemLang({ LC_MESSAGES: "pt_BR", LANG: "en_US" }, "en-US"), "pt");
+});
+
+test("--lang wins over WARRANT_LANG, which wins over the system; the option is taken out of the arguments", () => {
+  assert.deepEqual(pickLang(["--lang", "en", "status"], { WARRANT_LANG: "pt" }, "pt-BR"), { lang: "en", rest: ["status"] });
+  assert.deepEqual(pickLang(["review", "1", "--lang=pt"], {}, "en-US"), { lang: "pt", rest: ["review", "1"] });
+  assert.deepEqual(pickLang([], { WARRANT_LANG: "en" }, "pt-BR"), { lang: "en", rest: [] });
+  assert.deepEqual(pickLang([], { WARRANT_LANG: "PT" }, "en-US"), { lang: "pt", rest: [] });
+  assert.deepEqual(pickLang(["next"], {}, "pt-BR"), { lang: "pt", rest: ["next"] });
+  assert.deepEqual(pickLang(["next"], {}, "en-US"), { lang: "en", rest: ["next"] });
+  // PowerShell's npm.ps1 drops the `--`: npm keeps --lang=en as its own setting.
+  assert.deepEqual(pickLang(["status"], { npm_config_lang: "en" }, "pt-BR"), { lang: "en", rest: ["status"] });
+});
+
+test("a language other than en or pt is refused with a clear message", () => {
+  assert.throws(() => pickLang(["--lang", "fr"], {}, "en-US"), /--lang must be en or pt/);
+  assert.throws(() => pickLang(["--lang"], {}, "en-US"), /--lang must be en or pt/);
+  assert.throws(() => pickLang([], { WARRANT_LANG: "de" }, "en-US"), /WARRANT_LANG must be en or pt/);
+});
+
+test("the operator's contact: operator_contact of the instance file, else a generic name", () => {
+  assert.equal(operatorContact({ operator_contact: "Ana (ana@example.org)" }), "Ana (ana@example.org)");
+  assert.equal(operatorContact({ operator_contact: "  " }), null);
+  assert.equal(operatorContact({ operator_contact: null }), null);
+  assert.equal(operatorContact({}), null);
+  assert.equal(operatorContact(null), null);
+  assert.equal(contactFor("en", null), "the operator");
+  assert.equal(contactFor("pt", null), "o operador");
+  assert.equal(contactFor("en", "Ana (ana@example.org)"), "the operator (Ana (ana@example.org))");
+  assert.equal(contactFor("pt", "Ana"), "o operador (Ana)");
+});
+
+test("errors: a Portuguese run shows the guardian's errors in Portuguese; an unknown one says it is technical text in English", async () => {
+  const { errorText } = await import("../src/messages.js");
+  const cases: Array<[string, RegExp]> = [
+    ["refusing to approve warrant 3: 2 automatic check(s) failed (see review 3). The recommendation is to reject it.", /^não aprovo a ordem 3: 2 checagens automáticas falharam \(veja npm run guardian -- review 3\)\. A recomendação é recusar\.$/],
+    ["refusing to approve the extension of warrant 3: 1 check(s) failed (see review 3)", /^não aprovo a prorrogação da ordem 3: 1 checagem falhou/],
+    ["you already voted for this extension of warrant 3; a vote from another guardian applies it", /^você já votou nesta prorrogação da ordem 3/],
+    ["warrant 3 has no extension request from its authority", /^a ordem 3 não tem pedido de prorrogação/],
+    ["warrant 9 does not exist in CABC (there are 2)", /^a ordem 9 não existe em CABC \(existem 2\)$/],
+    ["you already rejected warrant 3", /^você já recusou a ordem 3$/],
+    ["warrant 3 was rejected by two guardians", /^a ordem 3 foi recusada por dois guardiões$/],
+    ["warrant 3 is already approved by two other guardians; there is nothing for you to deliver", /^a ordem 3 já foi aprovada por dois outros guardiões/],
+    ["warrant 3 is not approved (decision Pending)", /^a ordem 3 não está aprovada \(decisão Pending\)$/],
+    ["you did not approve warrant 3; only approvers deliver", /^você não aprovou a ordem 3/],
+    ["this computer has no share for key epoch 2", /^este computador não tem a parte da chave da época 2$/],
+    ["the sealed scope of warrant 3 does not open or does not match scope_hash", /^o escopo selado da ordem 3 não abre/],
+    ["the authority of warrant 3 is not registered", /^a autoridade da ordem 3 não está registrada$/],
+    ["refusing to deliver: the R_e of event ab12...#0 in the scope is not the one on chain", /^entrega recusada: o R_e do evento ab12\.\.\.#0/],
+    ["the group key was created, but this computer has no share for it. Tell the operator of the instance; 2 of 3 guardians still work.", /^a chave do grupo foi criada, mas este computador não tem a parte dela/],
+    ["your stored share does not match K_i on chain. Tell the operator of the instance.", /^a sua parte guardada não confere com K_i/],
+    ["the instance file reference/testnet.json does not match the contract's guardian 2; run git pull", /^o arquivo da instância reference\/testnet\.json não confere com o guardião 2 do contrato; rode git pull$/],
+    ["the x25519 key on chain for your address is not the one in your ~/.warrant identity", /^a chave x25519 do seu endereço/],
+    ["this computer has no DKG polynomial for a round already on chain (was ~/.warrant deleted or copied from elsewhere?). Tell the operator of the instance.", /^este computador não tem o polinômio/],
+    ["approve needs a warrant id (a number such as 1): npm run guardian -- approve <warrantId>", /^approve precisa do número da ordem/],
+    ["unknown command \"aprove\" (see npm run guardian -- --help)", /^comando desconhecido "aprove"/],
+    ["unknown option --fast (see npm run guardian -- --help)", /^opção desconhecida --fast/],
+  ];
+  for (const [en, pt] of cases) {
+    assert.equal(errorText("en", en), en);
+    const out = errorText("pt", en);
+    assert.match(out, pt, en);
+    assert.doesNotMatch(out, /(?<![./])\b(the|warrant|refusing|already|computer|needs|unknown)\b/, `no English left in: ${out}`);
+  }
+  assert.equal(errorText("pt", "approve: RPC timeout"), "approve: RPC timeout (texto técnico em inglês)");
+});

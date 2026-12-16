@@ -1,13 +1,24 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync as mkdtempSyncFs, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 
 import { parseCard } from "@warrant/chain";
 
 import { warrantHome } from "../src/home.js";
 import { initIdentity, loadIdentity } from "../src/identity.js";
+
+// Every temporary folder a test makes is removed when the file ends.
+const made: string[] = [];
+const mkdtempSync = (prefix: string): string => {
+  const d = mkdtempSyncFs(prefix);
+  made.push(d);
+  return d;
+};
+after(() => {
+  for (const d of made) rmSync(d, { recursive: true, force: true });
+});
 
 const posix = process.platform !== "win32";
 const fresh = () => join(mkdtempSync(join(tmpdir(), "warrant-home-")), "home");

@@ -118,3 +118,41 @@ test("messages: no dash characters in any rendered message", () => {
   ];
   for (const lang of ["en", "pt"] as const) for (const ev of events) assert.doesNotMatch(render(lang, ev), /[\u2013\u2014]/);
 });
+
+test("messages: in Portuguese the English phrases the assistant guide quotes stay, next to the Portuguese ones", () => {
+  const link = "https://stellar.expert/explorer/testnet/tx/ab";
+  const waiting = render("pt", { kind: "dkg-waiting", step: "round2" });
+  assert.match(waiting, /^aguardando os outros guardiões/);
+  assert.match(waiting, /waiting for other guardians/);
+  const done = render("pt", { kind: "dkg-done", key: "11".repeat(64), link });
+  assert.match(done, /^chave do grupo criada/);
+  assert.match(done, /group key created/);
+  const delivered = render("pt", { kind: "delivered", id: 1, link });
+  assert.match(delivered, /^entrega gravada/);
+  assert.match(delivered, /delivery recorded/);
+  const trail = render("pt", { kind: "trail-published", id: 1, link });
+  assert.match(trail, /^trilha publicada/);
+  assert.match(trail, /trail published/);
+  // English runs stay in English only.
+  for (const ev of [{ kind: "dkg-waiting" as const, step: "round2" as const }, { kind: "dkg-done" as const, key: "11".repeat(64), link }, { kind: "delivered" as const, id: 1, link }]) {
+    assert.doesNotMatch(render("en", ev), /aguardando|chave|entrega|ordem/);
+  }
+});
+
+test("messages: the interactive questions exist in English too", () => {
+  assert.equal(render("en", { kind: "ask-approve", id: 1 }), "Approve this warrant? (y/n)");
+  assert.equal(render("en", { kind: "ask-extend", id: 1 }), "Approve this extension? (y/n)");
+});
+
+test("messages: nobody's name; the operator's contact comes from the instance file", () => {
+  assert.equal(render("pt", { kind: "nothing-to-do" }), "Nada pendente agora. Rode o mesmo comando quando o operador avisar.");
+  assert.equal(render("pt", { kind: "nothing-to-do" }, "Ana"), "Nada pendente agora. Rode o mesmo comando quando o operador (Ana) avisar.");
+  assert.equal(render("en", { kind: "nothing-to-do" }), "nothing to do now. Run the same command when the operator says so.");
+});
+
+test("guardian: the seconds between two looks at the chain can be shortened by WARRANT_POLL_SECONDS (the demo uses it)", async () => {
+  const { pollSeconds } = await import("../src/guardian.js");
+  assert.equal(pollSeconds({}), 10);
+  assert.equal(pollSeconds({ WARRANT_POLL_SECONDS: "2" }), 2);
+  for (const bad of ["0", "-1", "abc", "1.5", "601"]) assert.equal(pollSeconds({ WARRANT_POLL_SECONDS: bad }), 10, bad);
+});

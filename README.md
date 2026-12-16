@@ -167,23 +167,36 @@ cd warrant
 npm ci                    # a few seconds and 100 MB on our VM
 npm test                  # threshold core, chain client, guardian command and judge tools, no network
 npm run typecheck
-npm run doctor            # Node, testnet RPC, Friendbot, our verifier, the life (TTL) of every contract the demo uses
-npm run demo              # the whole story on testnet with fresh accounts, about 7 minutes, resumable
-npm run demo -- --offline # no network: replays a recorded run and recomputes every check here
+npm run doctor            # read-only: Node, testnet RPC, Friendbot, our verifier, the life (TTL) of every contract the demo uses
+npm run demo              # the whole story on testnet with fresh accounts, about 5 minutes, resumable
+npm run demo -- --full    # the same, plus an extension approved by two guardians and challenge_item, about 6 minutes
+npm run demo -- --offline # no network: replays a recorded run (about 18 s; with --fast about 2 s) and recomputes every check here
 npm run verify            # read-only: recomputes the setup and every warrant of the demo instance from chain data
 npm run report            # writes warrant-report.html, one file that opens offline
 npm run check-mainnet     # read-only: Remura's mainnet contracts, who controls their auditor key, the adoption plan
+npm run archive           # read-only: saves the token's events beyond the RPC's 7-day window (run it daily)
 ```
 
-Measured on Dec 16, 2026 from a fresh clone on our VM (Linux, Node 22.24):
-the first `npm run demo` took 7 min 23 s; run again right after, it took 19 s
-and sent no transaction, because it only shows the finished result;
-`npm run demo -- --fresh` then ran the whole story again in 7 min 22 s. The
-recorded run in [fixtures/demo](fixtures/demo/README.md) took 7 min 05 s. In
-the same clone `npm run doctor` took 4 s, `npm run demo -- --offline` 2 s,
-`npm run verify` 9 s, `npm run report` 8 s and `npm run check-mainnet` 6 s
-(`npm ci` took 2 s there because npm's cache was already warm). Windows and
-macOS were not tried for these commands yet.
+`npm run doctor` only reads. `npm run doctor -- --fix` renews the life (TTL)
+of what is about to expire, or redeploys what is gone, and first prints what it
+will sign and with which account (the demo's issuer, testnet XLM).
+
+Measured on Dec 16, 2026 on our VM (Linux, Node 22.24), on the testnet with
+fresh accounts: `npm run demo` took 4 min 57 s, 4 min 43 s and 4 min 32 s in
+three runs (the key ceremony of the three guardians takes about 1 min 20 s of it, and
+the countdown to the notice date plus its grace about 50 s); run again right
+after, it took 21 s and sent no transaction, because it only shows the
+finished result. `npm run demo -- --full` took 6 min 07 s and 6 min 14 s, all
+checks green (about 2 min 10 s of it is the countdown to the moved notice date).
+`npm run archive` took 2 s for one demo token.
+`npm run demo -- --offline` took 18 s, because it replays the recorded lines
+at reading speed (`--fast`: 2 s), `npm run doctor` 4 s. The recorded run in
+[fixtures/demo](fixtures/demo/README.md) is an earlier, longer version of the
+demo (7 min 05 s, before the notice wait was shortened); its transactions are
+the ones [docs/COSTS.md](docs/COSTS.md) measures. In a fresh clone of that
+version `npm run verify` took 9 s, `npm run report` 8 s and
+`npm run check-mainnet` 6 s (`npm ci` took 2 s there because npm's cache was
+already warm). Windows and macOS were not tried for these commands yet.
 
 What `npm run demo` does, in ten numbered steps with a stellar.expert link for
 every transaction: fund fresh accounts; deploy the auditor registry and the
@@ -197,7 +210,8 @@ with guardian 3 offline and guardian 2 smuggling a partial of transfer 2 under
 transfer 1's label; open transfer 1 (equal to what Alice's wallet shows) and
 fail to open transfer 2 with transfer 1's secret, with the smuggled partial,
 or with the issuer's old key, while the compliance desk reads Carol's side of
-transfer 3 and nothing else; pass the notice date in silence and record `LATE`;
+transfer 3 and nothing else; pass the notice date in silence (a countdown on
+the ledger clock, 80 s after the warrant opens) and record `LATE`;
 publish the trail, where the contract records guardian 2's `WrongPoint`
 violation and suspends it; then recompute everything with the independent
 verifier, check the authority's evidence package and write the report. Run it
@@ -205,9 +219,14 @@ again after an interruption and it continues where it stopped. The example
 report of a recorded run is [docs/report/index.html](docs/report/index.html);
 measured fees are in [docs/COSTS.md](docs/COSTS.md). With
 `npm run demo -- --rogue label`, guardian 2 smuggles an item with an
-out-of-scope label instead, and the contract records `OutOfScope`. The demo
-does not show the extension of a notice date or `challenge_item`; both ran on
-testnet in the Dec 16 run above.
+out-of-scope label instead, and the contract records `OutOfScope`. With
+`npm run demo -- --full`, after the opening the authority asks to move the
+notice date under a new order, guardian 3 comes online and approves it with
+`npm run guardian -- extend`, guardian 1 approves too and the second vote
+applies it; after the trail is published, Bob sends `challenge_item` on
+guardian 1's published item and the contract recomputes its delivery proof on
+chain. Both happen on the same real token transfers as the rest of the demo
+(the scope is built from the token's events on the testnet).
 
 `npm test` includes an offline run of three guardians (three state folders),
 an authority and three warrants against an in-memory contract that follows
@@ -217,12 +236,10 @@ scripts in [examples/gate](examples/gate/README.md) rerun the Dec 15 testnet
 runs with fresh Friendbot accounts. The contract tests need Rust 1.100.1 and
 run with `cargo test` in `contracts/warrant`.
 
-**In construction** (this command does not exist yet):
-
-```
-npm run demo:pop                    # optional: the quorum key passes the proof of possession
-                                    # required by our fix for OpenZeppelin issue #983
-```
+**Not runnable yet:** the proof of possession that our fix for OpenZeppelin
+issue #983 asks of a new auditor key. The quorum can produce it (the protocol is
+in [docs/PROTOCOL.md](docs/PROTOCOL.md), section 9), but no command of this
+repository runs it today, so none is listed here.
 
 **Not in this version:** sunset dates. The drand time lock that would open a
 trail for anyone at a sunset date was cut. New instances refuse a sunset when a
@@ -253,7 +270,7 @@ are unpublished.
 | Notice can be extended only by a new order the authority files and two guardians approve, recorded on chain | `request_extension` and the two `extend` votes above; contract and command tests | Works |
 | Institutional accounts can keep a standing compliance key while retail accounts sit behind warrants, in the same token | Mixed-mode transaction above; `testnet-mixed` test; `npm run demo` step 8 (Carol's transfer under the compliance desk) | Works |
 | A sunset date is refused, not silently ignored | `npm run authority -- open --sunset ...` refuses; the contract refuses it too (`BadTimes`, listed in the phase 2 evidence) | Works (sunsets themselves are not in this version) |
-| The quorum key passes the proof of possession required by our fix for OpenZeppelin #983 | `npm run demo:pop` | In construction (specified in [docs/PROTOCOL.md](docs/PROTOCOL.md), section 9) |
+| The quorum key passes the proof of possession required by our fix for OpenZeppelin #983 | Nothing to run yet: the protocol is in [docs/PROTOCOL.md](docs/PROTOCOL.md), section 9 | Specified, not built |
 | Nobody ever held the whole key | **Not provable from outside.** No production code path sums shares (test plus source scan) | Stated, not proven |
 | The token did not change | The token wasm hash is the one on mainnet and in the OpenZeppelin v0.8.0 build | Works |
 
@@ -420,9 +437,15 @@ cannot know whether someone else is building the same thing.
     the comparison with the SDK. They protect nothing.
 14. **Nobody ever held the whole key** cannot be proven from outside.
 15. **No external review** of the cryptography yet.
-16. **The guardian command checks each scoped event through the testnet RPC**,
-    which keeps events for about 7 days, so a warrant must be reviewed within
-    a week of the transfer it opens.
+16. **The testnet RPC keeps events for about 7 days.** For older transfers the
+    issuer runs `npm run archive` every day: it keeps the token's events and the
+    signed envelope of each transfer in a file with its SHA-256 (and the hash of
+    its previous version). The guardian's `review` (from
+    `reference/archive/<token>.json` or `WARRANT_ARCHIVE`) and
+    `npm run verify -- --archive <file>` read it for what the RPC no longer has,
+    and check each archived transfer against its signed transaction. A day
+    without a run, more than a week back, is a gap the archive reports and
+    cannot fill.
 17. **No drand time lock.** Sunset dates were cut from this version and new
     instances refuse them; on an instance deployed before Dec 16, review
     recommends rejecting a warrant that asks for one. Publication at the
@@ -431,9 +454,10 @@ cannot know whether someone else is building the same thing.
 18. **Fees are mostly rent.** Between 98.8% and 99.9% of each Warrant fee is
     rent, because the contract extends every record it writes to the
     network's maximum TTL ([docs/COSTS.md](docs/COSTS.md)).
-19. **`npm ci` reports two high-severity advisories** in `toml`, a dependency
-    of `@stellar/stellar-sdk` 14.6.1 (see limit 9 for why that version).
-    Warrant never parses TOML.
+19. **`npm audit` is clean** since Dec 16: `toml`, which `@stellar/stellar-sdk`
+    14.6.1 uses only to read `stellar.toml` files (see limit 9 for why that
+    version), is held at 5.0.1, the release with the fixes, by an `overrides`
+    entry in `package.json`. Warrant never parses TOML.
 20. **Not yet done:** the reference instance with three guardians who are
     different people, and the video.
 
@@ -447,11 +471,11 @@ packages/core/             DKG, proofs, threshold combination, encrypted deliver
 packages/chain/            typed client of the Warrant contract, transaction sending, host allowlist, in-memory contract for tests
 packages/guardian/         npm run guardian: the command each guardian runs on their own computer
 packages/cli/              npm run authority and npm run operator
-packages/tools/            npm run demo, verify, doctor, check-mainnet and report: the judge's tools
-fixtures/                  a recorded demo run and recorded mainnet answers, for --offline and the tests
+packages/tools/            npm run demo, verify, doctor, check-mainnet, report and archive: the judge's tools
+fixtures/                  a recorded demo run, recorded mainnet answers and a token event archive, for --offline and the tests
 reference/testnet.json     which contract the guardians of the reference instance use
 examples/gate/             the Dec 15 testnet runs, with every transaction
-vendor/confidential-sdk/   OpenZeppelin confidential-token SDK at aad1706, MIT, unchanged
+vendor/confidential-sdk/   OpenZeppelin confidential-token SDK at aad1706, MIT: src/ and circuits/ unchanged; package.json renamed (@warrant/confidential-token-sdk, private) and dist/ versioned, see VENDORED.md
 wasm/                      OpenZeppelin v0.8.0 wasm fetched from mainnet, with SHA256SUMS; wasm/warrant/ the pinned Warrant build
 deployments/               every contract wasm we deployed, pinned to its commit
 gate/                      logs and deployment records of the testnet runs

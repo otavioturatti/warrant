@@ -13,7 +13,7 @@
 import { join } from "node:path";
 
 import { Address, xdr } from "@stellar/stellar-sdk";
-import { H, auditTransferSenderChannel, pointToBytes, scalarMul } from "stellar-confidential-token-sdk";
+import { H, auditTransferSenderChannel, pointToBytes, scalarMul } from "@warrant/confidential-token-sdk";
 import {
   combinePartials,
   eventContext,
