@@ -22,11 +22,35 @@ What Warrant defends against and what it does not. The cryptography is in
 
 - At most one guardian is malicious. Two colluding guardians are the limit of
   any 2-of-3 scheme (below).
-- Discrete log and computational Diffie-Hellman are hard on Grumpkin; SHA-256
-  behaves as a random oracle for Fiat-Shamir.
+- **Grumpkin.** The discrete log problem is hard (Schnorr and Chaum-Pedersen
+  proofs, DKG commitments, delivery proofs), and so is the computational
+  Diffie-Hellman problem: from `R_e`, `K` and one partial `k_i·R_e` with the
+  public `K_i`, nobody computes `k·R_e` (that would give `k_j·R_e` for
+  another guardian `j`, a computational Diffie-Hellman instance in `K_j` and
+  `R_e`). The static Diffie-Hellman question
+  is argued in `docs/PROTOCOL.md`, section 13.
+- **Fiat-Shamir.** SHA-256, truncated to 128 bits, is modeled as a random
+  oracle; the proofs are argued in the random oracle model, with soundness
+  counted per hash query (`docs/PROTOCOL.md`, section 2), not in the standard
+  model.
+- **Sealed boxes and envelopes.** X25519 gives a shared secret (Diffie-Hellman
+  on Curve25519), HKDF-SHA256 derives a uniform key from it, and
+  ChaCha20-Poly1305 is a secure AEAD under that key, with a fresh ephemeral
+  key and a random nonce for every box. ChaCha20-Poly1305 is not
+  key-committing, so an envelope with several recipients could open to
+  different plaintexts for different readers. Warrant does not depend on key
+  commitment: every reader compares what it opened with a hash on chain
+  (`scope_hash` for a scope, `bundle_hash` for a bundle), and a DKG share
+  with the dealer's public commitments.
+- **Randomness.** Secret scalars, nonces and ephemeral keys come from the
+  operating system's cryptographic random number generator.
 - The Stellar ledger is the broadcast channel and the clock.
 - The OpenZeppelin verifier is correct: the auditor ciphertexts in a transfer
-  are well formed, so a threshold opening yields the true amount.
+  are well formed, so a threshold opening yields the true amount, and the
+  transfer proof binds `R_e = r_e·H` to an `r_e` the sender knows.
+- The SDK is a correct reference. Openings are compared with the
+  `auditTransfer` of `brozorec/stellar-confidential-token-sdk`, a personal
+  repository marked not audited, and the OpenZeppelin circuits it carries.
 
 ## Threats
 
@@ -55,7 +79,7 @@ What Warrant defends against and what it does not. The cryptography is in
 | The registry admin re-grants `manager` and rotates the key | `npm run verify` fails on a registry key that is not the group key, and `npm run verify -- --watch` reports the change when it happens | v0.8.0 registry limit | Section "Registry admin" below |
 | The registry manager swaps the auditor key (#983) | `Bound` mode: the fixed registry binds the id to the Warrant contract and accepts a key only with a proof of possession, which the quorum produces without forming `k` | Built, run on testnet (`npm run demo:pop`) | The fix is not in an OpenZeppelin release |
 | A nonce reused in the proof of possession leaks a share | The contract refuses any nonce point it has seen before in the epoch; the TypeScript signer marks nonces used and refuses a second response | Built, tested | The signer must keep nonces secret and use a CSPRNG |
-| Static Diffie-Hellman oracle on a guardian's share | Answers only for `R_e` of events in an approved warrant, at most 8 per warrant | Built | Argument, not a formal proof |
+| Static Diffie-Hellman oracle on a guardian's share | Answers only for `R_e` of real transfers in an approved warrant, at most 8 per warrant; every such `R_e` has a logarithm `r_e` its sender knows (the transfer proof binds it), so the sender could compute `k_i·R_e = r_e·K_i` itself | Built | Argument from the soundness of the transfer proof, not a formal proof (`docs/PROTOCOL.md`, section 13) |
 | The RPC forgets a transfer before a guardian reviews it | `npm run archive` keeps the token's events and signed envelopes; `review` and `verify -- --archive` read it | Built, tested (the archive-only path with a fake RPC) | Section "RPC window" below |
 | Metadata of a warrant | Scope and number of events are sealed (padded to 8) until the notice date | Built | Existence, authority and timing of a warrant are public on purpose |
 | Test secrets in the repository | Only in `test-vectors/INSECURE/`, for a test group that protects nothing | By design | |

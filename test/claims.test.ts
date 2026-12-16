@@ -138,3 +138,20 @@ test("LATE, the reuse of R_e and the offline replay are described exactly", () =
   assert.doesNotMatch(fixtures, /tampered file fails/i);
   assert.match(fixtures, /inconsistent/);
 });
+
+test("PROTOCOL.md uses the right cryptographic terms", () => {
+  const p = flat("docs/PROTOCOL.md");
+  assert.match(p, /random oracle/);
+  assert.match(p, /per (hash|random-oracle) query/);
+  assert.doesNotMatch(p, /2\^-128` per proof/);
+  assert.match(p, /non-interactive zero knowledge/);
+  assert.doesNotMatch(read("docs/PROTOCOL.md"), /^- \*\*Honest-verifier zero knowledge\*\*/m);
+  assert.match(p, /RFC 9591/);
+  assert.doesNotMatch(p, /cannot choose its nonce after seeing the other's/);
+  assert.match(p, /static Diffie-Hellman/);
+  assert.match(p, /r_e·K_i/);
+  const assumptions = section("docs/THREAT_MODEL.md", "Assumptions");
+  for (const s of ["random oracle", "X25519", "HKDF", "ChaCha20-Poly1305", "key-committing", "bundle_hash", "scope_hash", "computational Diffie-Hellman", "discrete log"]) {
+    assert.ok(assumptions.includes(s), `THREAT_MODEL.md, Assumptions, must name ${s}`);
+  }
+});
