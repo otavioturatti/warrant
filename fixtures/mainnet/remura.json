@@ -1,0 +1,82 @@
+{
+ "recordedAt": "2026-12-16T01:18:08.280Z",
+ "answers": {
+  "passphrase": "Public Global Stellar Network ; September 2015",
+  "latestLedger": 66018515,
+  "wasm:CARRN6VURPPLNO2PGHERBD5IMGSBJT4DGECFKBJP7TWOCPOP4SJVIKXF": "f6ca9bcf48d84f421bb487f0b521e3b091c608a1077662423ec951eff239f628",
+  "wasm:CCS2242HA3OB5F7NBYGEHK63YQWKLKCUOXHFRZ4DKPPD6VUIRQ46RJOC": "b8b247677b7d8148a4f82fabebf787eb0a43f995373adb6cc6e9d3564952c137",
+  "wasm:CBMEYDHUGZRLMDI5H6URYGZ2XNBBQDQG7C6Z3JXYRMTADX6F24RXVDW4": "c8464491d0a9e1d3f0b26ec2d1a7d1fa8aae4601cacad8b732c935711a136cd3",
+  "read:CARRN6VURPPLNO2PGHERBD5IMGSBJT4DGECFKBJP7TWOCPOP4SJVIKXF:get_admin:[]": {
+   "value": null
+  },
+  "read:CCS2242HA3OB5F7NBYGEHK63YQWKLKCUOXHFRZ4DKPPD6VUIRQ46RJOC:get_admin:[]": {
+   "value": "GCILSMVUOUEPYFNY5EDVBOL4P4YGELKZLMZOHL2VL5OD54NJG5BC5EZG"
+  },
+  "account:GCILSMVUOUEPYFNY5EDVBOL4P4YGELKZLMZOHL2VL5OD54NJG5BC5EZG": {
+   "thresholds": {
+    "low": 2,
+    "med": 2,
+    "high": 2
+   },
+   "signers": [
+    {
+     "key": "GBZNDSGXZDXNSULJHAXU3I4SP7MOEQBCO5W7TLUIVI2EAD7QDBO7HNMP",
+     "weight": 1
+    },
+    {
+     "key": "GBZXZZA3KEKEMZ6OANZGCSGQ3H2M5DGBWWRJPCSVKTP56ATKRJRIGGTB",
+     "weight": 1
+    },
+    {
+     "key": "GCILSMVUOUEPYFNY5EDVBOL4P4YGELKZLMZOHL2VL5OD54NJG5BC5EZG",
+     "weight": 1
+    }
+   ]
+  },
+  "read:CCS2242HA3OB5F7NBYGEHK63YQWKLKCUOXHFRZ4DKPPD6VUIRQ46RJOC:get_existing_roles:[]": {
+   "value": [
+    "manager"
+   ]
+  },
+  "read:CCS2242HA3OB5F7NBYGEHK63YQWKLKCUOXHFRZ4DKPPD6VUIRQ46RJOC:get_role_member_count:[{\"sym\":\"manager\"}]": {
+   "value": 1
+  },
+  "read:CCS2242HA3OB5F7NBYGEHK63YQWKLKCUOXHFRZ4DKPPD6VUIRQ46RJOC:get_role_member:[{\"sym\":\"manager\"},{\"u32\":0}]": {
+   "value": "GCILSMVUOUEPYFNY5EDVBOL4P4YGELKZLMZOHL2VL5OD54NJG5BC5EZG"
+  },
+  "read:CCS2242HA3OB5F7NBYGEHK63YQWKLKCUOXHFRZ4DKPPD6VUIRQ46RJOC:get_key:[{\"u32\":0}]": {
+   "value": "29c42dd0db3884ea66c0024661ef40724c3c972f257fcdb93d1fbcb8191b33670b94d1cb26f0a3023fe187e2860cfc4d5b33fdb17bbc10d970ae421e1317717a"
+  },
+  "read:CCS2242HA3OB5F7NBYGEHK63YQWKLKCUOXHFRZ4DKPPD6VUIRQ46RJOC:get_key:[{\"u32\":1}]": {
+   "error": "HostError: Error(Contract, #3301)"
+  },
+  "read:CCS2242HA3OB5F7NBYGEHK63YQWKLKCUOXHFRZ4DKPPD6VUIRQ46RJOC:get_key:[{\"u32\":2}]": {
+   "error": "HostError: Error(Contract, #3301)"
+  },
+  "read:CCS2242HA3OB5F7NBYGEHK63YQWKLKCUOXHFRZ4DKPPD6VUIRQ46RJOC:get_key:[{\"u32\":3}]": {
+   "error": "HostError: Error(Contract, #3301)"
+  },
+  "read:CBMEYDHUGZRLMDI5H6URYGZ2XNBBQDQG7C6Z3JXYRMTADX6F24RXVDW4:get_admin:[]": {
+   "value": "GCILSMVUOUEPYFNY5EDVBOL4P4YGELKZLMZOHL2VL5OD54NJG5BC5EZG"
+  },
+  "read:CBMEYDHUGZRLMDI5H6URYGZ2XNBBQDQG7C6Z3JXYRMTADX6F24RXVDW4:get_existing_roles:[]": {
+   "value": [
+    "freezer",
+    "config_manager"
+   ]
+  },
+  "read:CBMEYDHUGZRLMDI5H6URYGZ2XNBBQDQG7C6Z3JXYRMTADX6F24RXVDW4:compliance_config:[]": {
+   "value": {
+    "policy": null,
+    "sac_passthrough": true
+   }
+  },
+  "simulate:grant_role": {
+   "ok": true,
+   "minResourceFee": "667116",
+   "auth": [
+    "GCILSMVUOUEPYFNY5EDVBOL4P4YGELKZLMZOHL2VL5OD54NJG5BC5EZG (as the transaction source)"
+   ]
+  }
+ }
+}
