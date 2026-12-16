@@ -97,6 +97,12 @@ pub enum Error {
     AuthorityActive = 39,
     /// LATE was already flagged for this warrant.
     AlreadyFlagged = 40,
+    /// An extension vote that does not match the authority's pending request (or there is none).
+    ExtensionNotRequested = 41,
+    /// challenge_item: the published bundle has no item at that slot.
+    NoSuchItem = 42,
+    /// challenge_item: that item was already found invalid.
+    AlreadyChallenged = 43,
 }
 
 /// A guardian as given to the constructor: its account and its X25519 public key
@@ -325,6 +331,8 @@ pub enum ViolationKind {
     OutOfScope,
     /// The event is in the scope, but the item carries another point than the scope's R_e.
     WrongPoint,
+    /// The item's delivery proof does not verify (found by challenge_item).
+    BadProof,
 }
 
 #[contracttype]
@@ -354,6 +362,16 @@ pub struct ExtensionVote {
     pub guardian: u32,
     pub new_notice_at: u64,
     pub order_hash: BytesN<32>,
+}
+
+/// The authority's pending request to move the notice date under a new court
+/// order. Guardian votes count only when they match it.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExtensionRequest {
+    pub new_notice_at: u64,
+    pub order_hash: BytesN<32>,
+    pub requested_at: u64,
 }
 
 /// Phase of a warrant, computed from storage and the ledger clock.

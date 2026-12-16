@@ -236,11 +236,13 @@ pub struct KitOptions {
     pub public_trail: bool,
     pub grant_manager: bool,
     pub preexisting_key: bool,
+    /// Run the contract compiled to wasm (metered as on chain) instead of natively.
+    pub wasm: Option<StdVec<u8>>,
 }
 
 impl Default for KitOptions {
     fn default() -> Self {
-        KitOptions { public_trail: true, grant_manager: true, preexisting_key: false }
+        KitOptions { public_trail: true, grant_manager: true, preexisting_key: false, wasm: None }
     }
 }
 
@@ -265,7 +267,11 @@ impl Kit {
             &e,
             [0u8, 1, 2].map(|i| GuardianCard { address: g[i as usize].clone(), x25519: BytesN::from_array(&e, &[i + 1; 32]) }),
         );
-        let id = e.register(WarrantContract, (reg_id.clone(), 0u32, cards, profile(&e, o.public_trail), quicknet(&e)));
+        let args = (reg_id.clone(), 0u32, cards, profile(&e, o.public_trail), quicknet(&e));
+        let id = match &o.wasm {
+            Some(w) => e.register(w.as_slice(), args),
+            None => e.register(WarrantContract, args),
+        };
         if o.grant_manager {
             reg.grant_role(&id, &Symbol::new(&e, "manager"), &admin);
         }
@@ -380,7 +386,11 @@ impl Kit {
 
     /// DKG plus an authority endorsed by guardians 1 and 2.
     pub fn ready() -> Kit {
-        let k = Kit::new();
+        Kit::ready_with(KitOptions::default())
+    }
+
+    pub fn ready_with(o: KitOptions) -> Kit {
+        let k = Kit::with(o);
         k.dkg();
         k.propose_authority();
         k.c.approve_authority(&k.g[0], &k.authority);

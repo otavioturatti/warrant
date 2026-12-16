@@ -4,7 +4,10 @@
 extern crate std;
 
 mod authority;
+mod challenge;
+mod cost;
 mod dkg;
+mod glv;
 mod kit;
 mod props;
 mod trail;

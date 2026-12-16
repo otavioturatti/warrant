@@ -14,7 +14,8 @@
 
 use soroban_sdk::{Address, Bytes, BytesN, Env, Vec};
 
-use crate::grumpkin::Curve;
+use crate::glv;
+use crate::grumpkin::{Affine, Curve};
 use crate::types::{DeliveryItem, EventRef, ScopeItem};
 
 /// The confidential-token SDK's generator H: auditor keys are k*H.
@@ -104,9 +105,12 @@ pub fn verify_dleq(e: &Env, k_i: &BytesN<64>, r_e: &BytesN<64>, d: &BytesN<64>, 
 /// packages/core/src/delivery.ts: U = t*H, V = k_i*R_e + t*A, K_i = k_i*H.
 /// `ctx` must already end with be32(guardian index). proof = c (16) || z1 (32) || z2 (32).
 ///
-/// Not called by the contract: on testnet this check costs 412.7M instructions,
-/// above the 400M per-transaction limit (gate/logs/5c-proof-check-costs.log).
-/// Kept for the shared vectors and for a future multi-step challenge.
+/// The verifier recomputes T1 = z1*H - c*K_i, T2 = z2*H - c*U and
+/// T3 = z1*R_e + z2*A - c*V and checks the challenge. Each response is split
+/// with GLV (z = z' + LAMBDA*z'', both halves below 2^127, glv.rs), so each T
+/// is one multi-scalar multiplication over 128-bit scalars: 3 x 128 doublings
+/// instead of 3 x 256 with Straus on the full scalars, which measured 412.7M
+/// instructions on testnet, above the 400M limit. Used by `challenge_item`.
 #[allow(clippy::too_many_arguments)]
 pub fn verify_delivery(
     e: &Env,
@@ -131,10 +135,21 @@ pub fn verify_delivery(
     };
     let h_bytes = BytesN::from_array(e, &H_BYTES);
     let h = c.decode(&h_bytes).unwrap();
-    let ch = u128::from_be_bytes(c_bytes);
-    let t1 = c.to_bytes(&c.lin_comb(&z1, &h, ch, &ki));
-    let t2 = c.to_bytes(&c.lin_comb(&z2, &h, ch, &up));
-    let t3 = c.to_bytes(&c.lin_comb3(&z1, &re, &z2, &ap, ch, &vp));
+    let phi_h = c.decode(&BytesN::from_array(e, &glv::PHI_H_BYTES)).unwrap();
+    let mut cc = [0u8; 32];
+    cc[16..].copy_from_slice(&c_bytes);
+    let (z1a, z1b) = glv::split(&z1);
+    let (z2a, z2b) = glv::split(&z2);
+    let signed = |p: &Affine, half: &glv::Half| (if half.neg { c.neg(p) } else { p.clone() }, half.mag);
+    let t1 = c.to_bytes(&c.msm(&[signed(&h, &z1a), signed(&phi_h, &z1b), (c.neg(&ki), cc)]));
+    let t2 = c.to_bytes(&c.msm(&[signed(&h, &z2a), signed(&phi_h, &z2b), (c.neg(&up), cc)]));
+    let t3 = c.to_bytes(&c.msm(&[
+        signed(&re, &z1a),
+        signed(&c.endo(&re), &z1b),
+        signed(&ap, &z2a),
+        signed(&c.endo(&ap), &z2b),
+        (c.neg(&vp), cc),
+    ]));
     challenge(e, DELIVERY_DOMAIN, ctx, &[&h_bytes, k_i, u, v, r_e, a, &t1, &t2, &t3]) == c_bytes
 }
 
