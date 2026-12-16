@@ -348,6 +348,25 @@ export async function grantManager(admin: Keypair, registry: string, warrant: st
   return strip(await invokeContract(admin, registry, "grant_role", [addrVal(warrant), xdr.ScVal.scvSymbol("manager"), addrVal(admin.publicKey())]));
 }
 
+/**
+ * #983 registry: registry.bind_auditor(auditor_id, warrant, manager), signed
+ * by the registry's manager. From then on only the Warrant contract registers
+ * or rotates the key of that id, and only with a proof of possession.
+ */
+export async function bindAuditor(manager: Keypair, registry: string, auditorId: number, warrant: string): Promise<TxResult> {
+  return strip(await invokeContract(manager, registry, "bind_auditor", [u32Val(auditorId), addrVal(warrant), addrVal(manager.publicKey())]));
+}
+
+/** #983 registry: the address bound to an auditor id, or null when the id is not bound (or the registry is a v0.8.0 one). */
+export async function boundAuditor(registry: string, auditorId: number): Promise<string | null> {
+  try {
+    const v = scValToNative(await simulateRead(registry, "get_auditor", [u32Val(auditorId)]));
+    return typeof v === "string" ? v : null;
+  } catch {
+    return null;
+  }
+}
+
 /** registry.get_key(id) as 64 bytes, or null when the id has no key. */
 export async function registryKey(registry: string, auditorId: number): Promise<Uint8Array | null> {
   try {
