@@ -478,7 +478,9 @@ export async function popStep(ctx: GuardianContext): Promise<PopOutcome> {
     // Round 1: the first two commitments fix the signer set.
     if (ps.blamed.includes(me)) return { kind: "blamed", session: ps.session };
     if (ps.commitments.some((c) => c.guardian === me)) return { kind: "waiting", step: "pop1", session: ps.session };
-    const n = popNoncesFor(home, contract, epoch, ps.session, me);
+    const share = loadShare(home, contract);
+    if (!share || share.epoch !== epoch) throw new Error(`this computer has no share for key epoch ${epoch}`);
+    const n = popNoncesFor(home, contract, epoch, ps.session, me, share.share);
     try {
       const tx = await chain.popCommit(signer(ctx), epoch, pointToBytes(n.D), pointToBytes(n.E));
       return { kind: "acted", step: "commit", session: ps.session, tx, silent: [] };

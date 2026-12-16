@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { secp256k1 } from "@noble/curves/secp256k1";
 import { sha256 } from "@noble/hashes/sha2";
 
 import {
@@ -29,6 +30,8 @@ import {
   possessionChallenge,
   frostBindingFactorInputs,
   frostBindingFactors,
+  frostNonceGenerate,
+  scalarToBytes,
   signedMessage,
   signerSet,
   verifyKeyPossession,
@@ -41,6 +44,11 @@ import { dealerSplitTestOnly, seededScalars } from "./helpers.js";
 import { VECTOR_REGISTRY, popVectors } from "./pop-vectors.js";
 
 const rng = seededScalars("pop.test");
+/** Fresh bytes for nonce_generate, from the seeded source (tests only). */
+const fresh = (n: number): Uint8Array => {
+  assert.equal(n, 32, "nonce_generate asks for 32 bytes");
+  return scalarToBytes(rng());
+};
 const instance = new Uint8Array(88).fill(7);
 
 function setup(binding?: PopBinding) {
@@ -52,8 +60,8 @@ function setup(binding?: PopBinding) {
   return { k, K, share, Ki: (i: number) => mul(share(i), H), ctx };
 }
 
-function round1(pair: readonly number[]) {
-  const nonces = pair.map(() => popNonces(rng));
+function round1(pair: readonly number[], share: (g: number) => bigint = () => rng()) {
+  const nonces = pair.map((g) => popNonces(share(g), fresh));
   const set = signerSet(pair.map((g, x): PopCommitment => ({ guardian: g, D: nonces[x]!.D, E: nonces[x]!.E })));
   return { nonces, set };
 }
@@ -68,7 +76,7 @@ test(`every signer pair produces a proof the registry's own check accepts, witho
     [3, 1],
   ]) {
     const ctx = s0.ctx();
-    const { nonces, set } = round1(pair);
+    const { nonces, set } = round1(pair, s0.share);
     const partials = pair.map((g, x) => popRespond(ctx, g, s0.share(g), nonces[x]!, set));
     pair.forEach((g, x) => assert.ok(verifyPopPartial(ctx, g, partials[x]!, s0.Ki(g), set), `partial of ${g}`));
     const s = aggregatePop(partials);
@@ -120,6 +128,43 @@ test("RFC 9591 Appendix E.5, FROST(secp256k1, SHA-256): the same code gives the 
     assert.equal(Buffer.from(inputs[x]!).toString("hex"), p.bindingFactorInput);
     assert.equal(rhos[x], BigInt(`0x${p.bindingFactor}`));
   });
+});
+
+test("RFC 9591 Appendix E.5, FROST(secp256k1, SHA-256): nonce_generate (section 4.1) gives the RFC's hiding and binding nonces, whose commitments are the RFC's", () => {
+  const v = JSON.parse(readFileSync(new URL("./vectors/rfc9591-e5.json", import.meta.url), "utf8"));
+  const order = BigInt(`0x${v.order}`);
+  const hex = (s: string) => Buffer.from(s, "hex");
+  const commit = (x: bigint) => Buffer.from(secp256k1.ProjectivePoint.BASE.multiply(x).toRawBytes(true)).toString("hex");
+  for (const p of v.participants) {
+    const share = BigInt(`0x${p.participantShare}`);
+    const hiding = frostNonceGenerate(v.contextString, share, hex(p.hidingNonceRandomness), order);
+    const binding = frostNonceGenerate(v.contextString, share, hex(p.bindingNonceRandomness), order);
+    assert.equal(hiding, BigInt(`0x${p.hidingNonce}`), `hiding_nonce of participant ${p.identifier}`);
+    assert.equal(binding, BigInt(`0x${p.bindingNonce}`), `binding_nonce of participant ${p.identifier}`);
+    assert.equal(commit(hiding), p.hidingNonceCommitment);
+    assert.equal(commit(binding), p.bindingNonceCommitment);
+  }
+  assert.throws(() => frostNonceGenerate(v.contextString, 1n, new Uint8Array(31), order), /32/);
+});
+
+test("a signer's nonces follow RFC 9591, sections 4.1 and 5.1: d, then e, each H3(32 fresh bytes || SerializeScalar(share))", () => {
+  const share = rng();
+  const r = [new Uint8Array(32).fill(0xa1), new Uint8Array(32).fill(0xb2)];
+  const asked: number[] = [];
+  const n = popNonces(share, (len) => (asked.push(len), r[asked.length - 1]!));
+  assert.deepEqual(asked, [32, 32]);
+  // H3 rebuilt here from the specification: hash_to_field with DST = contextString || "nonce", reduced mod n.
+  const h3 = (rand: Uint8Array) => modN(bytesToBigInt(specExpand(Buffer.concat([rand, scalarToBytes(share)]), enc(`${FROST_CONTEXT}nonce`))));
+  assert.equal(n.d, h3(r[0]!));
+  assert.equal(n.e, h3(r[1]!));
+  assert.ok(n.D.equals(mul(n.d, H)) && n.E.equals(mul(n.e, H)));
+  assert.equal(n.used, false);
+  // The hedge: a generator stuck on the same bytes still gives two signers different nonces.
+  assert.notEqual(popNonces(modN(share + 1n), () => r[0]!).d, n.d);
+  // By default the bytes come from the system's generator: two calls never repeat.
+  assert.notEqual(popNonces(share).d, popNonces(share).d);
+  assert.throws(() => popNonces(0n), /share/);
+  assert.throws(() => popNonces(N), /share/);
 });
 
 test("round 1 (RFC 9591, the default): binding factors are full-size scalars of section 4.4, per signer, over K, the registry's message and every commitment", () => {
@@ -202,9 +247,9 @@ test("a nonce pair answers once: reuse is refused, and so are nonces that are no
   assert.ok(nonces[0]!.used);
   assert.throws(() => popRespond(s0.ctx(2), 1, s0.share(1), nonces[0]!, set), /already used/);
   assert.throws(() => popRespond(s0.ctx(), 1, s0.share(1), nonces[1]!, set), /not these nonces/, "guardian 2's nonces");
-  assert.throws(() => popRespond(s0.ctx(), 3, s0.share(3), popNonces(rng), set), /not these nonces/);
+  assert.throws(() => popRespond(s0.ctx(), 3, s0.share(3), popNonces(s0.share(3), fresh), set), /not these nonces/);
   // Why: two responses with the same nonces and different challenges reveal the share.
-  const n = popNonces(rng);
+  const n = popNonces(s0.share(1), fresh);
   const c1 = rng();
   const c2 = rng();
   const resp = (c: bigint) => modN(n.d + 5n * n.e + c * s0.share(1));

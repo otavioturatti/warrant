@@ -45,7 +45,7 @@ import {
   partialDecrypt,
   pointHex,
   pointToBytes,
-  popNonces,
+  popNoncesFromScalars,
   popRespond,
   possessionChallenge,
   proofToBytes,
@@ -211,8 +211,8 @@ export function sepVectors() {
   // Threshold proof of possession of K by guardians 1 and 3, for the #983 registry.
   const auditorId = 0;
   const popCtx: PopSessionContext = { instance, epoch, session: 1, registry: VECTOR_REGISTRY, auditorId, key: K };
-  const n1 = popNonces(rng);
-  const n3 = popNonces(rng);
+  const n1 = popNoncesFromScalars(rng(), rng());
+  const n3 = popNoncesFromScalars(rng(), rng());
   const set = signerSet([
     { guardian: 1, D: n1.D, E: n1.E },
     { guardian: 3, D: n3.D, E: n3.E },

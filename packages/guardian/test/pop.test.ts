@@ -16,11 +16,12 @@ import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
 
 import { ContractError, POP_SESSION_TIMEOUT, parseInstance, popBindings, warrantPins, type DeployedInstance } from "@warrant/chain";
-import { bytesToBigInt, pointFromBytes, popNonces, scalarHex, toHex, verifyKeyPossession, type PopBinding } from "@warrant/core";
+import { FROST_CONTEXT, N, bytesToBigInt, frostNonceGenerate, pointFromBytes, popNonces, scalarHex, toHex, verifyKeyPossession, type PopBinding } from "@warrant/core";
 
 import { MemoryTransfers, MemoryWarrant } from "../../chain/testing/memory.js";
 import { dkgStep, guardianContext, popStep, runNext, runPending, statusReport, type GuardianContext } from "../src/guardian.js";
 import { initIdentity, loadIdentity } from "../src/identity.js";
+import { loadPopNonces, loadShare, popNoncesFor } from "../src/secrets.js";
 import { render, type GuardianEvent } from "../src/messages.js";
 
 const made: string[] = [];
@@ -189,6 +190,23 @@ test("a new session never reuses the nonces of an earlier one", async () => {
   assert.notEqual(toHex(second.e), toHex(first.e));
 });
 
+test("a guardian's nonces mix its share with fresh randomness (RFC 9591, section 4.1) and are saved before they are used", async () => {
+  const { chain, homes, dkg } = await setup();
+  await dkg();
+  const share = loadShare(homes[0]!, chain.contractId)!;
+  const r = [new Uint8Array(32).fill(1), new Uint8Array(32).fill(2)];
+  let k = 0;
+  const n = popNoncesFor(homes[0]!, chain.contractId, share.epoch, 1, 1, share.share, () => r[k++]!);
+  assert.equal(n.d, frostNonceGenerate(FROST_CONTEXT, share.share, r[0]!, N));
+  assert.equal(n.e, frostNonceGenerate(FROST_CONTEXT, share.share, r[1]!, N));
+  const stored = loadPopNonces(homes[0]!, chain.contractId, share.epoch)!;
+  assert.equal(stored.session, 1);
+  assert.equal(stored.nonces.d, n.d);
+  assert.equal(stored.nonces.e, n.e);
+  // Asked again for the same session (a commitment that may not have landed), it offers the same nonces.
+  assert.equal(popNoncesFor(homes[0]!, chain.contractId, share.epoch, 1, 1, share.share).d, n.d);
+});
+
 test("a guardian never answers with nonces that are not its commitment in the current session", async () => {
   const { chain, proc, homes, dkg } = await setup();
   await dkg();
@@ -196,7 +214,7 @@ test("a guardian never answers with nonces that are not its commitment in the cu
   await popStep(await proc(2));
   // Guardian 1's nonce file is replaced by other nonces (a copied or restored folder): it must not answer.
   const { writeSecretJson } = await import("../src/home.js");
-  const n = popNonces();
+  const n = popNonces(7n);
   const file = popFiles(homes[0]!)[0]!;
   writeSecretJson(file, { contract: chain.contractId, epoch: 1, session: 1, index: 1, d: scalarHex(n.d), e: scalarHex(n.e) });
   const r = await popStep(await proc(1));

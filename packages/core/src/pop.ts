@@ -9,7 +9,9 @@
  * The protocol never assembles k; guardian i holds a share k_i with K_i = k_i·H on chain. Two
  * guardians sign together, FROST style (two rounds), with the Warrant
  * contract as the message board:
- *   round 1  each signer i posts D_i = d_i·H and E_i = e_i·H; the binding
+ *   round 1  each signer i posts D_i = d_i·H and E_i = e_i·H, its nonces drawn
+ *            with nonce_generate of RFC 9591, section 4.1 (H3 over 32 fresh
+ *            bytes and its share); the binding
  *            factors are those of RFC 9591, section 4.4, with H1, H4 and H5
  *            of FROST(secp256k1, SHA-256) and contextString FROST_CONTEXT:
  *              msg    = TAG || strkey(registry) || be32(auditor_id)
@@ -29,10 +31,12 @@
  * says which build uses which).
  */
 
+import { randomBytes } from "node:crypto";
+
 import { hash_to_field } from "@noble/curves/abstract/hash-to-curve";
 import { sha256 } from "@noble/hashes/sha2";
 
-import { H, IDENTITY, N, ScalarField, bytesToBigInt, modN, mul, pointToBytes, scalarToBytes, secureScalar, type Point, type ScalarSource } from "./group.js";
+import { H, IDENTITY, N, ScalarField, bytesToBigInt, modN, mul, pointToBytes, scalarToBytes, type Point } from "./group.js";
 import { POP_BINDING_DOMAIN, challenge, isUsablePoint } from "./proofs.js";
 
 /** The #983 registry's challenge tag. */
@@ -102,10 +106,40 @@ function strkeyBytes(s: string): Uint8Array {
   return ascii(s);
 }
 
-/** Fresh nonces from the OS CSPRNG (or a given source, for tests). */
-export function popNonces(rng: ScalarSource = secureScalar): PopNonces {
-  const d = rng();
-  const e = rng();
+/** `n` fresh random bytes. */
+export type ByteSource = (n: number) => Uint8Array;
+
+/**
+ * nonce_generate of RFC 9591, section 4.1: H3(random || SerializeScalar(secret)),
+ * where H3(m) = hash_to_field(m, 1) of RFC 9380 (section 5.2) with
+ * expand_message_xmd SHA-256, DST = context || "nonce", modulus `order` and
+ * k = 128, as in FROST(secp256k1, SHA-256) (section 6.5). `random` is 32
+ * fresh bytes; scalars serialize as 32 bytes big-endian. Mixing the secret in
+ * hedges against a weak random generator.
+ */
+export function frostNonceGenerate(context: string, secret: bigint, random: Uint8Array, order: bigint): bigint {
+  if (random.length !== 32) throw new Error(`nonce_generate takes 32 fresh random bytes, got ${random.length}`);
+  if (secret <= 0n || secret >= order) throw new Error("nonce_generate: the secret must be a nonzero scalar below the group order");
+  const secretEnc = Uint8Array.from(Buffer.from(secret.toString(16).padStart(64, "0"), "hex"));
+  return hash_to_field(concat([random, secretEnc]), 1, { DST: `${context}nonce`, p: order, m: 1, k: 128, expand: "xmd", hash: sha256 })[0]![0]!;
+}
+
+/**
+ * A signer's nonces for one session, drawn as RFC 9591 commits (section 5.1):
+ * the hiding nonce d, then the binding nonce e, each nonce_generate(share)
+ * (section 4.1), so a weak generator alone neither repeats nor exposes them.
+ * `random` gives the fresh bytes: the system's CSPRNG; fixed bytes only in tests.
+ */
+export function popNonces(share: bigint, random: ByteSource = randomBytes): PopNonces {
+  if (share <= 0n || share >= N) throw new Error("popNonces: the share must be a nonzero scalar below the group order");
+  const d = frostNonceGenerate(FROST_CONTEXT, share, random(32), N);
+  const e = frostNonceGenerate(FROST_CONTEXT, share, random(32), N);
+  if (d === 0n || e === 0n) throw new Error("nonce_generate gave 0; draw again");
+  return popNoncesFromScalars(d, e);
+}
+
+/** Nonces given as scalars: for deterministic test vectors only. A signer uses popNonces. */
+export function popNoncesFromScalars(d: bigint, e: bigint): PopNonces {
   return { d, e, D: mul(d, H), E: mul(e, H), used: false };
 }
 

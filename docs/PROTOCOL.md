@@ -408,9 +408,14 @@ register or rotate that id's key. Nobody has `k`, so two guardians sign in two
 rounds, in the style of FROST (Komlo and Goldberg), with the contract as the
 message board (`contracts/warrant/src/pop.rs` and `pop/frost.rs`, `packages/core/src/pop.ts`):
 
-1. **`pop_commit`.** Each of two signers posts `D_i = d_i·H` and `E_i = e_i·H`
-   with fresh secret nonces (the hiding and binding nonce commitments of
-   RFC 9591). With the signer set `{a, b}`, `a < b`, fixed by the second
+1. **`pop_commit`.** Each of two signers posts `D_i = d_i·H` and `E_i = e_i·H`,
+   the hiding and binding nonce commitments of RFC 9591 (section 5.1), with
+   `d_i` and `e_i` each drawn by `nonce_generate` (section 4.1):
+   `H3(32 fresh random bytes || be256(k_i))`, where
+   `H3(m) = hash_to_field(m, 1)` with `DST = contextString || "nonce"`, like
+   `H1` below. Mixing the share in hedges against a weak random number
+   generator; the guardian writes the nonces to its folder before posting the
+   commitments. With the signer set `{a, b}`, `a < b`, fixed by the second
    commitment, everyone derives the binding factors of RFC 9591, section 4.4,
    and the group commitment of section 4.5:
 
@@ -476,7 +481,7 @@ length, so the bias of `rho_i` modulo `q` is below `2^-128`. RFC 9591,
 section 7, rests the security of FROST on the published proofs (Komlo and
 Goldberg, 2020; Bellare, Crites, Komlo, Maller, Tessaro and Zhu, 2022), in
 the random oracle model, under the one-more discrete logarithm assumption.
-Two differences remain, both outside what those proofs state:
+One difference remains, outside what those proofs state:
 
 - The challenge `c` is the registry's own Schnorr challenge from our #983
   patch, not RFC 9591's `H2`, because the registry, not Warrant, checks the
@@ -487,15 +492,12 @@ Two differences remain, both outside what those proofs state:
   about `5.3·q`, `c mod q` is not uniform; each value modulo `q` has at most 6
   preimages, so it keeps at least `256 - log2(6)`, about 253.4, bits of
   min-entropy.
-- The guardian draws `d_i` and `e_i` from the system's CSPRNG and writes them
-  to its folder before posting the commitments; RFC 9591, section 4.1, also
-  hashes the signer's secret share into each nonce, as a defence against a
-  weak random number generator. A guardian's nonces are used once (the
-  contract refuses a nonce point seen before; the TypeScript signer refuses a
-  used pair).
 
-We have not written a proof that covers these two adaptations, and no one
-outside the project has reviewed the construction (section 13).
+We have not written a proof that covers this adaptation, and no one outside
+the project has reviewed the construction (section 13). The contract cannot
+see how nonces were drawn, so the nonces of section 4.1 need no new build:
+the TypeScript signer uses `nonce_generate` on the instances of every build,
+`warrant-phase3` and `warrant-phase4` included.
 
 **Checked against the specification.** The same code that derives the binding
 factors on chain and in TypeScript, given the secp256k1 ciphersuite's context
@@ -636,9 +638,9 @@ arkworks), pass the contract's verifiers and fail when altered. Run: `cargo test
 - Formal security of the threshold proof of possession (section 9) as built:
   its binding factors, rounds and share checks are those of RFC 9591
   (sections 4.3 to 4.5 and 5.2 to 5.4), whose security rests on the published
-  proofs of FROST, but its challenge is the registry's (not uniform modulo
-  `q`) and its nonces do not hash in the secret share (section 4.1); no proof
-  covers those two adaptations. Instances of `warrant-phase3` and
+  proofs of FROST, and its nonces are drawn as section 4.1 asks, but its
+  challenge is the registry's (not uniform modulo `q`), and no proof covers
+  that adaptation. Instances of `warrant-phase3` and
   `warrant-phase4` keep their 128-bit binding factors, which no proof covers.
 - The static Diffie-Hellman oracle a guardian offers. A partial is `k_i·X` for
   a point `X`, and someone who could obtain `k_i·X` for points of its choice

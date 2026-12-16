@@ -16,7 +16,7 @@
 
 import { join } from "node:path";
 
-import { H, bytesToBigInt, fromHex, mul, scalarHex, secureScalar, type PopNonces } from "@warrant/core";
+import { H, bytesToBigInt, fromHex, mul, popNonces, scalarHex, secureScalar, type ByteSource, type PopNonces } from "@warrant/core";
 
 import { readSecretJson, removeFile, writeSecretJson } from "./home.js";
 
@@ -97,15 +97,15 @@ export function loadPopNonces(home: string, contract: string, epoch: number): St
 /**
  * The nonces to commit with in `session`: the stored ones when they were
  * drawn for this session (a commitment that may not have landed), otherwise
- * fresh ones, saved before use. Nonces drawn for an earlier session are never
+ * new ones from nonce_generate of RFC 9591, section 4.1 (the share mixed with
+ * fresh randomness), saved before use. Nonces drawn for an earlier session are never
  * offered again: the contract refuses a nonce point it has seen, and a nonce
  * pair answers at most one challenge.
  */
-export function popNoncesFor(home: string, contract: string, epoch: number, session: number, index: number): PopNonces {
+export function popNoncesFor(home: string, contract: string, epoch: number, session: number, index: number, share: bigint, random?: ByteSource): PopNonces {
   const have = loadPopNonces(home, contract, epoch);
   if (have && have.session === session) return have.nonces;
-  const d = secureScalar();
-  const e = secureScalar();
+  const { d, e } = random ? popNonces(share, random) : popNonces(share);
   writeSecretJson(popPath(home, contract, epoch), { contract, epoch, session, index, d: scalarHex(d), e: scalarHex(e) } satisfies PopNoncesFile);
   return toNonces(d, e);
 }

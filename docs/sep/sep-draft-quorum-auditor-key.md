@@ -333,8 +333,11 @@ H5(m) = SHA-256(contextString || "com" || m)
 ```
 
 Each `rho_i` is a full-size scalar below `q`. The challenge `c` is the
-registry's, above, in place of RFC 9591's `H2`. An implementation SHOULD
-generate nonces as RFC 9591, section 4.1, does. The Warrant builds deployed
+registry's, above, in place of RFC 9591's `H2`. A signer SHOULD draw `d_i`
+and `e_i` with `nonce_generate` of RFC 9591, section 4.1, which hashes 32
+fresh random bytes with its share, `H3(random || be256(k_i))`, where `H3` is
+`H1` above with `DST = contextString || "nonce"`; the reference
+implementation does. The Warrant builds deployed
 before this version of the draft derived 128-bit binding factors instead, as
 `challenge(WARRANT_POP_BINDING_V1, ctx_i, K, D_a, E_a, D_b, E_b)` with
 `ctx_i = instance || be32(epoch) || be32(session) || strkey(registry) ||
@@ -1620,4 +1623,5 @@ R of the proof of possession
   SHA-256), context string `WARRANT-FROST-grumpkin-SHA256-v1`), instead of
   128-bit challenges under `WARRANT_POP_BINDING_V1`; `sep-v1.json` follows
   (four transcripts, 32-byte `rho`), and the reference implementation is the
-  build that does it.
+  build that does it. Nonces SHOULD come from `nonce_generate` of RFC 9591,
+  section 4.1, as the reference signer's do.

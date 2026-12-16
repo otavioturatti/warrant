@@ -268,7 +268,7 @@ async function run(tmp: string): Promise<void> {
   const nonces = new Map<string, PopNonces>();
   async function commit(i: number, session: number): Promise<void> {
     const g = guardian(i);
-    const n = popNonces();
+    const n = popNonces(g.share);
     nonces.set(`${session}/${i}`, n);
     const t = await chain.popCommit(g.kp, epoch, pointToBytes(n.D), pointToBytes(n.E));
     await record(`g${i}`, `session ${session}, round 1: guardian ${i} posts its nonce commitments D_${i}, E_${i}`, t);

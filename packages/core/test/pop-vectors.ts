@@ -15,7 +15,7 @@ import {
   groupCommitment,
   mul,
   pointHex,
-  popNonces,
+  popNoncesFromScalars,
   popRespond,
   possessionChallenge,
   scalarHex,
@@ -48,7 +48,7 @@ export function popVectors(binding: PopBinding = "rfc9591") {
     [3, [3, 2]],
   ] as const) {
     const ctx: PopSessionContext = { instance, epoch: 1, session, registry: VECTOR_REGISTRY, auditorId: 13, key: K, binding };
-    const nonces = pair.map(() => popNonces(rng));
+    const nonces = pair.map(() => popNoncesFromScalars(rng(), rng()));
     const commitments: PopCommitment[] = pair.map((g, x) => ({ guardian: g, D: nonces[x]!.D, E: nonces[x]!.E }));
     const set = signerSet(commitments);
     const R = groupCommitment(ctx, set);

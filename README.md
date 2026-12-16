@@ -67,7 +67,7 @@ npm run test:site         # the page's tests, and its archive compared with the 
 `npm run doctor -- --fix` extends what is about to expire. Times on Linux and
 Windows 11: [docs/EVIDENCE.md](docs/EVIDENCE.md), section 10; macOS was not tried.
 
-On Dec 16, 2026, `npm test` runs 392 tests and `npm run test:repo` runs 56
+On Dec 16, 2026, `npm test` runs 395 tests and `npm run test:repo` runs 56
 repository checks, all passing on Linux and on Windows 11; 4 skip where they need another system's keystore or Unix file modes;
 `cargo test --release` runs 78 contract tests and ignores 4 (the three cost runs in wasm and the vector writer).
 
