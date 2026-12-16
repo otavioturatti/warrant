@@ -150,7 +150,7 @@ export function renderSummary(entries: Entry[], referenceDeployed: boolean): HTM
     "p",
     { class: "summary" },
     `On this register: ${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}. `,
-    referenceDeployed ? "The reference instance, run by three independent guardians, is listed first." : "The reference instance, to be run by three independent guardians, is not deployed yet.",
+    referenceDeployed ? "The reference instance, named in reference/testnet.json, is listed first." : "The reference instance is not deployed yet: reference/testnet.json names no contract.",
   );
 }
 
@@ -161,7 +161,7 @@ export function renderReference(entry: Entry | null): HTMLElement {
     return h(
       "div",
       { class: "reference-inner" },
-      h("p", null, "Three guardians who are different people, each on their own computer, hold this instance's key. Its case file comes first below."),
+      h("p", null, "The instance named in reference/testnet.json, the one meant for guardians who are different people, each on their own computer. Its case file comes first below."),
       h("p", null, h("a", { href: `#case-${entry.contract}` }, "Open the reference case file")),
     );
   }
@@ -172,7 +172,7 @@ export function renderReference(entry: Entry | null): HTMLElement {
     h(
       "p",
       null,
-      "Three guardians who are different people, each on their own computer, will hold this instance's key. Until they run it, ",
+      "The reference instance is the one meant for three guardians who are different people, each on their own computer. Until it is deployed, ",
       h("span", { class: "mono" }, "reference/testnet.json"),
       " names no contract, and every case file on this page is a demonstration whose three guardians were accounts on one computer.",
     ),
@@ -391,7 +391,7 @@ export function renderCase(e: Entry, archive: Archive | null): HTMLElement {
       h("h3", { id: `ch-${e.contract}` }, run?.title ?? "The reference instance"),
       e.role === "demo"
         ? h("p", { class: "demo-banner" }, h("strong", null, "Demonstration. "), `${run?.guardians ?? "Three guardian accounts on one computer"}. It shows the protocol at work, not three independent operators.`)
-        : h("p", { class: "ref-banner" }, h("strong", null, "Reference instance. "), "Three guardians who are different people, each on their own computer."),
+        : h("p", { class: "ref-banner" }, h("strong", null, "Reference instance. "), "Named in reference/testnet.json; meant for guardians who are different people, each on their own computer."),
       run ? h("p", { class: "case-summary" }, run.summary) : null,
     ),
     h(

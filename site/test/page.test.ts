@@ -108,7 +108,7 @@ test("once reference/testnet.json names a contract and the archive holds it, the
   assert.equal(page.entries[0]!.contract, contract);
   const first = doc.getElementById("cases")!.childNodes[0] as FakeElement;
   assert.match(first.getAttribute("class")!, /case-reference/);
-  assert.match(first.textContent, /Reference instance\. Three guardians who are different people/);
+  assert.match(first.textContent, /Reference instance\. Named in reference\/testnet\.json/);
   assert.match(first.textContent, /First guardian/);
   assert.doesNotMatch(first.textContent, /Demonstration\./);
   assert.doesNotMatch(doc.body.textContent, /Not yet in service/);
