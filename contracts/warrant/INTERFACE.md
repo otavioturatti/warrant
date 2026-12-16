@@ -2,7 +2,7 @@
 
 Source: `contracts/warrant/src` (soroban-sdk 30.0.0, `#![no_std]`, target `wasm32v1-none`).
 Build: `stellar contract build` in `contracts/warrant` (stellar-cli 30.0.1).
-Test: `cargo test --release` (44 tests, among them proptest state-machine runs and the GLV checks against num-bigint), `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`. Costs in wasm, metered as on chain: `stellar contract build`, then `cargo test --release cost -- --ignored --nocapture`. Line coverage of the contract code (test modules excluded), measured with cargo-llvm-cov 0.9.4: 96.7% (`cargo llvm-cov --release --ignore-filename-regex "src/test/" --summary-only`); the lines left are derive code in types.rs and defensive branches. Testnet evidence of phase 2 (extension, complaint, finalize_key, OutOfScope, challenge_item, reject, LATE): `evidence/testnet-phase2.json` and `.log`, written by `packages/guardian/test/e2e/network-gaps.e2e.ts`.
+Test: `cargo test --release` (59 tests, among them proptest state-machine runs, the GLV checks against num-bigint, the threshold proof of possession against the real #983 registry wasm, and the vectors shared with packages/core; 3 more are ignored by default: the two cost runs in wasm and the vector writer). Differential tests against arkworks: `cargo test --release` in contracts/warrant-diff. `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`. Costs in wasm, metered as on chain: `stellar contract build`, then `cargo test --release cost -- --ignored --nocapture`. Line coverage of the contract code (test modules excluded), measured with cargo-llvm-cov 0.9.4: 96.7% (`cargo llvm-cov --release --ignore-filename-regex "src/test/" --summary-only`); the lines left are derive code in types.rs and defensive branches. Testnet evidence of phase 3 (the #983 registry, the threshold proof of possession with a blamed guardian, one warrant, new costs): `evidence/testnet-pop.json` and `.log`, written by `npm run demo:pop`. Testnet evidence of phase 2 (extension, complaint, finalize_key, OutOfScope, challenge_item, reject, LATE): `evidence/testnet-phase2.json` and `.log`, written by `packages/guardian/test/e2e/network-gaps.e2e.ts`.
 
 The contract has no admin and no upgrade path. Everything below is fixed for the life of an instance.
 
@@ -28,7 +28,12 @@ A client can also ask the contract itself: `scope_hash(scope, salt)` and `bundle
 | `MAX_SHARE_CIPHERTEXT` | 256 | bytes in one encrypted DKG share (a sealed 32-byte share is 92) |
 | `INSTANCE_TTL` | 518400 ledgers (about 30 days) | every write keeps the instance at least `INSTANCE_TTL_THRESHOLD` (259200, about 15 days) and extends it to this |
 
-Persistent entries (DKG, dealings, keys, authorities, warrants, envelopes, deliveries, scopes, publications, violations, extensions) are extended to the network's maximum TTL on every write. The instance is not, because extending it also pays rent for the 53 KB wasm (286 XLM on testnet for 180 days). Run `stellar contract extend` on the instance if it must outlive 30 days without calls.
+Persistent entries have one of two lifetimes, chosen at deployment (`InstanceOptions.ttl`, in ledgers, capped by the network's maximum):
+
+* **trail** (default `u32::MAX`, that is the network maximum): what accountability rests on: the DKG record, the group key and its proof of possession, authorities, warrants, revealed scopes, published deliveries (the published record keeps the bundle hash, not the envelope), violations, applied extensions;
+* **working** (default 518,400 ledgers, about 30 days; at least 17,280, about a day, and never above trail): data that only matters until it is used: dealings with their sealed shares, the scope envelope, delivery envelopes before publication, extension requests and pending votes, proof-of-possession sessions and the nonces they used. Every read or write that uses a working entry renews it.
+
+An entry that expires is archived, not deleted: anyone can restore it (`stellar contract restore`), so a short working TTL never loses a record, it only moves the rent to whoever needs the entry again. The instance is extended to `INSTANCE_TTL` on every write (extending it also pays rent for the wasm). Run `stellar contract extend` on the instance if it must outlive 30 days without calls.
 
 ## 2. ScVal encodings of the types
 
@@ -44,20 +49,30 @@ Points are 64 bytes, `be(x) || be(y)` on Grumpkin (the SDK's encoding). The iden
 ```
 GuardianCard   { address: Address, x25519: BytesN<32> }
 Guardian       { address: Address, x25519: BytesN<32>, suspended: bool, suspended_in: Option<u32> }
-SunsetPolicy   = Forbidden | Optional | Required
 Profile        { name: Symbol, min_notice: u64, max_notice: u64, max_extension: u64, grace: u64,
-                 sunset: SunsetPolicy, public_trail: bool }          (durations in seconds)
-Drand          { chain_hash: BytesN<32>, genesis: u64, period: u64 }
-Config         { registry: Address, auditor_id: u32, profile: Profile, drand: Drand }
+                 public_trail: bool }          (durations in seconds)
+RegistryMode   = V080 | Bound
+TtlConfig      { trail: u32, working: u32 }          (ledgers)
+InstanceOptions { mode: RegistryMode, ttl: TtlConfig }
+Config         { registry: Address, auditor_id: u32, profile: Profile, mode: RegistryMode, ttl: TtlConfig }
 
 DkgPhase       = Collecting | Confirmed | Failed
 EncryptedShare { to: u32, ciphertext: Bytes }
 Dealing        { a0: BytesN<64>, a1: BytesN<64>, pok: BytesN<48>, shares: Vec<EncryptedShare> }
-Complaint      { by: u32, against: u32 }
+ComplaintOutcome = Open | DealerFault | FalseComplaint
+Complaint      { by: u32, against: u32, filed_at: u64, outcome: ComplaintOutcome,
+                 share: Option<BytesN<32>> }          (share: f_against(by), revealed by the accused)
 DkgStatus      { epoch: u32, phase: DkgPhase, posted: Vec<u32>, shared: Vec<u32>, confirmed: Vec<u32>,
-                 complaints: Vec<Complaint> }
+                 complaints: Vec<Complaint>, disqualified: Vec<u32> }
 GroupKey       { epoch: u32, key: BytesN<64>, verification: Vec<BytesN<64>>, in_registry: bool, rotated: bool }
                  (verification[i-1] = K_i)
+PopCommitment  { guardian: u32, d: BytesN<64>, e: BytesN<64> }
+PopResponse    { guardian: u32, s: BytesN<32> }
+PopState       { epoch: u32, session: u32, opened_at: u64, commitments: Vec<PopCommitment>,
+                 signers: Vec<u32>, r: Option<BytesN<64>>, c: Option<BytesN<32>>,
+                 responses: Vec<PopResponse>, blamed: Vec<u32>, done: bool }
+KeyProof       { c: BytesN<32>, s: BytesN<32>, r: BytesN<64> }
+KeyPossessionProof { c: BytesN<32>, s: BytesN<32> }          (the #983 registry's type)
 
 AuthorityState = Pending | Active
 Authority      { key: BytesN<64>, x25519: BytesN<32>, label_hash: BytesN<32>, state: AuthorityState,
@@ -69,7 +84,7 @@ DeliveryItem   { event: EventRef, r_e: BytesN<64>, u: BytesN<64>, v: BytesN<64>,
 Decision       = Pending | Approved | Rejected
 Warrant        { authority: Address, epoch: u32, scope_hash: BytesN<32>, legal_basis_hash: BytesN<32>,
                  opened_at: u64, expires_at: u64, original_notice_at: u64, notice_at: u64,
-                 sunset_at: Option<u64>, sunset_round: Option<u64>, approvals: Vec<u32>,
+                 approvals: Vec<u32>,
                  rejections: Vec<u32>, decision: Decision, delivered: Vec<u32>, published: Vec<u32>,
                  revealed_at: Option<u64>, late_flagged_at: Option<u64> }
 Delivery       { bundle_hash: BytesN<32>, envelope: Bytes, delivered_at: u64 }
@@ -82,7 +97,7 @@ ExtensionVote  { guardian: u32, new_notice_at: u64, order_hash: BytesN<32> }
 ExtensionRequest { new_notice_at: u64, order_hash: BytesN<32>, requested_at: u64 }
 WarrantState   = Open | Approved | Delivered | Rejected | Expired | Late | Revealed | Published
 WarrantStatus  { id: u32, state: WarrantState, decision: Decision, notice_at: u64,
-                 late_after: Option<u64>, sunset_at: Option<u64>, approvals: Vec<u32>,
+                 late_after: Option<u64>, approvals: Vec<u32>,
                  rejections: Vec<u32>, delivered: Vec<u32>, published: Vec<u32>,
                  unpublished: Vec<u32>, extensions: u32, violations: u32 }
 ```
@@ -95,12 +110,16 @@ All times are ledger timestamps (Unix seconds, the ledger close time).
 
 "Auth" names the address whose `require_auth` the call needs. "Guardian" means one of the three constructor addresses; a guardian's index is its 1-based position. Checks run in the order listed, so the first failing one gives the error.
 
-### `__constructor(registry: Address, auditor_id: u32, guardians: Vec<GuardianCard>, profile: Profile, drand: Drand)`
+### `__constructor(registry: Address, auditor_id: u32, guardians: Vec<GuardianCard>, profile: Profile, options: InstanceOptions)`
 
 * exactly 3 cards, distinct addresses, distinct and non-zero X25519 keys, else `BadGuardians` (13);
-* `min_notice <= max_notice`, `drand.period > 0`, and a profile without public trail must have `sunset = Forbidden`, else `BadProfile` (38).
+* `min_notice <= max_notice`, else `BadProfile` (38);
+* `ttl.working >= 17280` and `ttl.trail >= ttl.working`, else `BadTtl` (44).
 * Starts DKG epoch 1 (`Collecting`) and warrant ids at 1.
-* After deployment the registry admin must call `registry.grant_role(warrant, "manager", admin)` so the contract may write the key. Until then the third `confirm_dkg` emits `key_pending` and `finalize_key` writes it later.
+* `mode = V080` (the OpenZeppelin v0.8.0 registry): the registry admin must call `registry.grant_role(warrant, "manager", admin)` so the contract may write the key. Until then the last `confirm_dkg` emits `key_pending` and `finalize_key` writes it later.
+* `mode = Bound` (the registry with the fix for OpenZeppelin issue #983, wasm/oz-983): the registry's manager calls `registry.bind_auditor(auditor_id, warrant, manager)` once. From then on only this contract can register or rotate the key of that id, and only with a Schnorr proof of possession, which the guardian quorum produces without anyone holding the key (`pop_commit`, `pop_respond`).
+
+There is no sunset and no drand any more: a profile has no sunset policy and `open_warrant` takes no sunset date.
 
 ### DKG (Joint-Feldman, 2-of-3, over Grumpkin)
 
@@ -115,19 +134,49 @@ Errors: 1, 14, 15, `NotPosted` 16 (round 1 missing), `AlreadyPosted` 2, `BadShar
 Event `dkg_round2`.
 
 `confirm_dkg(epoch: u32, guardian: Address)`
-Auth `guardian`. The guardian has read every `dealing(epoch, j)`, opened its share, and checked `f_j(i)*H == A_j0 + i*A_j1` (`verifyShare` in core). The third confirmation sets the phase to `Confirmed`, computes `K = sum A_j0` and `K_i = K + i * sum A_j1` on chain, and writes K to the registry for `auditor_id`: `rotate_key` when the id already has a key (`get_key` succeeds), `register_key` otherwise, with this contract as operator. If the registry refuses, nothing in the registry changes, `key_pending` is emitted, and `finalize_key` retries.
-Errors: 1, 14, 15, `DkgIncomplete` 3 (a round missing), `AlreadyConfirmed` 17.
-Events `dkg_confirmed`; on the third, `key_set` or `key_pending`.
+Auth `guardian`. The guardian has read every `dealing(epoch, j)` of a dealer still qualified, opened its share (or taken the one revealed in answer to its complaint), and checked `f_j(i)*H == A_j0 + i*A_j1` (`verifyShare` in core). Nobody confirms while a complaint is open, and a disqualification voids the confirmations made before it. Once every guardian that is not a disqualified dealer has confirmed, the phase becomes `Confirmed` and the contract computes, over the qualified dealers only, `K = sum A_j0` and `K_i = K + i * sum A_j1`. In `V080` mode it writes K to the registry for `auditor_id`: `rotate_key` when the id already has a key (`get_key` succeeds), `register_key` otherwise, with this contract as operator; if the registry refuses, nothing in the registry changes, `key_pending` is emitted, and `finalize_key` retries. In `Bound` mode it stores K and opens proof-of-possession session 1.
+Errors: 1, 14, 15, `DkgIncomplete` 3 (a round missing), `AlreadyConfirmed` 17, `ComplaintOpen` 48.
+Events `dkg_confirmed`; on the last, `key_set` or `key_pending` (V080) or `pop_session` (Bound).
 
 `complain(epoch: u32, guardian: Address, against: u32)`
-Auth `guardian`. A share from `against` did not verify. The epoch becomes `Failed` and epoch + 1 starts collecting from round 1. No blame is assigned in this version.
-Errors: 1, 14, 15, `NotGuardian` 1 when `against` is not 1..3.
+Auth `guardian`. The share from `against` did not verify (or did not open). One complaint per (by, against) pair and epoch, only after `against` posted round 2 and only before the complainer confirms: a guardian can no longer stall the DKG by complaining again and again. The epoch goes on.
+Errors: 1, 14, 15, `NotGuardian` 1 (`against` not 1..3, or oneself), `DkgIncomplete` 3, `AlreadyConfirmed` 17, `AlreadyComplained` 45.
 Event `dkg_complaint`.
 
+`answer_complaint(epoch: u32, guardian: Address, by: u32, share: BytesN<32>)`
+Auth `guardian` (the accused dealer). Reveals `f_guardian(by)` in clear. The contract checks `share*H == A_0 + by*A_1` against the dealer's round 1 (a share `>= n` counts as wrong). If it holds, the outcome is `FalseComplaint`: the complainer is at fault and uses the revealed share. If not, `DealerFault`: the dealer is disqualified and its commitments leave K and every K_i.
+Errors: 1, 14, 15, `NoComplaint` 46 (no open complaint for that pair).
+Event `dkg_blame`; `dkg_failed` when fewer than 2 dealers stay qualified (the epoch fails and epoch + 1 starts).
+
+`resolve_complaint(epoch: u32, by: u32, against: u32)`
+No auth. After `DKG_ANSWER_WINDOW` (86,400 s) without an answer, decides the complaint as `DealerFault`.
+Errors: 14, 15, `NoComplaint` 46, `AnswerWindowOpen` 47.
+Events as `answer_complaint`.
+
+A dealer that sealed an unreadable share but reveals the right one is not caught: the outcome is `FalseComplaint`, the complainer gets the share in clear and the key is made. The label can then be unfair to an honest complainer; the key is still correct and the DKG still ends.
+
 `finalize_key(epoch: u32) -> BytesN<64>`
-No auth. Writes the confirmed key of `epoch` to the registry; registry errors propagate (for example when the `manager` role is still missing).
-Errors: `DkgIncomplete` 3 (no confirmed key for that epoch), `KeyAlreadySet` 12.
+No auth. Writes the confirmed key of `epoch` to the registry; registry errors propagate (for example when the `manager` role is still missing). In `Bound` mode the complete proof of possession must exist.
+Errors: `DkgIncomplete` 3 (no confirmed key for that epoch), `KeyAlreadySet` 12, `NoPopProof` 55.
 Event `key_set`.
+
+### Threshold proof of possession (`Bound` mode)
+
+The #983 registry accepts K only with a Schnorr proof `(c, s)`: `c = SHA-256("openzeppelin/confidential-token/v1:auditor-key-possession" || strkey(registry) || be32(auditor_id) || K || R)` and it recomputes `R = s*H - c*K` (c read as a 256-bit integer). Two guardians produce it in two rounds, FROST style, with this contract as the message board (section 5 has the transcript):
+
+`pop_commit(epoch: u32, guardian: Address, d: BytesN<64>, e: BytesN<64>)`
+Auth `guardian`, not blamed in this epoch. Round 1: `D_i = d_i*H`, `E_i = e_i*H` with fresh secret nonces. The second commitment fixes the signer set {a, b}, the binding factors `rho_i`, `R = sum (D_i + rho_i*E_i)` and the registry challenge `c`, all stored in `pop_state`. A nonce point used before (in any session) is refused.
+Errors: 1, `WrongMode` 49, `PopNotOpen` 50, `Blamed` 53, `AlreadyPosted` 2, `InvalidPoint` 4, `NonceReused` 52.
+Events `pop_commit`; on the second, `pop_challenge` (signers, R, c).
+
+`pop_respond(epoch: u32, guardian: Address, s: BytesN<32>) -> bool`
+Auth `guardian`, one of the two signers. Round 2: `s_i = d_i + rho_i*e_i + lambda_i*c*k_i mod n`, `lambda_i = j/(j - i)`. The contract checks `s_i*H == D_i + rho_i*E_i + c*lambda_i*K_i` (one 5-term MSM). A wrong partial returns `false`, emits `pop_fault`, blames the guardian and opens a new session without it. The second valid partial gives `s = s_a + s_b mod n`; the contract checks `s*H - c*K == R`, stores the proof, and calls `register_key` (or `rotate_key` when the id has a key) on the registry with `KeyPossessionProof { c, s }`.
+Errors: 1, 49, 50, `NotSigner` 51, `AlreadyPosted` 2.
+Events `pop_response` or `pop_fault`; on success `pop_complete` and `key_set`.
+
+`pop_restart(epoch: u32)`
+No auth. A new session when the current one has not finished after `POP_SESSION_TIMEOUT` (3,600 s), keeping the blamed list.
+Errors: 49, 50, `PopSessionActive` 54.
 
 ### Authorities
 
@@ -143,9 +192,9 @@ Events `authority_approval`; on the second, `authority_active`.
 
 ### Warrants
 
-`open_warrant(authority: Address, scope_hash: BytesN<32>, legal_basis_hash: BytesN<32>, envelope: Bytes, notice_at: u64, sunset_at: Option<u64>, expires_at: u64) -> u32`
+`open_warrant(authority: Address, scope_hash: BytesN<32>, legal_basis_hash: BytesN<32>, envelope: Bytes, notice_at: u64, expires_at: u64) -> u32`
 Auth `authority`, which must be proposed (`Pending` is enough). Returns the warrant id (1, 2, ...).
-Rules: `now < expires_at <= notice_at`; `min_notice <= notice_at - now <= max_notice`; `sunset_at` must be absent when the profile says `Forbidden`, present when `Required`, and when present `sunset_at >= notice_at` and after drand genesis. The contract stores `sunset_round = ceil((sunset_at - genesis) / period) + 1`, the first drand round at or after `sunset_at`.
+Rules: `now < expires_at <= notice_at`; `min_notice <= notice_at - now <= max_notice`.
 Errors: `UnknownAuthority` 19, `KeyNotSet` 5 (no key in the registry yet), `EnvelopeTooLarge` 36, `BadTimes` 23.
 Event `warrant_opened`.
 
@@ -169,12 +218,12 @@ Errors: `UnknownWarrant` 6, `AlreadyDecided` 25, `Expired` 24, `ExtensionNotAllo
 Event `extension_requested`.
 
 `extend(id: u32, guardian: Address, new_notice_at: u64, order_hash: BytesN<32>)`
-Auth `guardian`, not suspended. Votes for the authority's pending request, repeating its `new_notice_at` and `order_hash`. Two votes from guardians not suspended with the **same** parameters apply it at once; a guardian's new vote replaces its previous pending one; the request and the pending votes are cleared when an extension applies. Allowed only while `now < notice_at`, with `new_notice_at > notice_at`, `new_notice_at <= original_notice_at + max_extension`, and not past `sunset_at`. A rejected warrant, or a pending one past its expiry, cannot be extended.
+Auth `guardian`, not suspended. Votes for the authority's pending request, repeating its `new_notice_at` and `order_hash`. Two votes from guardians not suspended with the **same** parameters apply it at once; a guardian's new vote replaces its previous pending one; the request and the pending votes are cleared when an extension applies. Allowed only while `now < notice_at`, with `new_notice_at > notice_at`, `new_notice_at <= original_notice_at + max_extension`. A rejected warrant, or a pending one past its expiry, cannot be extended.
 Errors: 1, 22, 6, `AlreadyDecided` 25, `Expired` 24, `ExtensionNotAllowed` 27, `ExtensionNotRequested` 41 (no pending request, or other parameters).
 Events `extension_vote` (first vote) or `notice_extended` (second matching vote).
 
 `reveal_scope(id: u32, scope: Vec<ScopeItem>, salt: BytesN<32>)`
-No auth: whoever holds the scope (a guardian, the authority, or anyone after a sunset). From the effective `notice_at` on, once.
+No auth: whoever holds the scope (a guardian or the authority). From the effective `notice_at` on, once.
 Errors: `NoPublicTrail` 35, 6, `AlreadyRevealed` 28, `NoticeNotReached` 26, `TooManyItems` 30, `ScopeMismatch` 29.
 Event `scope_revealed`.
 
@@ -277,7 +326,7 @@ envelope = u8(1) || u8(count) || count x box(data key, 92 bytes) || nonce (12) |
 | scope envelope (`open_warrant`) | `"WARRANT_SCOPE_ENVELOPE_V1" \|\| instance \|\| scope_hash` | guardians 1, 2, 3, then the authority | `encodeScope(items, salt)`: `be32(n) \|\| 8 x 100-byte slots \|\| salt` |
 | bundle envelope (`deliver`) | `"WARRANT_BUNDLE_ENVELOPE_V1" \|\| instance \|\| be32(id) \|\| be32(guardian)` | the authority, then guardians 1, 2, 3 | `encodeBundle(items)`: `be32(n) \|\| 8 x 308-byte slots` |
 
-Payloads are padded to 8 slots so envelope sizes do not reveal how many events a warrant covers. Guardian X25519 keys are in `guardians()`, the authority's in `authority(addr).x25519`. Not implemented yet: the drand time-lock copy for sunsets (desenho 3.3).
+Payloads are padded to 8 slots so envelope sizes do not reveal how many events a warrant covers. Guardian X25519 keys are in `guardians()`, the authority's in `authority(addr).x25519`. Each bundle is sealed to the authority and the three guardians, but never readable by a guardian together with another guardian's partials before notice: see docs/THREAT_MODEL.md on why bundles are not sealed to the other guardians for opening.
 
 ## 7. Events
 
@@ -288,13 +337,21 @@ Topics are `[Symbol(name), topic fields...]`; the data is a map of the remaining
 | `dkg_round1` | epoch: u32, dealer: u32 | a0, a1, pok |
 | `dkg_round2` | epoch, dealer | shares: Vec<EncryptedShare> |
 | `dkg_confirmed` | epoch, guardian: u32 | (empty) |
-| `dkg_complaint` | epoch | by, against, next_epoch |
+| `dkg_complaint` | epoch | by, against |
+| `dkg_blame` | epoch | by, against, outcome: ComplaintOutcome, share: Option<BytesN<32>> |
+| `dkg_failed` | epoch | disqualified: Vec<u32>, next_epoch |
+| `pop_session` | epoch | session, key |
+| `pop_commit` | epoch | session, guardian, d, e |
+| `pop_challenge` | epoch | session, signers, r, c |
+| `pop_response` | epoch | session, guardian, s |
+| `pop_fault` | epoch | session, guardian, s |
+| `pop_complete` | epoch | session, c, s |
 | `key_set` | epoch | auditor_id: u32, key: BytesN<64>, rotated: bool |
 | `key_pending` | epoch | key |
 | `authority_proposed` | authority: Address | key, x25519, label_hash |
 | `authority_approval` | authority | guardian: u32 |
 | `authority_active` | authority | approvers: Vec<u32> |
-| `warrant_opened` | id: u32 | authority, scope_hash, legal_basis_hash, expires_at, notice_at, sunset_at, sunset_round |
+| `warrant_opened` | id: u32 | authority, scope_hash, legal_basis_hash, expires_at, notice_at |
 | `warrant_vote` | id | guardian, approve: bool |
 | `warrant_approved` | id | approvers |
 | `warrant_rejected` | id | rejecters |
@@ -335,7 +392,13 @@ Topics are `[Symbol(name), topic fields...]`; the data is a map of the remaining
 | 20 | AuthorityExists | 40 | AlreadyFlagged |
 | | | 41 | ExtensionNotRequested |
 | | | 42 | NoSuchItem |
-| | | 43 | AlreadyChallenged |
+| 44 | BadTtl | 43 | AlreadyChallenged |
+| 45 | AlreadyComplained | 50 | PopNotOpen |
+| 46 | NoComplaint | 51 | NotSigner |
+| 47 | AnswerWindowOpen | 52 | NonceReused |
+| 48 | ComplaintOpen | 53 | Blamed |
+| 49 | WrongMode | 54 | PopSessionActive |
+| | | 55 | NoPopProof |
 
 On the wire an error is `ScError::Contract(code)` (`Error(Contract, #code)` in the CLI and RPC diagnostics).
 
@@ -347,7 +410,7 @@ The guides already sent to guardians (`npm run guardian -- init --label`, `statu
 |---|---|
 | `init --label <name>` | creates the Stellar account and the X25519 key locally; prints the card `{address, x25519}` that goes into the constructor |
 | `status` | `guardians()`, `epoch()`, `dkg_status(epoch)`, `group_key()`, `warrant_count()` and `status(id)` for recent ids |
-| DKG (inside `next` or plain `npm run guardian`) | `post_dkg`, then `post_dkg_shares` once all three posted, then read `dealing(epoch, j)`, open and check the shares, `confirm_dkg` (or `complain`) |
+| DKG (inside `next` or plain `npm run guardian`) | `post_dkg`, then `post_dkg_shares` once all three posted, then read `dealing(epoch, j)`, open and check the shares, `confirm_dkg` (or `complain`); a complaint against this guardian is answered with `answer_complaint`, its own unanswered complaint is decided with `resolve_complaint` after a day, and disqualified dealers are left out of its share |
 | `next --wait 15m` | waits for `warrant_opened` (or polls `warrant_count()`), returns the first warrant in state `Open` this guardian has not voted on |
 | `review <id>` | `warrant(id)`, `envelope(id)`, open slot `index - 1`, check `scope_hash` and each `R_e` against the transfer event on chain, show the authority (`authority(addr)`), legal basis hash and dates |
 | `approve <id>` | if the authority is `Pending` and lacks this guardian's endorsement: `approve_authority`; then `approve`; once the warrant is `Approved`, compute the encrypted partials with the guardian's share, `bundle_hash` and the bundle envelope, and `deliver` |
@@ -360,5 +423,6 @@ At notice, whoever holds the scope and bundles calls `reveal_scope` and `publish
 
 * 3 guardians, threshold 2, fixed per instance. No DKG rerun after a key is confirmed (no rotation flow yet).
 * Delivery proofs are checked on chain only after publication, item by item (`challenge_item`), not at `deliver`: at delivery the items are sealed, and checking them would put the event and its `R_e` on chain before the notice date, telling the target which transfer is under a warrant.
-* No bound mode (`pop_*`), no drand time-lock copy: a sunset date is stored, but nothing opens by itself at it (the guardian review refuses warrants with a sunset).
+* No sunset: nothing opens by itself at a date (no drand time lock). The guardian review still refuses a warrant with a sunset on an instance of an older build.
+* The proof of possession in `Bound` mode is run by `npm run demo:pop`; the guardian command does not have a `pop` step yet.
 * Encodings are explicit byte strings (section 5), not XDR of the Soroban types.

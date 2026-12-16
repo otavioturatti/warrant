@@ -1,0 +1,23 @@
+[package]
+name = "warrant-diff"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT"
+description = "Test only: the Warrant contract's own Grumpkin arithmetic (Jacobian, Straus MSM, GLV), DLEQ and Fiat-Shamir challenges, checked against arkworks (ark-grumpkin) and an independent SHA-256 transcript on random inputs."
+
+[lib]
+doctest = false
+
+[dev-dependencies]
+warrant = { path = "../warrant" }
+soroban-sdk = { version = "=30.0.0", features = ["testutils"] }
+ark-grumpkin = "0.6"
+ark-ec = "0.6"
+ark-ff = "0.6"
+proptest = { version = "1", default-features = false, features = ["std"] }
+sha2 = "0.10"
+num-bigint = "0.4"
+
+[profile.dev.package."*"]
+opt-level = 3

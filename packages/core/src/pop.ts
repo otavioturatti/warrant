@@ -22,9 +22,8 @@
 import { sha256 } from "@noble/hashes/sha2";
 
 import { Fn, H, IDENTITY, N, bytesToBigInt, modN, mul, pointToBytes, scalarToBytes, secureScalar, type Point, type ScalarSource } from "./group.js";
-import { challenge, isUsablePoint } from "./proofs.js";
+import { POP_BINDING_DOMAIN, challenge, isUsablePoint } from "./proofs.js";
 
-export const POP_BINDING_DOMAIN = "WARRANT_POP_BINDING_V1";
 /** The #983 registry's challenge tag. */
 export const KEY_POSSESSION_TAG = "openzeppelin/confidential-token/v1:auditor-key-possession";
 

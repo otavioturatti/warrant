@@ -1,0 +1,401 @@
+{
+  "run": "2026-12-16T0453",
+  "network": "testnet",
+  "note": "npm run demo:pop. Fresh accounts (Friendbot); guardians run the guardian code from separate home folders in one process; the warrant's scope is synthetic (the contract does not read the token). No secret is recorded.",
+  "registry983": {
+    "contract": "CBU6XIRXLI444I5REDF7LCJBHAW32C3CIWB3XGGJVUU4CMDCZFYQHXYH",
+    "wasmSha256": "26551acce3d4dfcbe8273dcb8a00867d141e954ba14e21d461d64d6430af5185",
+    "source": "vendor/openzeppelin-983 (branch feat/auditor-key-binding-pop, commit 3f10043840a73fbfe613e498dc83b9bb1da6674b)"
+  },
+  "verifier": "CBZZ65BU3LNMPJUDBGM3UUAZLALKXHXVGDMYBTEHKNKRPJIA43TKFEL4",
+  "token": "CDEG5MAMCSJINOKACGLWFX3S2VKKMWIUIYSQI7ZPVVPSLOJ4KL7A4UTC",
+  "warrant": {
+    "contract": "CDL4NEF3YPGJB3T6IIATMAWTJMKKNCTY6H6I4SFGFVTEG53XZ3FKLGXQ",
+    "wasmSha256": "255e29956efe2322f34d4284af3f49276207ab3b9bdf4fc0e1d02d3fb7308438",
+    "deployTx": "c7baa70a613c3bf5fe083f64b79c15bc19faa631a82371fe92f2741492504f32",
+    "mode": "Bound",
+    "ttl": {
+      "trail": 4294967295,
+      "working": 518400
+    },
+    "auditorId": 0
+  },
+  "guardians": [
+    {
+      "index": 1,
+      "address": "GDRXR33UMSK2CZCULTAJEGL2ULYGK5CNZJIRELI35TJVDQXJ2VZTJWC6"
+    },
+    {
+      "index": 2,
+      "address": "GB5UIWQRUIOKQ6MRNFHDIF5GM6BLRA2ZAHGP5SY3E2HMRJFYDBKMNEIG"
+    },
+    {
+      "index": 3,
+      "address": "GAS5QW522FITMN77SDOP6EFWEM3HQYHXOJNXL2D6NALVDP2UOOXQ5TI7"
+    }
+  ],
+  "groupKey": "13c68bedec15c1a385fe93e9a0c2688b2d18df69496d9202829f823d0fa8a66d1c41b26c3b0179d2fe6acfc44f0f970dfe9ad473a72e802a75c6b49971444e60",
+  "pop": {
+    "session1": {
+      "signers": [
+        1,
+        2
+      ],
+      "r": "2db9c711103fb47260d1d5288f3849d5f05c0cf427844063d5d0ae49ecf38ed4021bba6c20bb925ba06dafc820c527f945caa98d8b4dbf584454b1807ce4b86c",
+      "c": "af3462ae34ad4553c2e046dcde48d8d51318da1904e89ff915a65d6315ce893b",
+      "blamed": [
+        2
+      ],
+      "wrongPartialFrom": 2
+    },
+    "final": {
+      "session": 2,
+      "signers": [
+        1,
+        3
+      ],
+      "c": "3002aaacd9d0c18ac4abb367868cb0d8b5aa4949701104a9683b690b520a2849",
+      "s": "0c49476becd1185c32d68f7884539ba4fcd3944ce438bb4b6ac4398108971055",
+      "r": "2b6fae81b12bd8f37470f330879a1dc5f978fd06a3cd57ecf5890ae7e64483021cbea2f495df40f46c2caac80b76a7e98669f91ecb55d952b7147c9006e5591f"
+    },
+    "registryKeyEqualsK": true,
+    "registryCheckRecomputedOffChain": true
+  },
+  "managerRotation": {
+    "refused": true,
+    "error": "transaction 1e9f69a62a28e31a9cd54b9f3a02646ad1d143c36fd9424b1508fea0639c7a1d failed on chain (txFailed: invokeHostFunctionTrapped)",
+    "note": "The registry manager (the issuer) sent rotate_key(0, K2, proof) with a valid proof of possession of its own key K2. The simulation passed in recording mode, the transaction failed on chain: the #983 registry requires the authorization of the bound auditor, the Warrant contract, which the manager cannot give. get_key(0) stayed K."
+  },
+  "costs": {
+    "deployWarrant": {
+      "fee": "650588019",
+      "rent": "650578777"
+    },
+    "keyCreation": {
+      "dkgFee": "10179047",
+      "dkgRent": "9997286",
+      "popFee": "7472136",
+      "popRent": "7200357"
+    },
+    "oneWarrant": {
+      "fee": "44772889",
+      "rent": "44628895",
+      "transactions": 11
+    },
+    "wasmUpload": {
+      "hash": "cbffa1ecad6a67d74e37e540908d668fd7aa01cdd07d4a41a6e726e73c15bef1",
+      "fee": "196629300",
+      "rent": "196383539"
+    },
+    "wasmExtendRightAfterDeploy": {
+      "fee": "101607",
+      "rent": "100380",
+      "note": "near no-op: the constructor had already extended the instance, and with it the wasm, to 30 days"
+    },
+    "wasmKeepAlive30Days": {
+      "hash": "92e8077390f8e1206667ebbc05dd46a2b2c26a044dc33caf5e13040fdb0238c8",
+      "ledgersLeftBefore": 518377,
+      "extendedTo": 1036777,
+      "fee": "842268013",
+      "rent": "842266786",
+      "note": "the Warrant wasm code entry extended by 518,400 more ledgers (30 days), measured after the run by a fresh account"
+    },
+    "instanceKeepAlive30Days": {
+      "hash": "daa64264aca1f325c1c72377069a9a0657e0b20a89617c61150303263aa11175",
+      "ledgersLeftBefore": 518315,
+      "extendedTo": 1036715,
+      "fee": "2109540",
+      "rent": "2108287",
+      "note": "the instance entry extended by 30 more days (its wasm already lived that long)"
+    },
+    "deployFromLiveWasm": {
+      "contract": "CAPHWCUSJBL4BNQVIHWWUEF2B4KIU3VVFQQSNZXDSKYGNA2RLAC2TXBW",
+      "hash": "5218f1986e29735e5ed41b017c5933d3b1719d9625f6ef9aeb98eda46c329596",
+      "fee": "5323052",
+      "rent": "5313830",
+      "note": "a second instance (V080 mode, default TTL) deployed from the same wasm once it already lived 60 days: the instance alone, without the wasm rent"
+    }
+  },
+  "transactions": [
+    {
+      "who": "issuer",
+      "what": "#983 registry wasm uploaded (sha256 26551acce3d4dfcbe8273dcb8a00867d141e954ba14e21d461d64d6430af5185)",
+      "hash": "a7257c50cfcb2e7ee0bbda67bc14acba8ea90725fb6fd81790bd37b0217637b3",
+      "instructions": 22772444,
+      "feeCharged": "53552584",
+      "rentFee": "53475951"
+    },
+    {
+      "who": "issuer",
+      "what": "#983 auditor registry deployed: CBU6XIRXLI444I5REDF7LCJBHAW32C3CIWB3XGGJVUU4CMDCZFYQHXYH (admin and manager: the issuer)",
+      "hash": "752da995362149cb73a34fd36525b9b974e943a192bce95a4d1480170cddbdd3",
+      "instructions": 0,
+      "feeCharged": "318254",
+      "rentFee": "307409"
+    },
+    {
+      "who": "issuer",
+      "what": "v0.8.0 confidential token deployed: CDEG5MAMCSJINOKACGLWFX3S2VKKMWIUIYSQI7ZPVVPSLOJ4KL7A4UTC (verifier CBZZ65BU3LNMPJUDBGM3UUAZLALKXHXVGDMYBTEHKNKRPJIA43TKFEL4, registry CBU6XIRXLI444I5REDF7LCJBHAW32C3CIWB3XGGJVUU4CMDCZFYQHXYH)",
+      "hash": "f0b4a00db72d6799c88b696be4fbfe6b8cb6bc87b5690be6a01497a31aabf450",
+      "instructions": 0,
+      "feeCharged": "228387",
+      "rentFee": "221009"
+    },
+    {
+      "who": "issuer",
+      "what": "Warrant deployed: CDL4NEF3YPGJB3T6IIATMAWTJMKKNCTY6H6I4SFGFVTEG53XZ3FKLGXQ (wasm 255e29956efe2322f34d4284af3f49276207ab3b9bdf4fc0e1d02d3fb7308438; mode Bound; trail TTL max, working TTL 518400 ledgers)",
+      "hash": "c7baa70a613c3bf5fe083f64b79c15bc19faa631a82371fe92f2741492504f32",
+      "instructions": 2028049,
+      "feeCharged": "650588019",
+      "rentFee": "650578777"
+    },
+    {
+      "who": "issuer",
+      "what": "registry.bind_auditor(0, Warrant, manager): from now on only the Warrant contract may register or rotate the key of id 0",
+      "hash": "c54e72bab8d729e90277885e60b85636cede90517ee9d7720f440ce187c2c7e7",
+      "instructions": 772727,
+      "feeCharged": "765927",
+      "rentFee": "761542"
+    },
+    {
+      "who": "g1",
+      "what": "guardian 1: DKG round1",
+      "hash": "d84b3b8490eaaf01266cf2ace0c92a2df061b299cc10dcfbff77ef886ffb73b2",
+      "instructions": 132426796,
+      "feeCharged": "761976",
+      "rentFee": "715572"
+    },
+    {
+      "who": "g2",
+      "what": "guardian 2: DKG round1",
+      "hash": "5d223ec74dc77a28fa804eb589b76cd4f8a435a2411e00f7b887f3ae805489c8",
+      "instructions": 131854560,
+      "feeCharged": "761806",
+      "rentFee": "715571"
+    },
+    {
+      "who": "g3",
+      "what": "guardian 3: DKG round1",
+      "hash": "9efbaa31c7f5df7465114d595a4624b55f47967363edf5d6bedd2a9f22c6163f",
+      "instructions": 129147945,
+      "feeCharged": "760997",
+      "rentFee": "715571"
+    },
+    {
+      "who": "g1",
+      "what": "guardian 1: DKG round2",
+      "hash": "a4bddd3415f7f6eebd7748f63d532167683609e75206f49a9fa75faef53d1e88",
+      "instructions": 1510043,
+      "feeCharged": "602538",
+      "rentFee": "594495"
+    },
+    {
+      "who": "g2",
+      "what": "guardian 2: DKG round2",
+      "hash": "ffb78a617ae869c6daa2dfce15798f43e645ad42cbcd032b720e4a3fe69ff1a9",
+      "instructions": 1519776,
+      "feeCharged": "602543",
+      "rentFee": "594495"
+    },
+    {
+      "who": "g3",
+      "what": "guardian 3: DKG round2",
+      "hash": "dec26bee9107b30c20a6a2eb530be12eb20151c10f27f783f4872ff1bc0cfaf7",
+      "instructions": 1529510,
+      "feeCharged": "602549",
+      "rentFee": "594495"
+    },
+    {
+      "who": "g1",
+      "what": "guardian 1: DKG confirm",
+      "hash": "fa49b4d068e1d8c6fbd6ade449e3a25cc54dff76c9ce1d8c81b1054a9a858dc4",
+      "instructions": 1219170,
+      "feeCharged": "86031",
+      "rentFee": "81993"
+    },
+    {
+      "who": "g2",
+      "what": "guardian 2: DKG confirm",
+      "hash": "2f5969c781da6b7eb4426edc060ceb9dcac7bf0cd560c796fb20ed890b608418",
+      "instructions": 1230400,
+      "feeCharged": "86038",
+      "rentFee": "81993"
+    },
+    {
+      "who": "g3",
+      "what": "guardian 3: DKG confirm",
+      "hash": "5537340f3d51a8f6abb0c803a5a7060b13f2adbdcb136b03018a017a15804883",
+      "instructions": 5773769,
+      "feeCharged": "5914569",
+      "rentFee": "5903101"
+    },
+    {
+      "who": "g1",
+      "what": "session 1, round 1: guardian 1 posts its nonce commitments D_1, E_1",
+      "hash": "ac688ecb66e192050bcea18b75f7bf90af255068e63f7afda88a2394e7ac9fd7",
+      "instructions": 1821122,
+      "feeCharged": "799355",
+      "rentFee": "790836"
+    },
+    {
+      "who": "g2",
+      "what": "session 1, round 1: guardian 2 posts its nonce commitments D_2, E_2",
+      "hash": "17234be29eeb8eb0e9ef25e72f3b1d44ab91d83afc8fe60bce5038868abcccc9",
+      "instructions": 79341043,
+      "feeCharged": "1025459",
+      "rentFee": "992637"
+    },
+    {
+      "who": "g1",
+      "what": "session 1, round 2: guardian 1 posts its partial response; contract answer: accepted",
+      "hash": "59995e47fc98b1225066338b35e92915691d2fb1adc8f245b56ef2e795e2037b",
+      "instructions": 95812832,
+      "feeCharged": "182502",
+      "rentFee": "149262"
+    },
+    {
+      "who": "g2",
+      "what": "session 1, round 2: guardian 2 posts its partial response (WRONG on purpose: s_2 + 1); contract answer: refused",
+      "hash": "d65db14800413487fc3a39cc3347581cfec93359d286069b72f8cdf8bdc760d7",
+      "instructions": 95828172,
+      "feeCharged": "34746",
+      "rentFee": "1273"
+    },
+    {
+      "who": "g1",
+      "what": "session 2, round 1: guardian 1 posts its nonce commitments D_1, E_1",
+      "hash": "5efb5bc50a8adb4866f847ad5b2b2562e4341ee075097d27416a2b9e44286a79",
+      "instructions": 1821920,
+      "feeCharged": "799359",
+      "rentFee": "790836"
+    },
+    {
+      "who": "g3",
+      "what": "session 2, round 1: guardian 3 posts its nonce commitments D_3, E_3",
+      "hash": "41872d13e566bcddb16563ef422e510e65623ccb19b657d4cecbcbdf0cb579dc",
+      "instructions": 78353318,
+      "feeCharged": "1025165",
+      "rentFee": "992637"
+    },
+    {
+      "who": "g1",
+      "what": "session 2, round 2: guardian 1 posts its partial response; contract answer: accepted",
+      "hash": "43b2b670bce540d8f04f4f80b3bcecd0e3bd3735f0ed116a27a392dbea921d81",
+      "instructions": 97420286,
+      "feeCharged": "182988",
+      "rentFee": "149262"
+    },
+    {
+      "who": "g3",
+      "what": "session 2, round 2: guardian 3 posts its partial response; contract answer: accepted",
+      "hash": "a62c59dfee6b01858242ce4014f852a1607849ed67b852691acd8dab6278ffd6",
+      "instructions": 260028449,
+      "feeCharged": "3422562",
+      "rentFee": "3333614"
+    },
+    {
+      "who": "authority",
+      "what": "propose_authority (key with proof of possession)",
+      "hash": "99201c6bbef7292b6cb68a08e6dc1ff5ced7e45dd9ca61f2dc2a4e841ad78a41",
+      "instructions": 133447678,
+      "feeCharged": "4284364",
+      "rentFee": "4239071"
+    },
+    {
+      "who": "authority",
+      "what": "open_warrant 1",
+      "hash": "595e4c4a9433f99427251b6d25dc84f5de807e6b896e8bd665fc3c362b91c636",
+      "instructions": 1774978,
+      "feeCharged": "9085094",
+      "rentFee": "9070093"
+    },
+    {
+      "who": "g1",
+      "what": "guardian 1: endorse the authority",
+      "hash": "5ad905ec5d8106d02e9f963d5c506e2c671620aca7f97aa8d6eb2975f75c0b8f",
+      "instructions": 1207070,
+      "feeCharged": "86473",
+      "rentFee": "81994"
+    },
+    {
+      "who": "g1",
+      "what": "guardian 1: approve",
+      "hash": "204773c38132aaa8d1f7d8fe955ebf505e86b8ce54764f1c2c14007df1b28747",
+      "instructions": 1481471,
+      "feeCharged": "88036",
+      "rentFee": "83275"
+    },
+    {
+      "who": "g3",
+      "what": "guardian 3: endorse the authority",
+      "hash": "2a0de7851bd647341add7cb168437493cb7a090c021dcfa237feb372bcb68b42",
+      "instructions": 1246405,
+      "feeCharged": "86927",
+      "rentFee": "81994"
+    },
+    {
+      "who": "g3",
+      "what": "guardian 3: approve",
+      "hash": "8991424c9ea087b0189abd6a2df8fa7ad15b6219314e9ed5f0ba4af021013a7e",
+      "instructions": 1521333,
+      "feeCharged": "88404",
+      "rentFee": "83275"
+    },
+    {
+      "who": "g3",
+      "what": "guardian 3: deliver",
+      "hash": "4f83a657e2f9a4ad6fedce8b9010a096b1a148a68d59f8f83c22e623dc17eacb",
+      "instructions": 1767676,
+      "feeCharged": "5311165",
+      "rentFee": "5290991"
+    },
+    {
+      "who": "g1",
+      "what": "guardian 1: dkg-done",
+      "hash": "a62c59dfee6b01858242ce4014f852a1607849ed67b852691acd8dab6278ffd6",
+      "instructions": 260028449,
+      "feeCharged": "3422562",
+      "rentFee": "3333614"
+    },
+    {
+      "who": "g1",
+      "what": "guardian 1: deliver",
+      "hash": "05f391fd1e6f8bfac368a64a9f8303cd7b9a18fd83f2af97b2ce4c6167301853",
+      "instructions": 1750610,
+      "feeCharged": "5311170",
+      "rentFee": "5290997"
+    },
+    {
+      "who": "authority",
+      "what": "publication of warrant 1",
+      "hash": "65f483e409760ec75735ac6da890bce554fb97d6b017b8f8c05275e663b15f39",
+      "instructions": 1484080,
+      "feeCharged": "4370833",
+      "rentFee": "4364710"
+    },
+    {
+      "who": "authority",
+      "what": "publication of warrant 1",
+      "hash": "e7514ac2b5ca698230f70364df754bdfe211db1b4729cd7901df6a821e76ef6e",
+      "instructions": 2054840,
+      "feeCharged": "8030210",
+      "rentFee": "8021248"
+    },
+    {
+      "who": "authority",
+      "what": "publication of warrant 1",
+      "hash": "d944fcad7caf44e9639557b31323ecf78b03206906044871fdbae8deca88ff28",
+      "instructions": 2055641,
+      "feeCharged": "8030213",
+      "rentFee": "8021247"
+    },
+    {
+      "who": "issuer",
+      "what": "extend the Warrant wasm (84933 bytes) to live 518400 more ledgers (30 days)",
+      "hash": "63a85f3804f5e9bb3ce08432ecf19a02f873a295afdd563caeb1cf47888fd8d5",
+      "instructions": 0,
+      "feeCharged": "101607",
+      "rentFee": "100380"
+    }
+  ]
+}

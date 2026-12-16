@@ -1,0 +1,111 @@
+npm run demo:pop: threshold proof of possession for the #983 auditor registry (testnet)
+
+issuer (registry admin and manager) GASWCNAVBC42ZTQ6KIHD7KAPFG3MUI6VMSYAMTLZTMK5XUUSECZG7PLB; guardians GDRXR33UMSK2CZCULTAJEGL2ULYGK5CNZJIRELI35TJVDQXJ2VZTJWC6, GB5UIWQRUIOKQ6MRNFHDIF5GM6BLRA2ZAHGP5SY3E2HMRJFYDBKMNEIG, GAS5QW522FITMN77SDOP6EFWEM3HQYHXOJNXL2D6NALVDP2UOOXQ5TI7
+
+1. OpenZeppelin stack with the #983 registry
+  #983 registry wasm uploaded (sha256 26551acce3d4dfcbe8273dcb8a00867d141e954ba14e21d461d64d6430af5185)
+    https://stellar.expert/explorer/testnet/tx/a7257c50cfcb2e7ee0bbda67bc14acba8ea90725fb6fd81790bd37b0217637b3
+  #983 auditor registry deployed: CBU6XIRXLI444I5REDF7LCJBHAW32C3CIWB3XGGJVUU4CMDCZFYQHXYH (admin and manager: the issuer)
+    https://stellar.expert/explorer/testnet/tx/752da995362149cb73a34fd36525b9b974e943a192bce95a4d1480170cddbdd3
+  verifier deployed: CBZZ65BU3LNMPJUDBGM3UUAZLALKXHXVGDMYBTEHKNKRPJIA43TKFEL4
+    VK register registered
+    VK withdraw registered
+    VK transfer registered
+    VK spender_transfer registered
+    VK set_spender registered
+    manager and admin renounced (as on mainnet)
+  warrant wasm uploaded: https://stellar.expert/explorer/testnet/tx/cbffa1ecad6a67d74e37e540908d668fd7aa01cdd07d4a41a6e726e73c15bef1
+  v0.8.0 confidential token deployed: CDEG5MAMCSJINOKACGLWFX3S2VKKMWIUIYSQI7ZPVVPSLOJ4KL7A4UTC (verifier CBZZ65BU3LNMPJUDBGM3UUAZLALKXHXVGDMYBTEHKNKRPJIA43TKFEL4, registry CBU6XIRXLI444I5REDF7LCJBHAW32C3CIWB3XGGJVUU4CMDCZFYQHXYH)
+    https://stellar.expert/explorer/testnet/tx/f0b4a00db72d6799c88b696be4fbfe6b8cb6bc87b5690be6a01497a31aabf450
+
+2. Warrant contract in bound mode, bound to auditor id 0
+  Warrant deployed: CDL4NEF3YPGJB3T6IIATMAWTJMKKNCTY6H6I4SFGFVTEG53XZ3FKLGXQ (wasm 255e29956efe2322f34d4284af3f49276207ab3b9bdf4fc0e1d02d3fb7308438; mode Bound; trail TTL max, working TTL 518400 ledgers)
+    https://stellar.expert/explorer/testnet/tx/c7baa70a613c3bf5fe083f64b79c15bc19faa631a82371fe92f2741492504f32
+  registry.bind_auditor(0, Warrant, manager): from now on only the Warrant contract may register or rotate the key of id 0
+    https://stellar.expert/explorer/testnet/tx/c54e72bab8d729e90277885e60b85636cede90517ee9d7720f440ce187c2c7e7
+  registry get_auditor(0) == Warrant: true
+
+3. DKG: each guardian from its own home folder, with the guardian code
+  guardian 1: DKG round1
+    https://stellar.expert/explorer/testnet/tx/d84b3b8490eaaf01266cf2ace0c92a2df061b299cc10dcfbff77ef886ffb73b2
+  guardian 2: DKG round1
+    https://stellar.expert/explorer/testnet/tx/5d223ec74dc77a28fa804eb589b76cd4f8a435a2411e00f7b887f3ae805489c8
+  guardian 3: DKG round1
+    https://stellar.expert/explorer/testnet/tx/9efbaa31c7f5df7465114d595a4624b55f47967363edf5d6bedd2a9f22c6163f
+  guardian 1: DKG round2
+    https://stellar.expert/explorer/testnet/tx/a4bddd3415f7f6eebd7748f63d532167683609e75206f49a9fa75faef53d1e88
+  guardian 2: DKG round2
+    https://stellar.expert/explorer/testnet/tx/ffb78a617ae869c6daa2dfce15798f43e645ad42cbcd032b720e4a3fe69ff1a9
+  guardian 3: DKG round2
+    https://stellar.expert/explorer/testnet/tx/dec26bee9107b30c20a6a2eb530be12eb20151c10f27f783f4872ff1bc0cfaf7
+  guardian 1: DKG confirm
+    https://stellar.expert/explorer/testnet/tx/fa49b4d068e1d8c6fbd6ade449e3a25cc54dff76c9ce1d8c81b1054a9a858dc4
+  guardian 2: DKG confirm
+    https://stellar.expert/explorer/testnet/tx/2f5969c781da6b7eb4426edc060ceb9dcac7bf0cd560c796fb20ed890b608418
+  guardian 3: DKG confirm
+    https://stellar.expert/explorer/testnet/tx/5537340f3d51a8f6abb0c803a5a7060b13f2adbdcb136b03018a017a15804883
+  group key K = 13c68bedec15c1a385fe93e9a0c2688b2d18df69496d9202829f823d0fa8a66d1c41b26c3b0179d2fe6acfc44f0f970dfe9ad473a72e802a75c6b49971444e60
+  in the registry yet: false (bound mode waits for the proof of possession)
+
+4. Threshold proof of possession (two rounds on the contract; nobody forms k)
+  session 1, round 1: guardian 1 posts its nonce commitments D_1, E_1
+    https://stellar.expert/explorer/testnet/tx/ac688ecb66e192050bcea18b75f7bf90af255068e63f7afda88a2394e7ac9fd7
+  session 1, round 1: guardian 2 posts its nonce commitments D_2, E_2
+    https://stellar.expert/explorer/testnet/tx/17234be29eeb8eb0e9ef25e72f3b1d44ab91d83afc8fe60bce5038868abcccc9
+  session 1 signers 1, 2; R = 2db9c711103fb47260d1d5288f3849d5f05c0cf427844063d5d0ae49ecf38ed4021bba6c20bb925ba06dafc820c527f945caa98d8b4dbf584454b1807ce4b86c (TypeScript agrees: true)
+  c = SHA-256(tag || registry || id || K || R) = af3462ae34ad4553c2e046dcde48d8d51318da1904e89ff915a65d6315ce893b (TypeScript agrees: true)
+  session 1, round 2: guardian 1 posts its partial response; contract answer: accepted
+    https://stellar.expert/explorer/testnet/tx/59995e47fc98b1225066338b35e92915691d2fb1adc8f245b56ef2e795e2037b
+  session 1, round 2: guardian 2 posts its partial response (WRONG on purpose: s_2 + 1); contract answer: refused
+    https://stellar.expert/explorer/testnet/tx/d65db14800413487fc3a39cc3347581cfec93359d286069b72f8cdf8bdc760d7
+  partial of guardian 1 accepted: true; partial of guardian 2 accepted: false; blamed: [2]; new session: 2
+  session 2, round 1: guardian 1 posts its nonce commitments D_1, E_1
+    https://stellar.expert/explorer/testnet/tx/5efb5bc50a8adb4866f847ad5b2b2562e4341ee075097d27416a2b9e44286a79
+  session 2, round 1: guardian 3 posts its nonce commitments D_3, E_3
+    https://stellar.expert/explorer/testnet/tx/41872d13e566bcddb16563ef422e510e65623ccb19b657d4cecbcbdf0cb579dc
+  session 2, round 2: guardian 1 posts its partial response; contract answer: accepted
+    https://stellar.expert/explorer/testnet/tx/43b2b670bce540d8f04f4f80b3bcecd0e3bd3735f0ed116a27a392dbea921d81
+  session 2, round 2: guardian 3 posts its partial response; contract answer: accepted
+    https://stellar.expert/explorer/testnet/tx/a62c59dfee6b01858242ce4014f852a1607849ed67b852691acd8dab6278ffd6
+  aggregate proof: c = 3002aaacd9d0c18ac4abb367868cb0d8b5aa4949701104a9683b690b520a2849, s = 0c49476becd1185c32d68f7884539ba4fcd3944ce438bb4b6ac4398108971055, R = 2b6fae81b12bd8f37470f330879a1dc5f978fd06a3cd57ecf5890ae7e64483021cbea2f495df40f46c2caac80b76a7e98669f91ecb55d952b7147c9006e5591f
+  the contract checked s*H - c*K == R and called register_key; registry get_key(0) == K: true; the registry's check recomputed in TypeScript: true
+
+5. The registry's manager tries to rotate id 0 to a key of its own, with a valid proof for that key
+  refused on chain (the registry requires the bound auditor, the Warrant contract, to authorize; the manager cannot): transaction 1e9f69a62a28e31a9cd54b9f3a02646ad1d143c36fd9424b1508fea0639c7a1d failed on chain (txFailed: invokeHostFunctionTrapped)
+  registry get_key(0) is still K: true
+
+6. One warrant on this instance (synthetic scope), to measure fees and rent
+  propose_authority (key with proof of possession)
+    https://stellar.expert/explorer/testnet/tx/99201c6bbef7292b6cb68a08e6dc1ff5ced7e45dd9ca61f2dc2a4e841ad78a41
+  open_warrant 1
+    https://stellar.expert/explorer/testnet/tx/595e4c4a9433f99427251b6d25dc84f5de807e6b896e8bd665fc3c362b91c636
+  guardian 1: endorse the authority
+    https://stellar.expert/explorer/testnet/tx/5ad905ec5d8106d02e9f963d5c506e2c671620aca7f97aa8d6eb2975f75c0b8f
+  guardian 1: approve
+    https://stellar.expert/explorer/testnet/tx/204773c38132aaa8d1f7d8fe955ebf505e86b8ce54764f1c2c14007df1b28747
+  guardian 3: endorse the authority
+    https://stellar.expert/explorer/testnet/tx/2a0de7851bd647341add7cb168437493cb7a090c021dcfa237feb372bcb68b42
+  guardian 3: approve
+    https://stellar.expert/explorer/testnet/tx/8991424c9ea087b0189abd6a2df8fa7ad15b6219314e9ed5f0ba4af021013a7e
+  guardian 3: deliver
+    https://stellar.expert/explorer/testnet/tx/4f83a657e2f9a4ad6fedce8b9010a096b1a148a68d59f8f83c22e623dc17eacb
+  guardian 1: dkg-done
+    https://stellar.expert/explorer/testnet/tx/a62c59dfee6b01858242ce4014f852a1607849ed67b852691acd8dab6278ffd6
+  guardian 1: deliver
+    https://stellar.expert/explorer/testnet/tx/05f391fd1e6f8bfac368a64a9f8303cd7b9a18fd83f2af97b2ce4c6167301853
+  guardians 1 and 3 approved and delivered: delivered [3, 1]
+  publication of warrant 1
+    https://stellar.expert/explorer/testnet/tx/65f483e409760ec75735ac6da890bce554fb97d6b017b8f8c05275e663b15f39
+  publication of warrant 1
+    https://stellar.expert/explorer/testnet/tx/e7514ac2b5ca698230f70364df754bdfe211db1b4729cd7901df6a821e76ef6e
+  publication of warrant 1
+    https://stellar.expert/explorer/testnet/tx/d944fcad7caf44e9639557b31323ecf78b03206906044871fdbae8deca88ff28
+  warrant 1: Published
+  extend the Warrant wasm (84933 bytes) to live 518400 more ledgers (30 days)
+    https://stellar.expert/explorer/testnet/tx/63a85f3804f5e9bb3ce08432ecf19a02f873a295afdd563caeb1cf47888fd8d5
+
+Costs (XLM; rent in parentheses):
+  deploy the Warrant instance: 65.0588 (65.0579)
+  key creation, DKG: 1.0179 (0.9997); proof of possession: 0.7472 (0.7200)
+  one warrant, 11 transactions: 4.4773 (4.4629)
+  keep the Warrant wasm alive 30 days: 0.0102 (0.0100)

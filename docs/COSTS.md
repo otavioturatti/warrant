@@ -44,7 +44,7 @@ months ahead the moment it is written:
 
 Read from each transaction's metadata (`rentFeeCharged`). A shorter TTL on
 those writes would cut the fees roughly in proportion and move the cost to
-later renewals; that is a choice for the contract, not made here.
+later renewals; phase 3 made that choice (last section).
 
 ## Every transaction of the recorded demo
 
@@ -133,3 +133,32 @@ build, 53,128 bytes, cost 52.9029384 XLM for the same 30 days,
 shared, so one renewal serves every Warrant instance that runs the same build.
 The records the contract writes (warrants, deliveries, publications) were
 already paid to the network's maximum TTL when they were written.
+
+## Phase 3: storage lifetimes per instance (`npm run demo:pop`)
+
+Measured on testnet with the build pinned as `warrant-phase3` (sha256
+`255e2995...`, 84,933 bytes), in the run of `npm run demo:pop`
+(contracts/warrant/evidence/testnet-pop.json). The trail keeps the network's
+maximum TTL; working data (dealings, envelopes before publication, votes,
+proof-of-possession rounds) lives 518,400 ledgers (about 30 days) and is renewed
+when used. Fees in XLM, rent in parentheses:
+
+| What | Phase 2 | Phase 3 |
+|---|---|---|
+| `post_dkg` | 0.3859136 | 0.0761976 (0.0715572) |
+| `post_dkg_shares` | 0.3107922 | 0.0602538 (0.0594495) |
+| Key creation, all DKG transactions | 2.719486 | 1.0179047 (0.9997286) |
+| Proof of possession, both sessions (bound mode only) | not built | 0.7472136 (0.7200357) |
+| `open_warrant` | 2.0483677 | 0.9085094 (0.9070093) |
+| `deliver` | 3.0860724 | 0.531117 (0.5290997) |
+| One warrant, 11 transactions with the authority's registration | about 10 | 4.4772889 (4.4628895) |
+| Deploy an instance when the wasm is already alive | 0.5093267 | 0.5323052 |
+| Upload the Warrant wasm | 14.8774834 | 19.66293 |
+| Keep the Warrant wasm alive 30 more days | 64.1469847 | 84.2268013 |
+
+The writes that only matter until they are used now cost about a fifth of what
+they did. The trail costs the same (`publish_delivery` is a little dearer,
+because the delivery record moves to the trail lifetime when it is published).
+The fixed cost went the other way: the wasm grew by a third with the proof of
+possession and the DKG blame, and its rent grows with its size. An expired
+working entry is archived, not lost: anyone can restore it.

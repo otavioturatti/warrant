@@ -63,6 +63,18 @@
       "note": "Extension requested by the authority, challenge_item with GLV, sunsets refused by new instances. Phase 2 test instance (auditor id 13): contracts/warrant/evidence/testnet-phase2.json. The contract source is unchanged since this commit; npm run demo and npm run doctor deploy this build from wasm/warrant/; the second contract is the recorded demo (fixtures/demo)."
     },
     {
+      "name": "warrant-phase3",
+      "commit": "e48f51cd3ec0daacfe9cc52497405e88974c1f6a",
+      "crate": "contracts/warrant",
+      "artifact": "target/wasm32v1-none/release/warrant.wasm",
+      "sha256": "255e29956efe2322f34d4284af3f49276207ab3b9bdf4fc0e1d02d3fb7308438",
+      "bytes": 84933,
+      "stellarCli": "30.0.1",
+      "network": "testnet",
+      "contracts": ["CDL4NEF3YPGJB3T6IIATMAWTJMKKNCTY6H6I4SFGFVTEG53XZ3FKLGXQ", "CAPHWCUSJBL4BNQVIHWWUEF2B4KIU3VVFQQSNZXDSKYGNA2RLAC2TXBW"],
+      "note": "Threshold proof of possession for the #983 registry (bound mode), verifiable DKG blame, storage lifetimes per instance, no sunset. The first contract is the npm run demo:pop instance (bound to the #983 registry CBU6XIRXLI444I5REDF7LCJBHAW32C3CIWB3XGGJVUU4CMDCZFYQHXYH), the second a V080 instance deployed only to measure the deploy cost: contracts/warrant/evidence/testnet-pop.json. npm run demo and npm run doctor deploy this build from wasm/warrant/."
+    },
+    {
       "name": "grumpkin-bench",
       "commit": "0e548d1621d9a53b822361fd8ac75ce2c6670c38",
       "crate": "contracts/grumpkin-bench",
