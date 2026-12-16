@@ -15,6 +15,6 @@ test("the demo instance refuses sunsets, like every new instance", () => {
   assert.equal(DEMO_PROFILE.sunset, "Forbidden");
 });
 
-test("the demo profile is the operator's, with a 15 s grace", () => {
-  assert.deepEqual(DEMO_PROFILE, deployProfile({ minNotice: "60", grace: "15" }));
+test("the demo profile is the operator's, with a 10 s grace", () => {
+  assert.deepEqual(DEMO_PROFILE, deployProfile({ minNotice: "60", grace: "10" }));
 });

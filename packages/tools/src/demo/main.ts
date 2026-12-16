@@ -189,8 +189,8 @@ class Demo {
 
   child(i: number, argv: string[], tag: string, keep: (line: string) => boolean = () => true): Promise<number> {
     return new Promise((resolve) => {
-      // The demo speaks English; its guardians too. They look at the chain every 2 s instead of 10 s.
-      const env = { ...process.env, WARRANT_HOME: this.home.guardian(i), WARRANT_INSTANCE: this.home.instance, NO_COLOR: "1", WARRANT_LANG: "en", WARRANT_POLL_SECONDS: "2" };
+      // The demo speaks English; its guardians too. They look at the chain every second instead of every 10 s.
+      const env = { ...process.env, WARRANT_HOME: this.home.guardian(i), WARRANT_INSTANCE: this.home.instance, NO_COLOR: "1", WARRANT_LANG: "en", WARRANT_POLL_SECONDS: "1" };
       const c = spawn(process.execPath, ["--import", "tsx", ...argv], { cwd: REPO_ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
       for (const stream of [c.stdout, c.stderr]) {
         createInterface({ input: stream }).on("line", (line) => {
@@ -402,19 +402,25 @@ async function stepAdoption(d: Demo): Promise<void> {
     saveInstance(d.home.instance, file);
     d.link(`Warrant contract deployed: ${r.contractId} (no admin; 3 guardians, 2 needed; profile transparency)`, r.tx.hash);
   } else d.say(`  Warrant contract ${d.s.contract}`);
-  if (!d.s.granted) {
-    const t = await grantManager(issuer, d.s.registry!, d.s.contract);
+  const grant = async () => {
+    if (d.s.granted) return;
+    const t = await grantManager(issuer, d.s.registry!, d.s.contract!);
     d.s.granted = true;
     d.link("the issuer makes the Warrant contract a manager of the registry (one role grant, the only step it signs)", t.hash);
-  }
+  };
   const chain = new WarrantClient(d.s.contract, d.s.deployedLedger);
   if (!d.s.keyReady) {
-    d.say("  the three guardians run the key ceremony, each with npm run guardian -- next (DKG, nobody ever holds the whole key):");
-    const codes = await Promise.all([1, 2, 3].map((i) => d.guardian(i, ["next", "--wait", "15m"], (l) => !/^npm run guardian|^Next:/.test(l))));
+    d.say("  the three guardians run the key ceremony, each with npm run guardian -- next (DKG, nobody ever holds the whole key), while the issuer grants the role:");
+    // The grant lands long before the third confirmation (three rounds of the ceremony); if not, finalize_key below writes the key.
+    const [codes] = await Promise.all([Promise.all([1, 2, 3].map((i) => d.guardian(i, ["next", "--wait", "15m"], (l) => !/^npm run guardian|^Next:/.test(l)))), grant()]);
     if (codes.some((c) => c !== 0)) throw new Error(`a guardian stopped during the key ceremony (exit codes ${codes.join(", ")}); run npm run demo again to continue`);
-  }
-  const gk = await chain.groupKey();
+  } else await grant();
+  let gk = await chain.groupKey();
   if (!gk) throw new Error("the key ceremony did not finish; run npm run demo again to continue");
+  if (!gk.inRegistry) {
+    d.link("finalize_key: the key was confirmed before the role grant landed; anyone writes it to the registry now", (await chain.finalizeKey(issuer, gk.epoch)).hash);
+    gk = (await chain.groupKey())!;
+  }
   const reg = await registryKey(d.s.registry!, 0);
   const same = reg !== null && toHex(reg) === toHex(gk.key);
   d.s.keyReady = true;

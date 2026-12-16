@@ -52,13 +52,13 @@ export interface DemoTiming {
 }
 
 /**
- * Default: deliveries take about 30 s on the testnet, so 70 s to approve and
- * deliver; the notice date 5 s later; with the 15 s grace the trail is LATE
- * 90 s after opening. Full: the extension is asked and approved (about 40 s)
+ * Default: deliveries take about 30 s on the testnet, so 65 s to approve and
+ * deliver; the notice date 5 s later; with the 10 s grace the trail is LATE
+ * 80 s after opening. Full: the extension is asked and approved (about 40 s)
  * before the first notice date, and moves it 45 s later.
  */
 export function demoTiming(full: boolean): DemoTiming {
-  return full ? { noticeIn: 120, expiresIn: 100, extendBy: 45 } : { noticeIn: 75, expiresIn: 70, extendBy: 0 };
+  return full ? { noticeIn: 120, expiresIn: 100, extendBy: 45 } : { noticeIn: 70, expiresIn: 65, extendBy: 0 };
 }
 
 export type StepKey = "accounts" | "issuer" | "wallets" | "adoption" | "transfers" | "warrant" | "guardians" | "open" | "extension" | "notice" | "challenge" | "verify";

@@ -19,12 +19,12 @@ test("options: --full is off by default and on with the flag; unknown options ar
   assert.throws(() => parseDemoOptions(["--quick"]), /unknown option --quick/);
 });
 
-test("default timing: the trail can be flagged LATE about a minute and a half after the warrant opens", () => {
+test("default timing: the trail can be flagged LATE 80 s after the warrant opens", () => {
   const t = demoTiming(false);
   assert.ok(t.expiresIn < t.noticeIn, "approvals close before the notice date (contract rule)");
   assert.ok(t.expiresIn >= 60, "guardians keep at least a minute to approve and deliver");
   assert.ok(t.noticeIn >= DEMO_PROFILE.minNotice, "the notice respects the instance's minimum");
-  assert.ok(t.noticeIn + DEMO_PROFILE.grace <= 95, `LATE after ${t.noticeIn + DEMO_PROFILE.grace} s`);
+  assert.ok(t.noticeIn + DEMO_PROFILE.grace <= 80, `LATE after ${t.noticeIn + DEMO_PROFILE.grace} s`);
   assert.equal(t.extendBy, 0);
 });
 
@@ -52,7 +52,7 @@ test("steps: 10 by default; --full adds the extension and the on-chain proof cha
 });
 
 test("the countdown says how long is left, in minutes and seconds, and what it waits for", () => {
-  assert.equal(countdownLine(75, "the notice date plus 15 s of grace"), "  waiting for the notice date plus 15 s of grace: 1 min 15 s left (ledger clock)");
+  assert.equal(countdownLine(75, "the notice date plus 10 s of grace"), "  waiting for the notice date plus 10 s of grace: 1 min 15 s left (ledger clock)");
   assert.equal(countdownLine(9, "x"), "  waiting for x: 9 s left (ledger clock)");
   assert.equal(countdownLine(-3, "x"), "  waiting for x: 0 s left (ledger clock)");
 });
