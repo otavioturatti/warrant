@@ -142,6 +142,8 @@ const xlm = (stroops: bigint) => (Number(stroops) / 1e7).toFixed(4);
 
 async function main(): Promise<void> {
   const tmp = mkdtempSync(join(tmpdir(), "warrant-pop-"));
+  // The three guardian folders live in tmp and are deleted at the end: secret files in clear text, nothing in this computer's keystore.
+  process.env.WARRANT_KEYSTORE = "off";
   const keep = process.argv.includes("--keep");
   try {
     await run(tmp);

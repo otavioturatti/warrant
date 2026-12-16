@@ -11,7 +11,9 @@ export type Command =
   | { command: "review"; id: number }
   | { command: "approve"; id: number; wait: number }
   | { command: "reject"; id: number }
-  | { command: "extend"; id: number };
+  | { command: "extend"; id: number }
+  | { command: "backup"; file: string }
+  | { command: "restore"; file: string };
 
 /** The environment; only the npm_config_<option> variables are read. */
 export type Env = Record<string, string | undefined>;
@@ -101,6 +103,12 @@ export function parseArgs(argv: string[], env: Env = {}): Command {
     case "extend": {
       const { pos } = options(rest, [], 1, env);
       return { command: "extend", id: warrantId(pos[0], "extend") };
+    }
+    case "backup":
+    case "restore": {
+      const { pos } = options(rest, [], 1, env);
+      if (pos[0] === undefined) throw new Error(`${cmd} needs a file name: npm run guardian -- ${cmd} <file>`);
+      return { command: cmd, file: pos[0] };
     }
     default:
       throw new Error(`unknown command "${cmd}" (see npm run guardian -- --help)`);
