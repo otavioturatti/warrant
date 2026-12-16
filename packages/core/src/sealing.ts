@@ -15,7 +15,8 @@
  * The data key is fresh per envelope; slot k is the k-th recipient given to `sealEnvelope`.
  *
  * Every envelope is sealed only to the parties named when it is made; there
- * is no time-locked copy that opens by itself at a date.
+ * is no time-locked copy that opens by itself at a date (sunsets, which
+ * needed one, were cut from this version).
  */
 
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";

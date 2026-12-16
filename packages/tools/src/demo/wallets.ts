@@ -1,6 +1,6 @@
 /**
  * The demo's confidential-token wallets (Alice, Bob, Carol), built on the
- * unmodified OpenZeppelin SDK exactly as its README shows: confidential keys
+ * vendored confidential-token SDK, unmodified, exactly as its README shows: confidential keys
  * derived from the account's signature over the SDK's SEP-53 payload,
  * register with a proof, deposit, merge, and transfer with a proof.
  */

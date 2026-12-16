@@ -1,0 +1,169 @@
+# Testnet evidence, run by run
+
+The README shows the current state of Warrant. This page keeps every recorded
+testnet run, oldest first, with a stellar.expert link for each transaction. A
+repository test (`npm run test:repo`) checks that every transaction hash and
+contract address cited here was written down by a run, in `gate/`,
+`contracts/warrant/evidence/` or `fixtures/demo/`.
+
+Two words used below:
+
+- **Pinned build.** Each Warrant contract build we deployed is recorded in
+  [deployments/warrant-wasm.json](../deployments/warrant-wasm.json) under a
+  name, with the SHA-256 of its wasm and the commit it was built from, and CI
+  rebuilds it from that commit. `warrant-phase2` and `warrant-phase3` are
+  earlier builds; `warrant-phase4` is the current one.
+- **Gate runs.** The first testnet runs, on Dec 15, 2026, made by the scripts
+  in [examples/gate](../examples/gate/README.md) to check, before building the
+  rest, that the idea works on the real OpenZeppelin contracts.
+
+In every run below the three guardians were three accounts on one machine:
+driven by one script in the gate runs and in `npm run demo:pop`, and three
+separate processes with separate state folders in the guardian command runs
+and in `npm run demo`. That shows the protocol, not separate operators.
+
+## 1. Dec 15: the gate runs on the OpenZeppelin contracts
+
+Every transaction of these runs, with instruction counts, is listed in
+[examples/gate/README.md](../examples/gate/README.md); the raw records are in
+`gate/deployments/` and `gate/logs/`.
+
+| What | Evidence |
+|---|---|
+| The verifier, auditor registry and token, **byte-identical to Remura's mainnet contracts** (wasm fetched from mainnet, SHA-256 equal on both networks; Remura identifies them as OpenZeppelin v0.8.0), deployed by us | Uploads [b9025b11...](https://stellar.expert/explorer/testnet/tx/b9025b1159843734c4638a392a5657fcfb0c72a9b335794092e7262c875c4d07), [5b15b6b1...](https://stellar.expert/explorer/testnet/tx/5b15b6b121fb71fa7f1e1a794e9b8db9fb982587ad4533189e0fe46fcc0dfbb6), [9897bc23...](https://stellar.expert/explorer/testnet/tx/9897bc239915312d2f9d10c1c0e7df1b0cbd7f4ff96290ca2ead98175eff6efc); `npm run gate:mainnet` compares, read-only |
+| The confidential-token SDK (`brozorec/stellar-confidential-token-sdk`, a personal repository marked not audited, vendored with its source unchanged) sends a confidential transfer from Node 22 | [807172ff...](https://stellar.expert/explorer/testnet/tx/807172ffc7bf755e09c43a9dfa398e5f71ddc06ba5cee1bb44deac2822996689) |
+| A 2-of-3 DKG key written into the unmodified registry by a plain `manager`, and a transfer the SDK encrypted to it, opened by every pair of guardians exactly as `auditTransfer` opens it with the whole key | [4588c259...](https://stellar.expert/explorer/testnet/tx/4588c259098ae0f084147d092f4fb3ba0592d5da0f94d912d7eae186c281def0), [c59f4d0a...](https://stellar.expert/explorer/testnet/tx/c59f4d0a38052b5ba6979608ec4ae25c9d5d21bde565aa2cc0228efc35142e74); tests in `packages/core/test/testnet-vectors.test.ts` |
+| Mixed mode: a standing compliance key for an institutional account and the quorum for a retail account, in the same token; each reads only its side | [74d0e4ae...](https://stellar.expert/explorer/testnet/tx/74d0e4aecb9af0ffe3360536191889bebaacb8977de19aac962473426cb3d059) |
+| The full Warrant contract, `CAN3VAOH5HXDZZVJRDNJLRWC3G6THOFPAULBQTFYJYUKEGF75KP36TLF`: DKG with every proof of knowledge checked on chain | [b099a806...](https://stellar.expert/explorer/testnet/tx/b099a8061fbbb5356f8b7163fba5b12e8a84235df99436f70a6075d021093077), [3d46d0db...](https://stellar.expert/explorer/testnet/tx/3d46d0db29b9dd1b7524e7c066251cbfa27226de7abf6939fffebfae023dd735), [30d2126e...](https://stellar.expert/explorer/testnet/tx/30d2126eef853154bfd4672ea0fb49e9a7b8e2d84dedea99f37b7670f3017240) |
+| The third confirmation computes `K` on chain and writes it into the registry | [6e3f87f9...](https://stellar.expert/explorer/testnet/tx/6e3f87f9c117359587e18b8587a60cff57c967811a64259769f008de6a6ef766) |
+| A real confidential transfer under the quorum key | [88208ee2...](https://stellar.expert/explorer/testnet/tx/88208ee2795276fa8c33514e1cff47c041e4cae9316cf0dd67f9e9e1aa945801) |
+| An authority registers its key with a proof of possession checked on chain | [b55039b4...](https://stellar.expert/explorer/testnet/tx/b55039b43c15392026524d7c4a0bce078d055467c539991222cef51a1ab2d648) |
+| A warrant with a sealed scope, two approvals and two encrypted deliveries; the authority opened the transfer (12.3 XLM, channels agree, matches `C_transfer`) | open [24934096...](https://stellar.expert/explorer/testnet/tx/24934096f2638720dce1cf3ad172f3a6687a9a06c53d96605cb44654fb5b19a0); approve [6fdacbef...](https://stellar.expert/explorer/testnet/tx/6fdacbefa7cfc0291b604c97bab50ecbd5c66bf4e99fb75f4dc98c17078f5164), [6cf00518...](https://stellar.expert/explorer/testnet/tx/6cf00518f441cf0fe8033ec40ce53abfe92cb02fe94fd4640dd88e9b7542007a); deliver [e9ae8009...](https://stellar.expert/explorer/testnet/tx/e9ae8009aaa1c48837fec1d64deb80ddc7184675677b3b995c1ea46380f9bda8), [f63d707e...](https://stellar.expert/explorer/testnet/tx/f63d707ef19211e06095fd3c48a8d18b1fc76bfd0e6328fd43f2860e2031cb07) |
+| At the notice date, the scope is revealed and the deliveries published | reveal [92c9407c...](https://stellar.expert/explorer/testnet/tx/92c9407cac89b395d87adc953376606096ca8c48281cab6e0d959de42e91705e); publish [87a65984...](https://stellar.expert/explorer/testnet/tx/87a65984a6cd3af993b9a4f7da802db6b3295fe7bc31c06842eeecdc3f0c68b8), [a802b35d...](https://stellar.expert/explorer/testnet/tx/a802b35d2b23e5b177348440381cb05b9816eb1174a61cb278db0df05196f99f) |
+| A second warrant left silent past notice plus grace is recorded `LATE` by anyone | [edb1728a...](https://stellar.expert/explorer/testnet/tx/edb1728af83273a016ecc30468621356f6f55c101093d44429e4916a4b6ba695) |
+| Guardian 2 had labelled an item as the scoped transfer but computed it on another event's point: published, it became a `WrongPoint` violation on chain and guardian 2 was suspended | [7c1ef7e8...](https://stellar.expert/explorer/testnet/tx/7c1ef7e8578b58f2b2b158c188746b793444dacaaf921335d1cacf83acb5bc12) |
+
+## 2. Dec 15: the guardian command, three processes
+
+The guardian command (`npm run guardian`) ran the same cycle with each
+guardian as a separate process with its own state folder (`WARRANT_HOME`),
+against a fresh contract,
+`CA5DGMUEXROFKU52SPAPXDVHXDPEBXM6EJW27MWNCZGIHNLB6P5WNFFN` (`npm run test:e2e`,
+log in `gate/logs/8-guardian-e2e.log`, every hash in
+`gate/deployments/testnet-guardian-e2e.json`):
+
+| What | Evidence |
+|---|---|
+| Deployed by `npm run operator -- deploy` from three guardian cards | [361d050f...](https://stellar.expert/explorer/testnet/tx/361d050fdbef53f78af0095913c58dfdbca9c636dcf4979a98a94c7c61faa24d) |
+| Three guardian processes ran the DKG; the third confirmation wrote the group key into the registry (`get_key(5)` returns it) | [f491c153...](https://stellar.expert/explorer/testnet/tx/f491c153ebc2338b5ced823d7ff2769f42a55324d7c0d314022434d6848a1d26) |
+| Warrant 1 approved by two guardians, who then delivered; `npm run authority -- result 1` opened 77,000,000 stroops, equal to `auditTransfer`, matching `C_transfer` | deliver [c30e82fa...](https://stellar.expert/explorer/testnet/tx/c30e82fa3cf9bd8b68f212cf3d5e84c1bfd90e593b99e2749c4383d26e120a02), [9a9f7fea...](https://stellar.expert/explorer/testnet/tx/9a9f7fea100ddd4ae204baf6e0bd682570df9a1049bf2e6c0e8458a3168da7b5) |
+| Warrant 1 trail published at the notice date | [d37ad4f3...](https://stellar.expert/explorer/testnet/tx/d37ad4f3e324becdd451cd08857280d0c0cfc3874fe2c18ff563722408602cb8) |
+| Warrant 2 left silent and flagged `LATE` on chain; warrant 3 rejected by two guardians | [d41541a5...](https://stellar.expert/explorer/testnet/tx/d41541a55f1a55d30fe2fa60df4963da61e6a2459aff61e19359dc05e5ea6fdc) |
+| The interactive mode in Portuguese: two guardians answered `s` to "Aprovar esta ordem? (s/n)" for warrant 5 and delivered; later the same command, with no input, published the trail | [0c686db7...](https://stellar.expert/explorer/testnet/tx/0c686db77a13da7dbecce918831ecf711da3e8ad20baa89b58869c68617fb9e6) |
+
+## 3. Dec 16: the `warrant-phase2` build
+
+This build ran the parts the first runs had not reached, on a fresh test
+instance, `CCZYXO4H2QNSSOHCOZ3PMCNP7HUJ7QAJMSE5PNGSZSFZGNJVCAINVVJC` (auditor id
+13 of the same registry), with the real guardian, authority and operator
+commands (`packages/guardian/test/e2e/network-gaps.e2e.ts`; every hash,
+instruction count and fee in
+[contracts/warrant/evidence/testnet-phase2.json](../contracts/warrant/evidence/testnet-phase2.json)):
+
+| What | Evidence |
+|---|---|
+| A guardian whose DKG share does not verify is named in a complaint (`complain`); in that build the epoch started again; the current build disqualifies a dealer whose revealed share does not match its commitments, and blames nobody when it matches | [7abc484a...](https://stellar.expert/explorer/testnet/tx/7abc484ab4f3588baab147e1ec408dcbf743715d33f22ede991af0f2e4c4015f) |
+| The key waits while the contract is not yet a manager of the registry; anyone writes it later (`finalize_key`, `npm run operator -- finalize-key`) | [5584eca3...](https://stellar.expert/explorer/testnet/tx/5584eca3654cf318646ada863d3e9c1547f09d5cf8829b8d5fce9d9130cf917b) |
+| The authority asks to move a notice date under a new order (`npm run authority -- extend`); two guardians approve the same date and order hash (`npm run guardian -- extend`), and the second vote applies it | request [a966d71f...](https://stellar.expert/explorer/testnet/tx/a966d71f75b5a4894557cb4a52b848d12b4f10021414f9f2a9ba1503aee844b8); votes [70ea19c6...](https://stellar.expert/explorer/testnet/tx/70ea19c6cb90755a0807b6f5ea30fd8e4c28745a22a8bd08bec2af973f5f265d), [72ed3d54...](https://stellar.expert/explorer/testnet/tx/72ed3d549b58184db3748c2e5d7fdf3212d9e9e347900d879d2bd1240fa6484e) |
+| At the new date the scope is revealed; an item outside it becomes an `OutOfScope` violation and that guardian is suspended | reveal [678e6296...](https://stellar.expert/explorer/testnet/tx/678e6296ede0697a8ab462029fdddb6d5ca5ddab6cfc40bde12c76afda713b0d); publish [8662163c...](https://stellar.expert/explorer/testnet/tx/8662163cf7fd79f6d474a5622e38ea7e631864d150660345fcc95417f33c5efa) |
+| The contract checks one published delivery proof (`challenge_item`, `npm run operator -- challenge <id>`): 255.2M instructions for a valid proof; an invalid one, 248.0M, is recorded as a `BadProof` violation | [b5dffceb...](https://stellar.expert/explorer/testnet/tx/b5dffceb2ad163f04aa34a20be12301dd1b74ac82a8993f8770ecc6d4371a3d3), [240c0ad3...](https://stellar.expert/explorer/testnet/tx/240c0ad3c8ec132fb9b489d9f74b944a1d70b5b0b8f4f35cd3fb435661e34ed3) |
+| Two guardians reject a warrant | [e8433065...](https://stellar.expert/explorer/testnet/tx/e8433065e141cf7c2e6aa072ad188136ef17061614ccb88db0dac3f0901315b5), [4651737e...](https://stellar.expert/explorer/testnet/tx/4651737e38e846484f86a3492dc2034437bf458363351191126a4c7d7209dcfb) |
+| A warrant left silent is flagged `LATE` | [f91ecb39...](https://stellar.expert/explorer/testnet/tx/f91ecb39888a1b069cfebd63fa499020ccd4eab939e7aa26d1433a9968c39579) |
+| A warrant that asks for a sunset date is refused (`BadTimes`, seen in simulation; new instances forbid sunsets) | no transaction |
+
+In that run the scoped transfers were synthetic: built the way the SDK builds
+them, under the group key, but not sent, because the contract never reads the
+token. The bad share and the bad bundle were written by the test with the
+dishonest guardian's own key. Real transfers are opened in the other runs.
+
+## 4. Dec 16: the current build with the #983 registry (`npm run demo:pop`)
+
+The current build, `warrant-phase4` (89,194 bytes), is `warrant-phase3`
+(threshold proof of possession, blame in the DKG, storage lifetimes per
+instance) plus the fixes of the internal review
+([INTERNAL_REVIEW.md](INTERNAL_REVIEW.md)): a deadline for the DKG, blame for
+a signer that goes silent in the proof of possession, votes of suspended
+guardians no longer counted, and checks of X25519 keys. `npm run demo:pop` ran
+it against the auditor registry built from our fix for OpenZeppelin #983
+([wasm/oz-983](../wasm/oz-983/README.md), patches in
+[upstream/openzeppelin-983](../upstream/openzeppelin-983/README.md)), on a
+fresh Warrant instance in `Bound` mode,
+`CAX2FGFYRCEFF7M3OW6QZA3UMWXVTHPDMHXKURM6SQXKXMZ2EOFXIBMT` (every hash,
+instruction count and fee in
+[contracts/warrant/evidence/testnet-pop.json](../contracts/warrant/evidence/testnet-pop.json);
+the same run on `warrant-phase3` is kept in
+[testnet-pop-phase3.json](../contracts/warrant/evidence/testnet-pop-phase3.json)):
+
+| What | Evidence |
+|---|---|
+| The registry's manager binds auditor id 0 to the Warrant contract once (`bind_auditor`); from then on only that contract can register or rotate the key, and only with a proof | [d1b3f9c7...](https://stellar.expert/explorer/testnet/tx/d1b3f9c726c888ef5fb112278a5b73060db815dc16d52a391894eb474eca5d0c) |
+| In a threshold Schnorr session (two rounds, FROST style, the contract as message board), guardian 2 sends a wrong partial response on purpose: refused, guardian 2 blamed, a new session opens without it | [8eb36d31...](https://stellar.expert/explorer/testnet/tx/8eb36d3151923154b5d635e1717f4c2a148161331ebc1edaddca31c9a873f82b) |
+| Guardians 1 and 3 finish: the contract checks the last partial and the aggregate, then calls the registry's `register_key` with the proof (269.8M instructions); `get_key(0)` returns the group key, which the protocol never assembled | [0d944cd0...](https://stellar.expert/explorer/testnet/tx/0d944cd0bc86db807e57397253af2e716ac6e288508cf540ee591ba521c599f4) |
+| The registry's manager tries `rotate_key` on id 0 with a valid proof for a key of its own: the transaction fails on chain (`invokeHostFunctionTrapped`; the recorded evidence keeps only that result) | [f13099c0...](https://stellar.expert/explorer/testnet/tx/f13099c0a51324b7d28ae2eca0493d876cc12ca1232e2ebf9147be6de4d57b73) |
+
+In that run one script drove the three guardians, each reading only its own
+share from its own folder.
+
+## 5. Dec 16: the recorded `npm run demo -- --full` on the current build
+
+Contract `CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW`. The run is
+in [fixtures/demo](../fixtures/demo/README.md), its audit report in
+[report/index.html](report/index.html) and its fees in [COSTS.md](COSTS.md):
+
+| What | Evidence |
+|---|---|
+| The issuer deploys the Warrant contract (no admin; three guardians, two needed) | [fe30b87c...](https://stellar.expert/explorer/testnet/tx/fe30b87cd29fdf90ff6d058118e04010778ae32cf741010515c6834b4a2b8b54) |
+| Adoption during the key ceremony: one `grant_role` from the issuer, then the third DKG confirmation writes the group key into the unmodified registry (`rotate_key` of auditor id 0) | [62ecb027...](https://stellar.expert/explorer/testnet/tx/62ecb027a7175e8a57cbec55cea8656d6750151cc6c5e198bd90673c5e0d054c), [5fc4f976...](https://stellar.expert/explorer/testnet/tx/5fc4f976e1c5bb43f37b819d8ceaa985cb475f0357fb54a78c9bdfa6c8fa5883) |
+| A real confidential transfer of the token (25 XLM) under the quorum key | [4d5e71eb...](https://stellar.expert/explorer/testnet/tx/4d5e71ebb2819512c9d5db99eb5d90dff255334e7c356e0862b964fd5fc1b053) |
+| A warrant for that transfer; guardians 1 and 2 approve and deliver (guardian 2 adds, on purpose, a partial of transfer 2 under transfer 1's label); the authority opens transfer 1, equal to the sender's wallet and to `C_transfer` | open [2c92bcf8...](https://stellar.expert/explorer/testnet/tx/2c92bcf842aaf7c6b6c909e341e51d378fc8e3703cb4edb15559759567c491df); deliver [cf737c55...](https://stellar.expert/explorer/testnet/tx/cf737c558852b975bc9cb9051f06e7018b6e8856667595f28c94b1950165f5fc), [8e0be229...](https://stellar.expert/explorer/testnet/tx/8e0be229c25a47948629227bbaf3e59589a509fbaea7be5ab8f9e45fff6dae29) |
+| The authority asks to move the notice date under a new order; guardians 3 and 1 approve it with `npm run guardian -- extend` | [769debf9...](https://stellar.expert/explorer/testnet/tx/769debf9cb921d097c9a99ce6e2d95cfe91c80282d760906ab90ba2621c318c4) |
+| Nobody publishes at the new date: `LATE` recorded by anyone | [897d34e9...](https://stellar.expert/explorer/testnet/tx/897d34e9cbf19aec6ead40cc8683f0cf7d57fd7355bcefcdea39ab7d9b67e6b9) |
+| Publication: the scope is revealed, delivery 1 is published, and guardian 2's smuggled item becomes a `WrongPoint` violation that suspends guardian 2 | reveal [b536ccf3...](https://stellar.expert/explorer/testnet/tx/b536ccf33b2c19ebe837c0f2c14937648d899f0bc2e95d82c4cda7f720edadc9); publish [66a50e50...](https://stellar.expert/explorer/testnet/tx/66a50e501503172508a1a7c698e543025376da90767aaf1e0c2e45a8dd386960), [0eaea068...](https://stellar.expert/explorer/testnet/tx/0eaea068111e35760b6f593a8e0b49a0ffcbdb7bb2b2e17e63dd23661047bb97) |
+| Bob has the contract check guardian 1's published delivery proof (`challenge_item`): valid, 253.7M instructions | [f5a4f0a5...](https://stellar.expert/explorer/testnet/tx/f5a4f0a5f6ec7d05491c2126dc641017f0c7f34a30f6830c802a82fdad7f6ccc) |
+
+## 6. Why the delivery proof is checked after publication
+
+Checking one encrypted-delivery proof on chain first asked for 412,693,039
+instructions, above the 400M per-transaction limit (Dec 15). Splitting each
+scalar with the GLV endomorphism of Grumpkin brought it to the figures above
+(`docs/PROTOCOL.md`, section 5). The check runs in `challenge_item`, after the
+trail is published, and not in `deliver`: at delivery the scope is still
+sealed, and checking there would put the scoped event and its point on chain
+before the notice date. Until someone challenges, the authority checks the
+proofs off chain when it receives them, and `npm run verify` rechecks every
+published one.
+
+## 7. Times measured on Dec 16, 2026
+
+On a Linux VM (Node 22.24, 8 cores), in a fresh clone, on the testnet with
+fresh accounts: `npm ci` 2 s (npm's cache was warm), `npm run typecheck` 14 s,
+`npm test` 22 s, `npm run doctor` 4 s, `npm run demo` between 4 min 32 s and
+4 min 57 s over four runs, `npm run demo -- --full` between 6 min 07 s and
+6 min 19 s over three runs, `npm run demo -- --offline` 17 s (it replays the
+recorded lines at reading speed; with `--fast`, 2 s), `npm run verify` 10 s,
+`npm run report` 10 s, `npm run check-mainnet` 6 s, `npm run archive` 4 s over
+the whole 7-day window (the demo token's 15 events and 3 transfers) and
+`npm run demo:pop` 6 min 07 s. A finished `--full` run started again took
+23 s and sent no transaction: it only shows the result. In the default demo
+the key ceremony takes about 1 min 20 s and the countdown to the notice date
+plus its grace about 50 s; in `--full`, the countdown to the moved notice date
+takes about 2 min 10 s.
+
+On Windows 11 (Node 22.17, npm 11.6, a 10-core laptop), in Windows PowerShell
+5.1 with `npm.cmd` and in Git Bash, at commit `f1b402a`: `npm ci` 26 s,
+`npm run typecheck` 43 s, `npm test` 2 min 03 s (216 tests then: 214 passed,
+and the 2 tests of Unix file modes were skipped), `npm run doctor` 7 s,
+`npm run demo` 5 min 06 s, `npm run demo -- --offline` 25 s and
+`npm run verify` 14 s. Three guardians in three folders also ran the commands
+of the guardian guides, in Portuguese, from `init` to `trail published` on a
+test instance. macOS was not tried.

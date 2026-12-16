@@ -19,8 +19,9 @@ What this means:
   are created through Friendbot on every run and their keys stay in `.state/`,
   which git ignores.
 - A real Warrant deployment never writes a share to a file like this. In the
-  product each guardian keeps its share encrypted at rest on its own machine,
-  and no code path sums the shares (a test scans the source for that).
+  product each guardian keeps only its own share, in a file on its own
+  computer (`share.json`, see `packages/guardian/README.md` for how it is
+  protected), and no production code path combines the shares into the key.
 
 The vectors were written by the testnet runs in `examples/gate`
 (`npm run gate:flow`, `npm run gate:threshold`, `npm run gate:mixed`) and are

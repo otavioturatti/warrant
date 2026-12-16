@@ -188,7 +188,7 @@ function keySection(s: Snapshot, lines: CheckLine[]): string {
   const keyTx = s.events.find((e) => e.name === "key_set");
   const gk = s.groupKey;
   return `<section id="key"><h2><span class="num">3</span>Key creation</h2>
-<p>The key was created by a distributed key generation (Joint-Feldman on Grumpkin): each guardian dealt a random polynomial, proved knowledge of its constant term on chain, and sent sealed shares to the other two. The group key is the sum of the three constant commitments; nobody ever computed or held its secret.</p>
+<p>The key was created by a distributed key generation (Joint-Feldman on Grumpkin): each guardian dealt a random polynomial, proved knowledge of its constant term on chain, and sent sealed shares to the other two. The group key is the sum of the three constant commitments; the protocol never computes its secret, and that nobody ever held it cannot be shown from public data.</p>
 <dl class="facts"><dt>Epoch</dt><dd>${s.epoch} (${esc(last?.phase ?? "not started")}, confirmed by guardians ${esc((last?.confirmed ?? []).join(", ") || "none")})</dd>
 <dt>Group key K</dt><dd>${gk ? mono(gk.key) : "not set"}</dd>
 <dt>In the registry</dt><dd>${s.registryKey === null ? "auditor id has no key" : s.registryKey === gk?.key ? `get_key(${s.auditorId}) equals K${keyTx ? `, written in ${txLink(keyTx.txHash)}` : ""}` : `<span class="bad-text">get_key(${s.auditorId}) is NOT K</span>`}</dd></dl>

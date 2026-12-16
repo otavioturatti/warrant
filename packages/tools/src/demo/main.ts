@@ -275,7 +275,7 @@ async function stepIssuer(d: Demo): Promise<void> {
   d.say(`  verifier ${d.s.verifier}: OpenZeppelin v0.8.0, the five verification keys of the SDK, no admin`);
   for (const role of ["registry", "token"] as const) {
     const w = await ensureWasm(issuer, role);
-    if (w.action !== "ok" && w.tx) d.link(`${role} wasm ${w.action} (sha256 ${w.sha256.slice(0, 16)}..., byte-identical to mainnet v0.8.0)`, w.tx);
+    if (w.action !== "ok" && w.tx) d.link(`${role} wasm ${w.action} (sha256 ${w.sha256.slice(0, 16)}..., byte-identical to Remura's mainnet contracts)`, w.tx);
   }
   if (!d.s.registry) {
     const r = await deployContract(issuer, wasmBytes("registry").sha256, [addrVal(me), addrVal(me)], "deploy auditor registry");
@@ -403,7 +403,7 @@ async function stepAdoption(d: Demo): Promise<void> {
   };
   const chain = new WarrantClient(d.s.contract, d.s.deployedLedger);
   if (!d.s.keyReady) {
-    d.say("  the three guardians run the key ceremony, each with npm run guardian -- next (DKG, nobody ever holds the whole key), while the issuer grants the role:");
+    d.say("  the three guardians run the key ceremony, each with npm run guardian -- next (DKG: the protocol never assembles the whole key), while the issuer grants the role:");
     // The grant lands long before the third confirmation (three rounds of the ceremony); if not, finalize_key below writes the key.
     const [codes] = await Promise.all([Promise.all([1, 2, 3].map((i) => d.guardian(i, ["next", "--wait", "15m"], (l) => !/^npm run guardian|^Next:/.test(l)))), grant()]);
     if (codes.some((c) => c !== 0)) throw new Error(`a guardian stopped during the key ceremony (exit codes ${codes.join(", ")}); run npm run demo again to continue`);

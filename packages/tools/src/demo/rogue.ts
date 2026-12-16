@@ -1,6 +1,7 @@
 /**
- * DEMO ONLY: the dishonest guardian of `npm run demo` (its --rogue steps).
- * It runs as its own process with its own WARRANT_HOME, like the
+ * DEMO ONLY: the dishonest guardian of `npm run demo`, guardian 2 in the
+ * warrant step (`--rogue` picks what it smuggles). It runs as its own
+ * process with its own WARRANT_HOME, like the
  * honest guardians, and uses only its own share. Its bundle holds the honest
  * item for each event of the scope plus one smuggled item:
  *

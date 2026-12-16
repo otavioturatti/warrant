@@ -5,12 +5,12 @@
  *   - Chaum-Pedersen DLEQ: log_g1(h1) == log_g2(h2) (used for partial
  *     decryptions: log_H(K_i) == log_{R_e}(D_i)).
  *
- * Challenges are 128 bits: the first 16 bytes of a SHA-256 transcript. A
- * cheating prover passes with probability 2^-128, and a 128-bit challenge
- * halves the cost of the two `c·X` multiplications when the proof is checked
- * on chain. The transcript is byte-for-byte reproducible in Rust (see
- * docs/PROTOCOL.md, section 2, and the shared vectors in
- * packages/core/test/vectors).
+ * Challenges are 128 bits: the first 16 bytes of a SHA-256 transcript. In the
+ * random oracle model a cheating prover passes with probability about
+ * Q·2^-128 after Q hash queries, and a 128-bit challenge halves the cost of
+ * the two `c·X` multiplications when the proof is checked on chain. The
+ * transcript is byte-for-byte reproducible in Rust (see docs/PROTOCOL.md,
+ * section 2, and the shared vectors in packages/core/test/vectors).
  *
  * Transcript = SHA-256( be32(len(domain)) || domain
  *                      || be32(len(ctx)) || ctx

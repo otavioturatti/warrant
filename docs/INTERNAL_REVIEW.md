@@ -40,8 +40,11 @@ commit `ed0f3bf`), and `npm run demo:pop` and `npm run demo -- --full` were run
 again on testnet with it (commit `4010b22`). The `--full` run ended with 28
 facts checked (26 ok, the 2 expected warnings, 0 failed) and the evidence
 package ACCEPTED; `npm run verify` on the `demo:pop` instance found 24 facts,
-all ok. Evidence in `contracts/warrant/evidence/testnet-pop.json` and
-`fixtures/demo`, costs in [COSTS.md](COSTS.md).
+all ok. These counts are those of that run; later commits added checks, so
+`npm run verify` reports more facts today. Evidence in
+`contracts/warrant/evidence/testnet-pop.json` and `fixtures/demo`, costs in
+[COSTS.md](COSTS.md).
+<!-- NUMBERS:verify. Integration: the current fact count of npm run verify, if it is quoted here. -->
 
 ## Summary
 

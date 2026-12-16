@@ -52,11 +52,27 @@ challenge(domain, ctx, P_1..P_k) = first 16 bytes, as a big-endian integer, of
     SHA-256( be32(len(domain)) || domain || be32(len(ctx)) || ctx || P_1 || ... || P_k )
 ```
 
-Challenges are 128 bits. A cheating prover passes with probability about
-`2^-128` per proof, and a 128-bit challenge halves the cost of the `c·X`
-multiplications when a proof is checked on chain. Since `c < 2^128 < q`, two
-distinct challenges always differ modulo `q`, which is what special soundness
-needs (section 5).
+Challenges are 128 bits, which halves the cost of the `c·X` multiplications
+when a proof is checked on chain. Since `c < 2^128 < q`, two distinct
+challenges always differ modulo `q`, which is what special soundness needs
+(section 5).
+
+**Security model.** Each of these proofs is a Sigma protocol made
+non-interactive with the Fiat-Shamir transform, and its security is argued in
+the random oracle model, with the truncated SHA-256 above as the oracle. The
+hash covers a domain, a context and every point of the statement and of the
+commitment (the "strong" Fiat-Shamir transform), which rules out the attacks
+on the weak form that hashes the commitment alone (Bernhard, Pereira and
+Warinschi, 2012). Soundness is counted per hash query, not per proof: for a
+false statement and a given commitment at most one challenge can be answered,
+so a cheating prover that evaluates the oracle `Q` times succeeds with
+probability at most about `Q·2^-128`; `2^-128` is the soundness error of the
+interactive protocol with a uniform 128-bit challenge. With `Q = 2^64` hash
+evaluations that is `2^-64`. For proofs of knowledge, an extractor follows
+from special soundness by the forking lemma (Pointcheval and Stern), with the
+usual loss in tightness. The 128-bit challenge is a deliberate trade: it
+matches the security of the group itself, about `2^127` operations for a
+discrete log on a curve of prime order near `2^254` (Pollard's rho).
 
 Domains in use: `WARRANT_DKG_POK_V1`, `WARRANT_AUTHORITY_POP_V1`,
 `WARRANT_DLEQ_V1`, `WARRANT_DELIVERY_V1`, and `WARRANT_POP_BINDING_V1` for the
@@ -94,8 +110,19 @@ With it, that guardian would have to know the discrete log of its `A_j0`.
 to guardian `i`'s X25519 key (section 8) and posts the sealed boxes.
 
 **Confirmation, `confirm_dkg`.** Guardian `i` opens each share from chain,
-checks `f_j(i)·H == A_j0 + i·A_j1`, keeps `k_i = Σ_j f_j(i) mod q` (over the
-qualified dealers) encrypted at rest, and confirms.
+checks `f_j(i)·H == A_j0 + i·A_j1`, stores `k_i = Σ_j f_j(i) mod q` (over the
+qualified dealers), and confirms.
+
+**Where `k_i` is kept.** The guardian command writes `k_i` to
+`~/.warrant/instances/<contract>/share.json`, and the guardian's Stellar
+account secret and X25519 secret to `~/.warrant/identity.json`. By default
+these files are JSON in clear text, protected only by the operating system: on
+Linux and macOS they have mode 600 in a folder with mode 700, so only their
+owner can read them; on Windows the modes do not apply and the files rely on
+the default permissions of the user's profile folder. A guardian can choose to
+encrypt them with a password (optional, off by default; see
+`packages/guardian/README.md`). Either way a share is only as safe as the
+guardian's computer, which is outside this protocol.
 
 **Blame, `complain`, `answer_complaint`, `resolve_complaint` (implemented and
 tested; `complain` ran on testnet with the phase 2 build, the answer and the
@@ -147,10 +174,12 @@ is not modified; the contract only needs the `manager` role, and if the role
 arrives later `finalize_key` writes the key then (run on testnet). In `Bound`
 mode it opens the threshold proof of possession of section 9 instead.
 
-**Nobody computes `k`.** No production function interpolates or sums the final
-shares `k_i`; a test scans the source of `packages/core/src` for such a
-function. The test helpers that rebuild `k` to compare with the SDK live in
-`packages/core/test/helpers.ts` and are named `...TestOnly`.
+**Nobody computes `k`.** The protocol never needs `k`: every operation uses a
+share `k_i` and public points. The functions that rebuild `k` from shares, to
+compare with the SDK in tests, live in `packages/core/test/helpers.ts` and are
+named `...TestOnly`. That is a property of the code we wrote, not a
+cryptographic guarantee: nothing public can show that no one assembled `k`
+(section 13).
 
 **Known bias.** Joint-Feldman lets a participant bias the distribution of `K`
 (Gennaro, Jarecki, Krawczyk and Rabin), here by forcing restarts until `K` has
@@ -174,9 +203,12 @@ testnet transfers (`packages/core/test/testnet-vectors.test.ts`, vectors in
 every pair of guardians returns exactly what the SDK's `auditTransfer` returns
 with the whole key.
 
-**One opening covers one event.** Every operation draws a fresh `r_e`, so `S`
-for one event says nothing about another (test `opening_is_per_event`). One
-partial alone is not `k·R_e` and opens nothing (test `single_share_fails`).
+**One opening covers one event.** `S = k·R_e` for one event says nothing
+about an event with another `R_e` (test `opening_is_per_event`). A fresh
+`r_e` per operation is the sender's wallet's job (the SDK derives it from the
+sender's viewing key and a random `sigma`); Warrant does not check it, and two
+events that shared an `R_e` would open together. One partial alone is not
+`k·R_e` and opens nothing (test `single_share_fails`).
 
 **DLEQ form.** A partial can carry a Chaum-Pedersen proof that
 `log_H(K_i) == log_{R_e}(D_i)`:
@@ -229,9 +261,18 @@ its `R_e` and the guardian, so a proof cannot be replayed elsewhere.
   and challenges `c != c'` give `k_i = (z1 - z1')/(c - c')` and
   `t = (z2 - z2')/(c - c') mod q`, and these satisfy the three equations.
   `c - c'` is invertible because `0 < |c - c'| < 2^128 < q`.
-- **Honest-verifier zero knowledge**: pick `c, z1, z2` at random and set
-  `T1, T2, T3` from the check equations; the distribution matches a real
-  proof.
+- **Zero knowledge**: the interactive protocol is special honest-verifier
+  zero knowledge: pick `c, z1, z2` at random and set `T1, T2, T3` from the
+  check equations; the transcript has the distribution of a real one. The
+  proof Warrant uses is non-interactive, and with Fiat-Shamir in the random
+  oracle model it is non-interactive zero knowledge (NIZK): the simulator
+  produces `(c, z1, z2)` as above and programs the oracle to answer `c` on
+  that input, which fails only if the input was queried before, with
+  negligible probability because `T1, T2, T3` are uniform.
+- **Soundness of the non-interactive proof**: by special soundness and the
+  forking lemma, a prover that convinces the verifier knows `k_i` and `t`; a
+  cheating prover succeeds with probability about `Q·2^-128` after `Q` oracle
+  queries (section 2).
 
 Rust and TypeScript implementations agree on the shared vectors
 (`packages/core/test/vectors/delivery-v1.json`, read by both test suites).
@@ -396,12 +437,39 @@ message board (`contracts/warrant/src/pop.rs`, `packages/core/src/pop.ts`):
    its own check.
 
 `s·H = Σ (d_i + rho_i·e_i)·H + c·(Σ λ_i·k_i)·H = R + c·K`, so the registry
-accepts it. The binding factor ties each nonce pair to the whole set of
-commitments, the session and the key, so a signer cannot choose its nonce after
-seeing the other's (the attack two-round FROST prevents). A nonce point seen
-before in the epoch is refused on chain, and the TypeScript signer refuses to
-answer twice with the same nonces. A session nobody finishes within an hour
-can be restarted by anyone (`pop_restart`); when one signer responded and the
+accepts it.
+
+**Why the binding factors.** In a two-round threshold Schnorr signature
+without them, the signer who posts its commitment last has seen the other's
+and can shift `R` by a value of its choice, and an attacker who runs many
+sessions at once can combine them into a forgery (Drijvers et al., 2019; the
+ROS attack of Benhamouda et al., 2021). A binding factor hashes the whole
+commitment list, the session and the key. The second signer still chooses its
+own nonces after seeing the first commitment, but any change to its
+`(D_i, E_i)` changes both `rho_a` and `rho_b`, and with them `R`, in a way it
+cannot predict, so choosing late gives it no control over `R`. In addition,
+the contract runs one session at a time and refuses any nonce point seen
+before in the epoch, and the TypeScript signer refuses to answer twice with
+the same nonces.
+
+**Differences from FROST as specified in RFC 9591.** (1) The binding factors
+are 128 bits, the truncation of `challenge()`, where RFC 9591 derives a full
+scalar. The truncation saves one 256-bit scalar multiplication in each
+on-chain partial check. We know of no attack that uses the shorter factors
+when sessions run one at a time (the attacks that need many concurrent
+sessions are excluded by the one-session rule), but the published security
+proofs of FROST (Komlo and Goldberg, 2020; Bellare,
+Crites, Komlo, Maller, Tessaro and Zhu, 2022) assume full-size binding
+factors and do not cover this choice. (2) The hash is SHA-256 with our domain
+`WARRANT_POP_BINDING_V1`, and its context carries the instance, epoch,
+session, registry, auditor id, signer index and signer set, instead of the
+ciphersuite hashes of the RFC. (3) The challenge `c` is the registry's own
+Schnorr challenge from our #983 patch, not FROST's. (4) The contract is the
+coordinator: it checks every partial on its own and blames the signer of a
+wrong one, as FROST's identifiable abort does, and it blames a silent signer.
+There is no proof for this variant (section 13).
+
+A session nobody finishes within an hour can be restarted by anyone (`pop_restart`); when one signer responded and the
 other did not, the silent signer is blamed (`pop_silent`), so a guardian that
 commits and never answers cannot hold every session. Shared vectors:
 `packages/core/test/vectors/pop-v1.json`, checked by both test suites.
@@ -482,13 +550,32 @@ when altered. Run: `cargo test --release` in `contracts/warrant-diff`.
 
 ## 13. What is not proven
 
-- That nobody ever held the whole key. No production code path sums shares
-  (test plus source scan), but this cannot be shown from outside.
+- That nobody ever held the whole key. The protocol never needs it, but no
+  public data can show that two guardians did not combine their shares.
 - Formal security of the threshold proof of possession (section 9): it follows
   the two-round FROST structure, with one session at a time and nonces refused
-  on reuse, but there is no proof for this variant.
-- The static Diffie-Hellman oracle a guardian offers: each answer `k_i·X` is
-  only given for an `X` that is the `R_e` of a real event named in an approved
-  warrant, at most 8 per warrant. A malicious sender chooses its own `R_e`, but
-  needs an approved warrant to get an answer. This is an argument, not a proof.
+  on reuse, but its binding factors are 128 bits and there is no proof for
+  this variant.
+- The static Diffie-Hellman oracle a guardian offers. A partial is `k_i·X` for
+  a point `X`, and someone who could obtain `k_i·X` for points of its choice
+  would hold a static Diffie-Hellman oracle on `k_i`, which in some groups
+  helps compute the discrete log faster than generic attacks (Brown and
+  Gallant, 2004; Cheon, 2006). Two facts limit it here. First, a guardian
+  answers only for an `X` that is the `R_e` of a real transfer named in an
+  approved warrant, checked against the chain by `review`, at most 8 per
+  warrant. Second, every such `R_e` comes from a transfer that the token's
+  verifier accepted, and the transfer circuit takes `r_e` as a private input
+  and proves `R_e = r_e·H`; so its sender knows `r_e` and can already compute
+  the answer, `k_i·R_e = r_e·K_i`, from the public `K_i`. An answer gives the
+  sender nothing it could not compute alone, and a sender cannot get a
+  transfer accepted with an `R_e` whose logarithm it does not know. This is an
+  argument from the soundness of the transfer proof, not a proof.
+- The security of the sealed boxes and envelopes (section 8) rests on X25519,
+  HKDF-SHA256 and ChaCha20-Poly1305 as standard primitives. ChaCha20-Poly1305
+  is not key-committing: a sender can build an envelope that opens to
+  different plaintexts under different recipients' keys. Warrant does not
+  rely on the AEAD for that: every party compares what it opened with a hash
+  committed on chain (`scope_hash` for the scope, `bundle_hash` for a bundle),
+  and a DKG share is checked against the dealer's public commitments, so a box
+  or envelope that opens differently for different readers is caught.
 - An external review of any of the above.

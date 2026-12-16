@@ -6,7 +6,7 @@
  *   npm run doctor -- --fix --no-redeploy   repairs, but never starts a new demo by itself
  *
  * Checks Node, the testnet RPC, Friendbot, our verifier (v0.8.0, five keys,
- * no admin), the life (TTL) of the wasm and contract instances the demo
+ * no admin), the time to live (TTL) of the wasm and contract instances the demo
  * uses, the demo's contracts and the reference instance. With --fix it
  * renews entries with less than 14 days left to 30 days, restores or uploads
  * a wasm that is gone, deploys a new verifier if ours is unusable, and if the

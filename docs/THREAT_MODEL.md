@@ -22,11 +22,35 @@ What Warrant defends against and what it does not. The cryptography is in
 
 - At most one guardian is malicious. Two colluding guardians are the limit of
   any 2-of-3 scheme (below).
-- Discrete log and computational Diffie-Hellman are hard on Grumpkin; SHA-256
-  behaves as a random oracle for Fiat-Shamir.
+- **Grumpkin.** The discrete log problem is hard (Schnorr and Chaum-Pedersen
+  proofs, DKG commitments, delivery proofs), and so is the computational
+  Diffie-Hellman problem: from `R_e`, `K` and one partial `k_i·R_e` with the
+  public `K_i`, nobody computes `k·R_e` (that would give `k_j·R_e` for
+  another guardian `j`, a computational Diffie-Hellman instance in `K_j` and
+  `R_e`). The static Diffie-Hellman question
+  is argued in `docs/PROTOCOL.md`, section 13.
+- **Fiat-Shamir.** SHA-256, truncated to 128 bits, is modeled as a random
+  oracle; the proofs are argued in the random oracle model, with soundness
+  counted per hash query (`docs/PROTOCOL.md`, section 2), not in the standard
+  model.
+- **Sealed boxes and envelopes.** X25519 gives a shared secret (Diffie-Hellman
+  on Curve25519), HKDF-SHA256 derives a uniform key from it, and
+  ChaCha20-Poly1305 is a secure AEAD under that key, with a fresh ephemeral
+  key and a random nonce for every box. ChaCha20-Poly1305 is not
+  key-committing, so an envelope with several recipients could open to
+  different plaintexts for different readers. Warrant does not depend on key
+  commitment: every reader compares what it opened with a hash on chain
+  (`scope_hash` for a scope, `bundle_hash` for a bundle), and a DKG share
+  with the dealer's public commitments.
+- **Randomness.** Secret scalars, nonces and ephemeral keys come from the
+  operating system's cryptographic random number generator.
 - The Stellar ledger is the broadcast channel and the clock.
 - The OpenZeppelin verifier is correct: the auditor ciphertexts in a transfer
-  are well formed, so a threshold opening yields the true amount.
+  are well formed, so a threshold opening yields the true amount, and the
+  transfer proof binds `R_e = r_e·H` to an `r_e` the sender knows.
+- The SDK is a correct reference. Openings are compared with the
+  `auditTransfer` of `brozorec/stellar-confidential-token-sdk`, a personal
+  repository marked not audited, and the OpenZeppelin circuits it carries.
 
 ## Threats
 
@@ -43,9 +67,9 @@ What Warrant defends against and what it does not. The cryptography is in
 | Another account copies a warrant's sealed scope into a warrant of its own | The scope envelope is sealed with an `info` that names the instance, the authority and the legal basis hash, so the copy does not open; `review` is clean only for an authority named in the instance file and a legal basis whose text is there and matches its hash on chain | Built, tested | Any account can still propose itself and open warrants that the guardians then see and refuse (section "Known limits") |
 | A guardian suspended while a warrant is pending | Only votes and endorsements of guardians not suspended count, so the two guardians left still decide | Built, tested | |
 | One guardian opens an event alone | One partial is not `k·R_e`; combination needs two valid partials | Built, tested | |
-| An opening for one event is reused on another | Fresh `r_e` per operation; proofs bound to the event, warrant and guardian | Built, tested | |
+| An opening for one event is reused on another | Each event's `R_e = r_e·H` comes from the sender's wallet, which draws a fresh `r_e` per operation (the SDK does); delivery proofs are bound to the event, the warrant and the guardian | Built, tested | A fresh `r_e` is the sender's wallet's responsibility: Warrant does not check that two events carry different `R_e` (neither the contract nor `review` compares them). A wallet that reused `r_e` would make the opening of one of its events open the other |
 | The authority puts a false `R_e` in the scope, or cites a transfer that never entered a ledger | Each guardian's `review` checks every `R_e` against the transfer on chain, or, only for a transfer older than the RPC keeps, in the archive, where the entry must be a transaction that calls the token and is signed by the sender of the transfer; the review says which source it used | Built, run on testnet (the RPC path) | The contract itself cannot read the token. The archive cannot prove that a transaction entered a ledger: a sender could sign a second copy of its own transfer |
-| A guardian delivers an item outside the scope, or labels another event's point as an event in scope | Committed bundle; at publication the contract records `OutOfScope` or `WrongPoint` and suspends the guardian | Built, run on testnet (both kinds) | Recorded at publication, not prevented at delivery |
+| A guardian delivers an item outside the scope, or labels another event's point as an event in scope | Committed bundle; at publication the contract records `OutOfScope` or `WrongPoint` and suspends the guardian | Built, run on testnet (both kinds) | Recorded at publication, not prevented at delivery. This deters misuse of the official delivery channel only: a guardian that sends its partial through a side channel instead is undetectable (section "Collusion") |
 | A guardian delivers a wrong partial with an invalid proof | The authority's `verifyDelivery` fails before combining; after publication anyone sends `challenge_item` and the contract records `BadProof` and suspends the guardian | Built, run on testnet | Not checked at delivery, on purpose (it would reveal the event before the notice date) |
 | Guardians and authority sit on the trail | `LATE` after `notice_at + grace`, recorded by anyone with `flag_late`, naming the unpublished guardians; any one guardian can publish every bundle it can open | Built, run on testnet | Section "LATE" below |
 | A guardian delivers an envelope nobody can open, to block publication | A guardian publishes its own bundle first; a bundle that does not open, or does not match its commitment, is reported and skipped by guardians and by the authority's tools, and the rest of the trail is published | Built, tested | That bundle is never published, so a violation inside it is never recorded; if its guardian is one of the two approvers, the authority cannot open the warrant (availability, not secrecy) |
@@ -55,19 +79,29 @@ What Warrant defends against and what it does not. The cryptography is in
 | The registry admin re-grants `manager` and rotates the key | `npm run verify` fails on a registry key that is not the group key, and `npm run verify -- --watch` reports the change when it happens | v0.8.0 registry limit | Section "Registry admin" below |
 | The registry manager swaps the auditor key (#983) | `Bound` mode: the fixed registry binds the id to the Warrant contract and accepts a key only with a proof of possession, which the quorum produces without forming `k` | Built, run on testnet (`npm run demo:pop`) | The fix is not in an OpenZeppelin release |
 | A nonce reused in the proof of possession leaks a share | The contract refuses any nonce point it has seen before in the epoch; the TypeScript signer marks nonces used and refuses a second response | Built, tested | The signer must keep nonces secret and use a CSPRNG |
-| Static Diffie-Hellman oracle on a guardian's share | Answers only for `R_e` of events in an approved warrant, at most 8 per warrant | Built | Argument, not a formal proof |
+| Static Diffie-Hellman oracle on a guardian's share | Answers only for `R_e` of real transfers in an approved warrant, at most 8 per warrant; every such `R_e` has a logarithm `r_e` its sender knows (the transfer proof binds it), so the sender could compute `k_i·R_e = r_e·K_i` itself | Built | Argument from the soundness of the transfer proof, not a formal proof (`docs/PROTOCOL.md`, section 13) |
 | The RPC forgets a transfer before a guardian reviews it | `npm run archive` keeps the token's events and signed envelopes; `review` and `verify -- --archive` read it | Built, tested (the archive-only path with a fake RPC) | Section "RPC window" below |
 | Metadata of a warrant | Scope and number of events are sealed (padded to 8) until the notice date | Built | Existence, authority and timing of a warrant are public on purpose |
 | Test secrets in the repository | Only in `test-vectors/INSECURE/`, for a test group that protects nothing | By design | |
+| A guardian's computer is compromised, or its files copied | The share is in `share.json` and the account and X25519 secrets in `identity.json`, by default JSON in clear text with mode 600 in a folder with mode 700 on Linux and macOS; on Windows the modes do not apply and the user's profile permissions are all there is. A password that encrypts both files is optional | Built | Whoever reads those files holds that guardian's share; two such compromises open everything. Machines and habits of the guardians are outside this design |
 
 ## Collusion
 
 Two guardians who send each other their shares, or their partials, outside the
 contract can open any transfer under the key, and nothing on chain can see it.
-That is the limit of every t-of-n scheme. What Warrant adds is narrower: an
-opening that did not go through a warrant has no on-chain commitment, no
-approval and no trail, so it is not Warrant evidence, and a court can ask for
-the trail. The mitigation is organizational: guardians in different
+That is the limit of every t-of-n scheme, and such a side channel is
+undetectable. What Warrant adds is narrower: an opening that did not go
+through a warrant has no on-chain commitment, no approval and no trail, so it
+is not Warrant evidence, and a court can ask for the trail.
+
+The on-chain violations (`OutOfScope`, `WrongPoint`, `BadProof`) do not change
+this. They are public, attributable proof of misconduct inside the official
+delivery channel: what a guardian committed in its delivery before the notice
+date. They deter a guardian from using that channel to hand the authority more
+than the warrant names, and they expose a guardian whose software or key is
+wrong. They do not catch a guardian that leaks through a side channel. With at
+most one malicious guardian, such a leak opens nothing on its own; with two,
+nothing on chain can see it. The mitigation is organizational: guardians in different
 organizations, jurisdictions and machines, with no reporting line between
 them (`docs/ADOPTION.md`). The demo and the recorded runs use three accounts on
 one machine; they show the protocol, not that separation.
@@ -78,10 +112,16 @@ The notice date is a promise the contract cannot force: there is no time lock,
 so nothing opens by itself. If the authority and the guardians stay silent,
 anyone can call `flag_late` after `notice_at + grace`; the warrant then shows
 `LATE` on chain, with the guardians whose bundles are unpublished, and stays so.
-`LATE` makes silence visible and attributable; it does not publish anything.
-One honest guardian, or the authority, is enough to publish every bundle it
-can open. A bundle whose envelope does not open for anyone is reported and
-stays unpublished.
+`LATE` makes silence visible; it does not publish anything. One honest
+guardian, or the authority, is enough to publish every bundle it can open. A
+bundle whose envelope does not open for anyone is reported and stays
+unpublished.
+
+The attribution is partial. `flag_late` names the guardians whose delivered
+bundles are unpublished; it does not name the authority, although the
+authority holds the scope and has a slot in every bundle envelope, so it could
+have published the whole trail itself. A `LATE` warrant shows that the named
+guardians and the authority all stayed silent, not which of them is to blame.
 
 ## Why a bundle is not sealed so that other guardians can read the partials
 

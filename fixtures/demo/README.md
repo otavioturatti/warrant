@@ -12,11 +12,16 @@ with `npm run demo -- --record`:
 | `snapshot.json` | all public data of the demo instance, read from the chain at the end of the run: guardians, DKG dealings and proofs, group key and registry key, the authority, the warrant with its deliveries, revealed scope, published items and violations, the transfers in scope, contract events and the fee of every transaction |
 | `evidence.json` | the evidence package the authority keeps for warrant 1: the transfer, its amount and `r_transfer` (a full opening of `C_transfer`), and the deliveries combined |
 
-The offline replay does not trust the recording: it recomputes, on the judge's
-machine, every check of `npm run verify` from `snapshot.json` (proofs of
-knowledge, the group key, each verification key, the scope hash, every delivery
-proof, the violations) and checks `evidence.json` against it. CI does the same
-on every push. A tampered file fails.
+The offline replay does not take the recording's results on trust: it
+recomputes, on the judge's machine, every check of `npm run verify` from
+`snapshot.json` (proofs of knowledge, the group key, each verification key, the
+scope hash, every delivery proof, the violations) and checks `evidence.json`
+against it. CI does the same on every push. An inconsistent file fails: a
+proof, hash or key that does not match the rest. This is internal consistency
+only. A snapshot forged consistently, for example a whole run made with other
+keys, would also pass; to compare the recording with the chain, run
+`npm run verify -- --contract <contract> --token <token>` with the contract and
+token named in `snapshot.json`.
 
 Nothing here is secret. The demo's keys, the guardians' shares and the
 authority's key stay in `.warrant-demo/`, which git ignores. `evidence.json`

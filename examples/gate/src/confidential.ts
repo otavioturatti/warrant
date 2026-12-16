@@ -1,5 +1,6 @@
 /**
- * Thin layer over the OpenZeppelin confidential-token SDK for the gate:
+ * Thin layer over the confidential-token SDK (brozorec/stellar-confidential-token-sdk,
+ * vendored, not audited) for the gate scripts:
  * participants with recoverable keys, provers, state engines, event lookup and
  * decoding the transfer payload (where C_transfer lives) from a transaction.
  */
