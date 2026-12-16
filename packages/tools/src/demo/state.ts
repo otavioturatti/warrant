@@ -39,6 +39,8 @@ export interface DemoTransfer {
 export interface DemoState {
   version: 1;
   rogue: RogueMode;
+  /** npm run demo -- --full: with the extension and challenge_item. */
+  full?: boolean;
   startedAt: string;
   elapsedMs: number;
   runs: number;
@@ -64,6 +66,10 @@ export interface DemoState {
   expiresAt?: number;
   decided?: boolean;
   opened?: { amount: string; senderBalance: string; used: number[]; invalid: number[] };
+  /** --full: the authority's extension request and whether two guardians applied it. */
+  extension?: { previousNoticeAt: number; newNoticeAt: number; applied: boolean };
+  /** --full: the challenge_item sent on a published item. */
+  challenge?: { guardian: number; slot: number; valid: boolean; hash: string; instructions: number };
   lateFlagged?: boolean;
   published?: boolean;
   done?: boolean;

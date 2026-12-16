@@ -70,7 +70,7 @@ async function main(): Promise<void> {
     }
     if (cur.decision === "Approved") break;
     if (cur.decision === "Rejected" || Date.now() > until) throw new Error(`warrant ${a.id} was not approved (${cur.decision})`);
-    await new Promise((r) => setTimeout(r, 5000));
+    await new Promise((r) => setTimeout(r, 2000));
   }
 
   const share = loadShare(home, instance.contract);
