@@ -27,6 +27,7 @@ import { fileURLToPath } from "node:url";
 import { ERROR_NAMES } from "../../packages/chain/src/errors.js";
 import {
   AUTHORITY_POP_DOMAIN,
+  FROST_CONTEXT,
   H,
   IDENTITY,
   N,
@@ -40,6 +41,7 @@ import {
   deliveryProofFromBytes,
   encodeBundle,
   encodeScope,
+  frostBindingFactors,
   fromHex,
   groupKey,
   lagrangeAtZero,
@@ -131,14 +133,27 @@ function functions(src: string, re: RegExp): Map<string, Fn> {
 const SEP_FN = /\bfn\s+(\w+)\s*\(([^)]*)\)\s*(?:->\s*([^;{]+?))?\s*;/g;
 const RUST_PUB_FN = /pub fn\s+(\w+)\s*\(([^)]*)\)\s*(?:->\s*([^{]+?))?\s*\{/g;
 
-/** The `#[contractimpl]` block of lib.rs: the contract's exported functions. */
+/**
+ * The `#[contractimpl]` blocks of the contract crate (lib.rs and the modules
+ * dkg.rs, pop.rs, warrants.rs, trail.rs): the contract's exported functions.
+ * Each block ends at the first closing brace at the start of a line.
+ */
 function contractImpl(): string {
-  const src = read("contracts/warrant/src/lib.rs");
-  const start = src.indexOf("#[contractimpl]\nimpl WarrantContract {");
-  // The block ends where the next, private `impl WarrantContract` begins.
-  const end = src.indexOf("\nimpl WarrantContract {", start + "#[contractimpl]".length + 1);
-  assert.ok(start >= 0 && end > start, "lib.rs: cannot find the #[contractimpl] block");
-  return src.slice(start, end);
+  const files = execFileSync("git", ["ls-files", "contracts/warrant/src/*.rs", ":(exclude)contracts/warrant/src/test"], { cwd: ROOT, encoding: "utf8" })
+    .split("\n")
+    .filter((f) => f && exists(f));
+  const head = "#[contractimpl]\nimpl WarrantContract {";
+  const blocks: string[] = [];
+  for (const f of files) {
+    const src = read(f);
+    for (let at = src.indexOf(head); at >= 0; at = src.indexOf(head, at + 1)) {
+      const end = src.indexOf("\n}\n", at);
+      assert.ok(end > at, `${f}: a #[contractimpl] block does not close`);
+      blocks.push(src.slice(at, end));
+    }
+  }
+  assert.ok(blocks.length >= 5, `found ${blocks.length} #[contractimpl] blocks in contracts/warrant/src`);
+  return blocks.join("\n");
 }
 
 type Event = { name: string; topics: string[]; data: string[] };
@@ -331,7 +346,7 @@ interface SepVectors {
   delivery: { warrant: number; ctx: Hex; items: Array<{ guardian: number; U: Hex; V: Hex; proof: Hex }> };
   scope: { items: Array<{ txHash: Hex; eventIndex: number; rE: Hex }>; salt: Hex; hash: Hex; payload: Hex; legalBasisHash: Hex; info: Hex; envelope: Hex };
   bundle: { warrant: number; guardian: number; hash: Hex; payload: Hex; info: Hex; envelope: Hex };
-  pop: { registry: string; auditorId: number; session: number; signers: number[]; c: Hex; s: Hex };
+  pop: { registry: string; auditorId: number; session: number; signers: number[]; D: Hex[]; E: Hex[]; msg: Hex; rho: Hex[]; R: Hex; c: Hex; s: Hex };
 }
 
 test("sep: sep-v1.json verifies with the implementation", () => {
@@ -341,7 +356,7 @@ test("sep: sep-v1.json verifies with the implementation", () => {
   const utf8 = (s: string) => new TextEncoder().encode(s);
 
   // Every transcript hashes to its challenge, and the implementation computes the same challenge.
-  assert.equal(v.transcripts.length, 5);
+  assert.equal(v.transcripts.length, 4);
   for (const t of v.transcripts) {
     const want = concat(be32(t.domain.length), utf8(t.domain), be32(fromHex(t.ctx).length), fromHex(t.ctx), ...t.points.map(fromHex));
     assert.equal(toHex(want), t.preimage, `${t.domain}: preimage`);
@@ -408,7 +423,13 @@ test("sep: sep-v1.json verifies with the implementation", () => {
   assert.equal(toHex(encodeBundle(bundle)), v.bundle.payload);
   assert.equal(toHex(openEnvelope(x25519Keypair(fromHex(v.authority.x25519SecretTestOnly)), 0, fromHex(v.bundle.envelope), fromHex(v.bundle.info))), v.bundle.payload);
 
-  // The threshold proof of possession over the DKG's K passes the #983 registry's check.
+  // The threshold proof of possession: msg, the binding factors of RFC 9591 section 4.4, R; then the #983 registry's check over the DKG's K.
+  assert.equal(v.pop.msg, toHex(concat(utf8("openzeppelin/confidential-token/v1:auditor-key-possession"), utf8(v.pop.registry), be32(v.pop.auditorId))));
+  const list = v.pop.signers.map((g, x) => ({ identifier: g, hiding: fromHex(v.pop.D[x]!), binding: fromHex(v.pop.E[x]!) }));
+  const rhos = frostBindingFactors(FROST_CONTEXT, fromHex(v.dkg.groupKey), fromHex(v.pop.msg), list, N);
+  assert.deepEqual(v.pop.rho, rhos.map(scalarHex), "rho_a, rho_b");
+  const R = v.pop.signers.reduce((acc, _, x) => acc.add(P(v.pop.D[x]!)).add(mul(rhos[x]!, P(v.pop.E[x]!))), IDENTITY as Point);
+  assert.equal(pointHex(R), v.pop.R, "R = sum (D_i + rho_i*E_i)");
   assert.ok(verifyKeyPossession(v.pop.registry, v.pop.auditorId, P(v.dkg.groupKey), fromHex(v.pop.c), S(v.pop.s)));
 });
 

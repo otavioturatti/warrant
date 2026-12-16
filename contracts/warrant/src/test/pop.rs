@@ -61,7 +61,9 @@ fn round_one_fixes_the_signers_binding_factors_r_and_the_registry_challenge() {
     let rho2 = k.pop_rho(1, 2);
     let rho3 = k.pop_rho(1, 3);
     assert_ne!(rho2, rho3, "each signer has its own binding factor");
-    assert!(rho2.bits() <= 128 && rho3.bits() <= 128);
+    // Full-size scalars below n (RFC 9591, section 4.4), not 128-bit truncations.
+    assert!(rho2 < n() && rho3 < n());
+    assert!(rho2.bits() > 128 || rho3.bits() > 128);
     let r = add(e, &add(e, &set[0].1, &mul(e, &rho2, &set[0].2)), &add(e, &set[1].1, &mul(e, &rho3, &set[1].2)));
     assert_eq!(ps.r.clone().unwrap(), r);
     // c is exactly the #983 registry's challenge over K and R.
@@ -72,7 +74,7 @@ fn round_one_fixes_the_signers_binding_factors_r_and_the_registry_challenge() {
     other[1].1 = add(e, &other[1].1, &h(e));
     let cfg = k.c.config();
     let changed = e.as_contract(&k.c.address, || {
-        pop::binding_factor(e, &crate::proofs::instance_ctx(e), 1, 1, &crate::proofs::strkey(&cfg.registry), 0, &gk.key, 2, &other)
+        pop::binding_factors(e, &gk.key, &other, &pop::signed_message(e, &crate::proofs::strkey(&cfg.registry), 0))[0]
     });
     assert_ne!(BigUint::from_bytes_be(&changed), rho2);
 }
@@ -221,21 +223,20 @@ fn partial_checks_reject_a_response_for_the_wrong_signer_or_challenge() {
     let gk = k.c.group_key();
     let c_red = e.as_contract(&k.c.address, || pop::reduce(e, &ps.c.clone().unwrap().to_array()));
     let rho1 = k.pop_rho(1, 1);
-    let mut rho16 = [0u8; 16];
-    rho16.copy_from_slice(&be32(&rho1)[16..]);
+    let rho32 = be32(&rho1);
     let s1 = be32(&k.pop_partial(1, 1, &nonces[0].1));
     let k1 = gk.verification.get(0).unwrap();
-    let check = |ki: &BytesN<64>, rho: &[u8; 16], c: &[u8; 32], s: &[u8; 32], i: u32, j: u32| {
+    let check = |ki: &BytesN<64>, rho: &[u8; 32], c: &[u8; 32], s: &[u8; 32], i: u32, j: u32| {
         e.as_contract(&k.c.address, || pop::verify_partial(e, ki, &set[0].1, &set[0].2, rho, c, s, i, j))
     };
-    assert!(check(&k1, &rho16, &c_red, &s1, 1, 3));
-    assert!(!check(&k1, &rho16, &c_red, &s1, 1, 2), "Lagrange coefficient of another set");
-    assert!(!check(&gk.verification.get(1).unwrap(), &rho16, &c_red, &s1, 1, 3), "another guardian's K_i");
+    assert!(check(&k1, &rho32, &c_red, &s1, 1, 3));
+    assert!(!check(&k1, &rho32, &c_red, &s1, 1, 2), "Lagrange coefficient of another set");
+    assert!(!check(&gk.verification.get(1).unwrap(), &rho32, &c_red, &s1, 1, 3), "another guardian's K_i");
     let mut c2 = c_red;
     c2[31] ^= 1;
-    assert!(!check(&k1, &rho16, &c2, &s1, 1, 3), "another challenge");
-    let mut r2 = rho16;
-    r2[0] ^= 1;
+    assert!(!check(&k1, &rho32, &c2, &s1, 1, 3), "another challenge");
+    let mut r2 = rho32;
+    r2[31] ^= 1;
     assert!(!check(&k1, &r2, &c_red, &s1, 1, 3), "another binding factor");
-    assert!(!check(&k1, &rho16, &c_red, &s1, 1, 1), "i == j");
+    assert!(!check(&k1, &rho32, &c_red, &s1, 1, 1), "i == j");
 }

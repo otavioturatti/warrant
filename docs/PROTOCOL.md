@@ -75,9 +75,11 @@ matches the security of the group itself, about `2^127` operations for a
 discrete log on a curve of prime order near `2^254` (Pollard's rho).
 
 Domains in use: `WARRANT_DKG_POK_V1`, `WARRANT_AUTHORITY_POP_V1`,
-`WARRANT_DLEQ_V1`, `WARRANT_DELIVERY_V1`, and `WARRANT_POP_BINDING_V1` for the
-binding factors of the threshold proof of possession (section 9). The challenge
-of that proof itself is the registry's, a full 256-bit SHA-256 (section 9).
+`WARRANT_DLEQ_V1` and `WARRANT_DELIVERY_V1`. The threshold proof of possession
+(section 9) does not use this function: its binding factors are those of
+RFC 9591, full size, and its challenge is the registry's, a full 256-bit
+SHA-256. Its older builds `warrant-phase3` and `warrant-phase4` derived 128-bit
+binding factors with `challenge()` under the domain `WARRANT_POP_BINDING_V1`.
 
 ## 3. Distributed key generation (implemented, run on testnet)
 
@@ -278,7 +280,7 @@ limit, and was refused on testnet. Splitting each scalar with the GLV
 endomorphism of Grumpkin (`contracts/warrant/src/glv.rs`) and one Straus
 multi-scalar multiplication brought it down. Measured on testnet:
 `challenge_item` took 255.2M (valid) and 248.0M (`BadProof`) on the phase 2 build;
-`challenge_item` took 253.1M on a valid proof on the phase 3 build and 253.7M on the current build, 63% of the limit, in `npm run demo -- --full` (the current run is recorded in `fixtures/demo`).
+`challenge_item` took 253.1M on a valid proof on the phase 3 build and 253.7M on `warrant-phase4`, 63% of the limit, in `npm run demo -- --full` (the current run is recorded in `fixtures/demo`).
 
 **Why not at delivery.** At `deliver` the items are sealed. Checking the proof
 there would put the event and its `R_e` on chain before the notice date and
@@ -404,28 +406,50 @@ In `Bound` mode the registry's manager calls `bind_auditor(auditor_id,
 warrant, manager)` once, and from then on only the Warrant contract can
 register or rotate that id's key. Nobody has `k`, so two guardians sign in two
 rounds, in the style of FROST (Komlo and Goldberg), with the contract as the
-message board (`contracts/warrant/src/pop.rs`, `packages/core/src/pop.ts`):
+message board (`contracts/warrant/src/pop.rs` and `pop/frost.rs`, `packages/core/src/pop.ts`):
 
-1. **`pop_commit`.** Each of two signers posts `D_i = d_i·H` and `E_i = e_i·H`
-   with fresh secret nonces. With the signer set `{a, b}`, `a < b`, fixed by
-   the second commitment, everyone derives the 128-bit binding factors
+1. **`pop_commit`.** Each of two signers posts `D_i = d_i·H` and `E_i = e_i·H`,
+   the hiding and binding nonce commitments of RFC 9591 (section 5.1), with
+   `d_i` and `e_i` each drawn by `nonce_generate` (section 4.1):
+   `H3(32 fresh random bytes || be256(k_i))`, where
+   `H3(m) = hash_to_field(m, 1)` with `DST = contextString || "nonce"`, like
+   `H1` below. Mixing the share in hedges against a weak random number
+   generator; the guardian writes the nonces to its folder before posting the
+   commitments. With the signer set `{a, b}`, `a < b`, fixed by the second
+   commitment, everyone derives the binding factors of RFC 9591, section 4.4,
+   and the group commitment of section 4.5:
 
    ```
-   rho_i = challenge(WARRANT_POP_BINDING_V1, ctx_i, [K, D_a, E_a, D_b, E_b])
-   ctx_i = instance || be32(epoch) || be32(session) || strkey(registry)
-           || be32(auditor_id) || be32(i) || be32(a) || be32(b)
-   R = (D_a + rho_a·E_a) + (D_b + rho_b·E_b)
+   msg    = "openzeppelin/confidential-token/v1:auditor-key-possession"
+            || strkey(registry) || be32(auditor_id)        what the registry's challenge signs besides K and R
+   list   = be256(a) || D_a || E_a || be256(b) || D_b || E_b             encode_group_commitment_list, section 4.3
+   prefix = K || H4(msg) || H5(list)
+   rho_i  = H1(prefix || be256(i))                                       compute_binding_factors, section 4.4
+   R      = (D_a + rho_a·E_a) + (D_b + rho_b·E_b)                        compute_group_commitment, section 4.5
    ```
 
-   and `c` as above. The contract stores them.
+   with the hash functions of the FROST(secp256k1, SHA-256) ciphersuite
+   (section 6.5) and the context string
+   `contextString = "WARRANT-FROST-grumpkin-SHA256-v1"`:
+   `H1(m) = hash_to_field(m, 1)` of RFC 9380 (section 5.2) with
+   `expand_message_xmd` and SHA-256 (section 5.3.1), `DST = contextString || "rho"`,
+   `p = q` (Grumpkin's group order) and `L = ceil((254 + 128) / 8) = 48`
+   bytes, so each `rho_i` is a full-size scalar below `q`;
+   `H4(m) = SHA-256(contextString || "msg" || m)` and
+   `H5(m) = SHA-256(contextString || "com" || m)`. Points are serialized as
+   the 64 bytes `x || y` and scalars as 32 bytes big-endian, as everywhere in
+   this document. `c` is the registry's challenge above. The contract stores
+   `R` and `c`.
 2. **`pop_respond`.** Each signer posts `s_i = d_i + rho_i·e_i + λ_i·c·k_i mod q`,
-   with `λ_i = j / (j - i)`. The contract checks
-   `s_i·H == D_i + rho_i·E_i + c·λ_i·K_i` (multiplied through by `j - i`, one
-   five-term multi-scalar multiplication with GLV halves). A wrong partial is
-   blamed on its guardian, and a new session starts without it. With both
-   partials, `s = s_a + s_b mod q`; the contract checks `s·H - c·K == R`, then
-   calls `register_key` (or `rotate_key`) with `(c, s)`, and the registry runs
-   its own check.
+   with `λ_i = j / (j - i)` (sign, section 5.2). The contract checks
+   `s_i·H == D_i + rho_i·E_i + c·λ_i·K_i` (verify_signature_share, section 5.4;
+   multiplied through by `j - i` to keep every coefficient a small integer: one
+   six-term multi-scalar multiplication over the GLV halves of `s_i`, `rho_i`
+   and `c`). A wrong partial is blamed on its guardian, and a new session
+   starts without it. With both partials, `s = s_a + s_b mod q` (aggregate,
+   section 5.3); the contract checks `s·H - c·K == R`, then calls
+   `register_key` (or `rotate_key`) with `(c, s)`, and the registry runs its
+   own check.
 
 `s·H = Σ (d_i + rho_i·e_i)·H + c·(Σ λ_i·k_i)·H = R + c·K`, so the registry
 accepts it.
@@ -434,39 +458,90 @@ accepts it.
 without them, the signer who posts its commitment last has seen the other's
 and can shift `R` by a value of its choice, and an attacker who runs many
 sessions at once can combine them into a forgery (Drijvers et al., 2019; the
-ROS attack of Benhamouda et al., 2021). A binding factor hashes the whole
-commitment list, the session and the key. The second signer still chooses its
-own nonces after seeing the first commitment, but any change to its
+ROS attack of Benhamouda et al., 2021). A binding factor hashes the group key,
+the message and the whole commitment list. The second signer still chooses
+its own nonces after seeing the first commitment, but any change to its
 `(D_i, E_i)` changes both `rho_a` and `rho_b`, and with them `R`, in a way it
 cannot predict, so choosing late gives it no control over `R`. In addition,
 the contract runs one session at a time and refuses any nonce point seen
 before in the epoch, and the TypeScript signer refuses to answer twice with
-the same nonces.
+the same nonces. Like RFC 9591, the transcript has no session number: each
+session has fresh commitments, and `K` differs from one instance or epoch to
+the next.
 
-**Differences from FROST as specified in RFC 9591.** (1) The binding factors
-are 128 bits, the truncation of `challenge()`, where RFC 9591 derives a full
-scalar. The truncation saves one 256-bit scalar multiplication in each
-on-chain partial check. We know of no attack that uses the shorter factors
-when sessions run one at a time (the attacks that need many concurrent
-sessions are excluded by the one-session rule), but the published security
-proofs of FROST (Komlo and Goldberg, 2020; Bellare,
-Crites, Komlo, Maller, Tessaro and Zhu, 2022) assume full-size binding
-factors and do not cover this choice. (2) The hash is SHA-256 with our domain
-`WARRANT_POP_BINDING_V1`, and its context carries the instance, epoch,
-session, registry, auditor id, signer index and signer set, instead of the
-ciphersuite hashes of the RFC. (3) The challenge `c` is the registry's own
-Schnorr challenge from our #983 patch, not FROST's. (4) The contract is the
-coordinator: it checks every partial on its own and blames the signer of a
-wrong one, as FROST's identifiable abort does, and it blames a silent signer.
-There is no proof for this variant (section 13).
+**What follows RFC 9591 and what does not.** The signing protocol is FROST as
+RFC 9591 specifies it, with this contract as the Coordinator: commitment
+list (section 4.3), binding factors (section 4.4), group commitment
+(section 4.5), signature shares (section 5.2), aggregation (section 5.3) and
+the check of each share with identifiable abort (section 5.4). The
+ciphersuite follows section 6.6: a prime-order group (Grumpkin, order `q`),
+the hashes of section 6.5 with a context string of its own, and `H1` mapping
+to the scalar field with RFC 9380's `hash_to_field` and 128 bits of extra
+length, so the bias of `rho_i` modulo `q` is below `2^-128`. RFC 9591,
+section 7, rests the security of FROST on the published proofs (Komlo and
+Goldberg, 2020; Bellare, Crites, Komlo, Maller, Tessaro and Zhu, 2022), in
+the random oracle model, under the one-more discrete logarithm assumption.
+One difference remains, outside what those proofs state:
+
+- The challenge `c` is the registry's own Schnorr challenge from our #983
+  patch, not RFC 9591's `H2`, because the registry, not Warrant, checks the
+  final proof. Like `H2`, it is SHA-256 over an injective encoding of the
+  message, the group key and `R` (fixed-length fields), so it plays the same
+  role in the random oracle model. Unlike `H2`, it is not reduced to a uniform
+  scalar: the registry reads the 32 bytes as an integer, and since `2^256` is
+  about `5.3·q`, `c mod q` is not uniform; each value modulo `q` has at most 6
+  preimages, so it keeps at least `256 - log2(6)`, about 253.4, bits of
+  min-entropy.
+
+We have not written a proof that covers this adaptation, and no one outside
+the project has reviewed the construction (section 13). The contract cannot
+see how nonces were drawn, so the nonces of section 4.1 need no new build:
+the TypeScript signer uses `nonce_generate` on the instances of every build,
+`warrant-phase3` and `warrant-phase4` included.
+
+**Checked against the specification.** The same code that derives the binding
+factors on chain and in TypeScript, given the secp256k1 ciphersuite's context
+string, 33-byte encodings and group order, reproduces the binding factor
+inputs and binding factors of RFC 9591's own test vectors (Appendix E.5,
+`packages/core/test/vectors/rfc9591-e5.json`). `expand_message_xmd`, the
+384-bit reduction and the Grumpkin binding factors are also checked on random
+inputs against a transcript written from RFC 9380 and RFC 9591 with the
+`sha2` crate and `num-bigint` (`src/test/rfc9591.rs`), and in
+`contracts/warrant-diff` with the reduction done by arkworks. arkworks' own
+`DefaultFieldHasher` (ark-ff 0.6) is not used as a reference: it pads
+`expand_message_xmd` with `L = 48` zero bytes instead of SHA-256's block size
+of 64, so its output differs from RFC 9380's.
+
+**Cost.** The full-size factors cost about 15M instructions more per partial
+check and about 10M more in the second `pop_commit` than the 128-bit ones
+(the `rho_i·E_i` term becomes a full-size scalar multiplication, and
+`hash_to_field` adds three SHA-256 calls and a 384-bit reduction per factor).
+Over 300 sessions in the contract's wasm, metered as on
+chain, the heaviest call, the last response with the aggregate check and the
+registry's `register_key`, took at most 275.5M instructions (mean 270.7M);
+on testnet the same call declared 282.9M, 71% of the 400M limit
+(`contracts/warrant/evidence/testnet-pop-rfc9591.json`).
 
 A session nobody finishes within an hour can be restarted by anyone (`pop_restart`); when one signer responded and the
 other did not, the silent signer is blamed (`pop_silent`), so a guardian that
 commits and never answers cannot hold every session (run on testnet, see
-below). Shared vectors:
-`packages/core/test/vectors/pop-v1.json`, checked by both test suites.
+below). Shared vectors, checked by both test suites:
+`packages/core/test/vectors/pop-v2.json` (this construction) and
+`pop-v1.json` (the 128-bit binding factors of `warrant-phase3` and
+`warrant-phase4`, whose instances keep them: the guardian reads which build
+an instance runs from its wasm hash, and `deployments/warrant-wasm.json`
+records the binding factors of each build as `popBinding`).
 
-**On testnet** (`npm run demo:pop`, every hash in
+**On testnet, with the build `warrant-rfc9591`** (`npm run demo:pop`, every
+hash in `contracts/warrant/evidence/testnet-pop-rfc9591.json`): the same run as
+below, with the binding factors of RFC 9591; the wrong partial of guardian 2
+was refused and blamed (111.7M instructions), and the last response took
+282.9M. Three guardian processes made the key and the proof
+(`testnet-pop-guardians-rfc9591.json`), and the guardian guides in Portuguese
+ran on it from `init` to the published trail
+(`testnet-guide-cycle-rfc9591.json`).
+
+**On testnet, with the build `warrant-phase4`** (`npm run demo:pop`, every hash in
 `contracts/warrant/evidence/testnet-pop.json`): guardian 2 sent a wrong partial
 on purpose and the contract refused it and blamed guardian 2 (96.9M
 instructions); guardians 1 and 3 finished session 2; the last response, with
@@ -552,17 +627,21 @@ arkworks (`ark-grumpkin` 0.6): doubling and addition in Jacobian coordinates
 (including `P + P` and `P + (-P)`), double-and-add, the Straus MSM, the GLV
 split and the endomorphism. It also checks that DLEQ, Schnorr and threshold
 possession proofs made by a prover written on arkworks, with a SHA-256
-transcript written from this document, pass the contract's verifiers and fail
-when altered. Run: `cargo test --release` in `contracts/warrant-diff`.
+transcript written from this document (and, for the threshold proof, the
+binding factors of RFC 9591 rebuilt from the specification and reduced by
+arkworks), pass the contract's verifiers and fail when altered. Run: `cargo test --release` in `contracts/warrant-diff`.
 
 ## 13. What is not proven
 
 - That nobody ever held the whole key. The protocol never needs it, but no
   public data can show that two guardians did not combine their shares.
-- Formal security of the threshold proof of possession (section 9): it follows
-  the two-round FROST structure, with one session at a time and nonces refused
-  on reuse, but its binding factors are 128 bits and there is no proof for
-  this variant.
+- Formal security of the threshold proof of possession (section 9) as built:
+  its binding factors, rounds and share checks are those of RFC 9591
+  (sections 4.3 to 4.5 and 5.2 to 5.4), whose security rests on the published
+  proofs of FROST, and its nonces are drawn as section 4.1 asks, but its
+  challenge is the registry's (not uniform modulo `q`), and no proof covers
+  that adaptation. Instances of `warrant-phase3` and
+  `warrant-phase4` keep their 128-bit binding factors, which no proof covers.
 - The static Diffie-Hellman oracle a guardian offers. A partial is `k_i·X` for
   a point `X`, and someone who could obtain `k_i·X` for points of its choice
   would hold a static Diffie-Hellman oracle on `k_i`, which in some groups

@@ -65,11 +65,11 @@ npm run test:site         # the page's tests, and its archive compared with the 
 ```
 
 `npm run doctor -- --fix` extends what is about to expire. Times on Linux and
-Windows 11: [docs/EVIDENCE.md](docs/EVIDENCE.md), section 9; macOS was not tried.
+Windows 11: [docs/EVIDENCE.md](docs/EVIDENCE.md), section 10; macOS was not tried.
 
-On Dec 16, 2026, `npm test` runs 387 tests and `npm run test:repo` runs 61
+On Dec 16, 2026, `npm test` runs 395 tests and `npm run test:repo` runs 61
 repository checks, all passing on Linux and on Windows 11; 4 skip where they need another system's keystore or Unix file modes;
-`cargo test --release` runs 70 contract tests and ignores 3 (the cost runs in wasm and the vector writer).
+`cargo test --release` runs 78 contract tests and ignores 4 (the three cost runs in wasm and the vector writer).
 
 **The transparency page.** Open [site/index.html](site/index.html) in a
 browser, no command needed: every instance this repository ran on the testnet
@@ -146,8 +146,8 @@ share that matches is used and blames nobody.
 
 With the registry of our fix for OpenZeppelin #983 (`Bound` mode), the
 guardians also prove possession of the key with a two-round threshold Schnorr
-signature in the style of FROST, run by `npm run guardian` after the key
-ceremony. What is proven and what is not: [docs/PROTOCOL.md](docs/PROTOCOL.md),
+signature, FROST as RFC 9591 specifies it, run by `npm run guardian` after the
+key ceremony. What is proven and what is not: [docs/PROTOCOL.md](docs/PROTOCOL.md),
 [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
 ## The problem, in the sources' own words
@@ -173,12 +173,10 @@ ceremony. What is proven and what is not: [docs/PROTOCOL.md](docs/PROTOCOL.md),
 
 ## What runs on testnet today
 
-The current contract build, recorded as `warrant-phase4` (see
-[Terms used here](#terms-used-here)), ran end to end on Dec 16, 2026 in the
-recorded `npm run demo -- --full`, contract
+The build `warrant-phase4` (see [Terms used here](#terms-used-here)) ran end
+to end on Dec 16, 2026 in the recorded `npm run demo -- --full`, contract
 `CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW`, on the token,
-registry and verifier whose wasm is byte-identical to Remura's mainnet
-contracts:
+registry and verifier whose wasm is byte-identical to Remura's mainnet contracts:
 
 | What | Transaction |
 |---|---|
@@ -200,10 +198,12 @@ The same build ran `npm run demo:pop` on the registry of our #983 fix
 | Guardian 2 sends a wrong partial on purpose: refused and blamed | [8eb36d31...](https://stellar.expert/explorer/testnet/tx/8eb36d3151923154b5d635e1717f4c2a148161331ebc1edaddca31c9a873f82b) |
 | Guardians 1 and 3 finish; the registry accepts the threshold proof of possession (269.8M instructions) | [0d944cd0...](https://stellar.expert/explorer/testnet/tx/0d944cd0bc86db807e57397253af2e716ac6e288508cf540ee591ba521c599f4) |
 | The registry's manager tries `rotate_key` on id 0 with a proof for a key of its own: fails on chain (simulated first, the registry asks for the bound contract's authorization, which the manager cannot give) | [f13099c0...](https://stellar.expert/explorer/testnet/tx/f13099c0a51324b7d28ae2eca0493d876cc12ca1232e2ebf9147be6de4d57b73) |
+| The current build, `warrant-rfc9591` (binding factors of RFC 9591), repeats the run on contract `CANLSU7QNENSVI3XRHEHPQOCLBGB4FWZXYX2WMZ2XOTRQHDZ2QLXZMPQ`: the wrong partial is refused, then the registry accepts the proof (282.9M instructions) | [da7a05fa...](https://stellar.expert/explorer/testnet/tx/da7a05fa157f2126396ed81ae6ae389377906d8e77acb3e25926f862fe9627ae), [3c43f56c...](https://stellar.expert/explorer/testnet/tx/3c43f56cdb5f95983ec3fb962a9950b93fadfc67c9fa113a7fe850928450580b) |
 
 The guardian command itself ran the proof of possession as three processes
 with separate state folders, then again with a guardian killed after its
 commitment and blamed by `pop_restart`: [docs/EVIDENCE.md](docs/EVIDENCE.md), sections 6 and 7.
+On `warrant-rfc9591` it ran both guardian guides from `init` to a published trail (section 8).
 
 In every run the three guardians were three accounts on one machine: that
 shows the protocol, not separate operators. Earlier runs, including
@@ -231,7 +231,7 @@ instances refuse a sunset.
 | Deviations in a delivery become on-chain violations | `WrongPoint` above; `OutOfScope` and `BadProof` in [docs/EVIDENCE.md](docs/EVIDENCE.md); `npm run demo -- --rogue label`; contract tests | Works |
 | A silent trail shows on chain as `LATE`; notice moves only by a new order two guardians approve | Transactions above; `npm run demo -- --full` | Works |
 | Institutional accounts keep a standing compliance key while retail accounts sit behind warrants, in one token | `npm run demo` (Carol under the compliance desk); `testnet-mixed` test | Works |
-| The quorum passes the proof of possession of our #983 fix without assembling the key | `npm run demo:pop`; three `npm run guardian` processes on testnet ([docs/EVIDENCE.md](docs/EVIDENCE.md)); `src/test/pop.rs`, `packages/core/test/pop.test.ts`, `packages/guardian/test/pop.test.ts`, vectors `pop-v1.json` | Works |
+| The quorum passes the proof of possession of our #983 fix without assembling the key | `npm run demo:pop`; three `npm run guardian` processes on testnet ([docs/EVIDENCE.md](docs/EVIDENCE.md)); `src/test/pop.rs`, `src/test/rfc9591.rs`, `packages/core/test/pop.test.ts`, `packages/guardian/test/pop.test.ts`, vectors `pop-v2.json`, `pop-v1.json` and RFC 9591's own (`rfc9591-e5.json`) | Works |
 | A signer that goes silent in the proof of possession is blamed, and the other two finish | `pop_restart` on testnet ([docs/EVIDENCE.md](docs/EVIDENCE.md)); `src/test/review.rs`, `packages/guardian/test/pop.test.ts` | Works |
 | A bad or silent DKG dealer is disqualified; the other two make the key | `src/test/dkg.rs`, `src/test/review.rs`, `complaint.test.ts`, `dkg-timeout.test.ts` | Works in tests; on testnet only the complaint |
 | The contract's Grumpkin arithmetic agrees with a reference library | `cargo test --release` in `contracts/warrant-diff` (against `ark-grumpkin`) | Works |
@@ -271,7 +271,7 @@ the contract then refuses scope reveals, published deliveries, challenges and
   `rotate_key`. In `Bound` mode the registry of our #983 fix binds the auditor
   id to the contract, which writes the key only with a proof of possession.
 - **Pinned build.** Each Warrant build we deployed, in [deployments/warrant-wasm.json](deployments/warrant-wasm.json)
-  with its wasm SHA-256 and commit (`warrant-phase2` to `warrant-phase4`, the
+  with its wasm SHA-256 and commit (`warrant-phase2` to `warrant-rfc9591`, the
   current one); CI rebuilds each from its commit and compares the hash.
 - **Gate runs.** The first testnet runs, on Dec 15, 2026, by the `gate:*`
   scripts in [examples/gate](examples/gate/README.md).

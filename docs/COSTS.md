@@ -3,7 +3,15 @@
 Measured on 2026-12-16 (UTC) on the Stellar testnet, and estimated the same
 day for the mainnet, read-only, for the Warrant build pinned as
 `warrant-phase4` (sha256 `a165917f...`, 89,194 bytes). 1 XLM is 10,000,000
-stroops.
+stroops. The newer build `warrant-rfc9591` (sha256 `088fd005...`, 90,320
+bytes) differs only in the binding factors of the proof of possession: its
+`npm run demo:pop` run
+([testnet-pop-rfc9591.json](../contracts/warrant/evidence/testnet-pop-rfc9591.json))
+charged 0.8787 XLM for the proof of possession and 1.1969 XLM for the DKG
+(0.7640 and 1.0398 XLM in the `warrant-phase4` run that morning; the DKG code
+is the same in both builds, so most of the difference is the rent rate, which
+moved during the day), and the heaviest call, the last response, declared
+282.9M instructions, 71% of the limit.
 
 - **Testnet, measured.** Every testnet figure is the `feeCharged` of a real
   transaction, read back from the chain: the `npm run demo -- --full` run

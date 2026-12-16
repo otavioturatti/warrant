@@ -7,7 +7,7 @@ Author: @otavioturatti
 Status: Draft
 Created: 2026-12-16
 Updated: 2026-12-16
-Version: 0.0.1
+Version: 0.0.2
 Discussion: TBA
 ```
 
@@ -235,7 +235,6 @@ commitment.
 | `WARRANT_DKG_POK_V1` | `dkg_ctx(e) \|\| be32(j)` | `H, A_j0, T` | proof of knowledge of a dealer's `a_j0` |
 | `WARRANT_AUTHORITY_POP_V1` | `authority_ctx` | `H, A, T` | an authority's proof of possession of `a` |
 | `WARRANT_DELIVERY_V1` | `delivery_ctx \|\| be32(i)` | `H, K_i, U, V, R_e, A, T1, T2, T3` | delivery proof |
-| `WARRANT_POP_BINDING_V1` | `binding_ctx_i` | `K, D_a, E_a, D_b, E_b` | binding factor `rho_i` of the proof of possession |
 | `WARRANT_DLEQ_V1` | `event_ctx \|\| be32(i)` | `H, K_i, R_e, D_i, a1, a2` | OPTIONAL DLEQ form of a partial |
 
 #### Contexts
@@ -246,8 +245,6 @@ instance        = network_id || strkey(quorum contract)                88 bytes
 dkg_ctx(e)      = instance || be32(e)                                  e: DKG epoch
 authority_ctx   = instance || strkey(authority)
 delivery_ctx    = instance || be32(warrant id) || tx_hash (32) || be32(event_index) || R_e (64)
-binding_ctx_i   = instance || be32(epoch) || be32(session) || strkey(registry)
-                  || be32(auditor_id) || be32(i) || be32(a) || be32(b)  a < b, the two signers
 event_ctx       = SHA-256("warrant/event/v1|" || passphrase || "|" || strkey(token) || "|" || lowercase(event_id))
 ```
 
@@ -308,17 +305,44 @@ c = SHA-256("openzeppelin/confidential-token/v1:auditor-key-possession"
 the registry checks s < q and c == SHA-256(... || enc(s*H - c*K)), with c read as a 256-bit integer
 ```
 
-Two guardians `a < b` produce it in two rounds, in the style of FROST:
+Two guardians `a < b` produce it in two rounds with FROST as RFC 9591
+specifies it, the quorum contract acting as the Coordinator:
 
 ```
 round 1: signer i draws nonces d_i, e_i and posts D_i = d_i*H, E_i = e_i*H
-         rho_i = challenge(WARRANT_POP_BINDING_V1, binding_ctx_i, K, D_a, E_a, D_b, E_b)
-         R = (D_a + rho_a*E_a) + (D_b + rho_b*E_b)
+         msg    = "openzeppelin/confidential-token/v1:auditor-key-possession"
+                  || strkey(registry) || be32(auditor_id)
+         list   = be256(a) || enc(D_a) || enc(E_a) || be256(b) || enc(D_b) || enc(E_b)   RFC 9591, 4.3
+         rho_i  = H1(enc(K) || H4(msg) || H5(list) || be256(i))                         RFC 9591, 4.4
+         R = (D_a + rho_a*E_a) + (D_b + rho_b*E_b)                                       RFC 9591, 4.5
 round 2: lambda_i = j / (j - i) mod q, where j is the other signer
-         s_i = d_i + rho_i*e_i + lambda_i*c*k_i mod q                       32 bytes
-         partial check: s_i*H == D_i + rho_i*E_i + c*lambda_i*K_i
-         s = s_a + s_b mod q;  aggregate check: s*H - c*K == R
+         s_i = d_i + rho_i*e_i + lambda_i*c*k_i mod q                       32 bytes   RFC 9591, 5.2
+         partial check: s_i*H == D_i + rho_i*E_i + c*lambda_i*K_i                      RFC 9591, 5.4
+         s = s_a + s_b mod q;  aggregate check: s*H - c*K == R                         RFC 9591, 5.3
 ```
+
+`be256(i)` is the identifier as a 32-byte big-endian scalar. The hash
+functions are those of FROST(secp256k1, SHA-256) (RFC 9591, section 6.5) with
+the context string `WARRANT-FROST-grumpkin-SHA256-v1`:
+
+```
+H1(m) = hash_to_field(m, 1) of RFC 9380, section 5.2: expand_message_xmd with SHA-256,
+        DST = contextString || "rho", L = 48 bytes, the 48 bytes read big-endian and reduced mod q
+H4(m) = SHA-256(contextString || "msg" || m)
+H5(m) = SHA-256(contextString || "com" || m)
+```
+
+Each `rho_i` is a full-size scalar below `q`. The challenge `c` is the
+registry's, above, in place of RFC 9591's `H2`. A signer SHOULD draw `d_i`
+and `e_i` with `nonce_generate` of RFC 9591, section 4.1, which hashes 32
+fresh random bytes with its share, `H3(random || be256(k_i))`, where `H3` is
+`H1` above with `DST = contextString || "nonce"`; the reference
+implementation does. The Warrant builds deployed
+before this version of the draft derived 128-bit binding factors instead, as
+`challenge(WARRANT_POP_BINDING_V1, ctx_i, K, D_a, E_a, D_b, E_b)` with
+`ctx_i = instance || be32(epoch) || be32(session) || strkey(registry) ||
+be32(auditor_id) || be32(i) || be32(a) || be32(b)`; a guardian of one of those
+instances MUST sign with that rule, which its contract checks.
 
 #### Commitments
 
@@ -968,9 +992,9 @@ session or a finished proof; the second for a session whose signer set is
 already fixed. `NotSigner` is for a guardian that already committed in the
 session; `InvalidPoint` also covers `d == ee`. The contract MUST refuse a
 nonce point it has accepted before. The second commitment fixes the signer set
-`{a, b}`; the contract computes `rho_a`, `rho_b`, `R` and the registry
-challenge `c`, stores them in `PopState`, and the signers' time counts from
-there. If `R` is the identity, a new session opens.
+`{a, b}`; the contract computes the binding factors `rho_a`, `rho_b`, `R` and
+the registry challenge `c`, stores the signers, `R` and `c` in `PopState`, and
+the signers' time counts from there. If `R` is the identity, a new session opens.
 
 #### `pop_respond`
 
@@ -1401,10 +1425,16 @@ registry that demands a proof of possession needs a threshold signature.
 Binding factors stop the last signer from steering `R`, and the contract runs
 one session at a time and refuses reused nonce points, which excludes the
 concurrent-session attacks (Drijvers et al., 2019; Benhamouda et al., 2021).
-Differences from RFC 9591: binding factors of 128 bits, SHA-256 with this
-SEP's domain and context instead of the RFC's ciphersuite, the registry's own
-challenge, and the contract as coordinator, which blames a wrong or silent
-signer.
+The commitment list, binding factors, group commitment, signature shares,
+aggregation and share checks are those of RFC 9591 (sections 4.3 to 4.5 and
+5.2 to 5.4), with a ciphersuite built as its section 6.6 asks: Grumpkin, and
+the hashes of FROST(secp256k1, SHA-256) under a context string of its own;
+the contract is the Coordinator and blames a wrong or silent signer, as
+identifiable abort allows. The one change to the protocol is the challenge:
+the registry's own, because the registry checks the final proof. It hashes
+an injective encoding of the message, `K` and `R`, as `H2` does, but it is
+read as a 256-bit integer rather than reduced to a uniform scalar: since
+`2^256` is about `5.3*q`, `c mod q` keeps about 253.4 bits of min-entropy.
 
 **Related work.** [CipherProtocol](https://github.com/CiipherProtocol/CipherProtocol)
 already runs a Joint-Feldman DKG with Chaum-Pedersen proofs and threshold
@@ -1469,10 +1499,12 @@ proof binds `R_e = r_e*H` to an `r_e` its sender knows.
   is not `K`. `Bound` mode removes this, but the #983 fix is not in an
   OpenZeppelin release. Transfers made before adoption stay readable by the
   old key.
-- **Threshold proof of possession.** It follows the two-round FROST structure
-  with one session at a time and refused nonce reuse, but its binding factors
-  are 128 bits and there is no security proof for this variant. A nonce used
-  twice reveals the share.
+- **Threshold proof of possession.** Its rounds and binding factors are those
+  of RFC 9591, whose security rests on the published proofs of FROST, in the
+  random oracle model under the one-more discrete logarithm assumption (RFC
+  9591, section 7); no proof covers the registry's challenge in place of `H2`,
+  and instances of builds before this version keep 128-bit binding factors,
+  which no proof covers. A nonce used twice reveals the share.
 - **Sealed boxes.** ChaCha20-Poly1305 is not key-committing; every reader
   compares what it opened with an on-chain commitment.
 - **Availability.** Publication depends on one honest guardian or the
@@ -1508,11 +1540,13 @@ bytes. The files are in the
 
 | File | Content | Checked by |
 |---|---|---|
-| [`test-vectors/INSECURE/sep-v1.json`](https://github.com/otavioturatti/warrant/blob/main/test-vectors/INSECURE/sep-v1.json) | Seed `warrant/sep-v1`: the five challenge transcripts with their preimages, a full DKG (coefficients, commitments, proofs of knowledge, sealed shares with their ephemeral keys and nonces, `K`, `K_i`, shares), Lagrange coefficients, partials and `S` from every pair, the authority key and proof, deliveries, a scope (hash, payload, envelope), a bundle (hash, payload, envelope), and a threshold proof of possession | `test/sep/sep-draft.test.ts` |
+| [`test-vectors/INSECURE/sep-v1.json`](https://github.com/otavioturatti/warrant/blob/main/test-vectors/INSECURE/sep-v1.json) | Seed `warrant/sep-v1`: the four challenge transcripts with their preimages, a full DKG (coefficients, commitments, proofs of knowledge, sealed shares with their ephemeral keys and nonces, `K`, `K_i`, shares), Lagrange coefficients, partials and `S` from every pair, the authority key and proof, deliveries, a scope (hash, payload, envelope), a bundle (hash, payload, envelope), and a threshold proof of possession (the message, the RFC 9591 binding factors, `R`, `c`, the partials and `s`) | `test/sep/sep-draft.test.ts` |
 | [`packages/core/test/vectors/contract-v1.json`](https://github.com/otavioturatti/warrant/blob/main/packages/core/test/vectors/contract-v1.json) | the contract's byte encodings (contexts, proof of knowledge, authority proof, `scope_hash`, `bundle_hash`), written by the contract's Rust test kit | Rust and TypeScript tests |
 | [`packages/core/test/vectors/dleq-v1.json`](https://github.com/otavioturatti/warrant/blob/main/packages/core/test/vectors/dleq-v1.json) | scalar multiplications, and DLEQ proofs (one valid, six invalid) | Rust and TypeScript tests |
 | [`packages/core/test/vectors/delivery-v1.json`](https://github.com/otavioturatti/warrant/blob/main/packages/core/test/vectors/delivery-v1.json) | the delivery proof alone, over an arbitrary 32-byte context: one valid case and five invalid ones | Rust and TypeScript tests |
-| [`packages/core/test/vectors/pop-v1.json`](https://github.com/otavioturatti/warrant/blob/main/packages/core/test/vectors/pop-v1.json) | binding factors, `R`, the #983 challenge, partial responses (valid and invalid) and the aggregate | Rust and TypeScript tests |
+| [`packages/core/test/vectors/pop-v2.json`](https://github.com/otavioturatti/warrant/blob/main/packages/core/test/vectors/pop-v2.json) | the RFC 9591 binding factors, `R`, the #983 challenge, partial responses (valid and invalid) and the aggregate | Rust and TypeScript tests |
+| [`packages/core/test/vectors/rfc9591-e5.json`](https://github.com/otavioturatti/warrant/blob/main/packages/core/test/vectors/rfc9591-e5.json) | RFC 9591's own vectors for `compute_binding_factors` (Appendix E.5, FROST(secp256k1, SHA-256)), which the same code reproduces given that ciphersuite's context string, encodings and order | Rust and TypeScript tests |
+| [`packages/core/test/vectors/pop-v1.json`](https://github.com/otavioturatti/warrant/blob/main/packages/core/test/vectors/pop-v1.json) | the same for the 128-bit binding factors of the builds before this version | Rust and TypeScript tests |
 | [`test-vectors/INSECURE/testnet-quorum-key-id0.json`](https://github.com/otavioturatti/warrant/blob/main/test-vectors/INSECURE/testnet-quorum-key-id0.json) | a real testnet transfer encrypted by the OpenZeppelin SDK to a DKG key; every pair of shares opens it exactly as the SDK's `auditTransfer` does with the whole key | TypeScript differential tests; Rust contract tests |
 | [`test-vectors/INSECURE/testnet-single-key.json`](https://github.com/otavioturatti/warrant/blob/main/test-vectors/INSECURE/testnet-single-key.json) | a single auditor key split 2-of-3; every pair opens a real transfer as `auditTransfer` does | TypeScript differential tests |
 | [`test-vectors/INSECURE/testnet-mixed.json`](https://github.com/otavioturatti/warrant/blob/main/test-vectors/INSECURE/testnet-mixed.json) | mixed mode: a compliance key opens only its side of a transfer | TypeScript differential tests |
@@ -1544,6 +1578,11 @@ scope_hash (2 items)
   04e5a891042edd24b0cd673a0cba1a24b539ec8b13fab70ba3770d002e51a272
 bundle_hash (warrant 1, guardian 1)
   86a7a3867af529265254859abc474ddc93b54968675575e229465a6f8f196b77
+rho_1, rho_3 of the proof of possession (signers {1, 3})
+  2f47ad2b7a0787ccc4b0ca3f4de51143d7c9957b1357563dfccd91cee213b001
+  0aad9e536f8b67af42f9eb3b3a883e4f93b4a8ae38dd15534da76e2790334113
+R of the proof of possession
+  24fe1ff5dd6a1eb4eba92793f08640063a4b28ee0e141e961894075e77e0594115d0b2d4c11aac8b21ab2b8b8a8d41bf38c3d1be67cf168a153c1ed7ecf1c762
 ```
 
 ## Implementations
@@ -1551,24 +1590,27 @@ bundle_hash (warrant 1, guardian 1)
 - **Warrant** (reference implementation, MIT):
   [github.com/otavioturatti/warrant](https://github.com/otavioturatti/warrant).
   The quorum contract is `contracts/warrant` (soroban-sdk 30.0.0), deployed
-  from the pinned build `warrant-phase4`: commit
-  `ed0f3bf43973ee8f8f0c4b3182c54bbb88d7887f`, wasm SHA-256
-  `a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e`
+  from the pinned build `warrant-rfc9591`: commit
+  `9bf33ffe1c6a897959fa6ee918e4abb05924e71d`, wasm SHA-256
+  `088fd0054f916a82dfc1528abd29fbfae8daa8d65dc0b5fea411791745c4e208`
   (`deployments/warrant-wasm.json`; CI rebuilds it from the commit and
   compares the hash). The guardian, authority and verifier clients are
   TypeScript (`packages/core`, `packages/guardian`, `packages/cli`,
   `packages/tools`).
-- Testnet instances of that build:
-  `CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW` (`V080` mode, on
-  a token, registry and verifier byte-identical to Remura's mainnet wasm; a
-  full warrant with an extension, `LATE`, a `WrongPoint` violation, and
-  `challenge_item` checking a delivery proof on chain in
-  [f5a4f0a5...](https://stellar.expert/explorer/testnet/tx/f5a4f0a5f6ec7d05491c2126dc641017f0c7f34a30f6830c802a82fdad7f6ccc))
-  and `CAX2FGFYRCEFF7M3OW6QZA3UMWXVTHPDMHXKURM6SQXKXMZ2EOFXIBMT` (`Bound`
-  mode, on the #983 registry; after a wrong partial blamed one guardian in
-  session 1, the response that completes the proof of possession in session 2
-  and writes `K` to the registry is
-  [0d944cd0...](https://stellar.expert/explorer/testnet/tx/0d944cd0bc86db807e57397253af2e716ac6e288508cf540ee591ba521c599f4)).
+- Testnet instances of that build, each in `Bound` mode on a registry of the
+  #983 fix:
+  `CANLSU7QNENSVI3XRHEHPQOCLBGB4FWZXYX2WMZ2XOTRQHDZ2QLXZMPQ` (after a wrong
+  partial blamed one guardian in session 1, the response that completes the
+  proof of possession in session 2 and writes `K` to the registry is
+  [3c43f56c...](https://stellar.expert/explorer/testnet/tx/3c43f56cdb5f95983ec3fb962a9950b93fadfc67c9fa113a7fe850928450580b))
+  and `CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF` (three
+  guardian processes from the key ceremony to a published trail: a warrant
+  approved, delivered and published, another rejected by two guardians). The
+  earlier build of the same repository ran the `V080` mode, on a token,
+  registry and verifier byte-identical to Remura's mainnet wasm, with a full
+  warrant, an extension, `LATE`, a `WrongPoint` violation, and
+  `challenge_item` checking a delivery proof on chain; its runs are in the
+  repository's `docs/EVIDENCE.md`.
 - Status: testnet only. In every recorded run the three guardians were three
   accounts on one machine, so the runs show the protocol, not independent
   operators. No external audit.
@@ -1576,3 +1618,10 @@ bundle_hash (warrant 1, guardian 1)
 ## Changelog
 
 - `v0.0.1`: Initial draft, with Warrant as the reference implementation.
+- `v0.0.2`: The threshold proof of possession takes the binding factors of
+  RFC 9591, section 4.4, full size (hash functions of FROST(secp256k1,
+  SHA-256), context string `WARRANT-FROST-grumpkin-SHA256-v1`), instead of
+  128-bit challenges under `WARRANT_POP_BINDING_V1`; `sep-v1.json` follows
+  (four transcripts, 32-byte `rho`), and the reference implementation is the
+  build that does it. Nonces SHOULD come from `nonce_generate` of RFC 9591,
+  section 4.1, as the reference signer's do.

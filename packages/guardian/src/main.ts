@@ -12,7 +12,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { RpcTransferLookup, WarrantClient, errorMessage, explorerAccount, explorerContract, fundWithFriendbot, instancePath, loadInstance, warrantPins, type DeployedInstance } from "@warrant/chain";
+import { RpcTransferLookup, WarrantClient, errorMessage, explorerAccount, explorerContract, fundWithFriendbot, instancePath, loadInstance, popBindings, warrantPins, type DeployedInstance } from "@warrant/chain";
 
 import { parseArgs, type Command } from "./args.js";
 import { formatDuration } from "./duration.js";
@@ -150,7 +150,8 @@ async function connect(lang: Lang): Promise<Session | null> {
     const archive = archiveFor(instance.token, process.env, REPO_ROOT);
     const rpcTransfers = new RpcTransferLookup(instance.token);
     const transfers = archive ? new FallbackTransferLookup(rpcTransfers, archive, rpcOldestLedger) : rpcTransfers;
-    const ctx = await guardianContext({ home, identity, instance, chain, transfers, pinnedWasm: warrantPins(REPO_ROOT).map((p) => p.sha256) });
+    const pins = warrantPins(REPO_ROOT);
+    const ctx = await guardianContext({ home, identity, instance, chain, transfers, pinnedWasm: pins.map((p) => p.sha256), popBindings: popBindings(pins) });
     return { home, identity, instance, ctx, archive };
   } catch (err) {
     if (err instanceof NotAGuardianError) {

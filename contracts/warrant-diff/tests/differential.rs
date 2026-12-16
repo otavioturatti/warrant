@@ -2,8 +2,12 @@
 //! doubling and mixed addition, double-and-add, Straus MSM, the GLV split and
 //! the endomorphism) against arkworks' independent implementation
 //! (ark-grumpkin), and the Fiat-Shamir transcripts (DLEQ, Schnorr, the #983
-//! possession challenge) against a SHA-256 transcript written here from the
-//! specification, on random inputs (proptest).
+//! possession challenge, the RFC 9591 binding factors) against SHA-256
+//! transcripts written here from the specifications, on random inputs
+//! (proptest). The binding factors are reduced mod n by arkworks
+//! (from_be_bytes_mod_order); expand_message_xmd is written here from RFC 9380
+//! section 5.3.1, not taken from arkworks: ark-ff 0.6's DefaultFieldHasher pads
+//! with L = 48 zero bytes where RFC 9380 asks for SHA-256's block size, 64.
 
 use ark_ec::{AffineRepr, CurveGroup, PrimeGroup};
 use ark_ff::{AdditiveGroup, BigInteger, Field, PrimeField};
@@ -96,6 +100,79 @@ fn spec_challenge(domain: &[u8], ctx: &[u8], points: &[[u8; 64]]) -> [u8; 16] {
         h.update(p);
     }
     first16(&h.finalize())
+}
+
+/// expand_message_xmd(msg, dst, 48) with SHA-256, from RFC 9380 section 5.3.1.
+fn spec_expand_48(msg: &[u8], dst: &[u8]) -> [u8; 48] {
+    let mut dst_prime = dst.to_vec();
+    dst_prime.push(dst.len() as u8);
+    let b0: [u8; 32] = Sha256::new()
+        .chain_update([0u8; 64])
+        .chain_update(msg)
+        .chain_update([0u8, 48, 0])
+        .chain_update(&dst_prime)
+        .finalize()
+        .into();
+    let b1: [u8; 32] = Sha256::new()
+        .chain_update(b0)
+        .chain_update([1u8])
+        .chain_update(&dst_prime)
+        .finalize()
+        .into();
+    let x: Vec<u8> = b0.iter().zip(b1.iter()).map(|(p, q)| p ^ q).collect();
+    let b2: [u8; 32] = Sha256::new()
+        .chain_update(&x)
+        .chain_update([2u8])
+        .chain_update(&dst_prime)
+        .finalize()
+        .into();
+    let mut out = [0u8; 48];
+    out[..32].copy_from_slice(&b1);
+    out[32..].copy_from_slice(&b2[..16]);
+    out
+}
+
+/// RFC 9591 section 4.4 for this protocol (PROTOCOL.md section 9): rho_i in arkworks' Fr.
+fn spec_binding_factors(
+    key: &[u8; 64],
+    registry: &[u8; 56],
+    id: u32,
+    set: &[(u32, [u8; 64], [u8; 64]); 2],
+) -> [AFr; 2] {
+    let ctx = b"WARRANT-FROST-grumpkin-SHA256-v1";
+    let be256 = |i: u32| {
+        let mut out = [0u8; 32];
+        out[28..].copy_from_slice(&i.to_be_bytes());
+        out
+    };
+    let msg = [pop::KEY_POSSESSION_TAG, registry, &id.to_be_bytes()].concat();
+    let list: Vec<u8> = set
+        .iter()
+        .flat_map(|(i, d, e)| [be256(*i).to_vec(), d.to_vec(), e.to_vec()].concat())
+        .collect();
+    let h4: [u8; 32] = Sha256::new()
+        .chain_update(ctx)
+        .chain_update(b"msg")
+        .chain_update(&msg)
+        .finalize()
+        .into();
+    let h5: [u8; 32] = Sha256::new()
+        .chain_update(ctx)
+        .chain_update(b"com")
+        .chain_update(&list)
+        .finalize()
+        .into();
+    let dst = [&ctx[..], b"rho"].concat();
+    [0usize, 1].map(|x| {
+        fr48(&spec_expand_48(
+            &[&key[..], &h4, &h5, &be256(set[x].0)].concat(),
+            &dst,
+        ))
+    })
+}
+
+fn fr48(b: &[u8; 48]) -> AFr {
+    AFr::from_be_bytes_mod_order(b)
 }
 
 proptest! {
@@ -217,8 +294,9 @@ proptest! {
         prop_assert!(!proofs::verify_schnorr(&e, POK_DOMAIN, &bn(&e, enc(&(big_x + h))), &Bytes::from_slice(&e, &ctx), &BytesN::from_array(&e, &proof)));
     }
 
-    /// The #983 possession challenge and a whole threshold proof computed on arkworks:
-    /// the contract's challenge, partial check and aggregate check agree.
+    /// The #983 possession challenge and a whole threshold proof computed on arkworks,
+    /// with the RFC 9591 binding factors rebuilt from the specification: the
+    /// contract's binding factors, R, challenge, partial check and aggregate check agree.
     #[test]
     fn threshold_possession_proof_from_arkworks_passes_the_contract_checks(k0 in arb_scalar(), k1 in arb_scalar(), nonces in proptest::collection::vec(arb_scalar(), 4), id in any::<u32>()) {
         let e = env();
@@ -229,11 +307,14 @@ proptest! {
         let (a, b) = (1u32, 3u32);
         let (da, ea, db, eb) = (fr(&nonces[0]), fr(&nonces[1]), fr(&nonces[2]), fr(&nonces[3]));
         let set = [(a, bn(&e, enc(&(h * da))), bn(&e, enc(&(h * ea)))), (b, bn(&e, enc(&(h * db))), bn(&e, enc(&(h * eb))))];
-        let inst = Bytes::from_slice(&e, &[7u8; 88]);
         let kb = bn(&e, enc(&key));
-        let rho = |i: u32| pop::binding_factor(&e, &inst, 1, 1, &registry, id, &kb, i, &set);
-        let (ra, rb) = (rho(a), rho(b));
-        let as_fr = |r: [u8; 16]| { let mut x = [0u8; 32]; x[16..].copy_from_slice(&r); fr(&x) };
+        // The binding factors of RFC 9591 section 4.4: the contract's against the specification's.
+        let [ra, rb] = pop::binding_factors(&e, &kb, &set, &pop::signed_message(&e, &registry, id));
+        let plain = [(set[0].0, set[0].1.to_array(), set[0].2.to_array()), (set[1].0, set[1].1.to_array(), set[1].2.to_array())];
+        let want = spec_binding_factors(&enc(&key), &registry, id, &plain);
+        prop_assert_eq!(ra, be32(&want[0]));
+        prop_assert_eq!(rb, be32(&want[1]));
+        let as_fr = |r: [u8; 32]| fr(&r);
         let big_r = h * da + h * ea * as_fr(ra) + h * db + h * eb * as_fr(rb);
         prop_assert_eq!(pop::group_commitment(&e, &set, &[ra, rb]).to_array(), enc(&big_r));
         // The registry's challenge, from its specification.
