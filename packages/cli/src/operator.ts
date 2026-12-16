@@ -6,6 +6,7 @@
  *                                      variable (for the registry admin key) and is never printed
  *   deploy --cards <file> [--cards <file> ...] --registry C... --auditor-id N --token C...
  *          [--wasm <path> | --local-build] [--out <instance file>] [--min-notice 60] [--grace 60]
+ *          [--profile transparency|br_judicial]
  *                                      deploys a Warrant instance from 3 guardian cards, grants it the
  *                                      registry's manager role (when the operator is the registry admin)
  *                                      and writes the instance file (default reference/testnet.json)
@@ -13,6 +14,8 @@
  *                                      pin of deployments/warrant-wasm.json); a local build of
  *                                      contracts/warrant that is not that build is refused unless
  *                                      --local-build is given
+ *                                      --profile br_judicial deploys with no public trail (profile.ts);
+ *                                      the default is transparency
  *   finalize-key                       writes the confirmed group key to the registry when the
  *                                      contract got the manager role only after the DKG
  *   flag-late <id>                     records on chain that a warrant is LATE
@@ -49,7 +52,7 @@ import {
 
 import { idArg, one, parseCommandLine, required } from "./args.js";
 import { challengeInvalid, checkPublishedProofs } from "./challenge.js";
-import { deployProfile } from "./profile.js";
+import { profileFromArgs } from "./profile.js";
 import { readSecretJson, warrantHome, writeSecretJson } from "./store.js";
 import { defaultWarrantWasm } from "./wasm.js";
 
@@ -60,6 +63,7 @@ const HELP = `Warrant operator (testnet only)
   npm run operator -- init [--import-secret-env NAME]
   npm run operator -- deploy --cards <file> [--cards <file> ...] --registry C... --auditor-id N --token C...
                      [--wasm <path> | --local-build] [--out <instance file>] [--min-notice 60] [--grace 60]
+                     [--profile transparency|br_judicial]   br_judicial: no public trail (sealed orders)
   npm run operator -- finalize-key          after the registry admin grants the manager role late
   npm run operator -- flag-late <id>
   npm run operator -- challenge <id>       check the published proofs; challenge the invalid ones on chain
@@ -119,8 +123,8 @@ async function main(): Promise<void> {
         const up = await uploadWasm(kp, wasm);
         say(`  uploaded: ${explorerTx(up.hash)}`);
       }
-      // Sunsets forbidden: this version makes no drand time-locked copy (profile.ts).
-      const profile = deployProfile({ minNotice: one(p, "min-notice"), grace: one(p, "grace") });
+      const profile = profileFromArgs(p);
+      say(profile.publicTrail ? `profile ${profile.name}: public trail` : `profile ${profile.name}: no public trail (no scope reveal, published deliveries, challenges or LATE flags on chain)`);
       const d = await deployWarrant(kp, { wasmHash: wasmSha, registry, auditorId, cards, profile, drand: QUICKNET, salt: randomBytes(32) });
       say(`deployed ${d.contractId}\n  ${explorerTx(d.tx.hash)}\n  ${explorerContract(d.contractId)}`);
       let grantTx: string | undefined;
