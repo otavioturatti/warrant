@@ -43,7 +43,7 @@ import { DOMAIN, commit, frMod, poseidonWithDomain, spongeSqueeze2, spongeSqueez
 
 import { ContractError } from "../src/errors.js";
 import { TESTNET } from "../src/network.js";
-import { DKG_ANSWER_WINDOW } from "../src/types.js";
+import { DKG_ANSWER_WINDOW, DKG_STEP_WINDOW } from "../src/types.js";
 import type {
   Authority,
   Complaint,
@@ -83,7 +83,23 @@ const eq = (a: Uint8Array, b: Uint8Array) => hex(a) === hex(b);
 export const FAST_PROFILE: Profile = { name: "transparency", minNotice: 60, maxNotice: 90 * 86400, maxExtension: 30 * 86400, grace: 60, sunset: "Optional", publicTrail: true };
 
 
-type DkgRec = { phase: DkgStatus["phase"]; dealings: Map<number, Dealing>; shared: Set<number>; confirmed: Set<number>; complaints: Complaint[]; disqualified: number[] };
+type DkgRec = { phase: DkgStatus["phase"]; dealings: Map<number, Dealing>; shared: Set<number>; confirmed: Set<number>; complaints: Complaint[]; disqualified: number[]; updatedAt: number };
+
+/** X25519 u-coordinates of small order, top bit cleared (as the contract refuses them). */
+const LOW_ORDER_X25519 = new Set([
+  "00".repeat(32),
+  "01" + "00".repeat(31),
+  "e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800",
+  "5f9c95bca3508c24b1d0b1559c83ef5b04445cc4581c8e86d8224eddd09f1157",
+  "ec" + "ff".repeat(30) + "7f",
+  "ed" + "ff".repeat(30) + "7f",
+  "ee" + "ff".repeat(30) + "7f",
+]);
+export function lowOrderX25519(key: Uint8Array): boolean {
+  const b = new Uint8Array(key);
+  b[31] = b[31]! & 0x7f;
+  return LOW_ORDER_X25519.has(hex(b));
+}
 
 interface WarrantRec extends Warrant {
   envelope: Uint8Array;
@@ -118,6 +134,7 @@ export class MemoryWarrant implements WarrantApi {
     auditorId = 0,
   ) {
     if (cards.length !== 3) throw new Error("3 cards");
+    if (cards.some((c) => lowOrderX25519(c.x25519))) fail(13, "__constructor");
     this.contractId = StrKey.encodeContract(randomBytes(32));
     this.auditorId = auditorId;
     this.g = cards.map((c, i) => ({ index: i + 1, address: c.address, x25519: c.x25519, suspended: false, suspendedIn: null }));
@@ -127,7 +144,7 @@ export class MemoryWarrant implements WarrantApi {
 
   private newEpoch(e: number): void {
     this.curEpoch = e;
-    this.dkg.set(e, { phase: "Collecting", dealings: new Map(), shared: new Set(), confirmed: new Set(), complaints: [], disqualified: [] });
+    this.dkg.set(e, { phase: "Collecting", dealings: new Map(), shared: new Set(), confirmed: new Set(), complaints: [], disqualified: [], updatedAt: this.clock });
   }
 
   private tx(method: string, by: string): TxResult {
@@ -143,6 +160,11 @@ export class MemoryWarrant implements WarrantApi {
 
   private notSuspended(i: number, method: string): void {
     if (this.g[i - 1]!.suspended) fail(22, method);
+  }
+
+  /** Votes of guardians not suspended: a vote cast before a suspension no longer counts. */
+  private counted(votes: number[]): number {
+    return votes.filter((i) => !this.g[i - 1]!.suspended).length;
   }
 
   private rec(id: number, method: string): WarrantRec {
@@ -173,6 +195,7 @@ export class MemoryWarrant implements WarrantApi {
       confirmed: [...d.confirmed].sort(),
       complaints: structuredClone(d.complaints),
       disqualified: [...d.disqualified],
+      updatedAt: d.updatedAt,
     };
   }
   async dealing(epoch: number, dealer: number): Promise<Dealing | null> {
@@ -183,6 +206,11 @@ export class MemoryWarrant implements WarrantApi {
   }
   async keySetTx(): Promise<string | null> {
     return this.keyTx;
+  }
+  /** The wasm hash the in-memory instance reports (tests set it; null by default). */
+  wasm: string | null = null;
+  async wasmHash(): Promise<string | null> {
+    return this.wasm;
   }
   async authority(address: string): Promise<Authority | null> {
     const a = this.authorities.get(address);
@@ -250,13 +278,15 @@ export class MemoryWarrant implements WarrantApi {
 
   // ------------------------------------------------------------ DKG
 
+  /** Optional hook run between the read of the DKG state and the write of a confirmation (tests of races). */
+  beforeConfirm: (() => void) | null = null;
+
   async postDkg(signer: Keypair, epoch: number, a0: Uint8Array, a1: Uint8Array, pok: Uint8Array): Promise<TxResult> {
     const m = "post_dkg";
     const i = this.guardianIndex(signer.publicKey(), m);
-    if (epoch !== this.curEpoch) fail(14, m);
-    const d = this.dkg.get(epoch)!;
-    if (d.phase !== "Collecting") fail(15, m);
+    const d = this.collecting(epoch, m);
     if (d.dealings.has(i)) fail(2, m);
+    if (d.disqualified.includes(i)) fail(57, m);
     let A0: Point;
     try {
       A0 = pointFromBytes(a0);
@@ -267,46 +297,54 @@ export class MemoryWarrant implements WarrantApi {
     }
     if (!verifyPok(proofFromBytes(pok), A0, concat(dkgCtx(this.instance, epoch), be32(i)))) fail(11, m);
     d.dealings.set(i, { a0, a1, pok, shares: [] });
+    d.updatedAt = this.clock;
     return this.tx(m, signer.publicKey());
   }
 
   async postDkgShares(signer: Keypair, epoch: number, shares: EncryptedShare[]): Promise<TxResult> {
     const m = "post_dkg_shares";
     const i = this.guardianIndex(signer.publicKey(), m);
-    if (epoch !== this.curEpoch) fail(14, m);
-    const d = this.dkg.get(epoch)!;
-    if (d.phase !== "Collecting") fail(15, m);
+    const d = this.collecting(epoch, m);
+    if (d.disqualified.includes(i)) fail(57, m);
     const mine = d.dealings.get(i) ?? fail(16, m);
     if (d.shared.has(i)) fail(2, m);
     const tos = shares.map((s) => s.to);
     if (shares.length < 2 || new Set(tos).size !== tos.length || tos.some((t) => t < 1 || t > 3)) fail(18, m);
     mine.shares = shares.map((s) => ({ to: s.to, ciphertext: new Uint8Array(s.ciphertext) }));
     d.shared.add(i);
+    d.updatedAt = this.clock;
     return this.tx(m, signer.publicKey());
+  }
+
+  /** Guardians not disqualified and not in `done`. */
+  private missing(d: DkgRec, done: { has(j: number): boolean }): number[] {
+    return [1, 2, 3].filter((j) => !d.disqualified.includes(j) && !done.has(j));
+  }
+
+  private completeDkg(d: DkgRec, epoch: number, txHash: string): void {
+    d.phase = "Confirmed";
+    const ds = [1, 2, 3].filter((j) => !d.disqualified.includes(j)).map((j) => d.dealings.get(j)!);
+    const K = ds.reduce((acc, x) => acc.add(pointFromBytes(x.a0)), IDENTITY);
+    const S1 = ds.reduce((acc, x) => acc.add(pointFromBytes(x.a1)), IDENTITY);
+    const verification = [1, 2, 3].map((k) => pointToBytes(K.add(mul(BigInt(k), S1))));
+    const rotated = this.registry.has(this.auditorId);
+    this.registry.set(this.auditorId, pointToBytes(K));
+    this.gk = { epoch, key: pointToBytes(K), verification, inRegistry: true, rotated };
+    this.keyTx = txHash;
   }
 
   async confirmDkg(signer: Keypair, epoch: number): Promise<TxResult> {
     const m = "confirm_dkg";
     const i = this.guardianIndex(signer.publicKey(), m);
-    if (epoch !== this.curEpoch) fail(14, m);
-    const d = this.dkg.get(epoch)!;
-    if (d.phase !== "Collecting") fail(15, m);
-    if (d.dealings.size < 3 || d.shared.size < 3) fail(3, m);
+    this.beforeConfirm?.();
+    const d = this.collecting(epoch, m);
+    if (this.missing(d, d.dealings).length > 0 || this.missing(d, d.shared).length > 0) fail(3, m);
     if (d.confirmed.has(i)) fail(17, m);
     if (d.complaints.some((c) => c.outcome === "Open")) fail(48, m);
     d.confirmed.add(i);
+    d.updatedAt = this.clock;
     const t = this.tx(m, signer.publicKey());
-    if ([1, 2, 3].every((j) => d.disqualified.includes(j) || d.confirmed.has(j))) {
-      d.phase = "Confirmed";
-      const ds = [1, 2, 3].filter((j) => !d.disqualified.includes(j)).map((j) => d.dealings.get(j)!);
-      const K = ds.reduce((acc, x) => acc.add(pointFromBytes(x.a0)), IDENTITY);
-      const S1 = ds.reduce((acc, x) => acc.add(pointFromBytes(x.a1)), IDENTITY);
-      const verification = [1, 2, 3].map((k) => pointToBytes(K.add(mul(BigInt(k), S1))));
-      const rotated = this.registry.has(this.auditorId);
-      this.registry.set(this.auditorId, pointToBytes(K));
-      this.gk = { epoch, key: pointToBytes(K), verification, inRegistry: true, rotated };
-      this.keyTx = t.hash;
-    }
+    if (this.missing(d, d.confirmed).length === 0) this.completeDkg(d, epoch, t.hash);
     return t;
   }
 
@@ -326,20 +364,25 @@ export class MemoryWarrant implements WarrantApi {
     if (d.confirmed.has(i)) fail(17, m);
     if (d.complaints.some((c) => c.by === i && c.against === against)) fail(45, m);
     d.complaints.push({ by: i, against, filedAt: this.clock, outcome: "Open", share: null });
+    d.updatedAt = this.clock;
     return this.tx(m, signer.publicKey());
+  }
+
+  private disqualify(d: DkgRec, j: number, epoch: number): void {
+    if (d.phase !== "Collecting" || d.disqualified.includes(j)) return;
+    d.disqualified.push(j);
+    d.confirmed.clear();
+    if (3 - d.disqualified.length < 2) {
+      d.phase = "Failed";
+      this.newEpoch(epoch + 1);
+    }
   }
 
   private decide(d: DkgRec, c: Complaint, outcome: Complaint["outcome"], share: Uint8Array | null, epoch: number): void {
     c.outcome = outcome;
     c.share = share;
-    if (outcome === "DealerFault" && !d.disqualified.includes(c.against)) {
-      d.disqualified.push(c.against);
-      d.confirmed.clear();
-      if (3 - d.disqualified.length < 2) {
-        d.phase = "Failed";
-        this.newEpoch(epoch + 1);
-      }
-    }
+    if (outcome === "DealerFault") this.disqualify(d, c.against, epoch);
+    d.updatedAt = this.clock;
   }
 
   async answerComplaint(signer: Keypair, epoch: number, by: number, share: Uint8Array): Promise<TxResult> {
@@ -350,7 +393,7 @@ export class MemoryWarrant implements WarrantApi {
     const dl = d.dealings.get(against)!;
     const x = share.reduce((acc, b) => (acc << 8n) | BigInt(b), 0n);
     const ok = x < N && mul(x, H).equals(pointFromBytes(dl.a0).add(mul(BigInt(by), pointFromBytes(dl.a1))));
-    this.decide(d, c, ok ? "FalseComplaint" : "DealerFault", new Uint8Array(share), epoch);
+    this.decide(d, c, ok ? "ShareRevealed" : "DealerFault", new Uint8Array(share), epoch);
     return this.tx(m, signer.publicKey());
   }
 
@@ -361,6 +404,23 @@ export class MemoryWarrant implements WarrantApi {
     if (this.clock <= c.filedAt + DKG_ANSWER_WINDOW) fail(47, m);
     this.decide(d, c, "DealerFault", null, epoch);
     return this.tx(m, signer.publicKey());
+  }
+
+  async dkgTimeout(signer: Keypair, epoch: number): Promise<TxResult & { disqualified: number[] }> {
+    const m = "dkg_timeout";
+    const d = this.collecting(epoch, m);
+    if (this.clock <= d.updatedAt + DKG_STEP_WINDOW) fail(56, m);
+    if (d.complaints.some((c) => c.outcome === "Open")) fail(48, m);
+    const t = this.tx(m, signer.publicKey());
+    let silent = this.missing(d, d.dealings);
+    if (silent.length === 0) silent = this.missing(d, d.shared);
+    if (silent.length === 0) {
+      if (d.confirmed.size >= 2) this.completeDkg(d, epoch, t.hash);
+      else silent = this.missing(d, d.confirmed);
+    }
+    for (const j of silent) this.disqualify(d, j, epoch);
+    d.updatedAt = this.clock;
+    return { ...t, disqualified: silent };
   }
 
   // ------------------------------------------------------------ authorities and warrants
@@ -377,6 +437,7 @@ export class MemoryWarrant implements WarrantApi {
       return fail(4, m);
     }
     if (!verifySchnorr(AUTHORITY_POP_DOMAIN, proofFromBytes(pop), A, authorityCtx(this.instance, addr))) fail(11, m);
+    if (lowOrderX25519(x25519)) fail(58, m);
     this.authorities.set(addr, { key, x25519, labelHash, state: "Pending", approvals: [] });
     return this.tx(m, addr);
   }
@@ -389,7 +450,7 @@ export class MemoryWarrant implements WarrantApi {
     if (a.state === "Active") fail(39, m);
     if (a.approvals.includes(i)) fail(7, m);
     a.approvals.push(i);
-    if (a.approvals.length >= 2) a.state = "Active";
+    if (this.counted(a.approvals) >= 2) a.state = "Active";
     return this.tx(m, signer.publicKey());
   }
 
@@ -445,10 +506,10 @@ export class MemoryWarrant implements WarrantApi {
       const a = this.authorities.get(w.authority)!;
       if (a.state !== "Active" && !a.approvals.includes(i)) fail(21, m);
       w.approvals.push(i);
-      if (w.approvals.length >= 2) w.decision = "Approved";
+      if (this.counted(w.approvals) >= 2) w.decision = "Approved";
     } else {
       w.rejections.push(i);
-      if (w.rejections.length >= 2) w.decision = "Rejected";
+      if (this.counted(w.rejections) >= 2) w.decision = "Rejected";
     }
     return this.tx(m, signer.publicKey());
   }

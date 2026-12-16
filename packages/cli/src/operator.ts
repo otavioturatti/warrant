@@ -5,10 +5,14 @@
  *                                      with --import-secret-env, the secret comes from that environment
  *                                      variable (for the registry admin key) and is never printed
  *   deploy --cards <file> [--cards <file> ...] --registry C... --auditor-id N --token C...
- *          [--wasm <path>] [--out <instance file>] [--min-notice 60] [--grace 60]
+ *          [--wasm <path> | --local-build] [--out <instance file>] [--min-notice 60] [--grace 60]
  *                                      deploys a Warrant instance from 3 guardian cards, grants it the
  *                                      registry's manager role (when the operator is the registry admin)
  *                                      and writes the instance file (default reference/testnet.json)
+ *                                      Without --wasm it deploys the pinned build (the last contracts/warrant
+ *                                      pin of deployments/warrant-wasm.json); a local build of
+ *                                      contracts/warrant that is not that build is refused unless
+ *                                      --local-build is given
  *   finalize-key                       writes the confirmed group key to the registry when the
  *                                      contract got the manager role only after the DKG
  *   flag-late <id>                     records on chain that a warrant is LATE
@@ -37,6 +41,7 @@ import {
   saveInstance,
   uploadWasm,
   wasmInstalled,
+  warrantPins,
   x25519ToText,
   type InstanceFile,
 } from "@warrant/chain";
@@ -53,7 +58,7 @@ const say = (s = "") => process.stdout.write(`${s}\n`);
 const HELP = `Warrant operator (testnet only)
   npm run operator -- init [--import-secret-env NAME]
   npm run operator -- deploy --cards <file> [--cards <file> ...] --registry C... --auditor-id N --token C...
-                     [--wasm <path>] [--out <instance file>] [--min-notice 60] [--grace 60]
+                     [--wasm <path> | --local-build] [--out <instance file>] [--min-notice 60] [--grace 60]
   npm run operator -- finalize-key          after the registry admin grants the manager role late
   npm run operator -- flag-late <id>
   npm run operator -- challenge <id>       check the published proofs; challenge the invalid ones on chain
@@ -74,7 +79,7 @@ function operator(): Keypair {
 }
 
 async function main(): Promise<void> {
-  const p = parseCommandLine(process.argv.slice(2));
+  const p = parseCommandLine(process.argv.slice(2), ["local-build"]);
   switch (p.command) {
     case "help":
       say(HELP);
@@ -103,10 +108,11 @@ async function main(): Promise<void> {
       const auditorId = Number(required(p, "auditor-id"));
       const wasmPath = one(p, "wasm");
       if (wasmPath !== undefined && !existsSync(wasmPath)) throw new Error(`no wasm at ${wasmPath}`);
-      const chosen = wasmPath === undefined ? defaultWarrantWasm(REPO_ROOT) : undefined;
+      const chosen = wasmPath === undefined ? defaultWarrantWasm(REPO_ROOT, { localBuild: one(p, "local-build") !== undefined }) : undefined;
       const wasm = chosen ? chosen.bytes : readFileSync(wasmPath!);
       const wasmSha = createHash("sha256").update(wasm).digest("hex");
-      say(`warrant wasm ${wasm.length} bytes, sha256 ${wasmSha}${chosen ? ` (${chosen.source})` : ""}`);
+      const pinned = warrantPins(REPO_ROOT).find((x) => x.sha256 === wasmSha);
+      say(`warrant wasm ${wasm.length} bytes, sha256 ${wasmSha} (${chosen ? chosen.source : pinned ? `pinned build ${pinned.name}` : "not a pinned build: guardians and verify refuse it until it is pinned"})`);
       if (await wasmInstalled(wasmSha)) say("  already installed on testnet");
       else {
         const up = await uploadWasm(kp, wasm);

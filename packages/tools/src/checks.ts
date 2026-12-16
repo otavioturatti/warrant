@@ -78,10 +78,15 @@ export const isoTime = (t: number): string => new Date(t * 1000).toISOString().r
 
 const instanceBytes = (s: Snapshot) => instanceCtx(networkId(TESTNET.passphrase), s.contract);
 
+/** The dealings that make the key of `epoch`: every dealer not disqualified (at least two), or null if one is missing. */
 export function publicDealings(s: Snapshot, epoch: number): PublicDealing[] | null {
   const d = s.dkg.find((x) => x.epoch === epoch);
-  if (!d || d.dealings.length !== 3) return null;
-  return d.dealings.map((x) => ({ dealer: x.dealer, commitments: [pointFromBytes(unhex(x.a0)), pointFromBytes(unhex(x.a1))], pok: proofFromBytes(unhex(x.pok)) }));
+  if (!d) return null;
+  const out = d.disqualified ?? [];
+  const qual = [1, 2, 3].filter((j) => !out.includes(j));
+  const used = d.dealings.filter((x) => qual.includes(x.dealer));
+  if (qual.length < 2 || used.length !== qual.length) return null;
+  return used.map((x) => ({ dealer: x.dealer, commitments: [pointFromBytes(unhex(x.a0)), pointFromBytes(unhex(x.a1))], pok: proofFromBytes(unhex(x.pok)) }));
 }
 
 /** K_i of guardian `index` for key epoch `epoch`, from the dealings on chain. */
@@ -92,7 +97,8 @@ export function verificationKeyOf(s: Snapshot, epoch: number, index: number): Po
 
 // ---------------------------------------------------------------- setup
 
-export function setupChecks(s: Snapshot): CheckLine[] {
+/** `pinned`: SHA-256 of the Warrant builds pinned in deployments/warrant-wasm.json; when given, the instance must run one of them. */
+export function setupChecks(s: Snapshot, pinned?: readonly string[]): CheckLine[] {
   const out: CheckLine[] = [];
   const addrs = new Set(s.guardians.map((g) => g.address));
   out.push(
@@ -101,6 +107,16 @@ export function setupChecks(s: Snapshot): CheckLine[] {
       : fail(`expected 3 distinct guardians, found ${s.guardians.length}`),
   );
   for (const g of s.guardians.filter((x) => x.suspended)) out.push(warn(`guardian ${g.index} is suspended (violation in warrant ${g.suspendedIn ?? "?"})`));
+  if (pinned) {
+    const w = s.wasmSha256;
+    out.push(
+      w === undefined
+        ? fail("the wasm the instance runs could not be read")
+        : pinned.includes(w)
+          ? ok(`the instance runs wasm ${short(w)}, a pinned build of deployments/warrant-wasm.json (built from a commit of this repository)`)
+          : fail(`the instance runs wasm ${short(w)}, which is not a pinned build of deployments/warrant-wasm.json: its code is not this repository's`),
+    );
+  }
 
   const gk = s.groupKey;
   if (!gk) {
@@ -114,7 +130,7 @@ export function setupChecks(s: Snapshot): CheckLine[] {
 
   const dealings = publicDealings(s, gk.epoch);
   if (!dealings) {
-    out.push(fail(`the dealings of epoch ${gk.epoch} are not all readable`));
+    out.push(fail(`the dealings of epoch ${gk.epoch} (every dealer not disqualified) are not all readable`));
     return out;
   }
   const params = { n: 3, t: 2, ctx: dkgCtx(instanceBytes(s), gk.epoch) };
@@ -126,9 +142,11 @@ export function setupChecks(s: Snapshot): CheckLine[] {
         : fail(`dealer ${d.dealer}: proof of knowledge does NOT verify`, tx),
     );
   }
+  for (const j of epoch?.disqualified ?? []) out.push(info(`dealer ${j} left the key of epoch ${gk.epoch} (a complaint decided against it, or silent past the DKG deadline): K and every K_i are sums over the other dealers`));
   const K = groupKey(dealings);
   const Khex = Buffer.from(pointToBytes(K)).toString("hex");
-  out.push(Khex === gk.key ? ok(`group key K = A_10 + A_20 + A_30 = ${short(gk.key)}, equal to the contract's group_key()`) : fail(`sum of A_j0 ${short(Khex)} differs from the contract's group key ${short(gk.key)}`));
+  const sum = dealings.map((d) => `A_${d.dealer}0`).join(" + ");
+  out.push(Khex === gk.key ? ok(`group key K = ${sum} = ${short(gk.key)}, equal to the contract's group_key()`) : fail(`sum of A_j0 ${short(Khex)} differs from the contract's group key ${short(gk.key)}`));
   for (let i = 1; i <= 3; i += 1) {
     const Ki = Buffer.from(pointToBytes(verificationKey(i, dealings))).toString("hex");
     out.push(Ki === gk.verification[i - 1] ? ok(`K_${i} recomputed from the commitments equals the contract's`) : fail(`K_${i} differs from the contract's`));
@@ -191,7 +209,9 @@ export function warrantChecks(s: Snapshot, id: number): CheckLine[] {
 
   // Votes.
   const votesOk = w.approvals.every((g) => !w.rejections.includes(g));
-  const decided = w.decision === "Approved" ? w.approvals.length >= 2 : w.decision === "Rejected" ? w.rejections.length >= 2 : w.approvals.length < 2 && w.rejections.length < 2;
+  // A vote cast by a guardian suspended since then no longer counts toward a pending decision.
+  const counted = (votes: number[]) => votes.filter((g) => !s.guardians.find((x) => x.index === g)?.suspended).length;
+  const decided = w.decision === "Approved" ? w.approvals.length >= 2 : w.decision === "Rejected" ? w.rejections.length >= 2 : counted(w.approvals) < 2 && counted(w.rejections) < 2;
   out.push(
     votesOk && decided
       ? ok(`votes: approvals [${w.approvals.join(",")}], rejections [${w.rejections.join(",")}], decision ${w.decision} (2 of 3 needed)`, eventTx(s, "warrant_approved", id) ?? eventTx(s, "warrant_rejected", id))

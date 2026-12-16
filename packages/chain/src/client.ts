@@ -1,6 +1,6 @@
 /** The testnet client of one Warrant instance (INTERFACE.md sections 3 and 4). */
 
-import { Address, Keypair, Operation, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { Address, Contract, Keypair, Operation, scValToNative, xdr } from "@stellar/stellar-sdk";
 import type { DeliveryItem, ScopeItem } from "@warrant/core";
 
 import { ContractError } from "./errors.js";
@@ -166,6 +166,14 @@ export class WarrantClient implements WarrantApi {
     return toExtensions(await this.read("extensions", [u32Val(id)]));
   }
 
+  async wasmHash(): Promise<string | null> {
+    const res = await rpcServer().getLedgerEntries(new Contract(this.contractId).getFootprint());
+    const e = res.entries[0];
+    if (!e) return null;
+    const exe = e.val.contractData().val().instance().executable();
+    return exe.switch().name === "contractExecutableWasm" ? Buffer.from(exe.wasmHash()).toString("hex") : null;
+  }
+
   async keySetTx(): Promise<string | null> {
     if (this.fromLedger === undefined) return null;
     try {
@@ -204,6 +212,11 @@ export class WarrantClient implements WarrantApi {
 
   async resolveComplaint(signer: Keypair, epoch: number, by: number, against: number): Promise<TxResult> {
     return strip(await this.write(signer, "resolve_complaint", [u32Val(epoch), u32Val(by), u32Val(against)]));
+  }
+
+  async dkgTimeout(signer: Keypair, epoch: number): Promise<TxResult & { disqualified: number[] }> {
+    const t = await this.write(signer, "dkg_timeout", [u32Val(epoch)]);
+    return { ...strip(t), disqualified: (scValToNative(t.returnValue!) as number[]).map(Number) };
   }
 
   /** Bound mode, round 1 of the threshold proof of possession: D = d·H, E = e·H. */

@@ -10,6 +10,9 @@
  *   scope_hash  = SHA-256("WARRANT_SCOPE_V1" || salt || be32(n) || n x (tx_hash || be32(idx) || R_e))
  *   bundle_hash = SHA-256("WARRANT_BUNDLE_V1" || be32(warrant) || be32(guardian) || be32(n)
  *                         || n x (tx_hash || be32(idx) || R_e || U || V || proof))
+ *   scope envelope info = "WARRANT_SCOPE_ENVELOPE_V2" || instance || authority strkey (56 ASCII)
+ *                         || legal_basis_hash || scope_hash  (off chain: the sealed scope is bound to
+ *                         the warrant that carries it, so another account cannot reuse it)
  */
 
 import { sha256 } from "@noble/hashes/sha2";
@@ -86,6 +89,11 @@ export function dkgCtx(instance: Uint8Array, epoch: number): Uint8Array {
 
 export function authorityCtx(instance: Uint8Array, authority: string): Uint8Array {
   return concat(instance, strkey(authority));
+}
+
+/** HKDF info of the sealed scope of a warrant: bound to its authority, its legal basis and its scope_hash. */
+export function scopeEnvelopeInfo(instance: Uint8Array, authority: string, legalBasisHash: Uint8Array, scopeHash: Uint8Array): Uint8Array {
+  return concat(utf8("WARRANT_SCOPE_ENVELOPE_V2"), instance, strkey(authority), fixed(legalBasisHash, 32, "legal basis hash"), fixed(scopeHash, 32, "scope hash"));
 }
 
 /** Context of a delivery proof, before the guardian index is appended. */

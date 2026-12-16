@@ -99,7 +99,8 @@ export function verifyDealing(pub: PublicDealing, params: DkgParams): boolean {
 
 /** Guardian i's check of the share it received from a dealer: f_j(i)·H == Σ_k C_jk·i^k. */
 export function verifyShare(pub: PublicDealing, recipient: number, share: bigint): boolean {
-  if (share <= 0n || share >= N) return false;
+  // Zero is a valid share (f_j(i) can be 0); the contract's check accepts it too.
+  if (share < 0n || share >= N) return false;
   return mul(share, H).equals(evalCommitments(pub.commitments, BigInt(recipient)));
 }
 

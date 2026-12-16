@@ -182,7 +182,7 @@ test("no_stellar_secret_seed_in_project_files", () => {
   assert.deepEqual(offenders, []);
 });
 
-const DOCS = ["README.md", "REUSE.md", "SECURITY.md", "docs/PROTOCOL.md", "docs/THREAT_MODEL.md", "docs/COSTS.md", "examples/gate/README.md", "fixtures/demo/README.md", "test-vectors/INSECURE/README.md", "wasm/warrant/README.md", "docs/ADOPTION.md", "wasm/oz-983/README.md", "upstream/openzeppelin-983/README.md"];
+const DOCS = ["README.md", "REUSE.md", "SECURITY.md", "docs/PROTOCOL.md", "docs/THREAT_MODEL.md", "docs/INTERNAL_REVIEW.md", "docs/COSTS.md", "examples/gate/README.md", "fixtures/demo/README.md", "test-vectors/INSECURE/README.md", "wasm/warrant/README.md", "docs/ADOPTION.md", "wasm/oz-983/README.md", "upstream/openzeppelin-983/README.md"];
 
 test("relative_markdown_links_resolve", () => {
   const broken: string[] = [];

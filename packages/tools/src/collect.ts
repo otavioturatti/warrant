@@ -82,6 +82,8 @@ export async function collect(reader: InstanceReader, info: InstanceInfo, opts: 
   const chain = reader.chain;
   const gaps: string[] = [];
   const { sequence, closeTime } = await reader.ledger();
+  // The code the instance runs, from its ledger entry (the instance file only says what was deployed).
+  const wasm = (await chain.wasmHash()) ?? info.wasmSha256;
   const config = await chain.config();
   const guardians = (await chain.guardians()).map((g) => guardianJson(g, info.guardianLabels?.[g.index]));
   const epoch = await chain.epoch();
@@ -176,7 +178,7 @@ export async function collect(reader: InstanceReader, info: InstanceInfo, opts: 
     contract: info.contract,
     ...(info.deployedLedger !== undefined ? { deployedLedger: info.deployedLedger } : {}),
     ...(info.deployTx ? { deployTx: info.deployTx } : {}),
-    ...(info.wasmSha256 ? { wasmSha256: info.wasmSha256 } : {}),
+    ...(wasm ? { wasmSha256: wasm } : {}),
     registry: info.registry,
     auditorId: info.auditorId,
     token: info.token,

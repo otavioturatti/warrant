@@ -210,6 +210,7 @@ test("offline: DKG through the contract, then two warrants opened, delivered, pu
 
   // Warrant 2: approved by guardians 1 and 3, delivered, then nobody publishes: LATE.
   const w2 = await openWarrant(chain, auth, { items, legalText: "order 2", noticeIn: 120, expiresIn: 100 });
+  instance.documents[toHex(w2.legalHash)] = "order 2";
   await approveAndDeliver(ctxs[0]!, w2.id, { waitSeconds: 0, emit: () => {} });
   await approveAndDeliver(ctxs[2]!, w2.id, { waitSeconds: 0, emit: () => {} });
   await runNext(ctxs[0]!, { waitSeconds: 0, emit: () => {} });
@@ -247,4 +248,59 @@ test("offline: an address that is not one of the three guardians is told so", as
   const { chain, transfers, instance } = await setup();
   const outsider = await initIdentity(fresh(), { label: "x", fund: async () => "funded" });
   await assert.rejects(guardianContext({ home: fresh(), identity: outsider.identity, instance, chain, transfers }), (e: unknown) => e instanceof NotAGuardianError && e.address === outsider.identity.address);
+});
+
+test("offline: another account copies a warrant's scope_hash, legal basis and sealed scope into a warrant of its own; the guardians refuse it (review C1)", async () => {
+  const { chain, transfers, instance, ctxs } = await setup();
+  await runDkgInterleaved(ctxs);
+  const K = pointFromBytes((await chain.groupKey())!.key);
+  const t = syntheticTransfer(K, 123_000_000n);
+  transfers.add(t);
+  const legal = "Example Court, testnet fiction: order 2026-12-22/c1";
+  const a = createAuthority(fresh(), "Example Court, testnet fiction");
+  instance.labels[a.address] = a.label;
+  await registerAuthority(chain, a);
+  const w1 = await openWarrant(chain, a, { items: await scopeFromTransfers(transfers, [{ txHash: t.event.txHash }]), legalText: legal, noticeIn: 240, expiresIn: 200 });
+  instance.documents[toHex(w1.legalHash)] = legal;
+  // Any account registers itself (no name in the instance file) and replays warrant 1 under its own key.
+  const b = createAuthority(fresh(), "someone");
+  await registerAuthority(chain, b);
+  const copied = (await chain.warrant(w1.id))!;
+  const now = await chain.now();
+  const w2 = await chain.openWarrant(b.keypair, { scopeHash: copied.scopeHash, legalBasisHash: copied.legalBasisHash, envelope: await chain.envelope(w1.id), noticeAt: now + 240, sunsetAt: null, expiresAt: now + 200 });
+  const rv = await reviewWarrant(ctxs[0]!, w2.id);
+  assert.equal(rv.allOk, false);
+  assert.equal(rv.checks.find((c) => c.id === "scope-seal")!.ok, false, "the sealed scope is bound to its authority and legal basis");
+  assert.equal(rv.checks.find((c) => c.id === "authority-label")!.ok, false, "an authority the instance file does not name");
+  await assert.rejects(approveAndDeliver(ctxs[0]!, w2.id, { waitSeconds: 0, emit: () => {} }), /refusing to approve warrant 2/);
+  assert.equal((await chain.authority(b.address))!.approvals.length, 0, "nobody endorsed the unknown account");
+  // Warrant 1 itself still checks out.
+  assert.ok((await reviewWarrant(ctxs[0]!, w1.id)).allOk);
+});
+
+test("offline: a warrant whose legal basis text is not in the instance file is not approved (review M1)", async () => {
+  const { chain, transfers, instance, ctxs } = await setup();
+  await runDkgInterleaved(ctxs);
+  const t = syntheticTransfer(pointFromBytes((await chain.groupKey())!.key), 1_000_000n);
+  transfers.add(t);
+  const a = createAuthority(fresh(), "Example Court, testnet fiction");
+  instance.labels[a.address] = a.label;
+  await registerAuthority(chain, a);
+  const w = await openWarrant(chain, a, { items: await scopeFromTransfers(transfers, [{ txHash: t.event.txHash }]), legalText: "order m1", noticeIn: 240, expiresIn: 200 });
+  const rv = await reviewWarrant(ctxs[0]!, w.id);
+  assert.equal(rv.allOk, false);
+  assert.equal(rv.checks.find((c) => c.id === "legal-basis")?.ok, false);
+  instance.documents[toHex(w.legalHash)] = "not the order";
+  assert.equal((await reviewWarrant(ctxs[0]!, w.id)).checks.find((c) => c.id === "legal-basis")?.ok, false, "a text that does not hash to legal_basis_hash");
+  instance.documents[toHex(w.legalHash)] = "order m1";
+  assert.ok((await reviewWarrant(ctxs[0]!, w.id)).allOk);
+});
+
+test("offline: a guardian refuses an instance whose contract runs a wasm that is not a pinned build (review A5)", async () => {
+  const { ids, chain, transfers, instance, homes } = await setup();
+  const pinned = ["aa".repeat(32), "bb".repeat(32)];
+  chain.wasm = "cc".repeat(32);
+  await assert.rejects(guardianContext({ home: homes[0]!, identity: ids[0]!.identity, instance, chain, transfers, pinnedWasm: pinned }), /not a pinned build/);
+  chain.wasm = "bb".repeat(32);
+  assert.equal((await guardianContext({ home: homes[0]!, identity: ids[0]!.identity, instance, chain, transfers, pinnedWasm: pinned })).index, 1);
 });

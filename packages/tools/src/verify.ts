@@ -20,7 +20,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { explorerContract, loadInstance, type Instance } from "@warrant/chain";
+import { explorerContract, loadInstance, warrantPins, type Instance } from "@warrant/chain";
 
 import { ArchiveTransferLookup, loadArchive } from "../../guardian/src/archive.js";
 import { evidenceChecks, setupChecks, warrantChecks, type CheckLine, type Evidence } from "./checks.js";
@@ -158,12 +158,12 @@ export async function liveSnapshot(info: InstanceInfo, d: VerifyDeps): Promise<S
   return collect(reader, full);
 }
 
-function verifySnapshot(s: Snapshot, a: VerifyArgs, out: Sink): CheckLine[] {
+function verifySnapshot(s: Snapshot, a: VerifyArgs, out: Sink, pinned?: readonly string[]): CheckLine[] {
   const all: CheckLine[] = [];
   const everything = !a.setup && a.warrants.length === 0 && !a.evidence;
   if (a.setup || everything) {
     sectionHead(out, "Setup: guardians, key creation, registry");
-    const l = setupChecks(s);
+    const l = setupChecks(s, pinned);
     printLines(out, l);
     all.push(...l);
   }
@@ -270,7 +270,9 @@ export async function runVerify(a: VerifyArgs, d: VerifyDeps): Promise<number> {
     out(`instance ${s.contract} (${r.source}), ledger ${s.ledger} at ${s.takenAt}`);
     out(dim(`  ${explorerContract(s.contract)}`));
   }
-  const lines = verifySnapshot(s, a, out);
+  // The builds this repository pins (none outside a checkout of it, as in the unit tests).
+  const pins = warrantPins(d.root).map((p) => p.sha256);
+  const lines = verifySnapshot(s, a, out, pins.length > 0 ? pins : undefined);
   let code = 0;
   if (a.evidence) {
     const e = evidenceSection(s, a.evidence, out);

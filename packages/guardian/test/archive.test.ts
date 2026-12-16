@@ -17,7 +17,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
-import { xdr } from "@stellar/stellar-sdk";
+import { Address, Keypair, StrKey, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
 import type { FoundTransfer, TransferLookup } from "@warrant/chain";
 import { fromHex, toHex, type EventRef } from "@warrant/core";
 
@@ -116,4 +116,63 @@ test("archive: the guardian finds the archive of its token in WARRANT_ARCHIVE or
   assert.equal(archiveFor(f.token, { WARRANT_ARCHIVE: FIXTURE }, ROOT)?.file.sha256, f.sha256);
   assert.equal(archiveFor("CNOTTHISTOKEN", { WARRANT_ARCHIVE: FIXTURE }, ROOT), null, "an archive of another token is not used");
   assert.equal(archiveFor(f.token, {}, join(tmpdir(), "warrant-no-repo")), null);
+});
+
+/** The envelope of an archived transfer, changed by `edit`, re-signed by `signer` (or with no signature), added to the archive under its new hash. */
+function phantom(f: ArchiveFile, edit: (env: xdr.TransactionEnvelope) => void, signer: Keypair | null) {
+  const e = transferEvents(f)[0]!;
+  const env = xdr.TransactionEnvelope.fromXDR(f.envelopes[e.txHash]!, "base64");
+  edit(env);
+  env.v1().signatures([]);
+  const unsigned = TransactionBuilder.fromXDR(env.toXDR("base64"), f.networkPassphrase);
+  const hash = unsigned.hash();
+  if (signer) env.v1().signatures([new xdr.DecoratedSignature({ hint: signer.signatureHint(), signature: signer.sign(hash) })]);
+  const h = hash.toString("hex");
+  const event = { ...e, txHash: h, topic: [...e.topic] };
+  const bad = sealArchive({ ...f, events: [...f.events, event], envelopes: { ...f.envelopes, [h]: env.toXDR("base64") } });
+  return { bad, event, ref: { txHash: new Uint8Array(hash), eventIndex: refOf(e).eventIndex } };
+}
+
+test("archive: a copy of a transfer that never entered a ledger (fee changed, signatures dropped) is refused (review A1)", async () => {
+  const f = raw();
+  const { bad, ref } = phantom(f, (env) => env.v1().tx().fee(env.v1().tx().fee() + 1), null);
+  await assert.rejects(new ArchiveTransferLookup(bad).transferAt(ref), /not signed by the sender/);
+  // The RPC does not know that transaction: the fallback must not answer for it either.
+  const rpcLost: TransferLookup = { transferAt: async () => null, transfersOf: async () => [] };
+  await assert.rejects(new FallbackTransferLookup(rpcLost, new ArchiveTransferLookup(bad)).transferAt(ref), /not signed by the sender/);
+});
+
+test("archive: a copy re-signed by another account (the source is not the sender) is refused (review A1)", async () => {
+  const f = raw();
+  const other = Keypair.random();
+  const { bad, ref } = phantom(f, (env) => env.v1().tx().sourceAccount(xdr.MuxedAccount.keyTypeEd25519(other.rawPublicKey())), other);
+  await assert.rejects(new ArchiveTransferLookup(bad).transferAt(ref), /not signed by the sender/);
+});
+
+test("archive: a transaction to another contract is refused, even signed by the sender (review A1)", async () => {
+  const f = raw();
+  // Only a test can sign as a sender: a fresh key stands in for it, as the event's from and as the signer.
+  const stand = Keypair.random();
+  const fake = StrKey.encodeContract(Buffer.alloc(32, 7));
+  const { bad, ref, event } = phantom(
+    f,
+    (env) => {
+      env.v1().tx().sourceAccount(xdr.MuxedAccount.keyTypeEd25519(stand.rawPublicKey()));
+      env.v1().tx().operations()[0]!.body().invokeHostFunctionOp().hostFunction().invokeContract().contractAddress(Address.fromString(fake).toScAddress());
+    },
+    stand,
+  );
+  event.topic[1] = Address.fromString(stand.publicKey()).toScVal().toXDR("base64");
+  await assert.rejects(new ArchiveTransferLookup(sealArchive(bad)).transferAt(ref), /another contract/);
+});
+
+test("archive: the fallback refuses an archived transaction inside the RPC window that the RPC does not know (review A1)", async () => {
+  const f = raw();
+  const e = transferEvents(f)[0]!;
+  const rpcLost: TransferLookup = { transferAt: async () => null, transfersOf: async () => [] };
+  const inside = new FallbackTransferLookup(rpcLost, new ArchiveTransferLookup(f), async () => e.ledger - 10);
+  await assert.rejects(inside.transferAt(refOf(e)), /inside the RPC window/);
+  const older = new FallbackTransferLookup(rpcLost, new ArchiveTransferLookup(f), async () => e.ledger + 10);
+  const found = await older.transferAt(refOf(e));
+  assert.equal(found?.source, "archive");
 });

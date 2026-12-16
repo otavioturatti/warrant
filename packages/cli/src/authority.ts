@@ -142,7 +142,7 @@ async function main(): Promise<void> {
       const id = idArg(p, "result");
       const chain = new WarrantClient(inst.contract, inst.deployedLedger);
       const r = await openResult(chain, a, new RpcTransferLookup(inst.token), id);
-      for (const d of r.deliveries) say(`guardian ${d.guardian}: ${d.items} item(s), proofs ${d.proofsOk ? "valid" : "INVALID"}`);
+      for (const d of r.deliveries) say(d.unreadable ? `guardian ${d.guardian}: its bundle does not open, or does not match its commitment on chain (not used)` : `guardian ${d.guardian}: ${d.items} item(s), proofs ${d.proofsOk ? "valid" : "INVALID"}`);
       for (const e of r.events) {
         say(`OPENED transfer ${e.txHash} event ${e.event.eventIndex}: amount ${e.amount} stroops (${Number(e.amount) / 1e7} XLM), guardians ${e.used.join(" and ")}`);
         say(`  C_transfer check ${e.cTransferOk ? "OK" : "FAILED"}, channels agree ${e.channelsAgree}${e.invalid.length ? `, invalid deliveries from ${e.invalid.join(", ")}` : ""}`);
@@ -160,6 +160,7 @@ async function main(): Promise<void> {
       const txs = await publishTrail(new WarrantClient(inst.contract, inst.deployedLedger), me(), id);
       for (const t of txs) say(`  ${explorerTx(t.hash)}`);
       say(`trail of warrant ${id}: ${txs.length} transaction(s)`);
+      if (txs.unreadable.length) say(`not published: the bundle of guardian ${txs.unreadable.join(", ")} does not open, or does not match its commitment on chain`);
       return;
     }
     case "status": {

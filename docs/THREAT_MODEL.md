@@ -34,15 +34,22 @@ What Warrant defends against and what it does not. The cryptography is in
 |---|---|---|---|
 | One party reads every transfer with one key | The key is split 2-of-3 by a DKG; the contract checks each proof of knowledge and computes `K` itself; no code sums the shares | Built, run on testnet | Not provable from outside that no one held the whole key |
 | A guardian forges the group key in the DKG (rogue key) | Proof of knowledge of `a_j0` checked on chain in `post_dkg` | Built, run on testnet | Joint-Feldman bias of `K`, without effect on the secrecy of `k` |
-| A guardian deals a bad share | Complaint, then the accused reveals the share and the contract checks it against the Feldman commitments: a bad dealer is disqualified and leaves the key; a false complaint is blamed on the complainer; no answer in a day goes against the dealer | Built, tested (`complain` run on testnet with the phase 2 build) | A dealer that sealed an unreadable share but reveals the right one is not caught: the complaint is ruled false, and the key is still made correctly |
+| A guardian deals a bad share | Complaint, then the accused reveals the share and the contract checks it against the Feldman commitments: a bad dealer is disqualified and leaves the key; a share that verifies is used by the complainer and blames nobody (`ShareRevealed`); no answer in a day goes against the dealer | Built, tested (`complain` run on testnet with the phase 2 build) | A dealer that sealed an unreadable or wrong share but reveals the right one is not caught; the key is still made correctly |
 | A guardian stalls the DKG with complaints | One complaint per pair and epoch, only before the complainer confirms | Built, tested | |
+| A guardian goes silent in the DKG (never posts a round, never confirms) | After a day without progress anyone calls `dkg_timeout`: the silent guardian is disqualified and the key is made by the other two (the guardian command does it by itself) | Built, tested (not run on testnet) | One day per stalled step. The silent guardian still received the others' shares, so the key stays 2-of-3 |
+| A guardian holds the proof of possession (commits in every session, never answers) | After the session hour, `pop_restart` blames a signer that did not answer while the other did (`pop_silent`); a blamed guardian cannot commit again in that epoch | Built, tested (not run on testnet) | When neither signer answers, nobody is blamed |
+| A guardian or authority card with a zero or low-order X25519 key (nothing can be sealed to it) | Refused by the constructor and by `propose_authority` | Built, tested | |
 | Someone registers another person's key as an authority | Proof of possession checked on chain in `propose_authority`; two guardian endorsements | Built, run on testnet | |
+| Another account copies a warrant's sealed scope into a warrant of its own | The scope envelope is sealed with an `info` that names the instance, the authority and the legal basis hash, so the copy does not open; `review` is clean only for an authority named in the instance file and a legal basis whose text is there and matches its hash on chain | Built, tested | Any account can still propose itself and open warrants that the guardians then see and refuse (section "Known limits") |
+| A guardian suspended while a warrant is pending | Only votes and endorsements of guardians not suspended count, so the two guardians left still decide | Built, tested | |
 | One guardian opens an event alone | One partial is not `k·R_e`; combination needs two valid partials | Built, tested | |
 | An opening for one event is reused on another | Fresh `r_e` per operation; proofs bound to the event, warrant and guardian | Built, tested | |
-| The authority puts a false `R_e` in the scope | Each guardian's `review` checks every `R_e` against the transfer on chain (or in the archive) before approving | Built, run on testnet | The contract itself cannot read the token |
+| The authority puts a false `R_e` in the scope, or cites a transfer that never entered a ledger | Each guardian's `review` checks every `R_e` against the transfer on chain, or, only for a transfer older than the RPC keeps, in the archive, where the entry must be a transaction that calls the token and is signed by the sender of the transfer; the review says which source it used | Built, run on testnet (the RPC path) | The contract itself cannot read the token. The archive cannot prove that a transaction entered a ledger: a sender could sign a second copy of its own transfer |
 | A guardian delivers an item outside the scope, or labels another event's point as an event in scope | Committed bundle; at publication the contract records `OutOfScope` or `WrongPoint` and suspends the guardian | Built, run on testnet (both kinds) | Recorded at publication, not prevented at delivery |
 | A guardian delivers a wrong partial with an invalid proof | The authority's `verifyDelivery` fails before combining; after publication anyone sends `challenge_item` and the contract records `BadProof` and suspends the guardian | Built, run on testnet | Not checked at delivery, on purpose (it would reveal the event before the notice date) |
-| Guardians and authority sit on the trail | `LATE` after `notice_at + grace`, recorded by anyone with `flag_late`, naming the unpublished guardians; any one guardian can publish every bundle | Built, run on testnet | Section "LATE" below |
+| Guardians and authority sit on the trail | `LATE` after `notice_at + grace`, recorded by anyone with `flag_late`, naming the unpublished guardians; any one guardian can publish every bundle it can open | Built, run on testnet | Section "LATE" below |
+| A guardian delivers an envelope nobody can open, to block publication | A guardian publishes its own bundle first; a bundle that does not open, or does not match its commitment, is reported and skipped by guardians and by the authority's tools, and the rest of the trail is published | Built, tested | That bundle is never published, so a violation inside it is never recorded; if its guardian is one of the two approvers, the authority cannot open the warrant (availability, not secrecy) |
+| An instance runs code that is not this repository's | `operator deploy` uploads the pinned build by default and refuses another local build unless asked; the guardian command and `npm run verify` read the wasm hash of the instance from the chain and refuse one that is not pinned in `deployments/warrant-wasm.json` | Built, tested | A pin says which commit built the wasm, not that the commit is correct |
 | Abusive extensions of the notice date | The authority files a request with the hash of a new order; two guardians must vote the same date and hash; capped by the profile; stored on chain | Built, run on testnet | The order itself stays off chain (only its hash) |
 | Two guardians collude outside the contract | Nothing on chain can see it | Inherent | Section "Collusion" below |
 | The registry admin re-grants `manager` and rotates the key | `npm run verify` fails on a registry key that is not the group key, and `npm run verify -- --watch` reports the change when it happens | v0.8.0 registry limit | Section "Registry admin" below |
@@ -72,7 +79,9 @@ so nothing opens by itself. If the authority and the guardians stay silent,
 anyone can call `flag_late` after `notice_at + grace`; the warrant then shows
 `LATE` on chain, with the guardians whose bundles are unpublished, and stays so.
 `LATE` makes silence visible and attributable; it does not publish anything.
-One honest guardian, or the authority, is enough to publish the whole trail.
+One honest guardian, or the authority, is enough to publish every bundle it
+can open. A bundle whose envelope does not open for anyone is reported and
+stays unpublished.
 
 ## Why a bundle is not sealed so that other guardians can read the partials
 
@@ -98,7 +107,10 @@ envelope of each transfer, to a file that carries its SHA-256 and the hash of
 its previous version. The guardian's `review` and
 `npm run verify -- --archive <file>` read it for what the RPC no longer has,
 and check each archived transfer against its signed transaction: a tampered or
-swapped entry fails. What the archive cannot do: prove it is complete (an
+swapped entry fails, and so does an entry whose transaction does not call the
+token, is not signed by the sender of the transfer, or is at a ledger the RPC
+still keeps (the RPC is asked first, and the file is never used for a recent
+transfer). What the archive cannot do: prove it is complete (an
 omitted event only gives "not found", never a false match), or fill a day
 nobody ran it, more than a week back; it reports such a gap. There is no
 external anchor of its hash yet, and someone (the issuer, or the operator of
@@ -122,6 +134,35 @@ contract can register or rotate the key, and only with a proof of possession.
 On testnet the manager's own `rotate_key`, with a valid proof for a key it
 holds, was refused (`npm run demo:pop`). Until OpenZeppelin ships such a fix,
 the v0.8.0 limit applies to every live deployment.
+
+## Known limits
+
+Found in the internal review of December 2026 ([INTERNAL_REVIEW.md](INTERNAL_REVIEW.md))
+and accepted for this version:
+
+- **Warrants of an authority nobody endorsed.** Any account can propose itself
+  as an authority and open warrants (on testnet this costs nothing). The
+  guardians refuse them, because the authority has no name in the instance
+  file, but each run of `npm run guardian -- next` reads every warrant, and
+  `status` lists only the last 10, so a flood slows the guardian and hides real
+  warrants from `status`. An instance for real use would require an endorsed
+  authority in `open_warrant`; that is a contract change for a later version.
+- **Rent of the code.** Every write keeps the instance and its wasm alive for
+  30 days; when the code falls under 15 days left, whoever makes the next call
+  (often a guardian) pays the rent of about 89 KB of wasm. `docs/COSTS.md` has
+  the measured fees; the rent is not split.
+- **Working entries and long notice dates.** The scope envelope and the sealed
+  deliveries live 30 days after their last use, and a notice date can be up to
+  120 days away in the deployment profile. Publication then reads entries the
+  network has archived; anyone can restore them (`stellar contract restore`),
+  but this path has not been run on testnet: every run used notice dates of
+  minutes.
+- **Revealing a rejected or expired warrant.** `reveal_scope` is allowed for
+  any warrant at its notice date, as the design says (whoever holds the scope
+  after the notice date), so the authority or a guardian can make public which
+  transfers a refused warrant asked about. The trail then shows refused
+  requests too; whether a jurisdiction wants that is a policy choice this
+  version does not offer.
 
 ## Out of scope
 

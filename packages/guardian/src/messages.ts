@@ -9,7 +9,7 @@
 import { contactFor, type Lang } from "./lang.js";
 
 export type { Lang } from "./lang.js";
-export type DkgStep = "round1" | "round2" | "confirm" | "answer" | "resolve";
+export type DkgStep = "round1" | "round2" | "confirm" | "answer" | "resolve" | "timeout";
 
 export type GuardianEvent =
   | { kind: "dkg-acted"; step: DkgStep; link: string }
@@ -23,6 +23,8 @@ export type GuardianEvent =
   | { kind: "revealed"; id: number; link: string }
   | { kind: "published"; id: number; guardian: number; link: string }
   | { kind: "trail-published"; id: number; link: string }
+  | { kind: "bundle-unreadable"; id: number; guardian: number }
+  | { kind: "warrant-error"; id: number; message: string }
   | { kind: "needs-decision"; id: number }
   | { kind: "publish-later"; id: number; at: number }
   | { kind: "ask-approve"; id: number }
@@ -55,6 +57,7 @@ const STEP_EN: Record<DkgStep, string> = {
   confirm: "confirmations",
   answer: "answer to a complaint",
   resolve: "complaint decision",
+  timeout: "deadline",
 };
 const STEP_PT: Record<DkgStep, string> = {
   round1: "rodada 1, compromissos",
@@ -62,6 +65,7 @@ const STEP_PT: Record<DkgStep, string> = {
   confirm: "confirmações",
   answer: "resposta a uma reclamação",
   resolve: "decisão de uma reclamação",
+  timeout: "prazo",
 };
 
 export function render(lang: Lang, ev: GuardianEvent, contact: string | null = null): string {
@@ -72,17 +76,21 @@ export function render(lang: Lang, ev: GuardianEvent, contact: string | null = n
       if (ev.step === "round2") return pt ? `Rodada 2 enviada: parcelas cifradas para os outros dois guardiões.\n  ${ev.link}` : `DKG round 2 posted: sealed shares for the other two guardians.\n  ${ev.link}`;
       if (ev.step === "answer")
         return pt
-          ? `Reclamação contra você respondida: a parcela foi revelada e o contrato decidiu quem errou.\n  ${ev.link}`
-          : `Complaint against you answered: the share was revealed and the contract decided who was at fault.\n  ${ev.link}`;
+          ? `Reclamação contra você respondida: a parcela foi revelada e o contrato a conferiu contra os seus compromissos.\n  ${ev.link}`
+          : `Complaint against you answered: the share was revealed and the contract checked it against your commitments.\n  ${ev.link}`;
       if (ev.step === "resolve")
         return pt
           ? `O guardião acusado não respondeu em um dia: o contrato o tirou da chave.\n  ${ev.link}`
           : `The accused guardian did not answer within a day: the contract left it out of the key.\n  ${ev.link}`;
+      if (ev.step === "timeout")
+        return pt
+          ? `A cerimônia ficou parada por mais de um dia: quem não fez a sua parte saiu da chave, e os outros seguem.\n  ${ev.link}`
+          : `The DKG stood still for more than a day: the guardians that did not take their step left the key, and the others go on.\n  ${ev.link}`;
       return pt ? `Parcelas recebidas conferidas contra os compromissos e confirmadas.\n  ${ev.link}` : `Shares received, checked against the commitments, and confirmed.\n  ${ev.link}`;
     case "dkg-complaint":
       return pt
-        ? `A parcela do guardião ${ev.against} não confere. Reclamação registrada; ele tem um dia para revelar a parcela, e o contrato decide quem errou.\n  ${ev.link}`
-        : `The share from guardian ${ev.against} does not verify. Complaint recorded; it has a day to reveal the share, and the contract decides who was at fault.\n  ${ev.link}`;
+        ? `A parcela do guardião ${ev.against} não confere. Reclamação registrada; ele tem um dia para revelar a parcela na rede, e sai da chave se ela não conferir com os compromissos dele ou se não responder.\n  ${ev.link}`
+        : `The share from guardian ${ev.against} does not verify. Complaint recorded; it has a day to reveal the share on chain, and leaves the key if the share does not match its commitments or if it does not answer.\n  ${ev.link}`;
     case "dkg-waiting":
       return pt ? `aguardando os outros guardiões (waiting for other guardians): ${STEP_PT[ev.step]}` : `waiting for other guardians (DKG ${STEP_EN[ev.step]})`;
     case "dkg-done":
@@ -104,6 +112,12 @@ export function render(lang: Lang, ev: GuardianEvent, contact: string | null = n
       return pt ? `Pacote do guardião ${ev.guardian} publicado (ordem ${ev.id}).\n  ${ev.link}` : `Bundle of guardian ${ev.guardian} published (warrant ${ev.id}).\n  ${ev.link}`;
     case "trail-published":
       return pt ? `trilha publicada (trail published): ordem ${ev.id}\n  ${ev.link}` : `trail published: warrant ${ev.id}\n  ${ev.link}`;
+    case "bundle-unreadable":
+      return pt
+        ? `Ordem ${ev.id}: o pacote do guardião ${ev.guardian} não abre com a sua chave, ou não confere com o compromisso dele na rede. Ele não foi publicado; os outros foram. Avise o operador.`
+        : `warrant ${ev.id}: the bundle of guardian ${ev.guardian} does not open with your key, or does not match its commitment on chain. It was not published; the others were. Tell the operator.`;
+    case "warrant-error":
+      return pt ? `Ordem ${ev.id}: ${errorText(lang, ev.message)}` : `warrant ${ev.id}: ${ev.message}`;
     case "needs-decision":
       return pt
         ? `A ordem ${ev.id} espera a sua decisão: npm run guardian -- review ${ev.id}, depois approve ${ev.id} ou reject ${ev.id} (ou só npm run guardian, que pergunta).`
@@ -161,6 +175,8 @@ const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
     /^(the round 1 on chain is not this computer's polynomial\. )?this computer has no DKG polynomial for a round already on chain \(was ~\/\.warrant deleted or copied from elsewhere\?\)\. Tell the operator of the instance\.$/,
     (m) => `${m[1] ? "a rodada 1 na rede não é o polinômio deste computador. " : ""}este computador não tem o polinômio da cerimônia de chave de uma rodada que já está na rede (a pasta ~/.warrant foi apagada ou copiada de outro lugar?). Avise o operador da instância.`,
   ],
+  [/^the share guardian (\d+) revealed on chain does not verify on this computer\. Tell the operator of the instance\.$/, (m) => `a parcela que o guardião ${m[1]} revelou na rede não confere neste computador. Avise o operador da instância.`],
+  [/^the contract (\S+) runs wasm (\S+), which is not a pinned build of deployments\/warrant-wasm\.json: run git pull; if it is still not pinned, do not act on this instance and tell the operator$/, (m) => `o contrato ${m[1]} roda o wasm ${m[2]}, que não é um build fixado em deployments/warrant-wasm.json: rode git pull; se continuar fora da lista, não aja nesta instância e avise o operador`],
   [/^the DKG is confirmed but the contract has no group key$/, () => "a cerimônia de chave terminou, mas o contrato não tem chave do grupo"],
   [/^internal error: a delivery proof did not verify$/, () => "erro interno: uma prova de entrega não conferiu"],
   [/^(\w+) needs a warrant id \(a number such as 1\): npm run guardian -- \w+ <warrantId>$/, (m) => `${m[1]} precisa do número da ordem (por exemplo 1): npm run guardian -- ${m[1]} <número>`],

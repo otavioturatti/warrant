@@ -128,7 +128,7 @@ fn scalar32(e: &soroban_sdk::Env, x: &num_bigint::BigUint) -> BytesN<32> {
 }
 
 #[test]
-fn a_false_complaint_blames_the_complainer_and_the_epoch_goes_on() {
+fn a_complaint_answered_with_the_right_share_blames_nobody_and_the_epoch_goes_on() {
     let k = Kit::new();
     k.post_round1(1);
     assert_eq!(k.c.try_complain(&1, &k.g[1], &1).unwrap_err(), err(Error::DkgIncomplete), "no complaint before the dealer's round 2");
@@ -146,12 +146,12 @@ fn a_false_complaint_blames_the_complainer_and_the_epoch_goes_on() {
     assert_eq!(k.c.try_answer_complaint(&1, &k.g[2], &2, &right).unwrap_err(), err(Error::NoComplaint));
     assert_eq!(k.c.try_answer_complaint(&1, &k.g[0], &3, &right).unwrap_err(), err(Error::NoComplaint));
 
-    // The dealer reveals f_1(2); it matches A_10 + 2*A_11, so the complainer was wrong.
+    // The dealer reveals f_1(2); it matches A_10 + 2*A_11: the complainer uses it and nobody is blamed.
     k.c.answer_complaint(&1, &k.g[0], &2, &right);
     assert!(k.topics_seen().contains(&"dkg_blame".into()));
     let st = k.c.dkg_status(&1);
     let cp = st.complaints.get(0).unwrap();
-    assert_eq!((cp.by, cp.against, cp.outcome), (2, 1, ComplaintOutcome::FalseComplaint));
+    assert_eq!((cp.by, cp.against, cp.outcome), (2, 1, ComplaintOutcome::ShareRevealed));
     assert_eq!(cp.share, Some(right.clone()), "the revealed share is public");
     assert_eq!(st.disqualified.len(), 0);
     assert_eq!(k.c.try_answer_complaint(&1, &k.g[0], &2, &right).unwrap_err(), err(Error::NoComplaint), "decided once");
@@ -260,7 +260,7 @@ fn complaints_are_bounded_one_per_pair_and_only_before_confirming() {
     k.c.answer_complaint(&1, &k.g[2], &2, &scalar32(&k.e, &k.fshare(3, 2)));
     k.c.answer_complaint(&1, &k.g[0], &2, &scalar32(&k.e, &k.fshare(1, 2)));
     let st = k.c.dkg_status(&1);
-    assert!(st.complaints.iter().all(|c| c.outcome == ComplaintOutcome::FalseComplaint));
+    assert!(st.complaints.iter().all(|c| c.outcome == ComplaintOutcome::ShareRevealed));
     k.c.confirm_dkg(&1, &k.g[1]);
     k.c.confirm_dkg(&1, &k.g[2]);
     assert_eq!(k.c.group_key().key, mul_h(&k.e, &k.group_secret()));

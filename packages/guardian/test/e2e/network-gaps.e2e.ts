@@ -250,6 +250,8 @@ test("testnet phase 2: complaint, finalize_key, extension, OutOfScope, challenge
 
   // 7. Warrant 1: approved by 1 and 2; guardian 1 delivers honestly, guardian 2 a bad bundle.
   const w1 = await openWarrant(chain, auth, { items: items1, legalText: "Example Court, testnet fiction: order 2026-12-16/phase2-1", noticeIn: 300, expiresIn: 240 });
+  inst.labels[auth.address] = auth.label;
+  inst.documents[toHex(w1.legalHash)] = "Example Court, testnet fiction: order 2026-12-16/phase2-1";
   record("authority", `open_warrant ${w1.id}`, w1.tx);
   await approveAndDeliver(ctx[0]!, w1.id, { waitSeconds: 0, emit: emitTo("g1") });
   const g2kp = ctx[1]!.identity.keypair;
@@ -287,12 +289,14 @@ test("testnet phase 2: complaint, finalize_key, extension, OutOfScope, challenge
 
   // 9. Warrant 2: rejected by guardians 1 and 3 (commands).
   const w2 = await openWarrant(chain, auth, { items: items1, legalText: "Example Court, testnet fiction: order 2026-12-16/phase2-2", noticeIn: 300, expiresIn: 240 });
+  inst.documents[toHex(w2.legalHash)] = "Example Court, testnet fiction: order 2026-12-16/phase2-2";
   record("authority", `open_warrant ${w2.id}`, w2.tx);
   await Promise.all([run("guardian", "g1", ["reject", String(w2.id)]), run("guardian", "g3", ["reject", String(w2.id)])]);
   assert.equal((await chain.status(w2.id)).state, "Rejected");
 
   // 10. Warrant 3: approved by 1 and 3, delivered, nobody publishes: LATE, flagged by the operator.
   const w3 = await openWarrant(chain, auth, { items: items1, legalText: "Example Court, testnet fiction: order 2026-12-16/phase2-3", noticeIn: 90, expiresIn: 80 });
+  inst.documents[toHex(w3.legalHash)] = "Example Court, testnet fiction: order 2026-12-16/phase2-3";
   record("authority", `open_warrant ${w3.id}`, w3.tx);
   await approveAndDeliver(ctx[0]!, w3.id, { waitSeconds: 0, emit: emitTo("g1") });
   await approveAndDeliver(ctx[2]!, w3.id, { waitSeconds: 0, emit: emitTo("g3") });

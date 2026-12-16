@@ -59,10 +59,12 @@ On the Stellar testnet, `npm run demo:pop` deployed the built registry
 and let a Warrant guardian quorum register its group key through it, with a
 threshold proof nobody assembled the key for. Every hash, instruction count
 and fee of that run is in
-[contracts/warrant/evidence/testnet-pop.json](../../contracts/warrant/evidence/testnet-pop.json):
+[contracts/warrant/evidence/testnet-pop.json](../../contracts/warrant/evidence/testnet-pop.json)
+(the run on the current Warrant build; the earlier run on the phase 3 build is
+in [testnet-pop-phase3.json](../../contracts/warrant/evidence/testnet-pop-phase3.json)):
 
 | Step | Instructions | Fee (XLM) |
 |---|---|---|
-| `bind_auditor(0, Warrant contract, manager)` | 0.77M | 0.0765927 |
-| The last partial response: the Warrant contract checks it and the aggregate, then calls `register_key` with `{c, s}` | 260.0M for the whole transaction, the registry's own check included | 0.3422562 |
+| `bind_auditor(0, Warrant contract, manager)` | 0.77M | 0.0782664 |
+| The last partial response: the Warrant contract checks it and the aggregate, then calls `register_key` with `{c, s}` | 269.8M for the whole transaction, the registry's own check included | 0.3502987 |
 | The registry's manager tries `rotate_key` on id 0 with a valid proof for a key of its own | refused on chain: only the bound auditor may | |

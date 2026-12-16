@@ -31,8 +31,13 @@ pub const MIN_WORKING_TTL: u32 = 17_280;
 /// resolve it against the dealer.
 pub const DKG_ANSWER_WINDOW: u64 = 86_400;
 /// Seconds after which a proof-of-possession session nobody finished can be
-/// restarted with fresh nonces.
+/// restarted with fresh nonces (counted from the opening of the session, then
+/// from the moment its signer set is fixed).
 pub const POP_SESSION_TIMEOUT: u64 = 3_600;
+/// Seconds without any change to a DKG epoch after which anyone may call
+/// `dkg_timeout`: the guardians that did not take their due step leave the
+/// set of dealers, or two confirmations are enough to make the key.
+pub const DKG_STEP_WINDOW: u64 = 86_400;
 
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
@@ -60,7 +65,7 @@ pub enum Error {
     BadProof = 11,
     /// The group key of this epoch is already in the registry.
     KeyAlreadySet = 12,
-    /// Constructor: not three distinct guardians with distinct, non-zero X25519 keys.
+    /// Constructor: not three distinct guardians with distinct X25519 keys of large order.
     BadGuardians = 13,
     /// The epoch is not the current DKG epoch.
     WrongEpoch = 14,
@@ -139,6 +144,12 @@ pub enum Error {
     PopSessionActive = 54,
     /// No complete proof of possession exists for this epoch.
     NoPopProof = 55,
+    /// dkg_timeout: the epoch changed less than DKG_STEP_WINDOW seconds ago.
+    DkgActive = 56,
+    /// The guardian left the set of dealers of this epoch (dkg_timeout); it can no longer deal.
+    Disqualified = 57,
+    /// propose_authority: the X25519 key is zero or of small order.
+    BadX25519 = 58,
 }
 
 /// A guardian as given to the constructor: its account and its X25519 public key
@@ -260,9 +271,11 @@ pub enum ComplaintOutcome {
     /// the dealer did not answer in time: the dealer is at fault and leaves the
     /// set of dealers whose secrets form the key.
     DealerFault,
-    /// The revealed share matches the commitments: the complaint was false and
-    /// the complainer is at fault. The share is now public and the complainer uses it.
-    FalseComplaint,
+    /// The revealed share matches the dealer's commitments. The contract cannot
+    /// see inside a sealed box, so it blames nobody: the box may have been
+    /// unreadable or wrong, or the complaint false. The share is now public and
+    /// the complainer uses it.
+    ShareRevealed,
 }
 
 /// One complaint per (by, against) pair per epoch.
@@ -287,8 +300,11 @@ pub struct DkgStatus {
     pub shared: Vec<u32>,
     pub confirmed: Vec<u32>,
     pub complaints: Vec<Complaint>,
-    /// Dealers found at fault (DealerFault): their commitments do not enter K.
+    /// Dealers found at fault (DealerFault) or silent past DKG_STEP_WINDOW
+    /// (dkg_timeout): their commitments do not enter K.
     pub disqualified: Vec<u32>,
+    /// Ledger time of the last change to this epoch (dkg_timeout counts from it).
+    pub updated_at: u64,
 }
 
 /// K = sum of A_j0 and K_i = sum_j (A_j0 + i * A_j1) over the dealers not
@@ -518,6 +534,8 @@ pub struct PopResponse {
 pub struct PopState {
     pub epoch: u32,
     pub session: u32,
+    /// When the session opened, then when its signer set was fixed: the
+    /// POP_SESSION_TIMEOUT of `pop_restart` counts from here.
     pub opened_at: u64,
     pub commitments: Vec<PopCommitment>,
     /// Sorted signer indices once two guardians committed.
@@ -527,7 +545,8 @@ pub struct PopState {
     /// SHA-256(tag || registry || be32(auditor_id) || K || R), as the #983 registry computes it.
     pub c: Option<BytesN<32>>,
     pub responses: Vec<PopResponse>,
-    /// Guardians whose partial response failed in this epoch.
+    /// Guardians whose partial response failed in this epoch, or who were
+    /// signers and stayed silent while the other signer answered.
     pub blamed: Vec<u32>,
     pub done: bool,
 }

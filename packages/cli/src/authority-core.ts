@@ -46,6 +46,7 @@ import {
   proofToBytes,
   proveSchnorr,
   scalarHex,
+  scopeEnvelopeInfo,
   scopeHash,
   sealEnvelope,
   secureScalar,
@@ -153,9 +154,9 @@ export async function openWarrant(chain: WarrantApi, auth: AuthorityIdentity, o:
   const salt = new Uint8Array(randomBytes(32));
   const sh = scopeHash(o.items, salt);
   const guardians = await chain.guardians();
-  const envelope = sealEnvelope([...guardians.map((g) => g.x25519), auth.box.publicKey], encodeScope(o.items, salt), concat(utf8("WARRANT_SCOPE_ENVELOPE_V1"), instanceOf(chain), sh));
-  const now = await chain.now();
   const legalHash = sha256(utf8(o.legalText));
+  const envelope = sealEnvelope([...guardians.map((g) => g.x25519), auth.box.publicKey], encodeScope(o.items, salt), scopeEnvelopeInfo(instanceOf(chain), auth.address, legalHash, sh));
+  const now = await chain.now();
   const noticeAt = now + o.noticeIn;
   const expiresAt = now + o.expiresIn;
   const tx = await chain.openWarrant(auth.keypair, { scopeHash: sh, legalBasisHash: legalHash, envelope, noticeAt, sunsetAt: null, expiresAt });
@@ -203,24 +204,41 @@ export interface OpenedEvent {
 
 export interface WarrantResult {
   id: number;
-  deliveries: { guardian: number; items: number; proofsOk: boolean }[];
+  /** `unreadable`: the sealed bundle does not open, or does not match the guardian's commitment on chain; none of it is used. */
+  deliveries: { guardian: number; items: number; proofsOk: boolean; unreadable?: boolean }[];
   events: OpenedEvent[];
+}
+
+/** A delivered bundle that does not open, or whose items do not match the guardian's commitment on chain. */
+export class UnreadableBundleError extends Error {
+  constructor(readonly guardian: number) {
+    super(`the bundle of guardian ${guardian} does not open, or does not match its commitment on chain`);
+    this.name = "UnreadableBundleError";
+  }
 }
 
 /**
  * The items guardian `g` delivered for warrant `id`: from its sealed bundle
  * while the trail is not published, and from the published items after (the
  * contract drops the sealed copy at publication and keeps the commitment).
+ * Either way the items must match the commitment on chain (UnreadableBundleError).
  */
 export async function deliveredItems(chain: WarrantApi, auth: AuthorityIdentity, id: number, g: number): Promise<DeliveryItem[] | null> {
   const d = await chain.delivery(id, g);
   if (!d) return null;
   if (d.envelope.length === 0) {
     const items = await chain.published(id, g);
-    if (items && !same(bundleHash(id, g, items), d.bundleHash)) throw new Error(`the published items of guardian ${g} do not match its commitment`);
+    if (items && !same(bundleHash(id, g, items), d.bundleHash)) throw new UnreadableBundleError(g);
     return items;
   }
-  return decodeBundle(openEnvelope(auth.box, 0, d.envelope, concat(utf8("WARRANT_BUNDLE_ENVELOPE_V1"), instanceOf(chain), be32(id), be32(g))));
+  let items: DeliveryItem[];
+  try {
+    items = decodeBundle(openEnvelope(auth.box, 0, d.envelope, concat(utf8("WARRANT_BUNDLE_ENVELOPE_V1"), instanceOf(chain), be32(id), be32(g))));
+  } catch {
+    throw new UnreadableBundleError(g);
+  }
+  if (!same(bundleHash(id, g, items), d.bundleHash)) throw new UnreadableBundleError(g);
+  return items;
 }
 
 /** Opens what the guardians delivered for warrant `id`: proofs checked, two partials combined per event, checked against C_transfer. */
@@ -231,14 +249,21 @@ export async function openResult(chain: WarrantApi, auth: AuthorityIdentity, tra
   const gk = await chain.groupKey();
   if (!gk) throw new Error("the instance has no group key");
   const instance = instanceOf(chain);
-  const scope = decodeScope(openEnvelope(auth.box, 3, await chain.envelope(id), concat(utf8("WARRANT_SCOPE_ENVELOPE_V1"), instance, w.scopeHash)));
+  const scope = decodeScope(openEnvelope(auth.box, 3, await chain.envelope(id), scopeEnvelopeInfo(instance, w.authority, w.legalBasisHash, w.scopeHash)));
   if (!same(scopeHash(scope.items, scope.salt), w.scopeHash)) throw new Error("the sealed scope does not match scope_hash");
 
   const partials = new Map<string, Map<number, Point>>();
   const invalid = new Map<string, number[]>();
   const deliveries: WarrantResult["deliveries"] = [];
   for (const g of w.delivered) {
-    const items = await deliveredItems(chain, auth, id, g);
+    let items: DeliveryItem[] | null;
+    try {
+      items = await deliveredItems(chain, auth, id, g);
+    } catch (err) {
+      if (!(err instanceof UnreadableBundleError)) throw err;
+      deliveries.push({ guardian: g, items: 0, proofsOk: false, unreadable: true });
+      continue;
+    }
     if (!items) continue;
     const Ki = pointFromBytes(gk.verification[g - 1]!);
     let all = true;
@@ -286,8 +311,12 @@ export async function openResult(chain: WarrantApi, auth: AuthorityIdentity, tra
   return { id, deliveries, events };
 }
 
-/** At the notice date the authority can also publish the trail (it holds the scope and every bundle). */
-export async function publishTrail(chain: WarrantApi, auth: AuthorityIdentity, id: number): Promise<TxResult[]> {
+/**
+ * At the notice date the authority can also publish the trail (it holds the
+ * scope and every bundle). A bundle that does not open, or does not match its
+ * commitment, is skipped and listed in `unreadable`.
+ */
+export async function publishTrail(chain: WarrantApi, auth: AuthorityIdentity, id: number): Promise<TxResult[] & { unreadable: number[] }> {
   const w = await chain.warrant(id);
   if (!w) throw new Error(`warrant ${id} does not exist`);
   const instance = instanceOf(chain);
@@ -300,14 +329,21 @@ export async function publishTrail(chain: WarrantApi, auth: AuthorityIdentity, i
     }
   };
   if (w.revealedAt === null) {
-    const scope = decodeScope(openEnvelope(auth.box, 3, await chain.envelope(id), concat(utf8("WARRANT_SCOPE_ENVELOPE_V1"), instance, w.scopeHash)));
+    const scope = decodeScope(openEnvelope(auth.box, 3, await chain.envelope(id), scopeEnvelopeInfo(instance, w.authority, w.legalBasisHash, w.scopeHash)));
     await tolerate(chain.revealScope(auth.keypair, id, scope.items, scope.salt), "AlreadyRevealed");
   }
+  const unreadable: number[] = [];
   for (const g of w.delivered.filter((x) => !w.published.includes(x))) {
-    const d = await chain.delivery(id, g);
-    if (!d) continue;
-    const items = decodeBundle(openEnvelope(auth.box, 0, d.envelope, concat(utf8("WARRANT_BUNDLE_ENVELOPE_V1"), instance, be32(id), be32(g))));
+    let items: DeliveryItem[] | null;
+    try {
+      items = await deliveredItems(chain, auth, id, g);
+    } catch (err) {
+      if (!(err instanceof UnreadableBundleError)) throw err;
+      unreadable.push(g);
+      continue;
+    }
+    if (!items) continue;
     await tolerate(chain.publishDelivery(auth.keypair, id, g, items), "AlreadyPublished");
   }
-  return out;
+  return Object.assign(out, { unreadable });
 }

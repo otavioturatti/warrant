@@ -2,7 +2,7 @@
 
 Source: `contracts/warrant/src` (soroban-sdk 30.0.0, `#![no_std]`, target `wasm32v1-none`).
 Build: `stellar contract build` in `contracts/warrant` (stellar-cli 30.0.1).
-Test: `cargo test --release` (59 tests, among them proptest state-machine runs, the GLV checks against num-bigint, the threshold proof of possession against the real #983 registry wasm, and the vectors shared with packages/core; 3 more are ignored by default: the two cost runs in wasm and the vector writer). Differential tests against arkworks: `cargo test --release` in contracts/warrant-diff. `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`. Costs in wasm, metered as on chain: `stellar contract build`, then `cargo test --release cost -- --ignored --nocapture`. Line coverage of the contract code (test modules excluded), measured with cargo-llvm-cov 0.9.4: 96.1% (pop.rs 97.7%, lib.rs 98.2%) (`cargo llvm-cov --release --ignore-filename-regex "src/test/" --summary-only`); the lines left are derive code in types.rs and defensive branches. Testnet evidence of phase 3 (the #983 registry, the threshold proof of possession with a blamed guardian, one warrant, new costs): `evidence/testnet-pop.json` and `.log`, written by `npm run demo:pop`. Testnet evidence of phase 2 (extension, complaint, finalize_key, OutOfScope, challenge_item, reject, LATE): `evidence/testnet-phase2.json` and `.log`, written by `packages/guardian/test/e2e/network-gaps.e2e.ts`.
+Test: `cargo test --release` (70 tests, among them proptest state-machine runs, the GLV checks against num-bigint, the threshold proof of possession against the real #983 registry wasm, and the vectors shared with packages/core; 3 more are ignored by default: the two cost runs in wasm and the vector writer). Differential tests against arkworks: `cargo test --release` in contracts/warrant-diff. `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`. Costs in wasm, metered as on chain: `stellar contract build`, then `cargo test --release cost -- --ignored --nocapture`. Line coverage of the contract code (test modules excluded), measured with cargo-llvm-cov 0.9.4: 96.2% (pop.rs 97.7%, lib.rs 98.2%) (`cargo llvm-cov --release --ignore-filename-regex "src/test/" --summary-only`); the lines left are derive code in types.rs and defensive branches. Testnet evidence of the current build (the #983 registry, the threshold proof of possession with a blamed guardian, one warrant, costs): `evidence/testnet-pop.json` and `.log`, written by `npm run demo:pop`; the same run on the phase 3 build: `evidence/testnet-pop-phase3.json` and `.log`. Testnet evidence of phase 2 (extension, complaint, finalize_key, OutOfScope, challenge_item, reject, LATE): `evidence/testnet-phase2.json` and `.log`, written by `packages/guardian/test/e2e/network-gaps.e2e.ts`.
 
 The contract has no admin and no upgrade path. Everything below is fixed for the life of an instance.
 
@@ -59,11 +59,12 @@ Config         { registry: Address, auditor_id: u32, profile: Profile, mode: Reg
 DkgPhase       = Collecting | Confirmed | Failed
 EncryptedShare { to: u32, ciphertext: Bytes }
 Dealing        { a0: BytesN<64>, a1: BytesN<64>, pok: BytesN<48>, shares: Vec<EncryptedShare> }
-ComplaintOutcome = Open | DealerFault | FalseComplaint
+ComplaintOutcome = Open | DealerFault | ShareRevealed
 Complaint      { by: u32, against: u32, filed_at: u64, outcome: ComplaintOutcome,
                  share: Option<BytesN<32>> }          (share: f_against(by), revealed by the accused)
 DkgStatus      { epoch: u32, phase: DkgPhase, posted: Vec<u32>, shared: Vec<u32>, confirmed: Vec<u32>,
-                 complaints: Vec<Complaint>, disqualified: Vec<u32> }
+                 complaints: Vec<Complaint>, disqualified: Vec<u32>, updated_at: u64 }
+                 (updated_at: ledger time of the last change, for `dkg_timeout`)
 GroupKey       { epoch: u32, key: BytesN<64>, verification: Vec<BytesN<64>>, in_registry: bool, rotated: bool }
                  (verification[i-1] = K_i)
 PopCommitment  { guardian: u32, d: BytesN<64>, e: BytesN<64> }
@@ -112,7 +113,7 @@ All times are ledger timestamps (Unix seconds, the ledger close time).
 
 ### `__constructor(registry: Address, auditor_id: u32, guardians: Vec<GuardianCard>, profile: Profile, options: InstanceOptions)`
 
-* exactly 3 cards, distinct addresses, distinct and non-zero X25519 keys, else `BadGuardians` (13);
+* exactly 3 cards, distinct addresses, distinct X25519 keys that are not zero and not one of the low-order points of Curve25519 (a shared secret with them is fixed or zero, so nobody could seal a share to that guardian), else `BadGuardians` (13);
 * `min_notice <= max_notice`, else `BadProfile` (38);
 * `ttl.working >= 17280` and `ttl.trail >= ttl.working`, else `BadTtl` (44).
 * Starts DKG epoch 1 (`Collecting`) and warrant ids at 1.
@@ -125,17 +126,17 @@ There is no sunset and no drand any more: a profile has no sunset policy and `op
 
 `post_dkg(epoch: u32, guardian: Address, a0: BytesN<64>, a1: BytesN<64>, pok: BytesN<48>)`
 Auth `guardian`. Round 1: `A_j0 = a_j0*H`, `A_j1 = a_j1*H`, and the Schnorr proof of knowledge of `a_j0`, **checked on chain** (about 130M instructions; the limit is 400M).
-Errors: `NotGuardian` 1, `WrongEpoch` 14 (not the current epoch), `DkgClosed` 15, `AlreadyPosted` 2, `InvalidPoint` 4, `BadProof` 11.
+Errors: `NotGuardian` 1, `WrongEpoch` 14 (not the current epoch), `DkgClosed` 15, `Disqualified` 57 (left out by `dkg_timeout`), `AlreadyPosted` 2, `InvalidPoint` 4, `BadProof` 11.
 Event `dkg_round1`.
 
 `post_dkg_shares(epoch: u32, guardian: Address, shares: Vec<EncryptedShare>)`
 Auth `guardian`. Round 2: `f_j(i)` sealed to guardian `i`'s X25519 key (section 6), one entry for each other guardian; a copy to oneself is allowed (2 or 3 entries). `to` in 1..3, no repeats, ciphertext 1..256 bytes.
-Errors: 1, 14, 15, `NotPosted` 16 (round 1 missing), `AlreadyPosted` 2, `BadShares` 18.
+Errors: 1, 14, 15, 57, `NotPosted` 16 (round 1 missing), `AlreadyPosted` 2, `BadShares` 18.
 Event `dkg_round2`.
 
 `confirm_dkg(epoch: u32, guardian: Address)`
 Auth `guardian`. The guardian has read every `dealing(epoch, j)` of a dealer still qualified, opened its share (or taken the one revealed in answer to its complaint), and checked `f_j(i)*H == A_j0 + i*A_j1` (`verifyShare` in core). Nobody confirms while a complaint is open, and a disqualification voids the confirmations made before it. Once every guardian that is not a disqualified dealer has confirmed, the phase becomes `Confirmed` and the contract computes, over the qualified dealers only, `K = sum A_j0` and `K_i = K + i * sum A_j1`. In `V080` mode it writes K to the registry for `auditor_id`: `rotate_key` when the id already has a key (`get_key` succeeds), `register_key` otherwise, with this contract as operator; if the registry refuses, nothing in the registry changes, `key_pending` is emitted, and `finalize_key` retries. In `Bound` mode it stores K and opens proof-of-possession session 1.
-Errors: 1, 14, 15, `DkgIncomplete` 3 (a round missing), `AlreadyConfirmed` 17, `ComplaintOpen` 48.
+Errors: 1, 14, 15, `DkgIncomplete` 3 (a guardian not disqualified has not posted round 1 or round 2), `AlreadyConfirmed` 17, `ComplaintOpen` 48.
 Events `dkg_confirmed`; on the last, `key_set` or `key_pending` (V080) or `pop_session` (Bound).
 
 `complain(epoch: u32, guardian: Address, against: u32)`
@@ -144,7 +145,7 @@ Errors: 1, 14, 15, `NotGuardian` 1 (`against` not 1..3, or oneself), `DkgIncompl
 Event `dkg_complaint`.
 
 `answer_complaint(epoch: u32, guardian: Address, by: u32, share: BytesN<32>)`
-Auth `guardian` (the accused dealer). Reveals `f_guardian(by)` in clear. The contract checks `share*H == A_0 + by*A_1` against the dealer's round 1 (a share `>= n` counts as wrong). If it holds, the outcome is `FalseComplaint`: the complainer is at fault and uses the revealed share. If not, `DealerFault`: the dealer is disqualified and its commitments leave K and every K_i.
+Auth `guardian` (the accused dealer). Reveals `f_guardian(by)` in clear. The contract checks `share*H == A_0 + by*A_1` against the dealer's round 1 (a share `>= n` counts as wrong). If it holds, the outcome is `ShareRevealed`: the revealed share is the right one, the complainer uses it, and nobody is blamed (the sealed share cannot be checked on chain, so the contract cannot tell an honest complaint about an unreadable or wrong sealed share from a false one). If not, `DealerFault`: the dealer is disqualified and its commitments leave K and every K_i.
 Errors: 1, 14, 15, `NoComplaint` 46 (no open complaint for that pair).
 Event `dkg_blame`; `dkg_failed` when fewer than 2 dealers stay qualified (the epoch fails and epoch + 1 starts).
 
@@ -153,7 +154,14 @@ No auth. After `DKG_ANSWER_WINDOW` (86,400 s) without an answer, decides the com
 Errors: 14, 15, `NoComplaint` 46, `AnswerWindowOpen` 47.
 Events as `answer_complaint`.
 
-A dealer that sealed an unreadable share but reveals the right one is not caught: the outcome is `FalseComplaint`, the complainer gets the share in clear and the key is made. The label can then be unfair to an honest complainer; the key is still correct and the DKG still ends.
+A dealer that sealed an unreadable or wrong share but reveals the right one is not caught: the outcome is `ShareRevealed`, the complainer gets the share in clear and the key is made. The outcome says only that the revealed share verifies; it blames neither side. A share of 0 is a valid share (`0 <= share < n`).
+
+`dkg_timeout(epoch: u32) -> Vec<u32>`
+No auth. A guardian that goes silent must not hold the key back forever: when the epoch has not changed for `DKG_STEP_WINDOW` (86,400 s, measured from `updated_at`) and no complaint is open, it disqualifies the guardians that are holding it up and returns them. Those are the guardians not disqualified that have not posted round 1; if all posted, those that have not posted round 2; if both rounds are complete, those that have not confirmed, unless two already confirmed, in which case the key is made from the confirmations there are (a disqualified dealer's commitments leave K and every K_i, as with `DealerFault`). With fewer than 2 dealers left the epoch fails and epoch + 1 starts. A guardian disqualified this way can no longer post in that epoch.
+Errors: 14, 15, `DkgActive` 56 (the window has not passed), `ComplaintOpen` 48.
+Event `dkg_timeout` (silent, key_made); `dkg_failed` when fewer than 2 dealers stay qualified; on a key, the events of the last `confirm_dkg`.
+
+The guardian command recomputes its share over the dealers that are still qualified when the key comes out, so a disqualification that lands between its reading of the status and its `confirm_dkg` does not leave it with a share that does not match K_i.
 
 `finalize_key(epoch: u32) -> BytesN<64>`
 No auth. Writes the confirmed key of `epoch` to the registry; registry errors propagate (for example when the `manager` role is still missing). In `Bound` mode the complete proof of possession must exist.
@@ -175,18 +183,19 @@ Errors: 1, 49, 50, `NotSigner` 51, `AlreadyPosted` 2.
 Events `pop_response` or `pop_fault`; on success `pop_complete` and `key_set`.
 
 `pop_restart(epoch: u32)`
-No auth. A new session when the current one has not finished after `POP_SESSION_TIMEOUT` (3,600 s), keeping the blamed list.
+No auth. A new session when the current one has not finished after `POP_SESSION_TIMEOUT` (3,600 s, from the moment the signer set was fixed), keeping the blamed list. When one signer responded in the session and the other did not, the silent one is blamed (event `pop_silent`): it fixed the signer set and then did not answer, so it cannot hold every session. With no response at all nobody is blamed.
 Errors: 49, 50, `PopSessionActive` 54.
+Events `pop_silent` (per silent signer), `pop_session`.
 
 ### Authorities
 
 `propose_authority(authority: Address, key: BytesN<64>, pop: BytesN<48>, x25519: BytesN<32>, label_hash: BytesN<32>)`
 Auth `authority`. `key = a*H` is the authority's Grumpkin key (deliveries are encrypted to it); `pop` proves possession of `a`, **checked on chain** (about 129M instructions). `x25519` receives the sealed scopes and bundles. `label_hash` is SHA-256 of a human label kept off chain.
-Errors: `AuthorityExists` 20, `InvalidPoint` 4, `BadProof` 11.
+Errors: `AuthorityExists` 20, `InvalidPoint` 4, `BadProof` 11, `BadX25519` 58 (zero or a low-order point: nothing could be sealed to it).
 Event `authority_proposed`.
 
 `approve_authority(guardian: Address, authority: Address)`
-Auth `guardian`, not suspended. Two endorsements make the authority `Active`.
+Auth `guardian`, not suspended. Two endorsements of guardians not suspended make the authority `Active`: the endorsement of a guardian suspended later no longer counts.
 Errors: 1, `Suspended` 22, `UnknownAuthority` 19, `AuthorityActive` 39, `AlreadyVoted` 7.
 Events `authority_approval`; on the second, `authority_active`.
 
@@ -199,12 +208,12 @@ Errors: `UnknownAuthority` 19, `KeyNotSet` 5 (no key in the registry yet), `Enve
 Event `warrant_opened`.
 
 `approve(id: u32, guardian: Address)`
-Auth `guardian`, not suspended. The guardian must have endorsed the authority, unless the authority is already `Active`. So a guardian's first approval of a new authority's warrant is two transactions: `approve_authority`, then `approve`. Two approvals set `decision = Approved`.
+Auth `guardian`, not suspended. The guardian must have endorsed the authority, unless the authority is already `Active`. So a guardian's first approval of a new authority's warrant is two transactions: `approve_authority`, then `approve`. Two approvals of guardians not suspended set `decision = Approved`: the vote of a guardian suspended while the warrant was pending no longer counts, so the two guardians left still decide it.
 Errors: 1, 22, `UnknownWarrant` 6, `AlreadyDecided` 25, `Expired` 24 (now > expires_at), `AlreadyVoted` 7 (approved or rejected before), `AuthorityNotApproved` 21.
 Events `warrant_vote` (approve = true); on the second, `warrant_approved`.
 
 `reject(id: u32, guardian: Address)`
-Same checks as `approve` except the authority rule. Two rejections set `decision = Rejected`.
+Same checks as `approve` except the authority rule. Two rejections of guardians not suspended set `decision = Rejected`.
 Events `warrant_vote` (approve = false); on the second, `warrant_rejected`.
 
 `deliver(id: u32, guardian: Address, bundle_hash: BytesN<32>, envelope: Bytes)`
@@ -233,7 +242,7 @@ Errors: 35, 6, `ScopeNotRevealed` 31, `NoDelivery` 32, `AlreadyPublished` 33, `T
 Events one `scope_violation` per bad item, `guardian_suspended` (first violation of that guardian), `delivery_published`.
 
 `challenge_item(id: u32, guardian: u32, slot: u32) -> bool`
-No auth; anyone, once guardian `guardian`'s bundle is published. Checks the delivery proof of item `slot` (section 5) against `K_i` of the warrant's key epoch, the authority's key `A`, and the item's own `R_e` and event. Returns `true` when it verifies. A proof that does not verify is stored as a `BadProof` violation and suspends the guardian, like `OutOfScope` and `WrongPoint`. Cost: about 238M to 246M instructions in the wasm cost test (61% of the 400M limit), with GLV (section 5); 253.1M on testnet for a valid proof in `npm run demo -- --full` (recorded in `fixtures/demo`).
+No auth; anyone, once guardian `guardian`'s bundle is published. Checks the delivery proof of item `slot` (section 5) against `K_i` of the warrant's key epoch, the authority's key `A`, and the item's own `R_e` and event. Returns `true` when it verifies. A proof that does not verify is stored as a `BadProof` violation and suspends the guardian, like `OutOfScope` and `WrongPoint`. Cost: about 238M to 246M instructions in the wasm cost test (61% of the 400M limit), with GLV (section 5); 253.7M on testnet for a valid proof in `npm run demo -- --full` (recorded in `fixtures/demo`).
 Errors: 35, 6, `NoDelivery` 32 (bundle not published), `NoSuchItem` 42, `AlreadyChallenged` 43 (that item is already a `BadProof` violation).
 Events `item_checked` (always); when invalid also `scope_violation` (kind `BadProof`) and `guardian_suspended` (first violation of that guardian).
 
@@ -323,10 +332,10 @@ envelope = u8(1) || u8(count) || count x box(data key, 92 bytes) || nonce (12) |
 | What | `info` | Recipients (slot order) | Payload |
 |---|---|---|---|
 | DKG share from dealer j to i | `"WARRANT_DKG_SHARE_V1" \|\| dkg ctx \|\| be32(j) \|\| be32(i)` | guardian i (single box) | `f_j(i)` as 32 bytes big-endian |
-| scope envelope (`open_warrant`) | `"WARRANT_SCOPE_ENVELOPE_V1" \|\| instance \|\| scope_hash` | guardians 1, 2, 3, then the authority | `encodeScope(items, salt)`: `be32(n) \|\| 8 x 100-byte slots \|\| salt` |
+| scope envelope (`open_warrant`) | `"WARRANT_SCOPE_ENVELOPE_V2" \|\| instance \|\| authority strkey \|\| legal_basis_hash \|\| scope_hash` | guardians 1, 2, 3, then the authority | `encodeScope(items, salt)`: `be32(n) \|\| 8 x 100-byte slots \|\| salt` |
 | bundle envelope (`deliver`) | `"WARRANT_BUNDLE_ENVELOPE_V1" \|\| instance \|\| be32(id) \|\| be32(guardian)` | the authority, then guardians 1, 2, 3 | `encodeBundle(items)`: `be32(n) \|\| 8 x 308-byte slots` |
 
-Payloads are padded to 8 slots so envelope sizes do not reveal how many events a warrant covers. Guardian X25519 keys are in `guardians()`, the authority's in `authority(addr).x25519`. Each bundle is sealed to the authority and the three guardians, but never readable by a guardian together with another guardian's partials before notice: see docs/THREAT_MODEL.md on why bundles are not sealed to the other guardians for opening.
+The scope envelope's info names the warrant's authority and legal basis: an envelope copied into a warrant of another account, or under another legal basis, does not open, and the guardians refuse that warrant. Payloads are padded to 8 slots so envelope sizes do not reveal how many events a warrant covers. Guardian X25519 keys are in `guardians()`, the authority's in `authority(addr).x25519`. Each bundle is sealed to the authority and the three guardians, but never readable by a guardian together with another guardian's partials before notice: see docs/THREAT_MODEL.md on why bundles are not sealed to the other guardians for opening.
 
 ## 7. Events
 
@@ -340,12 +349,14 @@ Topics are `[Symbol(name), topic fields...]`; the data is a map of the remaining
 | `dkg_complaint` | epoch | by, against |
 | `dkg_blame` | epoch | by, against, outcome: ComplaintOutcome, share: Option<BytesN<32>> |
 | `dkg_failed` | epoch | disqualified: Vec<u32>, next_epoch |
+| `dkg_timeout` | epoch | silent: Vec<u32>, key_made: bool |
 | `pop_session` | epoch | session, key |
 | `pop_commit` | epoch | session, guardian, d, e |
 | `pop_challenge` | epoch | session, signers, r, c |
 | `pop_response` | epoch | session, guardian, s |
 | `pop_fault` | epoch | session, guardian, s |
 | `pop_complete` | epoch | session, c, s |
+| `pop_silent` | epoch | session, guardian |
 | `key_set` | epoch | auditor_id: u32, key: BytesN<64>, rotated: bool |
 | `key_pending` | epoch | key |
 | `authority_proposed` | authority: Address | key, x25519, label_hash |
@@ -399,6 +410,9 @@ Topics are `[Symbol(name), topic fields...]`; the data is a map of the remaining
 | 48 | ComplaintOpen | 53 | Blamed |
 | 49 | WrongMode | 54 | PopSessionActive |
 | | | 55 | NoPopProof |
+| | | 56 | DkgActive |
+| | | 57 | Disqualified |
+| | | 58 | BadX25519 |
 
 On the wire an error is `ScError::Contract(code)` (`Error(Contract, #code)` in the CLI and RPC diagnostics).
 
@@ -410,9 +424,9 @@ The guides already sent to guardians (`npm run guardian -- init --label`, `statu
 |---|---|
 | `init --label <name>` | creates the Stellar account and the X25519 key locally; prints the card `{address, x25519}` that goes into the constructor |
 | `status` | `guardians()`, `epoch()`, `dkg_status(epoch)`, `group_key()`, `warrant_count()` and `status(id)` for recent ids |
-| DKG (inside `next` or plain `npm run guardian`) | `post_dkg`, then `post_dkg_shares` once all three posted, then read `dealing(epoch, j)`, open and check the shares, `confirm_dkg` (or `complain`); a complaint against this guardian is answered with `answer_complaint`, its own unanswered complaint is decided with `resolve_complaint` after a day, and disqualified dealers are left out of its share |
+| DKG (inside `next` or plain `npm run guardian`) | `post_dkg`, then `post_dkg_shares` once all three posted, then read `dealing(epoch, j)`, open and check the shares, `confirm_dkg` (or `complain`); a complaint against this guardian is answered with `answer_complaint`, its own unanswered complaint is decided with `resolve_complaint` after a day, a DKG stalled for a day by a silent guardian is moved on with `dkg_timeout`, and disqualified dealers are left out of its share (recomputed over the final dealer set when the key comes out) |
 | `next --wait 15m` | waits for `warrant_opened` (or polls `warrant_count()`), returns the first warrant in state `Open` this guardian has not voted on |
-| `review <id>` | `warrant(id)`, `envelope(id)`, open slot `index - 1`, check `scope_hash` and each `R_e` against the transfer event on chain, show the authority (`authority(addr)`), legal basis hash and dates |
+| `review <id>` | `warrant(id)`, `envelope(id)`, open slot `index - 1` (the envelope is bound to the authority and the legal basis hash, section 6), check `scope_hash` and each `R_e` against the transfer event on chain (or in the event archive, for transfers older than the RPC keeps), the authority's name in the instance file and the legal basis text whose SHA-256 is on chain; without the name or the text the review is not clean |
 | `approve <id>` | if the authority is `Pending` and lacks this guardian's endorsement: `approve_authority`; then `approve`; once the warrant is `Approved`, compute the encrypted partials with the guardian's share, `bundle_hash` and the bundle envelope, and `deliver` |
 | `reject <id>` | `reject` |
 | `extend <id>` | reads `extension_request(id)` and votes `extend` with exactly its parameters |

@@ -144,39 +144,45 @@ token. The bad share and the bad bundle were written by the test with the
 dishonest guardian's own key. Real transfers are opened in the runs above and
 in `npm run demo`.
 
-The current build (pin `warrant-phase3`, 84,933 bytes) adds the threshold proof
-of possession, blame in the DKG and storage lifetimes per instance. On Dec 16,
+The current build (pin `warrant-phase4`, 89,194 bytes) is the phase 3 build
+(threshold proof of possession, blame in the DKG, storage lifetimes per
+instance) with the fixes of the internal review
+([docs/INTERNAL_REVIEW.md](docs/INTERNAL_REVIEW.md)): a deadline for the DKG,
+blame for a signer that goes silent in the proof of possession, votes of
+suspended guardians no longer counted, and checks of X25519 keys. On Dec 16,
 2026 (UTC), `npm run demo:pop` ran it against the auditor registry built from
 our fix for OpenZeppelin #983 ([wasm/oz-983](wasm/oz-983/README.md), patches in
 [upstream/openzeppelin-983](upstream/openzeppelin-983/README.md)), on a fresh
 Warrant instance in `Bound` mode,
-`CDL4NEF3YPGJB3T6IIATMAWTJMKKNCTY6H6I4SFGFVTEG53XZ3FKLGXQ` (every hash,
+`CAX2FGFYRCEFF7M3OW6QZA3UMWXVTHPDMHXKURM6SQXKXMZ2EOFXIBMT` (every hash,
 instruction count and fee in
-[contracts/warrant/evidence/testnet-pop.json](contracts/warrant/evidence/testnet-pop.json)):
+[contracts/warrant/evidence/testnet-pop.json](contracts/warrant/evidence/testnet-pop.json);
+the same run on the phase 3 build is kept in
+[testnet-pop-phase3.json](contracts/warrant/evidence/testnet-pop-phase3.json)):
 
 | What | Evidence |
 |---|---|
-| The registry's manager binds auditor id 0 to the Warrant contract once (`bind_auditor`); from then on only that contract can register or rotate the key, and only with a proof | [c54e72ba...](https://stellar.expert/explorer/testnet/tx/c54e72bab8d729e90277885e60b85636cede90517ee9d7720f440ce187c2c7e7) |
-| In a threshold Schnorr session (two rounds, FROST style, the contract as message board), guardian 2 sends a wrong partial response on purpose: refused, guardian 2 blamed, a new session opens without it | [d65db148...](https://stellar.expert/explorer/testnet/tx/d65db14800413487fc3a39cc3347581cfec93359d286069b72f8cdf8bdc760d7) |
-| Guardians 1 and 3 finish: the contract checks the last partial and the aggregate, then calls the registry's `register_key` with the proof (260.0M instructions); `get_key(0)` returns the group key, which nobody assembled | [a62c59df...](https://stellar.expert/explorer/testnet/tx/a62c59dfee6b01858242ce4014f852a1607849ed67b852691acd8dab6278ffd6) |
-| The registry's manager tries `rotate_key` on id 0 with a valid proof for a key of its own: the transaction fails on chain | [1e9f69a6...](https://stellar.expert/explorer/testnet/tx/1e9f69a62a28e31a9cd54b9f3a02646ad1d143c36fd9424b1508fea0639c7a1d) |
+| The registry's manager binds auditor id 0 to the Warrant contract once (`bind_auditor`); from then on only that contract can register or rotate the key, and only with a proof | [d1b3f9c7...](https://stellar.expert/explorer/testnet/tx/d1b3f9c726c888ef5fb112278a5b73060db815dc16d52a391894eb474eca5d0c) |
+| In a threshold Schnorr session (two rounds, FROST style, the contract as message board), guardian 2 sends a wrong partial response on purpose: refused, guardian 2 blamed, a new session opens without it | [8eb36d31...](https://stellar.expert/explorer/testnet/tx/8eb36d3151923154b5d635e1717f4c2a148161331ebc1edaddca31c9a873f82b) |
+| Guardians 1 and 3 finish: the contract checks the last partial and the aggregate, then calls the registry's `register_key` with the proof (269.8M instructions); `get_key(0)` returns the group key, which nobody assembled | [0d944cd0...](https://stellar.expert/explorer/testnet/tx/0d944cd0bc86db807e57397253af2e716ac6e288508cf540ee591ba521c599f4) |
+| The registry's manager tries `rotate_key` on id 0 with a valid proof for a key of its own: the transaction fails on chain | [f13099c0...](https://stellar.expert/explorer/testnet/tx/f13099c0a51324b7d28ae2eca0493d876cc12ca1232e2ebf9147be6de4d57b73) |
 
 In that run one script drove the three guardians, each reading only its own
 share from its own folder; the guardian command has no `pop` step yet.
 
 The recorded run of `npm run demo -- --full` on the current build (contract
-`CDDFHVSCXTJGKJ5TV2CL3FJGGQEWSYRTGFTMBBF2VEK2RHUDOFWEKOJ5`, Dec 16) is in
+`CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW`, Dec 16) is in
 [fixtures/demo](fixtures/demo/README.md), with its audit report in
 [docs/report/index.html](docs/report/index.html):
 
 | What | Evidence |
 |---|---|
-| Adoption during the key ceremony: one `grant_role` from the issuer, then the contract writes the group key into the unmodified v0.8.0 registry (`rotate_key` of auditor id 0) | [e25ce3c2...](https://stellar.expert/explorer/testnet/tx/e25ce3c2ccfb1789f89342472a694c4852fac559053c2f45598b01fbc7c2f869), [3854f371...](https://stellar.expert/explorer/testnet/tx/3854f37162781a8ec3ceed2f2a27f707b93c5b52d4615680c3f1caa4b058a2fa) |
-| A real confidential transfer of the token (25 XLM), opened by the authority from two guardians' deliveries, equal to the sender's wallet and to `C_transfer` | [f44e0c17...](https://stellar.expert/explorer/testnet/tx/f44e0c17852fbbce219039256cb0a60cc25e0c8a929669ff9afae567b2726980) |
-| The authority asks to move the notice date under a new order; guardians 3 and 1 approve it with `npm run guardian -- extend` | [a1b9a965...](https://stellar.expert/explorer/testnet/tx/a1b9a965576b978b731fbbc254bb546842c3a7929cbd3d7945453fb0a707077d) |
-| Nobody publishes at the new date: `LATE` recorded by anyone | [3bad97c7...](https://stellar.expert/explorer/testnet/tx/3bad97c7598e4faa4d5f168fcd0210532e5535a89e5d1881667246597fa99717) |
-| Publication: guardian 2's smuggled item becomes a `WrongPoint` violation and guardian 2 is suspended | [715a84e8...](https://stellar.expert/explorer/testnet/tx/715a84e8d303b707efe7a25a7d9c5d967e12bb29e5d7898e5f8779d39e514f60) |
-| Bob has the contract check guardian 1's published delivery proof (`challenge_item`): valid, 253.1M instructions | [cd7770ce...](https://stellar.expert/explorer/testnet/tx/cd7770ce9db2d1fd2374a24891b2081ec84df90247a6a1d987caad09a0008d8b) |
+| Adoption during the key ceremony: one `grant_role` from the issuer, then the contract writes the group key into the unmodified v0.8.0 registry (`rotate_key` of auditor id 0) | [62ecb027...](https://stellar.expert/explorer/testnet/tx/62ecb027a7175e8a57cbec55cea8656d6750151cc6c5e198bd90673c5e0d054c), [5fc4f976...](https://stellar.expert/explorer/testnet/tx/5fc4f976e1c5bb43f37b819d8ceaa985cb475f0357fb54a78c9bdfa6c8fa5883) |
+| A real confidential transfer of the token (25 XLM), opened by the authority from two guardians' deliveries, equal to the sender's wallet and to `C_transfer` | [4d5e71eb...](https://stellar.expert/explorer/testnet/tx/4d5e71ebb2819512c9d5db99eb5d90dff255334e7c356e0862b964fd5fc1b053) |
+| The authority asks to move the notice date under a new order; guardians 3 and 1 approve it with `npm run guardian -- extend` | [769debf9...](https://stellar.expert/explorer/testnet/tx/769debf9cb921d097c9a99ce6e2d95cfe91c80282d760906ab90ba2621c318c4) |
+| Nobody publishes at the new date: `LATE` recorded by anyone | [897d34e9...](https://stellar.expert/explorer/testnet/tx/897d34e9cbf19aec6ead40cc8683f0cf7d57fd7355bcefcdea39ab7d9b67e6b9) |
+| Publication: guardian 2's smuggled item becomes a `WrongPoint` violation and guardian 2 is suspended | [0eaea068...](https://stellar.expert/explorer/testnet/tx/0eaea068111e35760b6f593a8e0b49a0ffcbdb7bb2b2e17e63dd23661047bb97) |
+| Bob has the contract check guardian 1's published delivery proof (`challenge_item`): valid, 253.7M instructions | [f5a4f0a5...](https://stellar.expert/explorer/testnet/tx/f5a4f0a5f6ec7d05491c2126dc641017f0c7f34a30f6830c802a82fdad7f6ccc) |
 
 Checking one encrypted-delivery proof on chain first asked for 412,693,039
 instructions, above the 400M per-transaction limit (Dec 15). Splitting each
@@ -322,7 +328,7 @@ are unpublished.
 | Institutional accounts can keep a standing compliance key while retail accounts sit behind warrants, in the same token | Mixed-mode transaction above; `testnet-mixed` test; `npm run demo` steps 5 and 8 (Carol's transfer under the compliance desk) | Works |
 | A sunset date is refused, not silently ignored | `npm run authority -- open --sunset ...` refuses; the current contract has no sunset parameter at all (the phase 2 build refused one with `BadTimes`, listed in its evidence) | Works (sunsets themselves are not in this version) |
 | The quorum key passes the proof of possession required by our fix for OpenZeppelin #983, and nobody assembles the key for it | `npm run demo:pop` on testnet (the transactions above); contract tests in `src/test/pop.rs`, TypeScript tests in `packages/core/test/pop.test.ts`, shared vectors `pop-v1.json`; [docs/PROTOCOL.md](docs/PROTOCOL.md), section 9 | Works (the guardian command has no `pop` step yet) |
-| A dealer whose DKG share does not verify is identified on chain, and a false complaint is blamed on the complainer | Contract tests in `src/test/dkg.rs` (both outcomes, no answer in a day) and `packages/guardian/test/complaint.test.ts`; [docs/PROTOCOL.md](docs/PROTOCOL.md), section 3 | Works in tests (on testnet only the complaint itself, with the phase 2 build) |
+| A dealer whose DKG share does not verify is identified on chain and leaves the key; a guardian that goes silent in the DKG is disqualified after a day and the other two make the key | Contract tests in `src/test/dkg.rs` and `src/test/review.rs` (both complaint outcomes, no answer in a day, `dkg_timeout`), `packages/guardian/test/complaint.test.ts` and `dkg-timeout.test.ts`; [docs/PROTOCOL.md](docs/PROTOCOL.md), section 3 | Works in tests (on testnet only the complaint itself, with the phase 2 build) |
 | The contract's own Grumpkin arithmetic agrees with a reference library | `cargo test --release` in `contracts/warrant-diff`: random inputs against arkworks (`ark-grumpkin`) | Works |
 | Nobody ever held the whole key | **Not provable from outside.** No production code path sums shares (test plus source scan) | Stated, not proven |
 | The token did not change | The token wasm hash is the one on mainnet and in the OpenZeppelin v0.8.0 build | Works |
@@ -459,7 +465,7 @@ cannot know whether someone else is building the same thing.
 4. **Delivery proofs are not checked at delivery.** Checking there would put
    the scoped event on chain before the notice date. The authority checks them
    off chain when it receives them; after publication, `challenge_item` checks
-   any item on chain (253.1M of the 400M instruction limit on the current
+   any item on chain (253.7M of the 400M instruction limit on the current
    build) and records an
    invalid one as `BadProof`. The contract checks scope labels and points,
    hashes, timing and votes on its own.
@@ -467,11 +473,12 @@ cannot know whether someone else is building the same thing.
    scheme. An opening derived from them has no on-chain commitment and is not
    Warrant evidence.
 6. **No proactive share refresh.** A bad DKG share is blamed on chain: the
-   dealer is disqualified and leaves the key, or a false complaint is blamed on
-   the complainer; only with fewer than two qualified dealers does the epoch
-   start again. A dealer that sealed an unreadable share but reveals the right
-   one is ruled the victim of a false complaint (the key is still right). The
-   answer and the decision ran in tests, not yet on testnet.
+   dealer is disqualified and leaves the key; a revealed share that verifies
+   is used and blames nobody; only with fewer than two qualified dealers does
+   the epoch start again. A dealer that sealed an unreadable or wrong share
+   but reveals the right one is not caught (the key is still right). A
+   guardian that goes silent is disqualified by `dkg_timeout` after a day. The
+   answer, the decision and the deadline ran in tests, not yet on testnet.
 7. **Clawback, auditor-side disclosure proofs (D-auditor) and continuous
    monitoring are not supported** for accounts under a Warrant key: those
    circuits need one prover holding the whole key. Mixed mode keeps them under
@@ -499,27 +506,35 @@ cannot know whether someone else is building the same thing.
     [test-vectors/INSECURE](test-vectors/INSECURE/README.md), so anyone can redo
     the comparison with the SDK. They protect nothing.
 14. **Nobody ever held the whole key** cannot be proven from outside.
-15. **No external review** of the cryptography yet.
+15. **No external review** of the cryptography yet. An internal adversarial
+    review, which is not an external audit, lists its 16 findings, one
+    observation and two defects known before it, each with what was done:
+    [docs/INTERNAL_REVIEW.md](docs/INTERNAL_REVIEW.md). The accepted limits are
+    also in [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md), section "Known
+    limits": among them, any account can open warrants that the guardians then
+    refuse, and a bundle whose envelope nobody can open stays unpublished.
 16. **The testnet RPC keeps events for about 7 days.** For older transfers the
     issuer runs `npm run archive` every day: it keeps the token's events and the
     signed envelope of each transfer in a file with its SHA-256 (and the hash of
     its previous version). The guardian's `review` (from
     `reference/archive/<token>.json` or `WARRANT_ARCHIVE`) and
     `npm run verify -- --archive <file>` read it for what the RPC no longer has,
-    and check each archived transfer against its signed transaction. A day
-    without a run, more than a week back, is a gap the archive reports and
-    cannot fill.
+    and check each archived transfer against its signed transaction (it must
+    call the token, be signed by the sender, and be older than what the RPC
+    keeps). A day without a run, more than a week back, is a gap the archive
+    reports and cannot fill.
 17. **No drand time lock.** Sunset dates were cut from this version and new
     instances refuse them; on an instance deployed before Dec 16, review
     recommends rejecting a warrant that asks for one. Publication at the
     notice date depends on one honest guardian or the authority; `LATE` makes
     silence visible on chain.
-18. **Fees are mostly rent.** Between 94.0% and 99.9% of each Warrant fee
+18. **Fees are mostly rent.** Between 94.1% and 99.9% of each Warrant fee
     is rent. The trail is paid to the network's maximum TTL when it is
     written; working data lives about 30 days and is renewed when used. That
     cut an honest warrant of one transfer from 9.9368257 XLM on the phase 2
-    build to 4.050902 XLM, but the larger wasm costs more to keep alive:
-    84.2268013 XLM per 30 days, shared by every instance of the build
+    build to 4.050902 XLM on the phase 3 build (4.1295639 XLM on the current
+    one), but the larger wasm costs more to keep alive: 89.0262706 XLM per 30
+    days, shared by every instance of the build
     ([docs/COSTS.md](docs/COSTS.md)).
 19. **`npm audit` is clean** since Dec 16: `toml`, which `@stellar/stellar-sdk`
     14.6.1 uses only to read `stellar.toml` files (see limit 9 for why that

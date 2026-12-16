@@ -78,6 +78,7 @@ async function setup() {
 test("offline: the authority asks for an extension, the review shows it, two guardians approve the same parameters", async () => {
   const { chain, instance, ctxs, auth, items } = await setup();
   const w = await openWarrant(chain, auth, { items, legalText: "order 1", noticeIn: 240, expiresIn: 200 });
+  instance.documents[toHex(w.legalHash)] = "order 1";
   await approveAndDeliver(ctxs[0]!, w.id, { waitSeconds: 0, emit: () => {} });
   await approveAndDeliver(ctxs[1]!, w.id, { waitSeconds: 0, emit: () => {} });
   await runNext(ctxs[0]!, { waitSeconds: 0, emit: () => {} });
@@ -154,6 +155,7 @@ test("offline: the authority asks for an extension, the review shows it, two gua
 test("offline: an extension whose order text is missing or does not match its hash is not approved", async () => {
   const { chain, instance, ctxs, auth, items } = await setup();
   const w = await openWarrant(chain, auth, { items, legalText: "order 1", noticeIn: 600, expiresIn: 500 });
+  instance.documents[toHex(w.legalHash)] = "order 1";
   const req = await requestExtension(chain, auth, w.id, { noticeIn: 7200, orderText: "the real order" });
   const missing = (await reviewWarrant(ctxs[0]!, w.id)).extension!;
   assert.equal(missing.orderText, null);
@@ -175,8 +177,9 @@ test("offline: an extension whose order text is missing or does not match its ha
 });
 
 test("offline: a published proof that does not verify is challenged on chain and suspends its guardian", async () => {
-  const { homes, chain, ctxs, auth, items, t } = await setup();
+  const { homes, chain, instance, ctxs, auth, items, t } = await setup();
   const w = await openWarrant(chain, auth, { items, legalText: "order 1", noticeIn: 240, expiresIn: 200 });
+  instance.documents[toHex(w.legalHash)] = "order 1";
   await approveAndDeliver(ctxs[0]!, w.id, { waitSeconds: 0, emit: () => {} });
   const g2 = ctxs[1]!;
   await chain.approveAuthority(g2.identity.keypair, auth.address);
@@ -225,8 +228,9 @@ test("offline: a published proof that does not verify is challenged on chain and
 });
 
 test("offline: a warrant with a sunset fails review with a clear reason, and new instances forbid sunsets", async () => {
-  const { chain, ctxs, auth, items } = await setup();
+  const { chain, instance, ctxs, auth, items } = await setup();
   const w = await openWarrant(chain, auth, { items, legalText: "order 1", noticeIn: 240, expiresIn: 200 });
+  instance.documents[toHex(w.legalHash)] = "order 1";
   // An authority calling the contract directly with a sunset (the in-memory profile allows it).
   const now = await chain.now();
   const env = await chain.envelope(w.id);

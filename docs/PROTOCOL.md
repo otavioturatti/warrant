@@ -107,8 +107,10 @@ The accused reveals `f_against(by)` in clear; the contract checks
 `share·H == A_0 + by·A_1` against the accused's round 1 (about 114M
 instructions):
 
-- if it holds, the complaint was false: the complainer is blamed and uses the
-  revealed share;
+- if it holds (`ShareRevealed`), the revealed share is the right one and the
+  complainer uses it. Nobody is blamed: the sealed share is not verifiable on
+  chain, so the contract cannot tell an honest complaint about an unreadable or
+  wrong box from a false one;
 - if not, the dealer is disqualified and leaves the key: `K` and every `K_i`
   are computed over the remaining dealers (QUAL);
 - after `DKG_ANSWER_WINDOW` (one day) without an answer, anyone decides the
@@ -118,8 +120,18 @@ A disqualification voids the confirmations made before it (a share confirmed
 with the old set no longer holds), and a disqualified dealer does not have to
 confirm. With fewer than two qualified dealers the epoch fails and the next one
 starts from round 1. One case is not caught: a dealer that sealed an unreadable
-share but reveals the right one is ruled the victim of a false complaint. The
-key still comes out right; only the label can be unfair to the complainer.
+or wrong share but reveals the right one is not disqualified. The key still
+comes out right, and the outcome blames nobody. A share of 0 is a valid share.
+
+**Deadline, `dkg_timeout` (implemented and tested; not run on testnet).** A
+guardian that stops answering must not hold the key back. When the epoch has
+not changed for `DKG_STEP_WINDOW` (one day) and no complaint is open, anyone
+can call `dkg_timeout`: it disqualifies the guardians that have not posted
+round 1, or else round 2, or else (with both rounds complete) have not
+confirmed; with two confirmations already there, it makes the key from them.
+A dealer disqualified this way leaves the key as after `DealerFault`. The
+guardian command calls it by itself when the DKG has been stalled for a day,
+and it recomputes its share over the final dealer set when the key comes out.
 
 **Group key.** Once every guardian that is not a disqualified dealer has
 confirmed, the contract computes, from public data only,
@@ -234,7 +246,7 @@ limit, and was refused on testnet. Splitting each scalar with the GLV
 endomorphism of Grumpkin (`contracts/warrant/src/glv.rs`) and one Straus
 multi-scalar multiplication brought it down. Measured on testnet:
 `challenge_item` took 255.2M (valid) and 248.0M (`BadProof`) on the phase 2 build;
-`challenge_item` took 253.1M on a valid proof on the current build, 63% of the limit, in `npm run demo -- --full` (recorded in `fixtures/demo`).
+`challenge_item` took 253.1M on a valid proof on the phase 3 build and 253.7M on the current build, 63% of the limit, in `npm run demo -- --full` (the current run is recorded in `fixtures/demo`).
 
 **Why not at delivery.** At `deliver` the items are sealed. Checking the proof
 there would put the event and its `R_e` on chain before the notice date and
@@ -265,7 +277,11 @@ Before approving, each guardian opens the scope and checks every `R_e` against
 the real event on chain, because the contract cannot read past events. The
 guardian command's `review` does this ("R_e matches the transfer on chain"),
 from the RPC or, for transfers older than the RPC keeps, from the archive that
-`npm run archive` writes (section 10).
+`npm run archive` writes (section 10). The scope envelope is sealed with an
+`info` that names the instance, the authority and the legal basis hash
+(section 8), so a scope copied into another account's warrant does not open.
+The review is clean only when the instance file names the authority and holds
+the legal basis text whose SHA-256 is on chain.
 
 At the notice date, `reveal_scope` checks the scope against `scope_hash`, and
 `publish_delivery` checks each published bundle against its `bundle_hash`.
@@ -312,7 +328,10 @@ no reveal, the warrant's status is `LATE`, and anyone can record that with
 **No sunset.** There is no sunset date and no time lock in this version: the
 contract has no sunset policy, `open_warrant` takes no sunset date, and
 nothing opens by itself. Publication at the notice date depends on one honest
-guardian or the authority; `LATE` makes silence visible.
+guardian or the authority; `LATE` makes silence visible. A guardian publishes
+its own bundle first, and a bundle of another guardian that does not open for
+it, or does not match its commitment, is reported and skipped, so one
+unreadable envelope does not stop the rest of the trail.
 
 ## 8. Sealed boxes and envelopes (implemented)
 
@@ -326,8 +345,8 @@ envelope = u8(1) || u8(count) || count x box(data key) || nonce (12) || ChaCha20
 ```
 
 `info` binds each box to its place (contract, epoch, dealer and recipient for
-DKG shares; contract and scope hash for a scope; contract, warrant and guardian
-for a bundle), so a box moved elsewhere does not open. Exact `info` strings and
+DKG shares; contract, authority, legal basis hash and scope hash for a scope;
+contract, warrant and guardian for a bundle), so a box moved elsewhere does not open. Exact `info` strings and
 slot orders are in `contracts/warrant/INTERFACE.md`, section 6.
 
 Every bundle envelope has a slot for each guardian and one for the authority,
@@ -382,15 +401,18 @@ commitments, the session and the key, so a signer cannot choose its nonce after
 seeing the other's (the attack two-round FROST prevents). A nonce point seen
 before in the epoch is refused on chain, and the TypeScript signer refuses to
 answer twice with the same nonces. A session nobody finishes within an hour
-can be restarted by anyone (`pop_restart`). Shared vectors:
+can be restarted by anyone (`pop_restart`); when one signer responded and the
+other did not, the silent signer is blamed (`pop_silent`), so a guardian that
+commits and never answers cannot hold every session. Shared vectors:
 `packages/core/test/vectors/pop-v1.json`, checked by both test suites.
 
 **On testnet** (`npm run demo:pop`, every hash in
 `contracts/warrant/evidence/testnet-pop.json`): guardian 2 sent a wrong partial
-on purpose and the contract refused it and blamed guardian 2 (95.8M
+on purpose and the contract refused it and blamed guardian 2 (96.9M
 instructions); guardians 1 and 3 finished session 2; the last response, with
 the partial check, the aggregate check and the registry's `register_key`, took
-260.0M instructions, 65% of the limit; `get_key(0)` returns `K`; and the
+269.8M instructions, 67% of the limit (260.0M on the phase 3 build, in
+`testnet-pop-phase3.json`); `get_key(0)` returns `K`; and the
 registry's manager, trying `rotate_key` with a valid proof of a key of its own,
 was refused on chain. In that run the three guardians were driven by one
 script, each reading only its own share from its own folder; the guardian
@@ -420,7 +442,10 @@ events from the RPC, which keeps them for about 7 days. `npm run archive`
 copies the token's events, and the signed envelope of each transfer, into a
 file with its SHA-256 and the hash of its previous version; the guardian's
 `review` and `npm run verify -- --archive <file>` use it for what the RPC no
-longer has, and check every archived transfer against its signed transaction.
+longer has, and check every archived transfer against its signed transaction:
+the transaction calls the token, is signed by the sender of the transfer, and
+is older than the oldest ledger the RPC keeps (a transfer the RPC should still
+know is never taken from the file).
 
 ## 11. Why the group key cannot be the witness of D-auditor or clawback
 
