@@ -116,7 +116,12 @@ the recorded opening point of record 1 opens it and neither of the others.
   before they approve and before they deliver, that the reference is the
   organization's anchor, that the register they were shown hashes to the
   anchored digest, and that the point is that record's `R`. Warrant 2 shows
-  the difference: the contract opened it, the guardians refused it.
+  the difference: the contract accepted it, the guardians refused it.
+- **The sealer's choices.** Whoever seals a record picks its `r`. An
+  organization that related two records' points (`R_2 = R_1 + t*H`, with `t`
+  known to it) could make the opening of one also open the other, and the
+  guardians could not tell. The register is only as careful as the
+  organization that seals it.
 - **The register itself.** Only its digest is on chain. The organization keeps
   the sealed register; it holds no secret, so it may publish it (the recorded
   run includes it).

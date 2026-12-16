@@ -165,6 +165,7 @@ async function run(tmp: string): Promise<void> {
   const anchors = new RpcAnchors();
   const readBack = (await anchors.dataEntriesOf(anchorTx))?.find((e) => e.name === anchorName(register.id));
   say(`  read back from the RPC: source ${readBack?.source === me ? "is the organization" : "DIFFERS"}, value ${readBack && toHex(readBack.value) === toHex(digest) ? "is the digest" : "DIFFERS"}`);
+  if (readBack?.source !== me || toHex(readBack.value) !== toHex(digest)) throw new Error("the anchor read back from the RPC is not the organization's digest");
   const view: RegisterView = { register, organization: me, anchors };
 
   // ------------------------------------------------------------ 5. a warrant for record 1
@@ -215,11 +216,13 @@ async function run(tmp: string): Promise<void> {
   const scope = (await chain.scope(w1.id))!;
   const item = scope.items[0]!;
   say(`  revealed scope: ${scope.items.length} item: transaction ${toHex(item.event.txHash) === anchor.hash ? "= the anchor" : "DIFFERS"}, index ${item.event.eventIndex}, r_e ${toHex(item.rE) === toHex(register.records[1]!.R) ? "= R of record 1" : "DIFFERS"}`);
+  if (scope.items.length !== 1 || toHex(item.event.txHash) !== anchor.hash || item.event.eventIndex !== 1 || toHex(item.rE) !== toHex(register.records[1]!.R)) throw new Error("the revealed scope is not record 1 of the anchored register");
   const ch = await chain.challengeItem(org, w1.id, 2, 0);
   record("organization", `challenge_item(warrant ${w1.id}, guardian 2, slot 0): the contract checks the delivery proof against K_2, the court's key and R: ${ch.valid ? "valid" : "INVALID"}`, ch);
   const st1 = await chain.status(w1.id);
   const violations1 = await chain.violations(w1.id);
   say(`  warrant ${w1.id}: ${st1.state}; violations: ${violations1.length}`);
+  if (!ch.valid || st1.state !== "Published" || violations1.length !== 0) throw new Error(`warrant ${w1.id} did not end published with a valid proof and no violation`);
 
   // ------------------------------------------------------------ 8. a warrant the guardians refuse
   say("\n8. A warrant whose point is not the record's: the contract cannot tell, the guardians can");
@@ -238,6 +241,7 @@ async function run(tmp: string): Promise<void> {
   }
   const st2 = await chain.status(w2.id);
   say(`  warrant ${w2.id}: ${st2.state}`);
+  if (st2.state !== "Rejected") throw new Error(`warrant ${w2.id} was not rejected`);
 
   // ------------------------------------------------------------ evidence
   const fee = rows.reduce((a, r) => a + BigInt(r.feeCharged), 0n);
