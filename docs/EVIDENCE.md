@@ -205,25 +205,43 @@ published one.
 
 ## 9. Times measured on Dec 16, 2026
 
-On a Linux VM (Node 22.24, 8 cores), in a fresh clone, on the testnet with
-fresh accounts: `npm ci` 2 s (npm's cache was warm), `npm run typecheck` 14 s,
-`npm test` 22 s, `npm run doctor` 4 s, `npm run demo` between 4 min 32 s and
-4 min 57 s over four runs, `npm run demo -- --full` between 6 min 07 s and
-6 min 19 s over three runs, `npm run demo -- --offline` 17 s (it replays the
-recorded lines at reading speed; with `--fast`, 2 s), `npm run verify` 10 s,
-`npm run report` 10 s, `npm run check-mainnet` 6 s, `npm run archive` 4 s over
-the whole 7-day window (the demo token's 15 events and 3 transfers) and
-`npm run demo:pop` 6 min 07 s. A finished `--full` run started again took
-23 s and sent no transaction: it only shows the result. In the default demo
-the key ceremony takes about 1 min 20 s and the countdown to the notice date
-plus its grace about 50 s; in `--full`, the countdown to the moved notice date
-takes about 2 min 10 s.
+On a Linux VM (Node 22.24, 8 cores), in fresh clones of `main`, on the testnet
+with fresh accounts: `npm ci` 7 s (npm's cache was warm), `npm run typecheck`
+18 s, `npm test` 27 s, `npm run doctor` 5 s, `npm run demo` 4 min 35 s and
+4 min 17 s over two runs, `npm run demo -- --full` 6 min 23 s,
+`npm run demo -- --offline` 25 s (it replays the recorded lines at reading
+speed; with `--fast`, 6 s), `npm run verify` 10 to 12 s, `npm run report`
+10 s, `npm run check-mainnet` 8 s, `npm run costs` 50 s, `npm run archive` 5 s
+over the whole 7-day window (the demo token's 15 events and 3 transfers) and
+`npm run demo:pop` 6 min 13 s. A finished run started again took 22 s (the
+default demo) and 27 s (`--full`) and sent no transaction: it only shows the
+result. In the default demo the key ceremony took about 1 min and the
+countdown to the notice date plus its grace about 1 min; in `--full`, the
+countdown to the moved notice date took about 2 min 05 s. One earlier
+`--full` run stopped at the extension vote: the testnet RPC answered
+`preflight queue full; retry later`, which the client did not yet count as a
+failure worth retrying. It now waits and tries again (commit `230a537`), and
+the `--full` run above came after that change.
 
-On Windows 11 (Node 22.17, npm 11.6, a 10-core laptop), in Windows PowerShell
-5.1 with `npm.cmd` and in Git Bash, at commit `f1b402a`: `npm ci` 26 s,
-`npm run typecheck` 43 s, `npm test` 2 min 03 s (216 tests then: 214 passed,
-and the 2 tests of Unix file modes were skipped), `npm run doctor` 7 s,
-`npm run demo` 5 min 06 s, `npm run demo -- --offline` 25 s and
-`npm run verify` 14 s. Three guardians in three folders also ran the commands
-of the guardian guides, in Portuguese, from `init` to `trail published` on a
-test instance. macOS was not tried.
+On Windows 11 (Node 22.17, npm 11.6, a 10-core laptop), in Git Bash, at commit
+`230a537`: `npm ci` 25 s, `npm run typecheck` 44 s, `npm test` 4 min 15 s
+(288 tests: 286 passed, and the 2 tests of Unix file modes were skipped) and
+`npm run test:repo` 15 s (41 checks). An earlier run at commit `f1b402a`, in
+Windows PowerShell 5.1 with `npm.cmd` and in Git Bash, also gave
+`npm run doctor` 7 s, `npm run demo` 5 min 06 s, `npm run demo -- --offline`
+25 s and `npm run verify` 14 s, and three guardians in three folders ran the
+commands of the guardian guides there, in Portuguese, on a test instance.
+macOS was not tried.
+
+On Linux at commit `230a537`, three guardians in three `WARRANT_HOME` folders,
+each command its own process, ran the commands of both guardian guides in
+Portuguese on a fresh test instance (auditor id 7 of a demo registry), in
+9 min 17 s: `init`, the key ceremony with `next --wait 15m` and with the bare
+`npm run guardian`, a real confidential transfer under the new key, `status`,
+`review`, `approve` (it waited for the second approval), the bare command
+answering `s` at "Aprovar esta ordem? (s/n)", a second warrant refused at the
+question, `next` before and after the notice date, `trail published`, and the
+authority's opening checked against `C_transfer`. Every phrase the guides
+quote appeared as quoted, among them "aguardando a aprovação de outro
+guardião para entregar" and "Nada pendente agora. Rode o mesmo comando quando
+o operador avisar.", and no output held a secret key.
