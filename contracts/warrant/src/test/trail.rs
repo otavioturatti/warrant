@@ -5,7 +5,7 @@
 extern crate std;
 
 use num_bigint::BigUint;
-use soroban_sdk::{BytesN, Vec};
+use soroban_sdk::Vec;
 
 use super::kit::*;
 use crate::proofs;
@@ -15,7 +15,7 @@ use crate::types::*;
 fn no_reveal_before_the_notice_date() {
     let k = Kit::ready();
     let e = &k.e;
-    let id = k.open(&[1, 2], DAY, HOUR, None);
+    let id = k.open(&[1, 2], DAY, HOUR);
     k.approve_and_deliver(id, &[1, 2]);
     assert_eq!(k.c.try_reveal_scope(&id, &scope(e, &[1, 2]), &salt(e, 2)).unwrap_err(), err(Error::NoticeNotReached), "invariant 2");
     k.advance(DAY - 1);
@@ -36,7 +36,7 @@ fn no_reveal_before_the_notice_date() {
 fn a_publication_must_match_its_commitment() {
     let k = Kit::ready();
     let e = &k.e;
-    let id = k.open(&[1, 2], DAY, HOUR, None);
+    let id = k.open(&[1, 2], DAY, HOUR);
     k.approve_and_deliver(id, &[1, 2]);
     let items1 = honest_items(e, &[1, 2], 1);
     assert_eq!(k.c.try_publish_delivery(&id, &1, &items1).unwrap_err(), err(Error::ScopeNotRevealed));
@@ -63,7 +63,7 @@ fn a_publication_must_match_its_commitment() {
 fn out_of_scope_and_wrong_point_items_become_violations_and_suspend_the_guardian() {
     let k = Kit::ready();
     let e = &k.e;
-    let id = k.open(&[1], DAY, HOUR, None);
+    let id = k.open(&[1], DAY, HOUR);
     k.c.approve(&id, &k.g[0]);
     k.c.approve(&id, &k.g[1]);
     k.deliver(id, 1, &honest_items(e, &[1], 1));
@@ -98,14 +98,14 @@ fn out_of_scope_and_wrong_point_items_become_violations_and_suspend_the_guardian
 fn late_exactly_when_notice_plus_grace_passes_without_a_reveal() {
     let k = Kit::ready();
     let e = &k.e;
-    let id = k.open(&[1], DAY, HOUR, None);
+    let id = k.open(&[1], DAY, HOUR);
     let notice = k.c.warrant(&id).notice_at;
     // Not approved yet: never LATE (nothing was delivered).
     k.at(notice + HOUR + 1);
     assert_eq!(k.c.status(&id).state, WarrantState::Expired);
     assert_eq!(k.c.try_flag_late(&id).unwrap_err(), err(Error::NotLate));
 
-    let id = k.open(&[1], DAY, HOUR, None);
+    let id = k.open(&[1], DAY, HOUR);
     k.approve_and_deliver(id, &[1]);
     let notice = k.c.warrant(&id).notice_at;
     k.at(notice + HOUR);
@@ -137,14 +137,7 @@ fn a_profile_without_public_trail_keeps_everything_off_chain() {
     k.propose_authority();
     k.c.approve_authority(&k.g[0], &k.authority);
     k.c.approve_authority(&k.g[1], &k.authority);
-    let sh = BytesN::from_array(&k.e, &[1; 32]);
-    assert_eq!(
-        k.c.try_open_warrant(&k.authority, &sh, &sh, &envelope(&k.e, 10), &(k.now() + DAY), &Some(k.now() + 2 * DAY), &(k.now() + HOUR))
-            .unwrap_err(),
-        err(Error::BadTimes),
-        "no sunset in this profile"
-    );
-    let id = k.open(&[1], DAY, HOUR, None);
+    let id = k.open(&[1], DAY, HOUR);
     k.approve_and_deliver(id, &[1]);
     k.advance(90 * DAY);
     assert_eq!(k.c.status(&id).state, WarrantState::Delivered);
@@ -162,7 +155,7 @@ fn full_cycle_opens_exactly_the_scoped_event() {
     let k = Kit::ready();
     let e = &k.e;
     let key = k.c.group_key();
-    let id = k.open(&[1], DAY, HOUR, None);
+    let id = k.open(&[1], DAY, HOUR);
     let a_pub = k.authority_key();
     let item = scope(e, &[1]).get(0).unwrap();
     let ctx = k.delivery_ctx(id, &item.event, &item.r_e);

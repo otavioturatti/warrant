@@ -9,6 +9,7 @@ mod cost;
 mod dkg;
 mod glv;
 mod kit;
+mod pop;
 mod props;
 mod reads;
 mod trail;
@@ -38,23 +39,21 @@ fn the_constructor_refuses_bad_guardians_and_profiles() {
     ];
     for cards in bad_guardians {
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            e.register(WarrantContract, (reg.clone(), 0u32, cards, profile(&e, true), quicknet(&e)));
+            e.register(WarrantContract, (reg.clone(), 0u32, cards, profile(&e, true), options(RegistryMode::V080)));
         }));
         assert!(r.is_err());
     }
     let mut p = profile(&e, true);
     p.min_notice = p.max_notice + 1;
-    let mut q = profile(&e, false);
-    q.sunset = SunsetPolicy::Optional;
-    let mut d = quicknet(&e);
-    d.period = 0;
-    for (prof, drand) in [(p, quicknet(&e)), (q, quicknet(&e)), (profile(&e, true), d)] {
+    let short = InstanceOptions { mode: RegistryMode::V080, ttl: TtlConfig { trail: DEFAULT_TRAIL_TTL, working: MIN_WORKING_TTL - 1 } };
+    let inverted = InstanceOptions { mode: RegistryMode::V080, ttl: TtlConfig { trail: 20_000, working: 30_000 } };
+    for (prof, opts) in [(p, options(RegistryMode::V080)), (profile(&e, true), short), (profile(&e, true), inverted)] {
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            e.register(WarrantContract, (reg.clone(), 0u32, ok_cards.clone(), prof, drand));
+            e.register(WarrantContract, (reg.clone(), 0u32, ok_cards.clone(), prof, opts));
         }));
         assert!(r.is_err());
     }
-    let id = e.register(WarrantContract, (reg.clone(), 7u32, ok_cards.clone(), profile(&e, true), quicknet(&e)));
+    let id = e.register(WarrantContract, (reg.clone(), 7u32, ok_cards.clone(), profile(&e, true), options(RegistryMode::V080)));
     let c = crate::WarrantContractClient::new(&e, &id);
     assert_eq!(c.config().auditor_id, 7);
     assert_eq!(c.epoch(), 1);
@@ -69,7 +68,7 @@ fn the_constructor_refuses_bad_guardians_and_profiles() {
 fn every_call_requires_the_right_signature() {
     use soroban_sdk::testutils::AuthorizedFunction;
     let k = Kit::ready();
-    let id = k.open(&[1], DAY, HOUR, None);
+    let id = k.open(&[1], DAY, HOUR);
     let auths = k.e.auths();
     assert_eq!(auths.len(), 1);
     assert_eq!(auths[0].0, k.authority, "open_warrant is signed by the authority");
@@ -83,7 +82,7 @@ fn every_call_requires_the_right_signature() {
 fn storage_ttls_follow_the_policy() {
     use soroban_sdk::testutils::storage::{Instance as _, Persistent as _};
     let k = Kit::ready();
-    let id = k.open(&[1], DAY, HOUR, None);
+    let id = k.open(&[1], DAY, HOUR);
     let max = k.e.storage().max_ttl();
     let (instance, warrant) = k.e.as_contract(&k.c.address, || {
         (k.e.storage().instance().get_ttl(), k.e.storage().persistent().get_ttl(&crate::DataKey::Warrant(id)))

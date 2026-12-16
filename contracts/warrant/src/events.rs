@@ -3,7 +3,7 @@
 
 use soroban_sdk::{contractevent, Address, BytesN, Vec};
 
-use crate::types::{EncryptedShare, EventRef, ViolationKind};
+use crate::types::{ComplaintOutcome, EncryptedShare, EventRef, ViolationKind};
 
 #[contractevent(topics = ["dkg_round1"])]
 pub struct DkgRound1 {
@@ -39,6 +39,27 @@ pub struct DkgComplaint {
     pub epoch: u32,
     pub by: u32,
     pub against: u32,
+}
+
+/// A complaint was decided: the dealer revealed a share that matches its
+/// commitments (FalseComplaint, share public) or did not (DealerFault), or did
+/// not answer in time (DealerFault, no share).
+#[contractevent(topics = ["dkg_blame"])]
+pub struct DkgBlame {
+    #[topic]
+    pub epoch: u32,
+    pub by: u32,
+    pub against: u32,
+    pub outcome: ComplaintOutcome,
+    pub share: Option<soroban_sdk::BytesN<32>>,
+}
+
+/// Fewer than two dealers remain qualified: the epoch fails and the next starts.
+#[contractevent(topics = ["dkg_failed"])]
+pub struct DkgFailed {
+    #[topic]
+    pub epoch: u32,
+    pub disqualified: Vec<u32>,
     pub next_epoch: u32,
 }
 
@@ -93,8 +114,6 @@ pub struct WarrantOpened {
     pub legal_basis_hash: BytesN<32>,
     pub expires_at: u64,
     pub notice_at: u64,
-    pub sunset_at: Option<u64>,
-    pub sunset_round: Option<u64>,
 }
 
 #[contractevent(topics = ["warrant_vote"])]
@@ -202,4 +221,63 @@ pub struct ItemChecked {
     pub guardian: u32,
     pub slot: u32,
     pub valid: bool,
+}
+
+/// A proof-of-possession session opened (bound mode).
+#[contractevent(topics = ["pop_session"])]
+pub struct PopSession {
+    #[topic]
+    pub epoch: u32,
+    pub session: u32,
+    pub key: BytesN<64>,
+}
+
+#[contractevent(topics = ["pop_commit"])]
+pub struct PopCommitted {
+    #[topic]
+    pub epoch: u32,
+    pub session: u32,
+    pub guardian: u32,
+    pub d: BytesN<64>,
+    pub e: BytesN<64>,
+}
+
+/// The signer set is fixed: R and the registry's challenge c.
+#[contractevent(topics = ["pop_challenge"])]
+pub struct PopChallenge {
+    #[topic]
+    pub epoch: u32,
+    pub session: u32,
+    pub signers: Vec<u32>,
+    pub r: BytesN<64>,
+    pub c: BytesN<32>,
+}
+
+#[contractevent(topics = ["pop_response"])]
+pub struct PopResponded {
+    #[topic]
+    pub epoch: u32,
+    pub session: u32,
+    pub guardian: u32,
+    pub s: BytesN<32>,
+}
+
+/// A partial response that does not verify against K_i: the guardian is blamed.
+#[contractevent(topics = ["pop_fault"])]
+pub struct PopFault {
+    #[topic]
+    pub epoch: u32,
+    pub session: u32,
+    pub guardian: u32,
+    pub s: BytesN<32>,
+}
+
+/// The aggregated proof (c, s) verified against K and R.
+#[contractevent(topics = ["pop_complete"])]
+pub struct PopComplete {
+    #[topic]
+    pub epoch: u32,
+    pub session: u32,
+    pub c: BytesN<32>,
+    pub s: BytesN<32>,
 }

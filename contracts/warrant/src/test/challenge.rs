@@ -27,7 +27,7 @@ fn real_items(k: &Kit, id: u32, g: u32, events: &[u8]) -> Vec<DeliveryItem> {
 /// Warrant over events 1 and 2, approved by guardians 1 and 2, delivered with
 /// `b1` and `b2`, revealed and published.
 fn published(k: &Kit, b1: impl Fn(u32) -> Vec<DeliveryItem>, b2: impl Fn(u32) -> Vec<DeliveryItem>) -> u32 {
-    let id = k.open(&[1, 2], DAY, HOUR, None);
+    let id = k.open(&[1, 2], DAY, HOUR);
     k.c.approve(&id, &k.g[0]);
     k.c.approve(&id, &k.g[1]);
     let (i1, i2) = (b1(id), b2(id));
@@ -87,7 +87,7 @@ fn an_invalid_delivery_proof_is_a_bad_proof_violation_and_suspends_the_guardian(
     assert_eq!(k.c.violations(&id).len(), 1);
 
     // Suspended: guardian 2 no longer votes.
-    let id2 = k.open(&[3], DAY, HOUR, None);
+    let id2 = k.open(&[3], DAY, HOUR);
     assert_eq!(k.c.try_approve(&id2, &k.g[1]).unwrap_err(), err(Error::Suspended));
 }
 
@@ -128,7 +128,7 @@ fn an_out_of_scope_item_with_a_valid_proof_is_only_out_of_scope() {
 #[test]
 fn challenge_errors_follow_the_documented_order() {
     let k = Kit::ready();
-    let id = k.open(&[1, 2], DAY, HOUR, None);
+    let id = k.open(&[1, 2], DAY, HOUR);
     assert_eq!(k.c.try_challenge_item(&99, &1, &0).unwrap_err(), err(Error::UnknownWarrant));
     k.c.approve(&id, &k.g[0]);
     k.c.approve(&id, &k.g[1]);

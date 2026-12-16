@@ -5,10 +5,12 @@ extern crate std;
 
 use soroban_sdk::{Bytes, BytesN, Env};
 
+use crate::pop;
 use crate::proofs::{self, POK_DOMAIN};
 
 const DLEQ: &str = include_str!("../../../../packages/core/test/vectors/dleq-v1.json");
 const DELIVERY: &str = include_str!("../../../../packages/core/test/vectors/delivery-v1.json");
+const POP: &str = include_str!("../../../../packages/core/test/vectors/pop-v1.json");
 const QUORUM: &str = include_str!("../../../../test-vectors/INSECURE/testnet-quorum-key-id0.json");
 
 fn hx<const L: usize>(e: &Env, s: &str) -> BytesN<L> {
@@ -41,6 +43,52 @@ fn dleq_vectors_from_typescript() {
         let p = c.decode(&hx::<64>(&e, m["p"].as_str().unwrap())).unwrap();
         let k: BytesN<32> = hx(&e, m["k"].as_str().unwrap());
         assert_eq!(c.to_bytes(&c.mul(&p, &k.to_array())), hx::<64>(&e, m["kp"].as_str().unwrap()));
+    }
+}
+
+/// Threshold proofs of possession made by packages/core/src/pop.ts: the
+/// contract derives the same binding factors, R and #983 challenge, accepts
+/// exactly the valid partials, and accepts the aggregate.
+#[test]
+fn pop_vectors_from_typescript() {
+    let v: serde_json::Value = serde_json::from_str(POP).unwrap();
+    let e = Env::default();
+    e.cost_estimate().budget().reset_unlimited();
+    let instance = bytes(&e, v["instance"].as_str().unwrap());
+    let reg: [u8; 56] = v["registry"].as_str().unwrap().as_bytes().try_into().unwrap();
+    let id = v["auditorId"].as_u64().unwrap() as u32;
+    let epoch = v["epoch"].as_u64().unwrap() as u32;
+    let key = hx::<64>(&e, v["K"].as_str().unwrap());
+    for case in v["cases"].as_array().unwrap() {
+        let session = case["session"].as_u64().unwrap() as u32;
+        let sg = case["signers"].as_array().unwrap();
+        let entry = |x: usize| {
+            (
+                sg[x]["guardian"].as_u64().unwrap() as u32,
+                hx::<64>(&e, sg[x]["D"].as_str().unwrap()),
+                hx::<64>(&e, sg[x]["E"].as_str().unwrap()),
+            )
+        };
+        let set = [entry(0), entry(1)];
+        let rhos = [0usize, 1].map(|x| pop::binding_factor(&e, &instance, epoch, session, &reg, id, &key, set[x].0, &set));
+        for (x, rho) in rhos.iter().enumerate() {
+            assert_eq!(hex::encode(rho), case["rho"][x].as_str().unwrap(), "rho, session {session}");
+        }
+        let r = pop::group_commitment(&e, &set, &rhos);
+        assert_eq!(r, hx::<64>(&e, case["R"].as_str().unwrap()), "R, session {session}");
+        let c = pop::possession_challenge(&e, &reg, id, &key, &r);
+        assert_eq!(c, hx::<32>(&e, case["c"].as_str().unwrap()), "c, session {session}");
+        let c_red = pop::reduce(&e, &c.to_array());
+        for p in case["partials"].as_array().unwrap() {
+            let g = p["guardian"].as_u64().unwrap() as u32;
+            let x = if set[0].0 == g { 0 } else { 1 };
+            let ki = hx::<64>(&e, sg[x]["Ki"].as_str().unwrap());
+            let s = hx::<32>(&e, p["s"].as_str().unwrap()).to_array();
+            let ok = pop::verify_partial(&e, &ki, &set[x].1, &set[x].2, &rhos[x], &c_red, &s, g, set[1 - x].0);
+            assert_eq!(ok, p["valid"].as_bool().unwrap(), "partial of {g}, session {session}");
+        }
+        let s = hx::<32>(&e, case["s"].as_str().unwrap()).to_array();
+        assert!(pop::verify_aggregate(&e, &key, &r, &c_red, &s), "aggregate, session {session}");
     }
 }
 

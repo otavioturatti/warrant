@@ -20,6 +20,7 @@ import { sha256 } from "@noble/hashes/sha2";
 import type { Keypair } from "@stellar/stellar-sdk";
 import {
   ContractError,
+  DKG_ANSWER_WINDOW,
   TESTNET,
   explorerContract,
   explorerTx,
@@ -49,7 +50,7 @@ import {
   deliveryProofToBytes,
   dkgCtx,
   encodeBundle,
-  finalShare,
+  finalShareQualified,
   fromHex,
   instanceCtx,
   mul,
@@ -212,14 +213,32 @@ export async function dkgStep(ctx: GuardianContext): Promise<DkgOutcome> {
     if (st.shared.length < 3) return { kind: "waiting", step: "round2" };
     const coeffs = loadCoefficients(home, contract, epoch);
     if (!coeffs) throw new Error(LOST);
+    // Accused: answer by revealing f_me(by); the contract checks it against round 1 and blames the right side.
+    const accused = st.complaints.find((c) => c.against === me && c.outcome === "Open");
+    if (accused) {
+      const share = dealingOf(me, coeffs, params).shares.get(accused.by)!;
+      const tx = await chain.answerComplaint(signer(ctx), epoch, accused.by, scalarToBytes(share));
+      return { kind: "acted", step: "answer", tx };
+    }
+    // Own complaint unanswered: after the window it is decided against the silent dealer.
+    const pending = st.complaints.find((c) => c.by === me && c.outcome === "Open");
+    if (pending) {
+      if ((await chain.now()) <= pending.filedAt + DKG_ANSWER_WINDOW) return { kind: "waiting", step: "answer" };
+      const tx = await chain.resolveComplaint(signer(ctx), epoch, me, pending.against);
+      return { kind: "acted", step: "resolve", tx };
+    }
+    if (st.complaints.some((c) => c.outcome === "Open")) return { kind: "waiting", step: "answer" };
     const dealings: PublicDealing[] = [];
     const received = new Map<number, bigint>();
     for (let j = 1; j <= 3; j += 1) {
+      if (st.disqualified.includes(j)) continue; // out of the key (QUAL)
       const d = await chain.dealing(epoch, j);
       if (!d) return { kind: "waiting", step: "round1" };
       const pub: PublicDealing = { dealer: j, commitments: [pointFromBytes(d.a0), pointFromBytes(d.a1)], pok: proofFromBytes(d.pok) };
+      const revealed = st.complaints.find((c) => c.by === me && c.against === j && c.share !== null);
       let share: bigint | null = null;
-      if (j === me) share = dealingOf(me, coeffs, params).shares.get(me)!;
+      if (revealed) share = bytesToBigInt(revealed.share!);
+      else if (j === me) share = dealingOf(me, coeffs, params).shares.get(me)!;
       else {
         const box = d.shares.find((s) => s.to === me);
         try {
@@ -235,7 +254,7 @@ export async function dkgStep(ctx: GuardianContext): Promise<DkgOutcome> {
       dealings.push(pub);
       received.set(j, share);
     }
-    saveShare(home, contract, { epoch, index: me, share: finalShare(me, params, dealings, received) });
+    saveShare(home, contract, { epoch, index: me, share: finalShareQualified(me, params, dealings, received) });
     const tx = await chain.confirmDkg(signer(ctx), epoch);
     return { kind: "acted", step: "confirm", tx };
   }

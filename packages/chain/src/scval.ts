@@ -12,6 +12,7 @@ import type { DeliveryItem, EventRef, ScopeItem } from "@warrant/core";
 
 import type {
   Authority,
+  Complaint,
   Config,
   Dealing,
   DeliveryRecord,
@@ -21,6 +22,8 @@ import type {
   ExtensionVote,
   GroupKey,
   GuardianInfo,
+  KeyProof,
+  PopState,
   RevealedScope,
   Violation,
   Warrant,
@@ -70,7 +73,8 @@ export interface ProfileInput {
   maxNotice: number;
   maxExtension: number;
   grace: number;
-  sunset: "Forbidden" | "Optional" | "Required";
+  /** @deprecated Ignored: the contract has no sunsets any more. */
+  sunset?: "Forbidden" | "Optional" | "Required";
   publicTrail: boolean;
 }
 export const profileVal = (p: ProfileInput): xdr.ScVal =>
@@ -80,10 +84,27 @@ export const profileVal = (p: ProfileInput): xdr.ScVal =>
     max_notice: u64Val(p.maxNotice),
     max_extension: u64Val(p.maxExtension),
     grace: u64Val(p.grace),
-    sunset: unitEnumVal(p.sunset),
     public_trail: boolVal(p.publicTrail),
   });
 
+/** Ledgers. Trail: the accountability record (published deliveries, warrants, the key); working: votes, envelopes before publication, DKG and proof rounds, renewed on use. */
+export interface TtlInput {
+  trail: number;
+  working: number;
+}
+/** The contract's defaults: the trail at the network maximum, working data 30 days (518,400 ledgers). */
+export const DEFAULT_TTL: TtlInput = { trail: 0xffffffff, working: 518_400 };
+export interface InstanceOptionsInput {
+  mode: "V080" | "Bound";
+  ttl: TtlInput;
+}
+export const optionsVal = (o: InstanceOptionsInput): xdr.ScVal =>
+  structVal({ mode: unitEnumVal(o.mode), ttl: structVal({ trail: u32Val(o.ttl.trail), working: u32Val(o.ttl.working) }) });
+
+/**
+ * @deprecated drand is no longer part of the contract (sunsets were removed);
+ * QUICKNET is kept only for the doctor's reachability check.
+ */
 export interface DrandInput {
   chainHash: Uint8Array;
   genesis: number;
@@ -91,7 +112,7 @@ export interface DrandInput {
 }
 export const drandVal = (d: DrandInput): xdr.ScVal => structVal({ chain_hash: bytesVal(d.chainHash), genesis: u64Val(d.genesis), period: u64Val(d.period) });
 
-/** drand quicknet (period 3 s), the chain the contract stores for sunsets. */
+/** @deprecated drand quicknet (period 3 s); the contract no longer stores it. */
 export const QUICKNET: DrandInput = {
   chainHash: new Uint8Array(Buffer.from("52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971", "hex")),
   genesis: 1692803367,
@@ -151,6 +172,7 @@ export function toGuardians(v: unknown): GuardianInfo[] {
 export function toConfig(v: unknown): Config {
   const o = obj(v);
   const p = obj(o.profile);
+  const t = obj(o.ttl);
   return {
     registry: String(o.registry),
     auditorId: num(o.auditor_id),
@@ -160,9 +182,11 @@ export function toConfig(v: unknown): Config {
       maxNotice: num(p.max_notice),
       maxExtension: num(p.max_extension),
       grace: num(p.grace),
-      sunset: enumName(p.sunset),
+      sunset: "Forbidden",
       publicTrail: Boolean(p.public_trail),
     },
+    mode: enumName(o.mode),
+    ttl: { trail: num(t.trail), working: num(t.working) },
   };
 }
 
@@ -174,8 +198,35 @@ export function toDkgStatus(v: unknown): DkgStatus {
     posted: nums(o.posted),
     shared: nums(o.shared),
     confirmed: nums(o.confirmed),
-    complaints: (o.complaints as unknown[]).map((c) => ({ by: num(obj(c).by), against: num(obj(c).against) })),
+    complaints: (o.complaints as unknown[]).map(toComplaint),
+    disqualified: nums(o.disqualified),
   };
+}
+
+export function toComplaint(v: unknown): Complaint {
+  const o = obj(v);
+  return { by: num(o.by), against: num(o.against), filedAt: num(o.filed_at), outcome: enumName(o.outcome), share: opt(o.share, bytes) };
+}
+
+export function toPopState(v: unknown): PopState {
+  const o = obj(v);
+  return {
+    epoch: num(o.epoch),
+    session: num(o.session),
+    openedAt: num(o.opened_at),
+    commitments: (o.commitments as unknown[]).map((c) => ({ guardian: num(obj(c).guardian), d: bytes(obj(c).d), e: bytes(obj(c).e) })),
+    signers: nums(o.signers),
+    r: opt(o.r, bytes),
+    c: opt(o.c, bytes),
+    responses: (o.responses as unknown[]).map((r) => ({ guardian: num(obj(r).guardian), s: bytes(obj(r).s) })),
+    blamed: nums(o.blamed),
+    done: Boolean(o.done),
+  };
+}
+
+export function toKeyProof(v: unknown): KeyProof {
+  const o = obj(v);
+  return { c: bytes(o.c), s: bytes(o.s), r: bytes(o.r) };
 }
 
 export function toDealing(v: unknown): Dealing {

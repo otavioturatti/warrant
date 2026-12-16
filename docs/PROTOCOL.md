@@ -336,3 +336,61 @@ token, with a standing key (run on testnet, see `gate:mixed`).
   proof.
 - Delivery proofs on chain (section 5) and the drand sunset copy (section 7).
 - An external review of any of the above.
+
+## Threshold proof of possession for the #983 registry (bound mode)
+
+The auditor registry with the fix for OpenZeppelin issue #983
+(wasm/oz-983, vendor/openzeppelin-983) accepts a key `K` for a bound auditor
+id only with a Schnorr proof `(c, s)`:
+
+    c = SHA-256("openzeppelin/confidential-token/v1:auditor-key-possession"
+                || strkey(registry) (56 ASCII bytes) || be32(auditor_id) || K || R)
+    the registry checks s < n and c == SHA-256(... || s·H - c·K)
+
+with `c` read as a 256-bit big-endian integer. Nobody has `k`, so the
+guardians sign in two rounds, FROST style, with the Warrant contract as the
+message board (contracts/warrant/src/pop.rs, packages/core/src/pop.ts):
+
+1. Each of two signers posts `D_i = d_i·H` and `E_i = e_i·H` (`pop_commit`). With
+   the signer set `{a, b}`, `a < b`, fixed, everyone derives the 128-bit binding
+   factors
+
+       rho_i = challenge("WARRANT_POP_BINDING_V1", ctx_i, [K, D_a, E_a, D_b, E_b])
+       ctx_i = instance || be32(epoch) || be32(session) || strkey(registry)
+               || be32(auditor_id) || be32(i) || be32(a) || be32(b)
+
+   and `R = (D_a + rho_a·E_a) + (D_b + rho_b·E_b)`, then `c` as above.
+2. Each signer posts `s_i = d_i + rho_i·e_i + lambda_i·c·k_i mod n`, with
+   `lambda_i = j / (j - i)` (`pop_respond`). The contract checks
+   `s_i·H == D_i + rho_i·E_i + c·lambda_i·K_i` (after multiplying by `j - i`, one
+   five-term MSM with GLV halves). A wrong partial is blamed on its guardian and
+   a new session starts without it. With both partials, `s = s_a + s_b mod n`,
+   and `s·H - c·K = R`: the contract checks that, then calls `register_key`
+   (or `rotate_key`) with `(c, s)`.
+
+The binding factor ties each nonce pair to the whole set of commitments, the
+session and the key, so a signer cannot choose its nonce after seeing the
+other's (the attack that two-round FROST prevents). A nonce point seen before
+is refused on chain, and the TypeScript signer refuses to answer twice with the
+same nonces. Shared vectors: packages/core/test/vectors/pop-v1.json, checked by
+both the TypeScript tests and the contract tests. Costs in wasm: the partial
+check about 93M instructions, the last response with the aggregate check and
+the registry call about 257M.
+
+## Verifiable blame in the DKG
+
+A complaint `(by, against)` is filed once per pair and epoch. The accused
+reveals `f_against(by)` in clear (`answer_complaint`); the contract checks
+`share·H == A_0 + by·A_1` (about 114M instructions). If it matches the complaint
+is false and the complainer uses the revealed share; if not, the dealer is
+disqualified and the key is made over the remaining dealers (QUAL). After a day
+without an answer anyone decides it against the dealer (`resolve_complaint`).
+With fewer than two qualified dealers the epoch fails and a new one starts.
+
+## Differential tests
+
+contracts/warrant-diff links the contract as a library and compares, on random
+inputs (proptest), its Jacobian doubling and addition, double-and-add, Straus
+MSM, GLV split and endomorphism with arkworks (`ark-grumpkin` 0.6), and checks
+that DLEQ, Schnorr and threshold possession proofs made by a prover written on
+arkworks with an independent SHA-256 transcript pass the contract's verifiers.

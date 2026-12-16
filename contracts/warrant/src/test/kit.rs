@@ -17,6 +17,7 @@ use soroban_sdk::testutils::{Address as _, Ledger};
 use soroban_sdk::{Address, Bytes, BytesN, Env, Symbol, Vec};
 
 use crate::grumpkin::Curve;
+use crate::pop;
 use crate::proofs::{self, AUTHORITY_POP_DOMAIN, DELIVERY_DOMAIN, H_BYTES, N_BE, POK_DOMAIN};
 use crate::types::*;
 use crate::{WarrantContract, WarrantContractClient};
@@ -25,10 +26,15 @@ pub mod registry {
     soroban_sdk::contractimport!(file = "../../wasm/oz-0.8.0-auditor-registry.wasm");
 }
 
+/// The registry with the fix for OpenZeppelin issue #983 (bind_auditor, proof of
+/// possession), built from vendor/openzeppelin-983 (wasm/oz-983/README.md).
+pub mod registry983 {
+    soroban_sdk::contractimport!(file = "../../wasm/oz-983/auditor-registry-26551acc.wasm");
+}
+
 pub const T0: u64 = 1_800_000_000;
 pub const HOUR: u64 = 3_600;
 pub const DAY: u64 = 86_400;
-pub const QUICKNET_GENESIS: u64 = 1_692_803_367;
 
 pub fn err(e: Error) -> Result<soroban_sdk::Error, soroban_sdk::InvokeError> {
     Ok(soroban_sdk::Error::from_contract_error(e as u32))
@@ -199,10 +205,9 @@ pub fn envelope(e: &Env, len: u32) -> Bytes {
     b
 }
 
-pub fn quicknet(e: &Env) -> Drand {
-    let mut h = [0u8; 32];
-    hex::decode_to_slice("52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971", &mut h).unwrap();
-    Drand { chain_hash: BytesN::from_array(e, &h), genesis: QUICKNET_GENESIS, period: 3 }
+/// v0.8.0 registry mode and the default lifetimes.
+pub fn options(mode: RegistryMode) -> InstanceOptions {
+    InstanceOptions { mode, ttl: TtlConfig { trail: DEFAULT_TRAIL_TTL, working: DEFAULT_WORKING_TTL } }
 }
 
 pub fn profile(e: &Env, public_trail: bool) -> Profile {
@@ -212,7 +217,6 @@ pub fn profile(e: &Env, public_trail: bool) -> Profile {
         max_notice: 90 * DAY,
         max_extension: 30 * DAY,
         grace: HOUR,
-        sunset: if public_trail { SunsetPolicy::Optional } else { SunsetPolicy::Forbidden },
         public_trail,
     }
 }
@@ -230,6 +234,8 @@ pub struct Kit {
     /// coeffs[j] = (a_j0, a_j1) of dealer j + 1, for the current test epoch.
     pub coeffs: StdVec<(BigUint, BigUint)>,
     pub auth_secret: BigUint,
+    /// The #983 registry client, in bound mode.
+    pub reg983: Option<registry983::Client<'static>>,
 }
 
 pub struct KitOptions {
@@ -238,11 +244,13 @@ pub struct KitOptions {
     pub preexisting_key: bool,
     /// Run the contract compiled to wasm (metered as on chain) instead of natively.
     pub wasm: Option<StdVec<u8>>,
+    /// Bound mode: the #983 registry, id 0 bound to the Warrant contract.
+    pub bound: bool,
 }
 
 impl Default for KitOptions {
     fn default() -> Self {
-        KitOptions { public_trail: true, grant_manager: true, preexisting_key: false, wasm: None }
+        KitOptions { public_trail: true, grant_manager: true, preexisting_key: false, wasm: None, bound: false }
     }
 }
 
@@ -257,7 +265,11 @@ impl Kit {
         e.cost_estimate().budget().reset_unlimited();
         e.ledger().set_timestamp(T0);
         let admin = Address::generate(&e);
-        let reg_id = e.register(registry::WASM, (admin.clone(), admin.clone()));
+        let reg_id = if o.bound {
+            e.register(registry983::WASM, (admin.clone(), admin.clone()))
+        } else {
+            e.register(registry::WASM, (admin.clone(), admin.clone()))
+        };
         let reg = registry::Client::new(&e, &reg_id);
         if o.preexisting_key {
             reg.register_key(&0, &mul_h(&e, &sc("single compliance key")), &admin);
@@ -267,12 +279,16 @@ impl Kit {
             &e,
             [0u8, 1, 2].map(|i| GuardianCard { address: g[i as usize].clone(), x25519: BytesN::from_array(&e, &[i + 1; 32]) }),
         );
-        let args = (reg_id.clone(), 0u32, cards, profile(&e, o.public_trail), quicknet(&e));
+        let mode = if o.bound { RegistryMode::Bound } else { RegistryMode::V080 };
+        let args = (reg_id.clone(), 0u32, cards, profile(&e, o.public_trail), options(mode));
         let id = match &o.wasm {
             Some(w) => e.register(w.as_slice(), args),
             None => e.register(WarrantContract, args),
         };
-        if o.grant_manager {
+        let reg983 = o.bound.then(|| registry983::Client::new(&e, &reg_id));
+        if let Some(r) = &reg983 {
+            r.bind_auditor(&0, &id, &admin);
+        } else if o.grant_manager {
             reg.grant_role(&id, &Symbol::new(&e, "manager"), &admin);
         }
         let c = WarrantContractClient::new(&e, &id);
@@ -287,6 +303,7 @@ impl Kit {
             g,
             coeffs,
             auth_secret: sc("authority a"),
+            reg983,
         }
     }
 
@@ -364,6 +381,81 @@ impl Kit {
         self.coeffs.iter().fold(BigUint::from(0u32), |acc, (a0, a1)| modn(acc + a0 + a1 * &x))
     }
 
+    /// f_j(i) = a_j0 + a_j1 * i: the share dealer j sends guardian i.
+    pub fn fshare(&self, j: u32, i: u32) -> BigUint {
+        let (a0, a1) = &self.coeffs[j as usize - 1];
+        modn(a0 + a1 * BigUint::from(i))
+    }
+
+    /// Test-only FROST nonces (d, e) and their commitments (D, E).
+    pub fn pop_nonces(&self, label: &str) -> ((BigUint, BigUint), BytesN<64>, BytesN<64>) {
+        let d = sc(&format!("{label}/d"));
+        let ee = sc(&format!("{label}/e"));
+        let dp = mul_h(&self.e, &d);
+        let ep = mul_h(&self.e, &ee);
+        ((d, ee), dp, ep)
+    }
+
+    /// The registry's challenge, recomputed here with the sha2 crate (not the contract's code).
+    pub fn possession_challenge_independent(&self, r: &BytesN<64>) -> [u8; 32] {
+        let reg = self.c.config().registry;
+        let mut h = Sha256::new();
+        h.update(pop::KEY_POSSESSION_TAG);
+        h.update(proofs::strkey(&reg));
+        h.update(self.c.config().auditor_id.to_be_bytes());
+        h.update(self.c.group_key().key.to_array());
+        h.update(r.to_array());
+        h.finalize().into()
+    }
+
+    /// The signer set of the current session as the contract fixed it.
+    pub fn pop_set(&self, epoch: u32) -> [(u32, BytesN<64>, BytesN<64>); 2] {
+        let ps = self.c.pop_state(&epoch);
+        let mut v: StdVec<_> = ps.commitments.iter().map(|c| (c.guardian, c.d, c.e)).collect();
+        v.sort_by_key(|x| x.0);
+        [v[0].clone(), v[1].clone()]
+    }
+
+    /// rho_i for the current session, with the contract's (TypeScript-checked) transcript.
+    pub fn pop_rho(&self, epoch: u32, i: u32) -> BigUint {
+        let ps = self.c.pop_state(&epoch);
+        let set = self.pop_set(epoch);
+        let cfg = self.c.config();
+        let key = self.c.group_key().key;
+        let r = self.e.as_contract(&self.c.address, || {
+            pop::binding_factor(
+                &self.e,
+                &proofs::instance_ctx(&self.e),
+                epoch,
+                ps.session,
+                &proofs::strkey(&cfg.registry),
+                cfg.auditor_id,
+                &key,
+                i,
+                &set,
+            )
+        });
+        BigUint::from_bytes_be(&r)
+    }
+
+    /// lambda_i = j / (j - i) mod n for the signer set {i, j}.
+    pub fn lagrange(i: u32, j: u32) -> BigUint {
+        let n = n();
+        let num = BigUint::from(j);
+        let den = (BigUint::from(j) + &n - BigUint::from(i)) % &n;
+        let inv = den.modpow(&(&n - BigUint::from(2u32)), &n);
+        (num * inv) % n
+    }
+
+    /// Guardian i's partial response s_i = d + rho*e + lambda*c*k_i mod n (test-only prover).
+    pub fn pop_partial(&self, epoch: u32, i: u32, nonces: &(BigUint, BigUint)) -> BigUint {
+        let ps = self.c.pop_state(&epoch);
+        let other = ps.signers.iter().find(|g| *g != i).unwrap();
+        let c = BigUint::from_bytes_be(&ps.c.unwrap().to_array());
+        let rho = self.pop_rho(epoch, i);
+        modn(&nonces.0 + rho * &nonces.1 + Kit::lagrange(i, other) * c * self.share(i))
+    }
+
     /// k = sum_j a_j0, computed ONLY in tests to check results.
     pub fn group_secret(&self) -> BigUint {
         self.coeffs.iter().fold(BigUint::from(0u32), |acc, (a0, _)| modn(acc + a0))
@@ -399,7 +491,7 @@ impl Kit {
     }
 
     /// Opens a warrant over `events`, notice in `notice_in` seconds, expiry in `expires_in`.
-    pub fn open(&self, events: &[u8], notice_in: u64, expires_in: u64, sunset_in: Option<u64>) -> u32 {
+    pub fn open(&self, events: &[u8], notice_in: u64, expires_in: u64) -> u32 {
         let sh = self
             .e
             .as_contract(&self.c.address, || proofs::scope_hash(&self.e, &scope(&self.e, events), &salt(&self.e, events.len() as u8)));
@@ -409,7 +501,6 @@ impl Kit {
             &BytesN::from_array(&self.e, &[0x1b; 32]),
             &envelope(&self.e, 600),
             &(self.now() + notice_in),
-            &sunset_in.map(|s| self.now() + s),
             &(self.now() + expires_in),
         )
     }

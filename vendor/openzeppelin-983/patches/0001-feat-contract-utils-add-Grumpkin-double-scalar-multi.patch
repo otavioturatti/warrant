@@ -1,0 +1,527 @@
+From a610ef7ea262299681806a4040b852445631cfcf Mon Sep 17 00:00:00 2001
+From: otavioturatti <64998205+otavioturatti@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 18:04:00 +0000
+Subject: [PATCH 1/3] feat(contract-utils): add Grumpkin double scalar
+ multiplication
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Grumpkin::mul takes a u128 multiplier, which cannot carry the 256-bit
+challenge and response of a Schnorr proof. Add
+Grumpkin::double_scalar_mul, which computes s1·P1 + s2·P2 for 256-bit
+big-endian scalars in a single double-and-add pass (Shamir's trick),
+keeping coordinates decoded as Bn254Fr until the result is encoded.
+
+Scalars act modulo the group order, so also add
+Grumpkin::is_canonical_scalar for callers that need a unique encoding.
+add_unchecked now goes through the same affine helpers, so the group
+law has one implementation.
+
+Refs #983
+---
+ Cargo.toml                                    |   4 +
+ packages/contract-utils/Cargo.toml            |   8 +-
+ .../contract-utils/src/crypto/grumpkin.rs     | 187 +++++++++++----
+ .../src/crypto/test/grumpkin.rs               | 213 ++++++++++++++++++
+ 4 files changed, 367 insertions(+), 45 deletions(-)
+
+diff --git a/Cargo.toml b/Cargo.toml
+index b4b536b..85a4a91 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -60,6 +60,10 @@ version = "0.8.0"
+ soroban-sdk = "30.0.0"
+ soroban-poseidon = "30.0.0"
+ soroban-env-host = { version = "30.0.1", features = ["testutils"] }
++ark-ec = { version = "0.6", default-features = false }
++ark-ff = { version = "0.6", default-features = false }
++ark-grumpkin = { version = "0.6", default-features = false }
++ark-serialize = { version = "0.6", default-features = false }
+ proc-macro2 = "1.0"
+ proptest = "1"
+ quote = "1.0"
+diff --git a/packages/contract-utils/Cargo.toml b/packages/contract-utils/Cargo.toml
+index 5a8cc94..86eac2d 100644
+--- a/packages/contract-utils/Cargo.toml
++++ b/packages/contract-utils/Cargo.toml
+@@ -22,7 +22,7 @@ soroban-sdk = { workspace = true }
+ soroban-sdk = { workspace = true, features = ["testutils"] }
+ proptest = { workspace = true }
+ hex-literal = { workspace = true }
+-ark-grumpkin = { version = "0.6", default-features = false }
+-ark-ec = { version = "0.6", default-features = false }
+-ark-ff = { version = "0.6", default-features = false }
+-ark-serialize = { version = "0.6", default-features = false }
++ark-grumpkin = { workspace = true }
++ark-ec = { workspace = true }
++ark-ff = { workspace = true }
++ark-serialize = { workspace = true }
+diff --git a/packages/contract-utils/src/crypto/grumpkin.rs b/packages/contract-utils/src/crypto/grumpkin.rs
+index b7ee506..8ca738d 100644
+--- a/packages/contract-utils/src/crypto/grumpkin.rs
++++ b/packages/contract-utils/src/crypto/grumpkin.rs
+@@ -7,16 +7,18 @@
+ //!
+ //! This module exposes:
+ //!
+-//! * [`Grumpkin::add`], [`Grumpkin::sub`], [`Grumpkin::neg`], [`Grumpkin::mul`]
+-//!   — affine point arithmetic with full identity handling. Every point input
+-//!   is validated at entry: the canonical identity encoding is accepted as `O`,
+-//!   any other input must be a canonical on-curve point, and violations panic
+-//!   with [`CryptoError::InvalidPoint`].
++//! * [`Grumpkin::add`], [`Grumpkin::sub`], [`Grumpkin::neg`],
++//!   [`Grumpkin::mul`], [`Grumpkin::double_scalar_mul`] — affine point
++//!   arithmetic with full identity handling. Every point input is validated at
++//!   entry: the canonical identity encoding is accepted as `O`, any other input
++//!   must be a canonical on-curve point, and violations panic with
++//!   [`CryptoError::InvalidPoint`].
+ //! * [`Grumpkin::is_on_curve`], [`Grumpkin::is_not_identity`],
+-//!   [`Grumpkin::is_canonical_point`], [`Grumpkin::is_canonical_field`] —
+-//!   non-panicking validation helpers for trust boundaries that need to accept
+-//!   or reject foreign bytes with a domain-specific error (e.g. user-supplied
+-//!   public keys) before they reach this API.
++//!   [`Grumpkin::is_canonical_point`], [`Grumpkin::is_canonical_field`],
++//!   [`Grumpkin::is_canonical_scalar`] — non-panicking validation helpers for
++//!   trust boundaries that need to accept or reject foreign bytes with a
++//!   domain-specific error (e.g. user-supplied public keys) before they reach
++//!   this API.
+ //! * [`Grumpkin::identity`] — the encoded point at infinity, `(0, 0)` over 64
+ //!   bytes.
+ //! * [`Grumpkin::generator`] — the canonical Barretenberg generator `G` used by
+@@ -58,6 +60,20 @@ const BN254_FR_MODULUS_BE: [u8; 32] = [
+     0x28, 0x33, 0xe8, 0x48, 0x79, 0xb9, 0x70, 0x91, 0x43, 0xe1, 0xf5, 0x93, 0xf0, 0x00, 0x00, 0x01,
+ ];
+ 
++/// Grumpkin group order `q` in big-endian bytes, the canonical upper bound on
++/// a scalar's 32-byte representative. It equals the BN254 base field modulus,
++/// and it is prime, so every point other than `O` generates the group and none
++/// has `y = 0`.
++const GRUMPKIN_ORDER_BE: [u8; 32] = [
++    0x30, 0x64, 0x4e, 0x72, 0xe1, 0x31, 0xa0, 0x29, 0xb8, 0x50, 0x45, 0xb6, 0x81, 0x81, 0x58, 0x5d,
++    0x97, 0x81, 0x6a, 0x91, 0x68, 0x71, 0xca, 0x8d, 0x3c, 0x20, 0x8c, 0x16, 0xd8, 0x7c, 0xfd, 0x47,
++];
++
++/// A point with its coordinates decoded, `None` standing for `O`. Chained
++/// arithmetic runs on this form, so intermediate results skip the byte
++/// encoding and the host deserialiser.
++type Affine = Option<(Bn254Fr, Bn254Fr)>;
++
+ /// Canonical Barretenberg Grumpkin generator `G`. Encoded as `be(x) || be(y)`
+ /// over 64 bytes.
+ ///
+@@ -176,6 +192,22 @@ impl Grumpkin {
+         is_canonical_coord(&bytes[..32]) && is_canonical_coord(&bytes[32..])
+     }
+ 
++    /// Returns `true` iff `s` is a canonical 32-byte big-endian Grumpkin
++    /// scalar, i.e. its value is strictly less than the group order `q`.
++    ///
++    /// [`Self::double_scalar_mul`] accepts any 256-bit scalar and acts on it
++    /// modulo `q`, so `s` and `s + q` produce the same point. Callers that
++    /// compare, persist or emit a scalar (e.g. the response of a Schnorr
++    /// proof, which would otherwise be malleable) must enforce canonicality
++    /// themselves.
++    ///
++    /// # Arguments
++    ///
++    /// * `s` - The 32-byte big-endian scalar.
++    pub fn is_canonical_scalar(s: &BytesN<32>) -> bool {
++        s.to_array() < GRUMPKIN_ORDER_BE
++    }
++
+     /// Returns `true` iff `(x, y)` satisfies Grumpkin's curve equation
+     /// `y² ≡ x³ - 17 (mod r)` **and** each coordinate is a canonical
+     /// `Bn254Fr` representative (`< r` as a 32-byte big-endian integer).
+@@ -229,8 +261,9 @@ impl Grumpkin {
+     /// 2. `p2 = O` → `p1`.
+     /// 3. `x1 = x2` and `y1 = -y2 (mod r)` → `O` (inverse case). This must be
+     ///    detected before the generic case, otherwise `x1 - x2 = 0` forces a
+-    ///    division by zero in the slope formula. It also subsumes the
+-    ///    two-torsion edge case `y = 0`, since then `y = -y` and `p = -p`.
++    ///    division by zero in the slope formula. On the curve `x1 = x2` leaves
++    ///    only `y2 = ±y1`. The group order is prime, so no point has a zero `y`
++    ///    coordinate and `y1 ≠ y2` identifies this case.
+     /// 4. `p1 = p2` → doubling with slope `λ_dbl = 3·x1² / (2·y1)`.
+     /// 5. Otherwise (generic) → slope `λ_add = (y2 - y1) / (x2 - x1)`.
+     ///
+@@ -307,6 +340,60 @@ impl Grumpkin {
+         result
+     }
+ 
++    /// Returns `s1 · p1 + s2 · p2` on Grumpkin.
++    ///
++    /// Uses Shamir's trick: a single double-and-add pass over the bits of
++    /// both scalars, adding `p1`, `p2` or the precomputed `p1 + p2` wherever
++    /// either bit is set. A 256-bit pair costs at most 256 doublings and 256
++    /// additions, against twice that for two separate multiplications.
++    /// Coordinates stay decoded as `Bn254Fr` through the loop and the result
++    /// is encoded once.
++    ///
++    /// # Arguments
++    ///
++    /// * `e` - Access to the Soroban environment.
++    /// * `p1` - The first base point.
++    /// * `s1` - The multiplier of `p1`, a 256-bit big-endian integer.
++    /// * `p2` - The second base point.
++    /// * `s2` - The multiplier of `p2`, a 256-bit big-endian integer.
++    ///
++    /// # Errors
++    ///
++    /// * [`CryptoError::InvalidPoint`] - When `p1` or `p2` is neither the
++    ///   canonical identity encoding nor a canonical on-curve point.
++    ///
++    /// # Notes
++    ///
++    /// Every 256-bit scalar is accepted and acts modulo the group order `q`.
++    /// Callers that need a unique encoding of a scalar check
++    /// [`Self::is_canonical_scalar`] first.
++    pub fn double_scalar_mul(
++        e: &Env,
++        p1: &Point,
++        s1: &BytesN<32>,
++        p2: &Point,
++        s2: &BytesN<32>,
++    ) -> Point {
++        Self::require_valid_point(e, p1);
++        Self::require_valid_point(e, p2);
++        let p1 = Self::decode(e, p1);
++        let p2 = Self::decode(e, p2);
++        let p1_plus_p2 = add_affine(&p1, &p2);
++        let (s1, s2) = (s1.to_array(), s2.to_array());
++
++        let result = (0..256).fold(None, |acc, i| {
++            let acc = double_affine(&acc);
++            let bit = |s: &[u8; 32]| (s[i / 8] >> (7 - i % 8)) & 1 == 1;
++            match (bit(&s1), bit(&s2)) {
++                (true, true) => add_affine(&acc, &p1_plus_p2),
++                (true, false) => add_affine(&acc, &p1),
++                (false, true) => add_affine(&acc, &p2),
++                (false, false) => acc,
++            }
++        });
++        Self::encode(e, &result)
++    }
++
+     /// Encodes `(x, y)` as a 64-byte [`Point`].
+     ///
+     /// # Arguments
+@@ -366,41 +453,59 @@ impl Grumpkin {
+     /// chained operations on intermediate results — which are on the curve by
+     /// construction — free of redundant validation.
+     fn add_unchecked(e: &Env, p1: &Point, p2: &Point) -> Point {
+-        if Self::is_identity(p1) {
+-            return p2.clone();
+-        }
+-        if Self::is_identity(p2) {
+-            return p1.clone();
+-        }
++        Self::encode(e, &add_affine(&Self::decode(e, p1), &Self::decode(e, p2)))
++    }
+ 
+-        let (x1, y1) = Self::coordinates(e, p1);
+-        let (x2, y2) = Self::coordinates(e, p2);
++    /// Decodes `p` into [`Affine`] form without validation. `p` must be the
++    /// canonical identity encoding or a canonical on-curve point.
++    fn decode(e: &Env, p: &Point) -> Affine {
++        (!Self::is_identity(p)).then(|| Self::coordinates(e, p))
++    }
+ 
+-        if x1 == x2 {
+-            let neg_y2 = fr_zero(e) - y2.clone();
+-            if y1 == neg_y2 {
+-                return Self::identity(e);
+-            }
+-            // Doubling: y1 = y2 (and y1 ≠ 0, since y1 = -y1 ⇒ y1 = 0 is caught
+-            // above as the inverse case).
+-            let three = fr_from_u32(e, 3);
+-            let two = fr_from_u32(e, 2);
+-            let num = three * (x1.clone() * x1.clone());
+-            let denom = two * y1.clone();
+-            let lambda = num * denom.inv();
+-            // x3 = λ² - 2·x1
+-            let x3 = lambda.clone() * lambda.clone() - x1.clone() - x1.clone();
+-            // y3 = λ·(x1 - x3) - y1
+-            let y3 = lambda * (x1 - x3.clone()) - y1;
+-            return Self::from_xy(e, &x3, &y3);
++    /// Encodes an [`Affine`] point as a 64-byte [`Point`].
++    fn encode(e: &Env, p: &Affine) -> Point {
++        match p {
++            Some((x, y)) => Self::from_xy(e, x, y),
++            None => Self::identity(e),
+         }
++    }
++}
+ 
+-        // Generic case: distinct x-coordinates.
+-        let lambda = (y2 - y1.clone()) * (x2.clone() - x1.clone()).inv();
+-        let x3 = lambda.clone() * lambda.clone() - x1.clone() - x2;
+-        let y3 = lambda * (x1 - x3.clone()) - y1;
+-        Self::from_xy(e, &x3, &y3)
++/// Returns `p1 + p2` for points on the curve, covering the identity, inverse,
++/// doubling and generic cases of affine addition.
++///
++/// On the curve, `x1 = x2` leaves only `y2 = ±y1`, so equal `x` coordinates
++/// are either a doubling (`y1 = y2`) or the inverse case (`y1 = -y2`). The
++/// inverse case returns `O` before the generic slope would divide by zero.
++fn add_affine(p1: &Affine, p2: &Affine) -> Affine {
++    let (Some((x1, y1)), Some((x2, y2))) = (p1, p2) else {
++        return p1.clone().or_else(|| p2.clone());
++    };
++    if x1 == x2 {
++        return if y1 == y2 { double_affine(p1) } else { None };
+     }
++    // λ = (y2 - y1) / (x2 - x1)
++    let lambda = (y2.clone() - y1.clone()) * (x2.clone() - x1.clone()).inv();
++    // x3 = λ² - x1 - x2
++    let x3 = lambda.clone() * lambda.clone() - x1.clone() - x2.clone();
++    // y3 = λ·(x1 - x3) - y1
++    let y3 = lambda * (x1.clone() - x3.clone()) - y1.clone();
++    Some((x3, y3))
++}
++
++/// Returns `2·p` for a point on the curve. The slope never divides by zero:
++/// the group has prime order, so no point other than `O` has `y = 0`.
++fn double_affine(p: &Affine) -> Affine {
++    let (x, y) = p.as_ref()?;
++    // λ = 3·x² / (2·y), summed rather than multiplied by constants to save the
++    // host calls that would build them.
++    let xx = x.clone() * x.clone();
++    let lambda = (xx.clone() + xx.clone() + xx) * (y.clone() + y.clone()).inv();
++    // x3 = λ² - 2·x
++    let x3 = lambda.clone() * lambda.clone() - x.clone() - x.clone();
++    // y3 = λ·(x - x3) - y
++    let y3 = lambda * (x.clone() - x3.clone()) - y.clone();
++    Some((x3, y3))
+ }
+ 
+ fn fr_zero(e: &Env) -> Bn254Fr {
+diff --git a/packages/contract-utils/src/crypto/test/grumpkin.rs b/packages/contract-utils/src/crypto/test/grumpkin.rs
+index 9f3e10f..a9ee892 100644
+--- a/packages/contract-utils/src/crypto/test/grumpkin.rs
++++ b/packages/contract-utils/src/crypto/test/grumpkin.rs
+@@ -287,8 +287,221 @@ fn mul_matches_reference_for_small_scalars() {
+     }
+ }
+ 
++// ################## UNIT TESTS: double scalar multiplication
++// ##################
++
++/// Grumpkin group order `q` in big-endian bytes, duplicated here so the test
++/// exercises a value independent of the production constant.
++const ORDER_BE: [u8; 32] = [
++    0x30, 0x64, 0x4e, 0x72, 0xe1, 0x31, 0xa0, 0x29, 0xb8, 0x50, 0x45, 0xb6, 0x81, 0x81, 0x58, 0x5d,
++    0x97, 0x81, 0x6a, 0x91, 0x68, 0x71, 0xca, 0x8d, 0x3c, 0x20, 0x8c, 0x16, 0xd8, 0x7c, 0xfd, 0x47,
++];
++
++/// Encodes an `ark-grumpkin` scalar as a 32-byte big-endian value.
++fn scalar_bytes(e: &Env, s: ArkScalar) -> BytesN<32> {
++    let mut bytes = [0u8; 32];
++    bytes.copy_from_slice(&s.into_bigint().to_bytes_be());
++    BytesN::from_array(e, &bytes)
++}
++
++/// `s1·p1 + s2·p2` computed by `ark-grumpkin`, with both scalars read as
++/// 256-bit big-endian integers and reduced modulo the group order.
++fn reference_double_mul(p1: &ArkPoint, s1: &[u8; 32], p2: &ArkPoint, s2: &[u8; 32]) -> ArkPoint {
++    let s1 = ArkScalar::from_be_bytes_mod_order(s1);
++    let s2 = ArkScalar::from_be_bytes_mod_order(s2);
++    (p1.into_group() * s1 + p2.into_group() * s2).into_affine()
++}
++
++#[test]
++fn order_constant_matches_reference() {
++    assert_eq!(ArkScalar::MODULUS.to_bytes_be(), ORDER_BE.to_vec());
++}
++
++#[test]
++fn is_canonical_scalar_bounds() {
++    let e = Env::default();
++    let mut below = ORDER_BE;
++    below[31] -= 1;
++    assert!(Grumpkin::is_canonical_scalar(&BytesN::from_array(&e, &[0u8; 32])));
++    assert!(Grumpkin::is_canonical_scalar(&BytesN::from_array(&e, &below)));
++    assert!(!Grumpkin::is_canonical_scalar(&BytesN::from_array(&e, &ORDER_BE)));
++    assert!(!Grumpkin::is_canonical_scalar(&BytesN::from_array(&e, &[0xff; 32])));
++}
++
++#[test]
++fn double_scalar_mul_matches_reference() {
++    let e = Env::default();
++    let p1_ark = scalar_mul_g(scalar_from_bytes(&[0x13; 32]));
++    let p2_ark = scalar_mul_g(scalar_from_bytes(&[0x37; 32]));
++    let s1 = [0xa5; 32];
++    let s2 = [0x5a; 32];
++
++    let got = Grumpkin::double_scalar_mul(
++        &e,
++        &to_point(&e, &p1_ark),
++        &BytesN::from_array(&e, &s1),
++        &to_point(&e, &p2_ark),
++        &BytesN::from_array(&e, &s2),
++    );
++    assert_eq!(
++        got.to_array(),
++        to_point(&e, &reference_double_mul(&p1_ark, &s1, &p2_ark, &s2)).to_array()
++    );
++}
++
++#[test]
++fn double_scalar_mul_with_zero_scalars() {
++    let e = Env::default();
++    let p1 = rand_point(&e, &[0x21; 32]);
++    let p2 = rand_point(&e, &[0x22; 32]);
++    let zero = BytesN::from_array(&e, &[0u8; 32]);
++    let five = scalar_bytes(&e, ArkScalar::from(5u64));
++
++    assert_eq!(Grumpkin::double_scalar_mul(&e, &p1, &zero, &p2, &zero).to_array(), [0u8; 64]);
++    assert_eq!(
++        Grumpkin::double_scalar_mul(&e, &p1, &five, &p2, &zero).to_array(),
++        Grumpkin::mul(&e, &p1, 5).to_array()
++    );
++    assert_eq!(
++        Grumpkin::double_scalar_mul(&e, &p1, &zero, &p2, &five).to_array(),
++        Grumpkin::mul(&e, &p2, 5).to_array()
++    );
++}
++
++#[test]
++fn double_scalar_mul_with_identity_points() {
++    let e = Env::default();
++    let p = rand_point(&e, &[0x23; 32]);
++    let o = Grumpkin::identity(&e);
++    let three = scalar_bytes(&e, ArkScalar::from(3u64));
++    let seven = scalar_bytes(&e, ArkScalar::from(7u64));
++
++    assert_eq!(
++        Grumpkin::double_scalar_mul(&e, &o, &three, &p, &seven).to_array(),
++        Grumpkin::mul(&e, &p, 7).to_array()
++    );
++    assert_eq!(
++        Grumpkin::double_scalar_mul(&e, &p, &three, &o, &seven).to_array(),
++        Grumpkin::mul(&e, &p, 3).to_array()
++    );
++    assert_eq!(Grumpkin::double_scalar_mul(&e, &o, &three, &o, &seven).to_array(), [0u8; 64]);
++}
++
++#[test]
++fn double_scalar_mul_of_one_point_adds_scalars() {
++    // p1 = p2 makes the precomputed `p1 + p2` a doubling.
++    let e = Env::default();
++    let p = rand_point(&e, &[0x24; 32]);
++    let s1 = scalar_from_bytes(&[0x61; 32]);
++    let s2 = scalar_from_bytes(&[0x62; 32]);
++
++    let got = Grumpkin::double_scalar_mul(&e, &p, &scalar_bytes(&e, s1), &p, &scalar_bytes(&e, s2));
++    let expected = Grumpkin::double_scalar_mul(
++        &e,
++        &p,
++        &scalar_bytes(&e, s1 + s2),
++        &Grumpkin::identity(&e),
++        &BytesN::from_array(&e, &[0u8; 32]),
++    );
++    assert_eq!(got.to_array(), expected.to_array());
++}
++
++#[test]
++fn double_scalar_mul_of_opposite_points_cancels() {
++    // p2 = -p1 makes the precomputed `p1 + p2` the identity, and equal
++    // scalars cancel the whole sum.
++    let e = Env::default();
++    let p_ark = scalar_mul_g(scalar_from_bytes(&[0x25; 32]));
++    let p = to_point(&e, &p_ark);
++    let neg_p = Grumpkin::neg(&e, &p);
++    let s = [0x7e; 32];
++    let t = [0x3c; 32];
++
++    let s_n = BytesN::from_array(&e, &s);
++    assert_eq!(Grumpkin::double_scalar_mul(&e, &p, &s_n, &neg_p, &s_n).to_array(), [0u8; 64]);
++
++    let got = Grumpkin::double_scalar_mul(&e, &p, &s_n, &neg_p, &BytesN::from_array(&e, &t));
++    let neg_p_ark = (-p_ark.into_group()).into_affine();
++    assert_eq!(
++        got.to_array(),
++        to_point(&e, &reference_double_mul(&p_ark, &s, &neg_p_ark, &t)).to_array()
++    );
++}
++
++#[test]
++fn double_scalar_mul_reduces_scalars_modulo_order() {
++    // `q + 5` and `5` multiply to the same point, and so do `2^256 - 1` and
++    // its residue.
++    let e = Env::default();
++    let p_ark = scalar_mul_g(scalar_from_bytes(&[0x26; 32]));
++    let p = to_point(&e, &p_ark);
++    let o = Grumpkin::identity(&e);
++    let zero = BytesN::from_array(&e, &[0u8; 32]);
++
++    let mut q_plus_5 = ORDER_BE;
++    q_plus_5[31] += 5;
++    assert_eq!(
++        Grumpkin::double_scalar_mul(&e, &p, &BytesN::from_array(&e, &q_plus_5), &o, &zero)
++            .to_array(),
++        Grumpkin::mul(&e, &p, 5).to_array()
++    );
++
++    let max = [0xff; 32];
++    let expected = reference_double_mul(&p_ark, &max, &p_ark, &[0u8; 32]);
++    assert_eq!(
++        Grumpkin::double_scalar_mul(&e, &p, &BytesN::from_array(&e, &max), &o, &zero).to_array(),
++        to_point(&e, &expected).to_array()
++    );
++}
++
++#[test]
++fn double_scalar_mul_by_order_is_identity() {
++    let e = Env::default();
++    let p = rand_point(&e, &[0x27; 32]);
++    let q = BytesN::from_array(&e, &ORDER_BE);
++    assert_eq!(Grumpkin::double_scalar_mul(&e, &p, &q, &p, &q).to_array(), [0u8; 64]);
++}
++
++#[test]
++#[should_panic(expected = "Error(Contract, #1403)")]
++fn double_scalar_mul_rejects_off_curve_first_point() {
++    let e = Env::default();
++    let p = rand_point(&e, &[0x28; 32]);
++    let one = scalar_bytes(&e, ArkScalar::from(1u64));
++    let _ = Grumpkin::double_scalar_mul(&e, &off_curve_point(&e), &one, &p, &one);
++}
++
++#[test]
++#[should_panic(expected = "Error(Contract, #1403)")]
++fn double_scalar_mul_rejects_non_canonical_second_point() {
++    let e = Env::default();
++    let p = rand_point(&e, &[0x29; 32]);
++    let zero = BytesN::from_array(&e, &[0u8; 32]);
++    let _ = Grumpkin::double_scalar_mul(&e, &p, &zero, &non_canonical_x_point(&e), &zero);
++}
++
+ // ################## PROPERTY TESTS ##################
+ 
++#[test]
++fn prop_double_scalar_mul_matches_reference() {
++    let e = Env::default();
++    e.cost_estimate().budget().reset_unlimited();
++
++    proptest!(ProptestConfig::with_cases(32), |(k1: [u8; 32], k2: [u8; 32], s1: [u8; 32], s2: [u8; 32])| {
++        let p1_ark = scalar_mul_g(nonzero_scalar(&k1));
++        let p2_ark = scalar_mul_g(nonzero_scalar(&k2));
++        let got = Grumpkin::double_scalar_mul(
++            &e,
++            &to_point(&e, &p1_ark),
++            &BytesN::from_array(&e, &s1),
++            &to_point(&e, &p2_ark),
++            &BytesN::from_array(&e, &s2),
++        );
++        let expected = to_point(&e, &reference_double_mul(&p1_ark, &s1, &p2_ark, &s2));
++        prop_assert_eq!(got.to_array(), expected.to_array());
++    })
++}
++
+ fn nonzero_scalar(seed: &[u8; 32]) -> ArkScalar {
+     let mut s = scalar_from_bytes(seed);
+     // Avoid scalar = 0 because then k * G = O and many identities collapse;
+-- 
+2.43.0
+

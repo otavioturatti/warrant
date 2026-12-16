@@ -64,7 +64,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crate: [contracts/warrant, contracts/grumpkin-bench]
+        crate: [contracts/warrant, contracts/warrant-diff, contracts/grumpkin-bench]
     defaults:
       run:
         working-directory: ${{ matrix.crate }}

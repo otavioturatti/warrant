@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -48,8 +48,9 @@ test("instance: WARRANT_INSTANCE overrides the versioned reference file", () => 
   assert.equal(instancePath({}, "/repo"), join("/repo", "reference", "testnet.json"));
 });
 
-test("instance: save then load round-trips, and a missing file says not deployed", () => {
+test("instance: save then load round-trips, and a missing file says not deployed", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "warrant-inst-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
   const path = join(dir, "testnet.json");
   const missing = loadInstance(path);
   assert.equal(missing.deployed, false);

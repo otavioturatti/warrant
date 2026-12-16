@@ -7,3 +7,4 @@ export * from "./open.js";
 export * from "./serialize.js";
 export * from "./wire.js";
 export * from "./sealing.js";
+export * from "./pop.js";
