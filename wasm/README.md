@@ -1,8 +1,16 @@
-# OpenZeppelin stellar-contracts v0.8.0 confidential contracts, as deployed on mainnet
+# The confidential contracts Remura deployed on mainnet (OpenZeppelin v0.8.0, as Remura identifies them)
 
 These three files were downloaded from Stellar mainnet (read-only RPC), from the
 contracts behind Remura confidential USDC, which its README states are the
-OpenZeppelin v0.8.0 confidential example contracts byte for byte:
+OpenZeppelin v0.8.0 confidential example contracts byte for byte.
+
+That identification is Remura's. No tool in this repository rebuilds these
+files from OpenZeppelin's source, so what `npm run check-mainnet` and the
+tests show is that they are the bytes Remura deployed. The SDK's verification
+keys, byte-identical to those in OpenZeppelin's v0.8.0 tag, are consistent
+with the identification; they do not prove it.
+
+
 
 | File | Mainnet contract | sha256 |
 |---|---|---|

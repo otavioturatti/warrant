@@ -94,8 +94,19 @@ With it, that guardian would have to know the discrete log of its `A_j0`.
 to guardian `i`'s X25519 key (section 8) and posts the sealed boxes.
 
 **Confirmation, `confirm_dkg`.** Guardian `i` opens each share from chain,
-checks `f_j(i)·H == A_j0 + i·A_j1`, keeps `k_i = Σ_j f_j(i) mod q` (over the
-qualified dealers) encrypted at rest, and confirms.
+checks `f_j(i)·H == A_j0 + i·A_j1`, stores `k_i = Σ_j f_j(i) mod q` (over the
+qualified dealers), and confirms.
+
+**Where `k_i` is kept.** The guardian command writes `k_i` to
+`~/.warrant/instances/<contract>/share.json`, and the guardian's Stellar
+account secret and X25519 secret to `~/.warrant/identity.json`. By default
+these files are JSON in clear text, protected only by the operating system: on
+Linux and macOS they have mode 600 in a folder with mode 700, so only their
+owner can read them; on Windows the modes do not apply and the files rely on
+the default permissions of the user's profile folder. A guardian can choose to
+encrypt them with a password (optional, off by default; see
+`packages/guardian/README.md`). Either way a share is only as safe as the
+guardian's computer, which is outside this protocol.
 
 **Blame, `complain`, `answer_complaint`, `resolve_complaint` (implemented and
 tested; `complain` ran on testnet with the phase 2 build, the answer and the
@@ -147,10 +158,12 @@ is not modified; the contract only needs the `manager` role, and if the role
 arrives later `finalize_key` writes the key then (run on testnet). In `Bound`
 mode it opens the threshold proof of possession of section 9 instead.
 
-**Nobody computes `k`.** No production function interpolates or sums the final
-shares `k_i`; a test scans the source of `packages/core/src` for such a
-function. The test helpers that rebuild `k` to compare with the SDK live in
-`packages/core/test/helpers.ts` and are named `...TestOnly`.
+**Nobody computes `k`.** The protocol never needs `k`: every operation uses a
+share `k_i` and public points. The functions that rebuild `k` from shares, to
+compare with the SDK in tests, live in `packages/core/test/helpers.ts` and are
+named `...TestOnly`. That is a property of the code we wrote, not a
+cryptographic guarantee: nothing public can show that no one assembled `k`
+(section 13).
 
 **Known bias.** Joint-Feldman lets a participant bias the distribution of `K`
 (Gennaro, Jarecki, Krawczyk and Rabin), here by forcing restarts until `K` has
@@ -482,8 +495,8 @@ when altered. Run: `cargo test --release` in `contracts/warrant-diff`.
 
 ## 13. What is not proven
 
-- That nobody ever held the whole key. No production code path sums shares
-  (test plus source scan), but this cannot be shown from outside.
+- That nobody ever held the whole key. The protocol never needs it, but no
+  public data can show that two guardians did not combine their shares.
 - Formal security of the threshold proof of possession (section 9): it follows
   the two-round FROST structure, with one session at a time and nonces refused
   on reuse, but there is no proof for this variant.

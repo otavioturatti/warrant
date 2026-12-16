@@ -1,7 +1,12 @@
 # Warrant
 
 **Lawful access to OpenZeppelin Confidential Tokens on Stellar, one transfer at
-a time, from a 2-of-3 key that is never assembled.**
+a time, from a 2-of-3 key designed never to be assembled.**
+
+The protocol never needs the whole key: each guardian computes its part of an
+opening from its own share, and two parts combine into the one point that
+opens one transfer. That nobody assembled the key cannot be proven from
+outside, and two guardians who collude can always assemble it.
 
 Built for Stellar Hacks: Full Orbit (December 2026). Testnet only. This README
 separates what already runs on testnet, with transaction hashes, from what is
@@ -56,20 +61,28 @@ The Warrant contract checks each guardian's proof of knowledge, computes the
 group key and writes it into OpenZeppelin's **unmodified** auditor registry as
 its `manager`, so a live deployment adopts it with one role grant. An authority
 files a warrant with a sealed scope. After two approvals, each guardian sends
-its partial for exactly the transfers in scope, encrypted to the authority,
-with a proof anyone can check. Two partials open one transfer, field for field
-what OpenZeppelin's own `auditTransfer` returns, and the amount matches the
-Pedersen commitment on chain. At the notice date the trail is published. To
-move that date, the authority files a new order and two guardians approve it on
-chain. A trail nobody publishes shows on chain as late, naming the guardians.
-When it opens, any item a guardian slipped into its committed delivery outside
-the scope, or under another event's point, becomes an on-chain violation, and
-that guardian is suspended. After that, anyone can have the contract check a
-published delivery proof; an invalid one becomes a `BadProof` violation. The
-token contract does not change. A guardian whose DKG share does not verify is
-named, and the contract decides on chain who was at fault. With the auditor
-registry from our fix for OpenZeppelin #983, the guardians also prove to the
-registry that they hold the key, without assembling it.
+its partial for the transfers in scope, encrypted to the authority, with a
+proof anyone can check. Two partials open one transfer, field for field what
+the SDK's `auditTransfer` returns: the amount, the sender's balance right after
+the transfer with its blinding factor, and the blinding of the transfer
+commitment. The amount matches the Pedersen commitment on chain. Transfers
+made before adoption stay readable by the old key. At the notice date the
+trail is published. To move that date, the authority files a new order and two
+guardians approve it on chain. A trail nobody publishes shows on chain as
+late, naming the guardians whose deliveries are unpublished. When it opens,
+any item a guardian committed in its delivery outside the scope, or under
+another event's point, becomes an on-chain violation, and that guardian is
+suspended. After that, anyone can have the contract check a published delivery
+proof; an invalid one becomes a `BadProof` violation. These violations deter a
+guardian from using its official delivery to hand over more than the warrant
+names; a guardian that leaks its partial through a side channel instead is
+undetectable, as in any t-of-n scheme. The token contract does not change. In
+the key ceremony, a guardian whose share does not verify complains on chain
+and the accused dealer must reveal the share: a dealer whose revealed share
+does not match its commitments, or that does not answer within a day, is
+disqualified; a revealed share that matches is used and blames nobody. With
+the auditor registry from our fix for OpenZeppelin #983, the guardians also
+prove to the registry that they hold the key, without assembling it.
 
 Built from known pieces (Feldman DKG, Schnorr and Chaum-Pedersen proofs,
 ElGamal on Grumpkin, two-round threshold Schnorr in the style of FROST),
@@ -89,8 +102,8 @@ transaction of those runs, with instruction counts, is listed in
 
 | What | Evidence |
 |---|---|
-| The OpenZeppelin v0.8.0 verifier, auditor registry and token, **byte-identical to Remura's mainnet contracts** (wasm fetched from mainnet, SHA-256 equal on both networks), deployed by us | Uploads [b9025b11...](https://stellar.expert/explorer/testnet/tx/b9025b1159843734c4638a392a5657fcfb0c72a9b335794092e7262c875c4d07), [5b15b6b1...](https://stellar.expert/explorer/testnet/tx/5b15b6b121fb71fa7f1e1a794e9b8db9fb982587ad4533189e0fe46fcc0dfbb6), [9897bc23...](https://stellar.expert/explorer/testnet/tx/9897bc239915312d2f9d10c1c0e7df1b0cbd7f4ff96290ca2ead98175eff6efc); `npm run gate:mainnet` compares, read-only |
-| The unmodified OpenZeppelin SDK sends a confidential transfer from Node 22 | [807172ff...](https://stellar.expert/explorer/testnet/tx/807172ffc7bf755e09c43a9dfa398e5f71ddc06ba5cee1bb44deac2822996689) |
+| The verifier, auditor registry and token, **byte-identical to Remura's mainnet contracts** (wasm fetched from mainnet, SHA-256 equal on both networks; Remura identifies them as OpenZeppelin v0.8.0), deployed by us | Uploads [b9025b11...](https://stellar.expert/explorer/testnet/tx/b9025b1159843734c4638a392a5657fcfb0c72a9b335794092e7262c875c4d07), [5b15b6b1...](https://stellar.expert/explorer/testnet/tx/5b15b6b121fb71fa7f1e1a794e9b8db9fb982587ad4533189e0fe46fcc0dfbb6), [9897bc23...](https://stellar.expert/explorer/testnet/tx/9897bc239915312d2f9d10c1c0e7df1b0cbd7f4ff96290ca2ead98175eff6efc); `npm run gate:mainnet` compares, read-only |
+| The confidential-token SDK (`brozorec/stellar-confidential-token-sdk`, a personal repository marked not audited, vendored with its source unchanged) sends a confidential transfer from Node 22 | [807172ff...](https://stellar.expert/explorer/testnet/tx/807172ffc7bf755e09c43a9dfa398e5f71ddc06ba5cee1bb44deac2822996689) |
 | A 2-of-3 DKG key written into the unmodified registry by a plain `manager`, and a transfer the SDK encrypted to it, opened by every pair of guardians exactly as `auditTransfer` opens it with the whole key | [4588c259...](https://stellar.expert/explorer/testnet/tx/4588c259098ae0f084147d092f4fb3ba0592d5da0f94d912d7eae186c281def0), [c59f4d0a...](https://stellar.expert/explorer/testnet/tx/c59f4d0a38052b5ba6979608ec4ae25c9d5d21bde565aa2cc0228efc35142e74); tests in `packages/core/test/testnet-vectors.test.ts` |
 | Mixed mode: a standing compliance key for an institutional account and the quorum for a retail account, in the same token; each reads only its side | [74d0e4ae...](https://stellar.expert/explorer/testnet/tx/74d0e4aecb9af0ffe3360536191889bebaacb8977de19aac962473426cb3d059) |
 | The full Warrant contract, `CAN3VAOH5HXDZZVJRDNJLRWC3G6THOFPAULBQTFYJYUKEGF75KP36TLF`: DKG with every proof of knowledge checked on chain | [b099a806...](https://stellar.expert/explorer/testnet/tx/b099a8061fbbb5356f8b7163fba5b12e8a84235df99436f70a6075d021093077), [3d46d0db...](https://stellar.expert/explorer/testnet/tx/3d46d0db29b9dd1b7524e7c066251cbfa27226de7abf6939fffebfae023dd735), [30d2126e...](https://stellar.expert/explorer/testnet/tx/30d2126eef853154bfd4672ea0fb49e9a7b8e2d84dedea99f37b7670f3017240) |
@@ -129,7 +142,7 @@ and fee in
 
 | What | Evidence |
 |---|---|
-| A guardian whose DKG share does not verify is named in a complaint (`complain`); in that build the epoch started again, the current build decides who was at fault (below) | [7abc484a...](https://stellar.expert/explorer/testnet/tx/7abc484ab4f3588baab147e1ec408dcbf743715d33f22ede991af0f2e4c4015f) |
+| A guardian whose DKG share does not verify is named in a complaint (`complain`); in that build the epoch started again; the current build disqualifies a dealer whose revealed share does not match its commitments, and blames nobody when it matches | [7abc484a...](https://stellar.expert/explorer/testnet/tx/7abc484ab4f3588baab147e1ec408dcbf743715d33f22ede991af0f2e4c4015f) |
 | The key waits while the contract is not yet a manager of the registry; anyone writes it later (`finalize_key`, `npm run operator -- finalize-key`) | [5584eca3...](https://stellar.expert/explorer/testnet/tx/5584eca3654cf318646ada863d3e9c1547f09d5cf8829b8d5fce9d9130cf917b) |
 | The authority asks to move a notice date under a new order (`npm run authority -- extend`); two guardians approve the same date and order hash (`npm run guardian -- extend`), and the second vote applies it | request [a966d71f...](https://stellar.expert/explorer/testnet/tx/a966d71f75b5a4894557cb4a52b848d12b4f10021414f9f2a9ba1503aee844b8); votes [70ea19c6...](https://stellar.expert/explorer/testnet/tx/70ea19c6cb90755a0807b6f5ea30fd8e4c28745a22a8bd08bec2af973f5f265d), [72ed3d54...](https://stellar.expert/explorer/testnet/tx/72ed3d549b58184db3748c2e5d7fdf3212d9e9e347900d879d2bd1240fa6484e) |
 | At the new date the scope is revealed; an item outside it becomes an `OutOfScope` violation and that guardian is suspended | reveal [678e6296...](https://stellar.expert/explorer/testnet/tx/678e6296ede0697a8ab462029fdddb6d5ca5ddab6cfc40bde12c76afda713b0d); publish [8662163c...](https://stellar.expert/explorer/testnet/tx/8662163cf7fd79f6d474a5622e38ea7e631864d150660345fcc95417f33c5efa) |
@@ -322,8 +335,8 @@ are unpublished.
 
 | Claim | How a judge confirms it alone | Today |
 |---|---|---|
-| The token, registry and verifier are byte-identical to Remura's mainnet confidential USDC pilot | `npm run check-mainnet` (or `npm run gate:mainnet`) prints the wasm hashes from both networks; any explorer shows the same | Works |
-| Threshold opening returns exactly what OpenZeppelin's `auditTransfer` returns | `npm test`: `threshold_equals_sdk` and three differential tests on real testnet transfers produced by the unmodified SDK | Works |
+| The token, registry and verifier are byte-identical to the wasm of Remura's mainnet confidential USDC pilot, which Remura identifies as OpenZeppelin v0.8.0 | `npm run check-mainnet` (or `npm run gate:mainnet`) prints the wasm hashes from both networks; any explorer shows the same. Nothing here rebuilds them from OpenZeppelin's source | Works (identity with Remura's bytes; the v0.8.0 label is Remura's) |
+| Threshold opening returns exactly what the SDK's `auditTransfer` returns | `npm test`: `threshold_equals_sdk` and three differential tests on real testnet transfers produced by the SDK (a reference implementation, not audited) | Works |
 | The registry key is the output of the DKG, and every commitment carries a proof of knowledge checked on chain | The `post_dkg` and third `confirm_dkg` transactions above; `npm run verify -- --setup` recomputes the proofs, K, each K_i and the registry key | Works |
 | One opening covers one event; one share opens nothing | Tests `opening_is_per_event`, `single_share_fails` | Works |
 | Deliveries are correct without revealing the share | `verifyDelivery` in `packages/core`, shared vectors with the Rust code; `npm run verify -- --warrant <id>` rechecks every published item of any warrant | Works |
@@ -336,8 +349,8 @@ are unpublished.
 | The quorum key passes the proof of possession required by our fix for OpenZeppelin #983, and nobody assembles the key for it | `npm run demo:pop` on testnet (the transactions above); contract tests in `src/test/pop.rs`, TypeScript tests in `packages/core/test/pop.test.ts`, shared vectors `pop-v1.json`; [docs/PROTOCOL.md](docs/PROTOCOL.md), section 9 | Works (the guardian command has no `pop` step yet) |
 | A dealer whose DKG share does not verify is identified on chain and leaves the key; a guardian that goes silent in the DKG is disqualified after a day and the other two make the key | Contract tests in `src/test/dkg.rs` and `src/test/review.rs` (both complaint outcomes, no answer in a day, `dkg_timeout`), `packages/guardian/test/complaint.test.ts` and `dkg-timeout.test.ts`; [docs/PROTOCOL.md](docs/PROTOCOL.md), section 3 | Works in tests (on testnet only the complaint itself, with the phase 2 build) |
 | The contract's own Grumpkin arithmetic agrees with a reference library | `cargo test --release` in `contracts/warrant-diff`: random inputs against arkworks (`ark-grumpkin`) | Works |
-| Nobody ever held the whole key | **Not provable from outside.** No production code path sums shares (test plus source scan) | Stated, not proven |
-| The token did not change | The token wasm hash is the one on mainnet and in the OpenZeppelin v0.8.0 build | Works |
+| Nobody ever held the whole key | **Not provable from outside.** The protocol never needs it, but nothing public can show that it was never assembled | Stated, not proven |
+| The token did not change | The token wasm hash is the one of Remura's mainnet token, which Remura identifies as OpenZeppelin v0.8.0 | Works |
 
 ## Guardians
 
@@ -420,7 +433,7 @@ cannot know whether someone else is building the same thing.
 
 | Work | What it does | Runs today? | What Warrant does that it does not |
 |---|---|---|---|
-| [IPTF pattern](https://ethsystems.org/patterns/pattern-regulatory-disclosure-keys-proofs/) "Selective Disclosure (Viewing Keys + Zero-Knowledge Proofs)", revised Oct 21, 2026 | Viewing-key shares across independent operators, warrant-gated policy, access log | Document; no open implementation found | **The concept is this.** But its example reconstitutes "a time-limited viewing key" from threshold shares, and the regulator keeps access after the review. Warrant never reconstitutes the key: each opening covers one event |
+| [IPTF pattern](https://ethsystems.org/patterns/pattern-regulatory-disclosure-keys-proofs/) "Selective Disclosure (Viewing Keys + Zero-Knowledge Proofs)", revised Oct 21, 2026 | Viewing-key shares across independent operators, warrant-gated policy, access log | Document; no open implementation found | **The concept is this.** But its example reconstitutes "a time-limited viewing key" from threshold shares, and the regulator keeps access after the review. Warrant is designed never to reconstitute the key: each opening covers one event |
 | [CipherProtocol](https://github.com/CiipherProtocol/CipherProtocol) (Stellar, MIT) | Encrypted-order DEX: Joint-Feldman DKG with complaints, Chaum-Pedersen proofs per share (ristretto255), batch seal on Soroban, decryption off chain | Testnet | **The same cryptographic core already runs on Stellar**, so Warrant does not claim to be first. The difference: OpenZeppelin's Grumpkin auditor format, warrants and the trail |
 | Fairblock, [SCF #40](https://communityfund.stellar.org/submissions/recJbAw5nnUU1ZUmb) | Threshold IBE with policy-gated decryption, on-chain request, off-chain aggregation; MVP opens one transaction | Own chain; nothing public on Stellar | Uses the OpenZeppelin contracts already deployed, no extra chain; public trail |
 | [Sealmarket](https://github.com/sealmarket-co/sealmarket) (Stellar, MIT) | Sealed bids with drand tlock and BLS beacon checks on chain | Testnet | A time lock was planned only for an optional trail sunset, which is not in this version |
@@ -441,8 +454,9 @@ cannot know whether someone else is building the same thing.
 
 1. Threshold opening in OpenZeppelin's exact auditor format, identical field by
    field to the SDK's `auditTransfer` (**proven** on real testnet transfers).
-2. The key is never reconstituted, not even for a limited time, unlike the IPTF
-   example (**built**; not provable from outside, see the claims table).
+2. The key is designed never to be reconstituted, not even for a limited time,
+   unlike the IPTF example (**built**; not provable from outside, see the claims
+   table).
 3. Adoption on a live mainnet deployment without changing a contract
    (**proven** on testnet with byte-identical wasm and the `manager` role), and
    compatibility with the fix we built for OpenZeppelin #983, where the quorum
@@ -451,7 +465,10 @@ cannot know whether someone else is building the same thing.
    yet).
 4. A guardian's committed deviation inside a delivery becomes a violation
    recorded on chain (**run on testnet** for `WrongPoint`, `OutOfScope` and,
-   through `challenge_item`, an invalid proof as `BadProof`).
+   through `challenge_item`, an invalid proof as `BadProof`). This is public
+   proof of misconduct inside the official delivery channel; it deters a
+   guardian from using that channel to hand over more than the warrant names,
+   and it cannot see a leak through a side channel.
 5. A trail with a notice date that can be extended only by a recorded 2-of-3
    approval of the authority's new order, and a `LATE` state on chain (**run on
    testnet**). There is no sunset in this version.
@@ -476,9 +493,10 @@ cannot know whether someone else is building the same thing.
    build) and records an
    invalid one as `BadProof`. The contract checks scope labels and points,
    hashes, timing and votes on its own.
-5. **Shares sent outside the contract are undetectable**, as in any t-of-n
-   scheme. An opening derived from them has no on-chain commitment and is not
-   Warrant evidence.
+5. **Shares or partials sent outside the contract (a side channel) are
+   undetectable**, as in any t-of-n scheme. An opening derived from them has no
+   on-chain commitment and is not Warrant evidence. The on-chain violations
+   only see what a guardian commits in its official delivery.
 6. **No proactive share refresh.** A bad DKG share is blamed on chain: the
    dealer is disqualified and leaves the key; a revealed share that verifies
    is used and blames nobody; only with fewer than two qualified dealers does
@@ -513,14 +531,25 @@ cannot know whether someone else is building the same thing.
     [test-vectors/INSECURE](test-vectors/INSECURE/README.md), so anyone can redo
     the comparison with the SDK. They protect nothing.
 14. **Nobody ever held the whole key** cannot be proven from outside.
-15. **No external review** of the cryptography yet. An internal adversarial
+15. **A guardian's share is a file on its computer.** The guardian command
+    writes the share to `share.json` and the account and X25519 secrets to
+    `identity.json`, by default as JSON in clear text: readable only by the
+    owner on Linux and macOS (mode 600 in a folder with mode 700); on Windows
+    the modes do not apply and the files rely on the default permissions of
+    the user's profile. Encrypting them with a password is optional
+    ([packages/guardian](packages/guardian/README.md)).
+16. **An opening reveals more than the amount.** OpenZeppelin's auditor format
+    gives, for each opened transfer, the sender's balance right after it and
+    the blinding factor of that balance; a balance sums up the sender's whole
+    history. Transfers made before adoption stay readable by the old key.
+17. **No external review** of the cryptography yet. An internal adversarial
     review, which is not an external audit, lists its 16 findings, one
     observation and two defects known before it, each with what was done:
     [docs/INTERNAL_REVIEW.md](docs/INTERNAL_REVIEW.md). The accepted limits are
     also in [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md), section "Known
     limits": among them, any account can open warrants that the guardians then
     refuse, and a bundle whose envelope nobody can open stays unpublished.
-16. **The testnet RPC keeps events for about 7 days.** For older transfers the
+18. **The testnet RPC keeps events for about 7 days.** For older transfers the
     issuer runs `npm run archive` every day: it keeps the token's events and the
     signed envelope of each transfer in a file with its SHA-256 (and the hash of
     its previous version). The guardian's `review` (from
@@ -530,12 +559,12 @@ cannot know whether someone else is building the same thing.
     call the token, be signed by the sender, and be older than what the RPC
     keeps). A day without a run, more than a week back, is a gap the archive
     reports and cannot fill.
-17. **No drand time lock.** Sunset dates were cut from this version and new
+19. **No drand time lock.** Sunset dates were cut from this version and new
     instances refuse them; on an instance deployed before Dec 16, review
     recommends rejecting a warrant that asks for one. Publication at the
     notice date depends on one honest guardian or the authority; `LATE` makes
     silence visible on chain.
-18. **Fees are mostly rent.** Between 94.1% and 99.9% of each Warrant fee
+20. **Fees are mostly rent.** Between 94.1% and 99.9% of each Warrant fee
     is rent. The trail is paid to the network's maximum TTL when it is
     written; working data lives about 30 days and is renewed when used. That
     cut an honest warrant of one transfer from 9.9368257 XLM on the phase 2
@@ -543,11 +572,11 @@ cannot know whether someone else is building the same thing.
     one), but the larger wasm costs more to keep alive: 89.0262706 XLM per 30
     days, shared by every instance of the build
     ([docs/COSTS.md](docs/COSTS.md)).
-19. **`npm audit` is clean** since Dec 16: `toml`, which `@stellar/stellar-sdk`
+21. **`npm audit` is clean** since Dec 16: `toml`, which `@stellar/stellar-sdk`
     14.6.1 uses only to read `stellar.toml` files (see limit 9 for why that
     version), is held at 5.0.1, the release with the fixes, by an `overrides`
     entry in `package.json`. Warrant never parses TOML.
-20. **Not yet done:** the reference instance with three guardians who are
+22. **Not yet done:** the reference instance with three guardians who are
     different people, the video, and the `pop` step of the guardian command.
 
 ## Repository

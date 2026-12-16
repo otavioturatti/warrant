@@ -159,12 +159,12 @@ export async function checkMainnet(port: MainnetPort, out: Sink): Promise<number
   out(`network: ${pass}, ledger ${await port.latestLedger()}`);
 
   out("");
-  out(bold("Remura's confidential token on mainnet: is it OpenZeppelin Confidential Tokens v0.8.0?"));
+  out(bold("Remura's confidential token on mainnet: are its contracts the bytes in wasm/ (which Remura identifies as OpenZeppelin v0.8.0)?"));
   let code = 0;
   for (const role of ["verifier", "registry", "token"] as const) {
     const want = wasmBytes(role).sha256;
     const got = await port.wasmSha256(REMURA[role]);
-    if (got === want) out(`  ${mark.ok} ${role.padEnd(8)} ${REMURA[role]}: wasm sha256 ${got.slice(0, 16)}... is v0.8.0 (same bytes as wasm/ and our testnet stack)`);
+    if (got === want) out(`  ${mark.ok} ${role.padEnd(8)} ${REMURA[role]}: wasm sha256 ${got.slice(0, 16)}... matches wasm/ (Remura's bytes, which Remura identifies as v0.8.0; our testnet stack runs them)`);
     else {
       out(`  ${mark.bad} ${role.padEnd(8)} ${REMURA[role]}: wasm ${got ?? "not found"} is NOT the v0.8.0 build (${want.slice(0, 16)}...)`);
       code = 1;

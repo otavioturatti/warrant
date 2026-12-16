@@ -155,7 +155,7 @@ export function setupChecks(s: Snapshot, pinned?: readonly string[]): CheckLine[
   if (s.registryKey === null) out.push(fail(`registry ${short(s.registry)} has no key for auditor id ${s.auditorId}`));
   else if (s.registryKey === gk.key) out.push(ok(`registry get_key(${s.auditorId}) == K: every new transfer under auditor id ${s.auditorId} is encrypted to the quorum`, keyTx));
   else out.push(fail(`registry get_key(${s.auditorId}) = ${short(s.registryKey)} is NOT the group key: the registry's manager rotated it after the DKG (drift)`, keyTx));
-  out.push(info("Nobody ever held the whole key: not provable from outside. No production code path sums scalar shares (test plus code search)."));
+  out.push(info("Nobody ever held the whole key: not provable from outside. The protocol never needs the key, but public data cannot show it was never assembled."));
   return out;
 }
 

@@ -43,9 +43,9 @@ What Warrant defends against and what it does not. The cryptography is in
 | Another account copies a warrant's sealed scope into a warrant of its own | The scope envelope is sealed with an `info` that names the instance, the authority and the legal basis hash, so the copy does not open; `review` is clean only for an authority named in the instance file and a legal basis whose text is there and matches its hash on chain | Built, tested | Any account can still propose itself and open warrants that the guardians then see and refuse (section "Known limits") |
 | A guardian suspended while a warrant is pending | Only votes and endorsements of guardians not suspended count, so the two guardians left still decide | Built, tested | |
 | One guardian opens an event alone | One partial is not `k·R_e`; combination needs two valid partials | Built, tested | |
-| An opening for one event is reused on another | Fresh `r_e` per operation; proofs bound to the event, warrant and guardian | Built, tested | |
+| An opening for one event is reused on another | Each event's `R_e = r_e·H` comes from the sender's wallet, which draws a fresh `r_e` per operation (the SDK does); delivery proofs are bound to the event, the warrant and the guardian | Built, tested | A fresh `r_e` is the sender's wallet's responsibility: Warrant does not check that two events carry different `R_e` (neither the contract nor `review` compares them). A wallet that reused `r_e` would make the opening of one of its events open the other |
 | The authority puts a false `R_e` in the scope, or cites a transfer that never entered a ledger | Each guardian's `review` checks every `R_e` against the transfer on chain, or, only for a transfer older than the RPC keeps, in the archive, where the entry must be a transaction that calls the token and is signed by the sender of the transfer; the review says which source it used | Built, run on testnet (the RPC path) | The contract itself cannot read the token. The archive cannot prove that a transaction entered a ledger: a sender could sign a second copy of its own transfer |
-| A guardian delivers an item outside the scope, or labels another event's point as an event in scope | Committed bundle; at publication the contract records `OutOfScope` or `WrongPoint` and suspends the guardian | Built, run on testnet (both kinds) | Recorded at publication, not prevented at delivery |
+| A guardian delivers an item outside the scope, or labels another event's point as an event in scope | Committed bundle; at publication the contract records `OutOfScope` or `WrongPoint` and suspends the guardian | Built, run on testnet (both kinds) | Recorded at publication, not prevented at delivery. This deters misuse of the official delivery channel only: a guardian that sends its partial through a side channel instead is undetectable (section "Collusion") |
 | A guardian delivers a wrong partial with an invalid proof | The authority's `verifyDelivery` fails before combining; after publication anyone sends `challenge_item` and the contract records `BadProof` and suspends the guardian | Built, run on testnet | Not checked at delivery, on purpose (it would reveal the event before the notice date) |
 | Guardians and authority sit on the trail | `LATE` after `notice_at + grace`, recorded by anyone with `flag_late`, naming the unpublished guardians; any one guardian can publish every bundle it can open | Built, run on testnet | Section "LATE" below |
 | A guardian delivers an envelope nobody can open, to block publication | A guardian publishes its own bundle first; a bundle that does not open, or does not match its commitment, is reported and skipped by guardians and by the authority's tools, and the rest of the trail is published | Built, tested | That bundle is never published, so a violation inside it is never recorded; if its guardian is one of the two approvers, the authority cannot open the warrant (availability, not secrecy) |
@@ -59,15 +59,25 @@ What Warrant defends against and what it does not. The cryptography is in
 | The RPC forgets a transfer before a guardian reviews it | `npm run archive` keeps the token's events and signed envelopes; `review` and `verify -- --archive` read it | Built, tested (the archive-only path with a fake RPC) | Section "RPC window" below |
 | Metadata of a warrant | Scope and number of events are sealed (padded to 8) until the notice date | Built | Existence, authority and timing of a warrant are public on purpose |
 | Test secrets in the repository | Only in `test-vectors/INSECURE/`, for a test group that protects nothing | By design | |
+| A guardian's computer is compromised, or its files copied | The share is in `share.json` and the account and X25519 secrets in `identity.json`, by default JSON in clear text with mode 600 in a folder with mode 700 on Linux and macOS; on Windows the modes do not apply and the user's profile permissions are all there is. A password that encrypts both files is optional | Built | Whoever reads those files holds that guardian's share; two such compromises open everything. Machines and habits of the guardians are outside this design |
 
 ## Collusion
 
 Two guardians who send each other their shares, or their partials, outside the
 contract can open any transfer under the key, and nothing on chain can see it.
-That is the limit of every t-of-n scheme. What Warrant adds is narrower: an
-opening that did not go through a warrant has no on-chain commitment, no
-approval and no trail, so it is not Warrant evidence, and a court can ask for
-the trail. The mitigation is organizational: guardians in different
+That is the limit of every t-of-n scheme, and such a side channel is
+undetectable. What Warrant adds is narrower: an opening that did not go
+through a warrant has no on-chain commitment, no approval and no trail, so it
+is not Warrant evidence, and a court can ask for the trail.
+
+The on-chain violations (`OutOfScope`, `WrongPoint`, `BadProof`) do not change
+this. They are public, attributable proof of misconduct inside the official
+delivery channel: what a guardian committed in its delivery before the notice
+date. They deter a guardian from using that channel to hand the authority more
+than the warrant names, and they expose a guardian whose software or key is
+wrong. They do not catch a guardian that leaks through a side channel. With at
+most one malicious guardian, such a leak opens nothing on its own; with two,
+nothing on chain can see it. The mitigation is organizational: guardians in different
 organizations, jurisdictions and machines, with no reporting line between
 them (`docs/ADOPTION.md`). The demo and the recorded runs use three accounts on
 one machine; they show the protocol, not that separation.
@@ -78,10 +88,16 @@ The notice date is a promise the contract cannot force: there is no time lock,
 so nothing opens by itself. If the authority and the guardians stay silent,
 anyone can call `flag_late` after `notice_at + grace`; the warrant then shows
 `LATE` on chain, with the guardians whose bundles are unpublished, and stays so.
-`LATE` makes silence visible and attributable; it does not publish anything.
-One honest guardian, or the authority, is enough to publish every bundle it
-can open. A bundle whose envelope does not open for anyone is reported and
-stays unpublished.
+`LATE` makes silence visible; it does not publish anything. One honest
+guardian, or the authority, is enough to publish every bundle it can open. A
+bundle whose envelope does not open for anyone is reported and stays
+unpublished.
+
+The attribution is partial. `flag_late` names the guardians whose delivered
+bundles are unpublished; it does not name the authority, although the
+authority holds the scope and has a slot in every bundle envelope, so it could
+have published the whole trail itself. A `LATE` warrant shows that the named
+guardians and the authority all stayed silent, not which of them is to blame.
 
 ## Why a bundle is not sealed so that other guardians can read the partials
 

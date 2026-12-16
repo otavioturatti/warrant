@@ -1,0 +1,140 @@
+/**
+ * The documents claim no more than the code proves. These tests read files only:
+ *
+ *   - security claims match the code: how a guardian's share is stored, what an
+ *     opening reveals, what an on-chain violation deters, who a complaint blames;
+ *   - provenance is stated without circularity (the v0.8.0 wasm, the SDK);
+ *   - the protocol uses the right cryptographic terms and lists every assumption;
+ *   - the README is organized for a first reader: who it is for, what is new,
+ *     how to run, a diagram, the terms it uses;
+ *   - English, dates and references are consistent.
+ *
+ * Run: npm run test:repo
+ */
+
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const read = (path: string): string => readFileSync(join(ROOT, path), "utf8");
+const exists = (path: string): boolean => existsSync(join(ROOT, path));
+/** Markdown wraps lines: compare phrases with whitespace collapsed. */
+const flat = (path: string): string => read(path).replace(/\s+/g, " ");
+
+const DOCS = readdirSync(join(ROOT, "docs"))
+  .filter((f) => f.endsWith(".md"))
+  .map((f) => `docs/${f}`);
+const PROSE = [
+  "README.md",
+  "SECURITY.md",
+  "REUSE.md",
+  ...DOCS,
+  "packages/guardian/README.md",
+  "test-vectors/INSECURE/README.md",
+  "fixtures/demo/README.md",
+  "wasm/README.md",
+  "contracts/warrant/INTERFACE.md",
+].filter(exists);
+
+/** Tracked files plus new files git does not ignore, without deleted ones. */
+function projectFiles(): string[] {
+  const out = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], { cwd: ROOT });
+  return out
+    .toString("utf8")
+    .split("\0")
+    .filter((p) => p.length > 0 && exists(p));
+}
+
+/** The text between a `## heading` and the next `## ` heading, whitespace collapsed. */
+function section(path: string, heading: string): string {
+  const body = read(path);
+  const start = body.indexOf(`\n## ${heading}\n`);
+  assert.ok(start >= 0, `${path} has no section "## ${heading}"`);
+  const rest = body.slice(start + heading.length + 5);
+  const end = rest.search(/\n## /);
+  return (end < 0 ? rest : rest.slice(0, end)).replace(/\s+/g, " ");
+}
+
+test("no document says a guardian's share is encrypted at rest; the storage is described as it is", () => {
+  for (const doc of PROSE) assert.doesNotMatch(flat(doc), /encrypted at rest/i, `${doc} says "encrypted at rest"`);
+  // The code writes share.json and identity.json as JSON, readable by the owner only on Unix
+  // (packages/guardian/src/home.ts); Windows has no mode 600.
+  for (const doc of ["docs/PROTOCOL.md", "docs/THREAT_MODEL.md", "packages/guardian/README.md", "README.md"]) {
+    const body = flat(doc);
+    assert.match(body, /share\.json/, `${doc} must name share.json`);
+    assert.match(body, /mode 600/, `${doc} must say the file mode`);
+    assert.match(body, /Windows/, `${doc} must say what happens on Windows`);
+    assert.match(body, /password/i, `${doc} must describe the optional password`);
+  }
+});
+
+test("the README and ADOPTION say what an opening reveals beyond the amount, and what adoption leaves readable", () => {
+  for (const doc of ["README.md", "docs/ADOPTION.md"]) {
+    const body = flat(doc);
+    assert.match(body, /sender's balance/, `${doc} must say the opening reveals the sender's balance after the transfer`);
+    assert.match(body, /blinding/, `${doc} must say the opening reveals the blinding factor`);
+    assert.match(body, /before adoption/, `${doc} must say what happens to transfers made before adoption`);
+    assert.match(body, /old key/, `${doc} must say that the old key still reads them`);
+  }
+  const adoption = flat("docs/ADOPTION.md");
+  assert.doesNotMatch(adoption, /nobody here reads your history alone/);
+  assert.doesNotMatch(adoption, /exactly the transfers it names/);
+  assert.doesNotMatch(read("packages/tools/src/demo/plan.ts"), /and only transfer 1/, "the demo step title promises only the transfer");
+});
+
+test("the key is described as designed never to be assembled, not as never assembled", () => {
+  const readme = flat("README.md");
+  assert.doesNotMatch(readme, /key that is never assembled/);
+  assert.match(readme, /designed never to be assembled/);
+  for (const path of ["packages/tools/src/report.ts", "packages/tools/src/checks.ts", "packages/tools/src/demo/main.ts"]) {
+    const src = read(path);
+    assert.doesNotMatch(src, /nobody ever (computed or held|holds)/i, `${path} prints an unprovable claim`);
+    assert.doesNotMatch(src, /code search|source scan/i, `${path} presents a source search as evidence`);
+  }
+  for (const doc of PROSE) assert.doesNotMatch(flat(doc), /source scan|code search|scans the source/i, `${doc} presents a source search as evidence`);
+});
+
+test("on-chain violations are described by what they deter and what they cannot catch", () => {
+  const readme = flat("README.md");
+  assert.match(readme, /WrongPoint/);
+  assert.match(readme, /deter/);
+  assert.match(readme, /side channel/);
+  assert.match(readme, /undetectable/);
+  const threat = flat("docs/THREAT_MODEL.md");
+  assert.match(threat, /deter/);
+  assert.match(threat, /side channel/);
+});
+
+test("the DKG blame rule is stated exactly", () => {
+  const readme = flat("README.md");
+  assert.doesNotMatch(readme, /who was at fault/);
+  assert.match(readme, /blames nobody/);
+  assert.match(readme, /does not answer within a day/);
+});
+
+test("provenance: the v0.8.0 wasm is identified by Remura, and the SDK comes from a personal repository marked not audited", () => {
+  const readme = flat("README.md");
+  assert.doesNotMatch(readme, /OpenZeppelin v0\.8\.0 build/);
+  assert.match(readme, /identifies as/);
+  assert.doesNotMatch(readme, /unmodified OpenZeppelin SDK/);
+  assert.match(readme, /brozorec\/stellar-confidential-token-sdk/);
+  assert.match(readme, /not audited/);
+  assert.match(flat("REUSE.md"), /not audited/);
+  assert.match(flat("wasm/README.md"), /identifies/);
+  assert.doesNotMatch(read("packages/tools/src/check-mainnet.ts"), /\.\.\. is v0\.8\.0 \(/, "check-mainnet calls Remura's bytes v0.8.0 as a fact");
+});
+
+test("LATE, the reuse of R_e and the offline replay are described exactly", () => {
+  const late = section("docs/THREAT_MODEL.md", "LATE");
+  assert.match(late, /does not name the authority/);
+  const threat = flat("docs/THREAT_MODEL.md");
+  assert.match(threat, /sender's wallet/);
+  assert.match(threat, /Warrant does not check/);
+  const fixtures = flat("fixtures/demo/README.md");
+  assert.doesNotMatch(fixtures, /tampered file fails/i);
+  assert.match(fixtures, /inconsistent/);
+});

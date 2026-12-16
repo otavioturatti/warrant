@@ -76,7 +76,7 @@ const ALL: DemoStep[] = [
   { key: "transfers", title: "Three confidential transfers" },
   { key: "warrant", title: "An authority asks for transfer 1" },
   { key: "guardians", title: "The guardians decide" },
-  { key: "open", title: "The authority opens transfer 1, and only transfer 1" },
+  { key: "open", title: "The authority opens transfer 1 (amount and Alice's balance after it), nothing else" },
   { key: "extension", title: "The authority asks for more time; two guardians approve the extension" },
   { key: "notice", title: "Notice date: LATE, then the trail is published" },
   { key: "challenge", title: "Anyone makes the contract check a published delivery proof (challenge_item)" },
