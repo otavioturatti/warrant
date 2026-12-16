@@ -23,6 +23,8 @@ export type GuardianEvent =
   | { kind: "revealed"; id: number; link: string }
   | { kind: "published"; id: number; guardian: number; link: string }
   | { kind: "trail-published"; id: number; link: string }
+  | { kind: "bundle-unreadable"; id: number; guardian: number }
+  | { kind: "warrant-error"; id: number; message: string }
   | { kind: "needs-decision"; id: number }
   | { kind: "publish-later"; id: number; at: number }
   | { kind: "ask-approve"; id: number }
@@ -110,6 +112,12 @@ export function render(lang: Lang, ev: GuardianEvent, contact: string | null = n
       return pt ? `Pacote do guardião ${ev.guardian} publicado (ordem ${ev.id}).\n  ${ev.link}` : `Bundle of guardian ${ev.guardian} published (warrant ${ev.id}).\n  ${ev.link}`;
     case "trail-published":
       return pt ? `trilha publicada (trail published): ordem ${ev.id}\n  ${ev.link}` : `trail published: warrant ${ev.id}\n  ${ev.link}`;
+    case "bundle-unreadable":
+      return pt
+        ? `Ordem ${ev.id}: o pacote do guardião ${ev.guardian} não abre com a sua chave, ou não confere com o compromisso dele na rede. Ele não foi publicado; os outros foram. Avise o operador.`
+        : `warrant ${ev.id}: the bundle of guardian ${ev.guardian} does not open with your key, or does not match its commitment on chain. It was not published; the others were. Tell the operator.`;
+    case "warrant-error":
+      return pt ? `Ordem ${ev.id}: ${errorText(lang, ev.message)}` : `warrant ${ev.id}: ${ev.message}`;
     case "needs-decision":
       return pt
         ? `A ordem ${ev.id} espera a sua decisão: npm run guardian -- review ${ev.id}, depois approve ${ev.id} ou reject ${ev.id} (ou só npm run guardian, que pergunta).`

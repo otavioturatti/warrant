@@ -704,10 +704,19 @@ export async function publishWarrant(ctx: GuardianContext, id: number, emit: (e:
     }
     w = await getWarrant(ctx, id);
   }
-  for (const g of w.delivered.filter((x) => !w.published.includes(x))) {
+  // Own bundle first; a bundle that does not open, or does not match its commitment, is named and skipped.
+  const pending = w.delivered.filter((x) => !w.published.includes(x)).sort((a, b) => (a === ctx.index ? -1 : b === ctx.index ? 1 : a - b));
+  for (const g of pending) {
     const d = await ctx.chain.delivery(id, g);
     if (!d) continue;
-    const items = decodeBundle(openEnvelope(ctx.identity.box, ctx.index, d.envelope, bundleInfo(ctx, id, g)));
+    let items: DeliveryItem[];
+    try {
+      items = decodeBundle(openEnvelope(ctx.identity.box, ctx.index, d.envelope, bundleInfo(ctx, id, g)));
+      if (!same(bundleHash(id, g, items), d.bundleHash)) throw new Error("bundle does not match its commitment");
+    } catch {
+      emit({ kind: "bundle-unreadable", id, guardian: g });
+      continue;
+    }
     const tx = await tolerate(ctx.chain.publishDelivery(signer(ctx), id, g, items), ["AlreadyPublished"]);
     if (tx) {
       last = tx;
@@ -783,11 +792,23 @@ export async function runNext(ctx: GuardianContext, o: RunOptions): Promise<void
     if (!told.has(key)) o.emit(e);
     told.add(key);
   };
+  // One attempt per warrant and run: a warrant that cannot finish (a bundle nobody can open) does not hold up the others.
+  const tried = new Set<string>();
+  const attempt = async (key: string, id: number, step: () => Promise<unknown>) => {
+    tried.add(key);
+    try {
+      await step();
+    } catch (err) {
+      o.emit({ kind: "warrant-error", id, message: err instanceof Error ? err.message : String(err) });
+    }
+  };
   for (;;) {
     const work = await warrantWork(ctx);
-    for (const id of work.deliver) await deliverWarrant(ctx, id, o.emit);
-    for (const id of work.publish) await publishWarrant(ctx, id, o.emit);
-    if (work.deliver.length > 0 || work.publish.length > 0) continue;
+    const deliver = work.deliver.filter((id) => !tried.has(`d${id}`));
+    const publish = work.publish.filter((id) => !tried.has(`p${id}`));
+    for (const id of deliver) await attempt(`d${id}`, id, () => deliverWarrant(ctx, id, o.emit));
+    for (const id of publish) await attempt(`p${id}`, id, () => publishWarrant(ctx, id, o.emit));
+    if (deliver.length > 0 || publish.length > 0) continue;
     for (const id of work.published) tellTrail(ctx, id, explorerContract(ctx.chain.contractId), o.emit, false);
     for (const id of work.decide) tell(`d${id}`, { kind: "needs-decision", id });
     for (const id of work.extend) {
