@@ -1,0 +1,138 @@
+/**
+ * npm run verify (src/verify.ts) on recorded snapshots and on the in-memory
+ * contract: what it prints, what it exits with, and --reference when the
+ * reference instance does not exist yet.
+ */
+
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { parseVerifyArgs, runVerify, type VerifyDeps } from "../src/verify.js";
+import { toJsonText } from "../src/snapshot.js";
+import { approveWith, evidence, passNotice, publish, scenario, type Scenario } from "./helpers.js";
+
+const tmp = () => mkdtempSync(join(tmpdir(), "warrant-verify-"));
+
+function deps(sc: Scenario | null, out: string[], extra: Partial<VerifyDeps> = {}): VerifyDeps {
+  return {
+    out: (l) => out.push(l),
+    root: tmp(),
+    env: {},
+    reader: () => {
+      if (!sc) throw new Error("no network in this test");
+      return { reader: sc.reader, info: sc.info };
+    },
+    sleep: async () => undefined,
+    ...extra,
+  };
+}
+
+async function publishedScenario(): Promise<Scenario> {
+  const sc = await scenario();
+  await approveWith(sc, "disguise");
+  passNotice(sc);
+  await publish(sc);
+  return sc;
+}
+
+test("arguments: modes, instance, watch interval; unknown options are refused", () => {
+  assert.deepEqual(parseVerifyArgs(["--warrant", "3"]).warrants, [3]);
+  assert.equal(parseVerifyArgs(["--setup"]).setup, true);
+  assert.equal(parseVerifyArgs(["--watch"]).watch, 30);
+  assert.equal(parseVerifyArgs(["--watch", "5"]).watch, 5);
+  assert.equal(parseVerifyArgs(["--contract", "CABC"]).contract, "CABC");
+  assert.equal(parseVerifyArgs(["--snapshot", "f.json"]).snapshot, "f.json");
+  assert.equal(parseVerifyArgs(["--reference"]).reference, true);
+  assert.throws(() => parseVerifyArgs(["--warrant", "x"]), /warrant/);
+  assert.throws(() => parseVerifyArgs(["--nope"]), /unknown option/);
+});
+
+test("a recorded snapshot is verified offline: setup and every warrant, exit 0 with warnings for misbehaviour", async () => {
+  const sc = await publishedScenario();
+  const dir = tmp();
+  const file = join(dir, "snapshot.json");
+  writeFileSync(file, toJsonText(await sc.snapshot()));
+  const out: string[] = [];
+  const code = await runVerify(parseVerifyArgs(["--snapshot", file]), deps(null, out));
+  const text = out.join("\n");
+  assert.equal(code, 0, text);
+  assert.match(text, /Setup/);
+  assert.match(text, /Warrant 1/);
+  assert.match(text, /WARN .*VIOLATION guardian 2/);
+  assert.match(text, /0 failed/);
+});
+
+test("a tampered snapshot fails with exit 1", async () => {
+  const sc = await publishedScenario();
+  const s = await sc.snapshot();
+  s.warrants[0]!.violations = [];
+  const file = join(tmp(), "snapshot.json");
+  writeFileSync(file, toJsonText(s));
+  const out: string[] = [];
+  assert.equal(await runVerify(parseVerifyArgs(["--snapshot", file, "--warrant", "1"]), deps(null, out)), 1);
+  assert.match(out.join("\n"), /FAIL .*violations differ/);
+});
+
+test("live mode reads through the reader: --setup only prints the key checks", async () => {
+  const sc = await scenario();
+  const out: string[] = [];
+  assert.equal(await runVerify(parseVerifyArgs(["--setup", "--contract", sc.info.contract]), deps(sc, out)), 0);
+  const text = out.join("\n");
+  assert.match(text, /registry get_key\(0\) == K/);
+  assert.doesNotMatch(text, /Warrant 1/);
+});
+
+test("--evidence: ACCEPTED after publication (exit 0), REJECTED when altered (exit 1)", async () => {
+  const sc = await scenario();
+  await approveWith(sc, "disguise");
+  const ev = await evidence(sc);
+  passNotice(sc);
+  await publish(sc);
+  const dir = tmp();
+  const good = join(dir, "good.json");
+  const bad = join(dir, "bad.json");
+  writeFileSync(good, JSON.stringify(ev));
+  writeFileSync(bad, JSON.stringify({ ...ev, amount: "1" }));
+  const out: string[] = [];
+  assert.equal(await runVerify(parseVerifyArgs(["--evidence", good, "--contract", sc.info.contract]), deps(sc, out)), 0);
+  assert.match(out.join("\n"), /ACCEPTED/);
+  const out2: string[] = [];
+  assert.equal(await runVerify(parseVerifyArgs(["--evidence", bad, "--contract", sc.info.contract]), deps(sc, out2)), 1);
+  assert.match(out2.join("\n"), /REJECTED/);
+});
+
+test("--reference with contract null says the reference instance does not exist yet", async () => {
+  const root = tmp();
+  const { mkdirSync } = await import("node:fs");
+  mkdirSync(join(root, "reference"));
+  writeFileSync(join(root, "reference/testnet.json"), JSON.stringify({ network: "testnet", contract: null, note: "pending" }));
+  const out: string[] = [];
+  assert.equal(await runVerify(parseVerifyArgs(["--reference"]), deps(null, out, { root })), 0);
+  assert.match(out.join("\n"), /reference instance .*does not exist yet/i);
+});
+
+test("--watch prints what changed between rounds", async () => {
+  const sc = await scenario();
+  const out: string[] = [];
+  let round = 0;
+  const d = deps(sc, out, {
+    sleep: async () => {
+      round += 1;
+      if (round === 1) await approveWith(sc, "disguise");
+      if (round === 2) {
+        passNotice(sc);
+        await publish(sc);
+      }
+    },
+  });
+  assert.equal(await runVerify({ ...parseVerifyArgs(["--watch", "1", "--contract", sc.info.contract]), rounds: 3 }, d), 0);
+  const text = out.join("\n");
+  assert.match(text, /watching/i);
+  assert.match(text, /warrant 1: Open -> Delivered/);
+  assert.match(text, /guardian 2 delivered/);
+  assert.match(text, /violation: WrongPoint by guardian 2/);
+  assert.match(text, /guardian 2 suspended/);
+});

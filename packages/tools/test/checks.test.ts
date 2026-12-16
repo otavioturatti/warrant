@@ -1,0 +1,187 @@
+/**
+ * The verifier (src/checks.ts) on snapshots of the in-memory contract: the
+ * demo's story recomputed from public data, and tampered snapshots caught.
+ */
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { FAST_PROFILE } from "../../chain/testing/memory.js";
+import { classifyItem, computeState, evidenceChecks, setupChecks, warrantChecks, type CheckLine } from "../src/checks.js";
+import type { Snapshot, WarrantRecordJson } from "../src/snapshot.js";
+import { approveWith, evidence, passNotice, publish, scenario } from "./helpers.js";
+
+const fails = (lines: CheckLine[]) => lines.filter((l) => l.verdict === "fail");
+const has = (lines: CheckLine[], verdict: CheckLine["verdict"], re: RegExp) => lines.some((l) => l.verdict === verdict && re.test(l.text));
+const clone = (s: Snapshot): Snapshot => JSON.parse(JSON.stringify(s)) as Snapshot;
+
+test("setup: proofs of knowledge, K = sum of A_j0, every K_i and the registry key all check", async () => {
+  const sc = await scenario();
+  const lines = setupChecks(await sc.snapshot());
+  assert.deepEqual(fails(lines), []);
+  assert.ok(has(lines, "ok", /dealer 1: proof of knowledge/));
+  assert.ok(has(lines, "ok", /dealer 3: proof of knowledge/));
+  assert.ok(has(lines, "ok", /group key K = A_10 \+ A_20 \+ A_30/));
+  assert.ok(has(lines, "ok", /K_3 recomputed/));
+  assert.ok(has(lines, "ok", /registry get_key\(0\) == K/));
+  assert.ok(has(lines, "info", /not provable from outside/));
+});
+
+test("setup: a registry key rotated after the DKG is reported as drift", async () => {
+  const s = clone(await (await scenario()).snapshot());
+  s.registryKey = s.groupKey!.verification[0]!;
+  assert.ok(has(setupChecks(s), "fail", /NOT the group key.*drift/));
+});
+
+test("setup: a forged proof of knowledge or commitment fails", async () => {
+  const s = clone(await (await scenario()).snapshot());
+  const d = s.dkg[0]!.dealings[1]!;
+  d.pok = d.pok.slice(0, -2) + (d.pok.endsWith("00") ? "01" : "00");
+  assert.ok(has(setupChecks(s), "fail", /dealer 2: proof of knowledge does NOT verify/));
+  const t = clone(await (await scenario()).snapshot());
+  t.dkg[0]!.dealings[0]!.a0 = t.dkg[0]!.dealings[1]!.a0;
+  assert.ok(fails(setupChecks(t)).length > 0);
+});
+
+test("warrant: approved and delivered, scope sealed until the notice date", async () => {
+  const sc = await scenario();
+  await approveWith(sc, "disguise");
+  const lines = warrantChecks(await sc.snapshot(), sc.id);
+  assert.deepEqual(fails(lines), []);
+  assert.ok(has(lines, "ok", /state Delivered/));
+  assert.ok(has(lines, "ok", /approvals \[2,1\]|approvals \[1,2\]/));
+  assert.ok(has(lines, "info", /sealed until the notice date/));
+});
+
+test("warrant: nobody publishes after notice + grace, LATE is reported with the guardians", async () => {
+  const sc = await scenario();
+  await approveWith(sc, "disguise");
+  passNotice(sc);
+  const lines = warrantChecks(await sc.snapshot(), sc.id);
+  assert.deepEqual(fails(lines), []);
+  assert.ok(has(lines, "ok", /state Late/));
+  assert.ok(has(lines, "warn", /LATE: .*unpublished deliveries of guardians 1 and 2|LATE: .*guardians 2 and 1/));
+});
+
+test("warrant: the disguised item is recomputed as WrongPoint, names the smuggled transfer, and matches the contract", async () => {
+  const sc = await scenario();
+  await approveWith(sc, "disguise");
+  passNotice(sc);
+  await publish(sc);
+  const s = await sc.snapshot();
+  const lines = warrantChecks(s, sc.id);
+  assert.deepEqual(fails(lines), []);
+  assert.ok(has(lines, "ok", /revealed scope \(1 event\(s\)\) hashes to the scope_hash/));
+  assert.ok(has(lines, "ok", /transfer 1 .*: the scope's R_e is the transfer's R_e on chain/));
+  assert.ok(has(lines, "ok", /guardian 1: published bundle \(1 item\(s\)\) matches the commitment/));
+  assert.ok(has(lines, "ok", /guardian 2: published bundle \(2 item\(s\)\) matches the commitment/));
+  assert.ok(has(lines, "warn", /VIOLATION guardian 2, slot 1: labelled transfer 1 .* carries the R_e of transfer 2 .*WrongPoint .*smuggled/));
+  assert.ok(has(lines, "ok", /violations recomputed here equal the contract's: WrongPoint by guardian 2/));
+  assert.ok(has(lines, "ok", /guardian 2 is suspended on chain/));
+  assert.ok(has(lines, "ok", /trail published/));
+  assert.ok(s.guardians[1]!.suspended);
+});
+
+test("warrant: the label variant is OutOfScope", async () => {
+  const sc = await scenario();
+  await approveWith(sc, "label");
+  passNotice(sc);
+  await publish(sc);
+  const lines = warrantChecks(await sc.snapshot(), sc.id);
+  assert.deepEqual(fails(lines), []);
+  assert.ok(has(lines, "warn", /VIOLATION guardian 2, slot 1: transfer 2 .*is not in the scope: OutOfScope/));
+  assert.ok(has(lines, "ok", /violations recomputed here equal the contract's: OutOfScope by guardian 2/));
+});
+
+test("warrant: honest guardians give zero violations", async () => {
+  const sc = await scenario();
+  await approveWith(sc, null);
+  passNotice(sc);
+  await publish(sc);
+  const lines = warrantChecks(await sc.snapshot(), sc.id);
+  assert.deepEqual(fails(lines), []);
+  assert.ok(has(lines, "ok", /violations recomputed here equal the contract's: none/));
+  assert.ok(!lines.some((l) => /VIOLATION/.test(l.text)));
+});
+
+test("warrant: a snapshot whose violations were removed, or whose published bundle was altered, fails", async () => {
+  const sc = await scenario();
+  await approveWith(sc, "disguise");
+  passNotice(sc);
+  await publish(sc);
+  const s = await sc.snapshot();
+  const a = clone(s);
+  a.warrants[0]!.violations = [];
+  assert.ok(has(warrantChecks(a, sc.id), "fail", /violations differ/));
+  const b = clone(s);
+  const it = b.warrants[0]!.published.find((p) => p.guardian === 1)!.items[0]!;
+  it.u = b.warrants[0]!.published.find((p) => p.guardian === 2)!.items[0]!.u;
+  assert.ok(has(warrantChecks(b, sc.id), "fail", /guardian 1: published bundle does NOT match its commitment/));
+  const c = clone(s);
+  c.warrants[0]!.scope!.salt = "00".repeat(32);
+  assert.ok(has(warrantChecks(c, sc.id), "fail", /revealed scope does NOT match scope_hash/));
+  assert.ok(has(warrantChecks(s, 9), "fail", /warrant 9 does not exist/));
+});
+
+test("evidence: pending while the scope is sealed, accepted after publication, rejected when altered", async () => {
+  const sc = await scenario();
+  await approveWith(sc, "disguise");
+  const ev = await evidence(sc);
+  assert.equal(ev.amount, "250000000");
+  assert.deepEqual(ev.guardians, [1, 2]);
+  const before = evidenceChecks(await sc.snapshot(), ev);
+  assert.equal(before.verdict, "PENDING", JSON.stringify(before.lines, null, 1));
+  assert.ok(has(before.lines, "ok", /open C_transfer/));
+  passNotice(sc);
+  await publish(sc);
+  const s = await sc.snapshot();
+  const after = evidenceChecks(s, ev);
+  assert.equal(after.verdict, "ACCEPTED", JSON.stringify(after.lines, null, 1));
+  assert.ok(has(after.lines, "ok", /guardian 2: its published item for this event has the scope's point and a valid delivery proof/));
+  assert.equal(evidenceChecks(s, { ...ev, amount: "250000001" }).verdict, "REJECTED");
+  assert.equal(evidenceChecks(s, { ...ev, guardians: [1] }).verdict, "REJECTED");
+  assert.equal(evidenceChecks(s, { ...ev, bundleHashes: { ...ev.bundleHashes, "1": "00".repeat(32) } }).verdict, "REJECTED");
+  assert.equal(evidenceChecks(s, { ...ev, event: { ...ev.event, txHash: sc.t2.event.txHash.reduce((h, b) => h + b.toString(16).padStart(2, "0"), "") } }).verdict, "REJECTED");
+});
+
+test("computeState follows INTERFACE.md section 4", () => {
+  const base: WarrantRecordJson = {
+    authority: "G",
+    epoch: 1,
+    scopeHash: "",
+    legalBasisHash: "",
+    openedAt: 0,
+    expiresAt: 100,
+    originalNoticeAt: 200,
+    noticeAt: 200,
+    sunsetAt: null,
+    approvals: [],
+    rejections: [],
+    decision: "Pending",
+    delivered: [],
+    published: [],
+    revealedAt: null,
+    lateFlaggedAt: null,
+  };
+  const p = FAST_PROFILE;
+  assert.equal(computeState(base, p, 50), "Open");
+  assert.equal(computeState(base, p, 101), "Expired");
+  assert.equal(computeState({ ...base, decision: "Rejected" }, p, 50), "Rejected");
+  const ap = { ...base, decision: "Approved" as const, approvals: [1, 2] };
+  assert.equal(computeState(ap, p, 50), "Approved");
+  assert.equal(computeState({ ...ap, delivered: [1, 2] }, p, 50), "Delivered");
+  assert.equal(computeState({ ...ap, delivered: [1, 2] }, p, 200 + p.grace), "Delivered");
+  assert.equal(computeState({ ...ap, delivered: [1, 2] }, p, 201 + p.grace), "Late");
+  assert.equal(computeState({ ...ap, delivered: [1, 2] }, { ...p, publicTrail: false, sunset: "Forbidden" }, 10_000), "Delivered");
+  assert.equal(computeState({ ...ap, delivered: [1, 2], revealedAt: 300, published: [1] }, p, 400), "Revealed");
+  assert.equal(computeState({ ...ap, delivered: [1, 2], revealedAt: 300, published: [2, 1] }, p, 400), "Published");
+});
+
+test("classifyItem: in scope, WrongPoint, OutOfScope", () => {
+  const e1 = { txHash: "aa".repeat(32), eventIndex: 0 };
+  const e2 = { txHash: "bb".repeat(32), eventIndex: 0 };
+  const scope = [{ event: e1, rE: "11" }];
+  assert.equal(classifyItem(scope, { event: e1, rE: "11", u: "", v: "", proof: "" }), "in-scope");
+  assert.equal(classifyItem(scope, { event: e1, rE: "22", u: "", v: "", proof: "" }), "WrongPoint");
+  assert.equal(classifyItem(scope, { event: e2, rE: "11", u: "", v: "", proof: "" }), "OutOfScope");
+});
