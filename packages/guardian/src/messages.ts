@@ -161,6 +161,7 @@ const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
     /^(the round 1 on chain is not this computer's polynomial\. )?this computer has no DKG polynomial for a round already on chain \(was ~\/\.warrant deleted or copied from elsewhere\?\)\. Tell the operator of the instance\.$/,
     (m) => `${m[1] ? "a rodada 1 na rede não é o polinômio deste computador. " : ""}este computador não tem o polinômio da cerimônia de chave de uma rodada que já está na rede (a pasta ~/.warrant foi apagada ou copiada de outro lugar?). Avise o operador da instância.`,
   ],
+  [/^the share guardian (\d+) revealed on chain does not verify on this computer\. Tell the operator of the instance\.$/, (m) => `a parcela que o guardião ${m[1]} revelou na rede não confere neste computador. Avise o operador da instância.`],
   [/^the DKG is confirmed but the contract has no group key$/, () => "a cerimônia de chave terminou, mas o contrato não tem chave do grupo"],
   [/^internal error: a delivery proof did not verify$/, () => "erro interno: uma prova de entrega não conferiu"],
   [/^(\w+) needs a warrant id \(a number such as 1\): npm run guardian -- \w+ <warrantId>$/, (m) => `${m[1]} precisa do número da ordem (por exemplo 1): npm run guardian -- ${m[1]} <número>`],

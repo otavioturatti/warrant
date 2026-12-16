@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { H, deal, finalShare, mul, publicPart, secureScalar, verifyDealing, verifyShare, type DkgParams } from "../src/index.js";
+import { H, N, deal, finalShare, mul, publicPart, secureScalar, verifyDealing, verifyShare, type DkgParams } from "../src/index.js";
 import { pairs, reconstructSecretTestOnly, runDkg } from "./helpers.js";
 
 const params: DkgParams = { n: 3, t: 2, ctx: new TextEncoder().encode("dkg.test") };
@@ -55,4 +55,17 @@ test("finalShareQualified: the share over the dealers left after a disqualificat
   assert.throws(() => finalShareQualified(2, params, [publicPart(ds[0]!)], new Map([[1, ds[0]!.shares.get(2)!]])), /at least 2/);
   assert.throws(() => finalShareQualified(2, params, qual.map(publicPart), new Map([[1, ds[0]!.shares.get(2)!]])), /one share from each/);
   assert.throws(() => finalShareQualified(2, params, [publicPart(ds[0]!), publicPart(ds[0]!)], received), /distinct/);
+});
+
+test("dkg: a share of zero that matches the commitments verifies, as the contract's check accepts it (review C2)", () => {
+  // f(x) = a0 + a1·x with a0 = -a1: f(1) = 0, and the proof of knowledge of a0 still holds.
+  const a1 = secureScalar();
+  const a0 = N - a1;
+  let k = 0;
+  const d = deal(3, params, () => (k++ === 0 ? a0 : k === 2 ? a1 : secureScalar()));
+  assert.equal(d.shares.get(1), 0n);
+  assert.ok(verifyDealing(publicPart(d), params));
+  assert.equal(verifyShare(publicPart(d), 1, 0n), true);
+  assert.equal(verifyShare(publicPart(d), 1, N), false, "n is not canonical");
+  assert.equal(verifyShare(publicPart(d), 1, -1n), false);
 });

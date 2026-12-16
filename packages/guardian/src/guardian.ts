@@ -241,9 +241,10 @@ export async function dkgStep(ctx: GuardianContext): Promise<DkgOutcome> {
       const d = await chain.dealing(epoch, j);
       if (!d) return { kind: "waiting", step: "round1" };
       const pub: PublicDealing = { dealer: j, commitments: [pointFromBytes(d.a0), pointFromBytes(d.a1)], pok: proofFromBytes(d.pok) };
-      const revealed = st.complaints.find((c) => c.by === me && c.against === j && c.share !== null);
+      // A complaint of mine against j that was answered: the revealed share was checked on chain against j's commitments.
+      const answered = st.complaints.find((c) => c.by === me && c.against === j);
       let share: bigint | null = null;
-      if (revealed) share = bytesToBigInt(revealed.share!);
+      if (answered?.share) share = bytesToBigInt(answered.share);
       else if (j === me) share = dealingOf(me, coeffs, params).shares.get(me)!;
       else {
         const box = d.shares.find((s) => s.to === me);
@@ -254,6 +255,8 @@ export async function dkgStep(ctx: GuardianContext): Promise<DkgOutcome> {
         }
       }
       if (share === null || !verifyDealing(pub, params) || !verifyShare(pub, me, share)) {
+        // One complaint per dealer and epoch: never a second one (the contract would refuse it on every run).
+        if (answered) throw new Error(`the share guardian ${j} revealed on chain does not verify on this computer. Tell the operator of the instance.`);
         const tx = await chain.complain(signer(ctx), epoch, j);
         return { kind: "complained", against: j, tx };
       }
