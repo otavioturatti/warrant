@@ -12,9 +12,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { Account, Contract, Keypair, Operation, rpc, type Transaction } from "@stellar/stellar-sdk";
+import { Account, Contract, Keypair, Operation, TransactionBuilder, rpc, type Transaction } from "@stellar/stellar-sdk";
 
-import { ContractError, errorMessage, isRetrying, isTransient, rawRpcAt, registryKey, retrying, rpcServer, SimulationError, submitClassic, submitOp, withRetry, type TxPort } from "../src/index.js";
+import { ContractError, errorMessage, isRetrying, isTransient, rawRpcAt, registryKey, retrying, rpcServer, SimulationError, submitClassic, submitOp, TESTNET, withRetry, type TxPort } from "../src/index.js";
 import { fakeRpc } from "../testing/fake-rpc.js";
 
 const RPC_TIMEOUT = { code: -32603, message: "[-32603] request timed out" };
@@ -286,4 +286,23 @@ test("retry: an error that already went through its retries is not retried again
   );
   assert.equal(outer, 1);
   assert.equal(inner, 3);
+});
+
+test("retrying(): sending through the wrapped client still works (its own properties, such as the HTTP client, are left alone)", async () => {
+  const hash = "ab".repeat(32);
+  const f = await fakeRpc((method) => (method === "sendTransaction" ? { result: { status: "PENDING", hash, latestLedger: 1, latestLedgerCloseTime: "0" } } : { error: BAD_PARAMS }));
+  try {
+    const server = retrying(new rpc.Server(f.url, { allowHttp: true }), { baseMs: 1 });
+    const tx = new TransactionBuilder(new Account(kp.publicKey(), "1"), { fee: "100", networkPassphrase: TESTNET.passphrase })
+      .addOperation(Operation.bumpSequence({ bumpTo: "2" }))
+      .setTimeout(60)
+      .build();
+    tx.sign(kp);
+    const sent = await server.sendTransaction(tx);
+    assert.equal(sent.status, "PENDING");
+    assert.equal(sent.hash, hash);
+    assert.deepEqual(f.calls, ["sendTransaction"]);
+  } finally {
+    await f.close();
+  }
 });

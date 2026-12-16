@@ -105,11 +105,14 @@ export function retrying<T extends object>(server: T, o: Omit<RetryOptions, "lab
     get(target, prop, receiver) {
       if (prop === RETRYING) return true;
       const v = Reflect.get(target, prop, receiver) as unknown;
-      if (typeof v !== "function") return v;
-      const f = v as (...a: unknown[]) => unknown;
-      if (typeof prop === "string" && READS.has(prop)) return (...args: unknown[]) => withRetry(() => Promise.resolve(f.apply(target, args)), { ...o, label: prop });
-      // Other methods (prepareTransaction, sendTransaction) see the retrying reads through `this`.
-      return (...args: unknown[]) => f.apply(receiver, args);
+      if (typeof v === "function" && typeof prop === "string" && READS.has(prop)) {
+        const f = v as (...a: unknown[]) => unknown;
+        return (...args: unknown[]) => withRetry(() => Promise.resolve(f.apply(target, args)), { ...o, label: prop });
+      }
+      // Everything else as it is: other methods (prepareTransaction, sendTransaction) run with `this`
+      // being the proxy, so the reads they make are retried too; the client's own properties (its
+      // HTTP client is itself a function with methods) are not wrapped.
+      return v;
     },
   });
 }
