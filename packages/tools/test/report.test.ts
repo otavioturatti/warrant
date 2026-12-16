@@ -103,3 +103,21 @@ test("the same snapshot gives the same report, and an empty instance still rende
   const html = renderReport(empty);
   assert.match(html, /No warrant yet/);
 });
+
+test("the timeline names the events of the gaps contract: extension requests and on-chain proof checks", async () => {
+  const sc = await scenario();
+  await approveWith(sc, "disguise");
+  passNotice(sc);
+  await publish(sc);
+  const s = await sc.snapshot();
+  const t = s.events[s.events.length - 1]!;
+  s.events.push(
+    { ...t, name: "extension_requested", topics: [sc.id], data: { new_notice_at: s.warrants[0]!.warrant.noticeAt + 3600, order_hash: "ab".repeat(32) } },
+    { ...t, name: "item_checked", topics: [sc.id], data: { guardian: 1, slot: 0, valid: true } },
+    { ...t, name: "item_checked", topics: [sc.id], data: { guardian: 2, slot: 1, valid: false } },
+  );
+  const html = renderReport(s);
+  assert.match(html, /the authority asked to move the notice date to /);
+  assert.match(html, /guardian 1&#39;s item 0 checked on chain: the proof verifies/);
+  assert.match(html, /guardian 2&#39;s item 1 checked on chain: the proof does NOT verify/);
+});

@@ -100,6 +100,13 @@ function eventEntry(s: Snapshot, w: WarrantJson, e: EventJson): Entry | null {
       return forThis ? { ...base, text: `rejected (guardians ${list(field(e, "rejecters"))})`, tone: "" } : null;
     case "delivery_committed":
       return forThis ? { ...base, text: `guardian ${num(field(e, "guardian"))} delivered its sealed partial (commitment ${shortHex(String(field(e, "bundle_hash")))})`, tone: "" } : null;
+    case "extension_requested":
+      return forThis ? { ...base, text: `the authority asked to move the notice date to ${time(num(field(e, "new_notice_at")))} (court order ${shortHex(String(field(e, "order_hash")))})`, tone: "" } : null;
+    case "item_checked": {
+      if (!forThis) return null;
+      const valid = field(e, "valid") === true;
+      return { ...base, text: `guardian ${num(field(e, "guardian"))}'s item ${num(field(e, "slot"))} checked on chain: ${valid ? "the proof verifies" : "the proof does NOT verify (BadProof)"}`, tone: valid ? "good" : "bad" };
+    }
     case "extension_vote":
       return forThis ? { ...base, text: `guardian ${num(field(e, "guardian"))} voted to extend the notice date to ${time(num(field(e, "new_notice_at")))}`, tone: "" } : null;
     case "notice_extended":
@@ -243,7 +250,7 @@ export function costGroup(t: TxJson): string {
   const label = t.label ?? "";
   if (/^(post_dkg|post_dkg_shares|confirm_dkg|complain|finalize_key)$/.test(t.fn)) return "Key creation (guardians)";
   if (t.fn === "grant_role" || ((t.fn === "create contract" || t.fn === "upload wasm") && /warrant/i.test(label))) return "Adoption by the issuer";
-  if (/^(propose_authority|approve_authority|open_warrant|approve|reject|deliver|vote_extension|reveal_scope|publish_delivery|flag_late)$/.test(t.fn)) return "Warrants";
+  if (/^(propose_authority|approve_authority|open_warrant|approve|reject|deliver|vote_extension|request_extension|extend|challenge_item|reveal_scope|publish_delivery|flag_late)$/.test(t.fn)) return "Warrants";
   if (/^(register|deposit|merge|confidential_transfer|transfer|withdraw)$/.test(t.fn)) return "Token use (not part of Warrant)";
   if (/^(create contract|upload wasm|register_key|rotate_key|createAccount.*)$/.test(t.fn)) return "Issuer's existing setup (not part of Warrant)";
   return "Other";

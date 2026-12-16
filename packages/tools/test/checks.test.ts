@@ -185,3 +185,32 @@ test("classifyItem: in scope, WrongPoint, OutOfScope", () => {
   assert.equal(classifyItem(scope, { event: e1, rE: "22", u: "", v: "", proof: "" }), "WrongPoint");
   assert.equal(classifyItem(scope, { event: e2, rE: "11", u: "", v: "", proof: "" }), "OutOfScope");
 });
+
+test("warrant: a BadProof the contract recorded (challenge_item, gaps branch) is checked, not taken on trust", async () => {
+  const sc = await scenario();
+  await approveWith(sc, "badproof");
+  passNotice(sc);
+  await publish(sc);
+  const s = await sc.snapshot();
+  const before = warrantChecks(s, sc.id);
+  assert.deepEqual(fails(before), []);
+  assert.ok(has(before, "warn", /guardian 2, slot 0: .*delivery proof does NOT verify \(BadProof/));
+
+  // What the gaps contract stores after challenge_item(1, 2, 0) returns false.
+  const challenged = clone(s);
+  const item = challenged.warrants[0]!.published.find((p) => p.guardian === 2)!.items[0]!;
+  challenged.warrants[0]!.violations.push({ guardian: 2, kind: "BadProof", event: item.event, slot: 0, recordedAt: s.ledgerTime });
+  const g2 = challenged.guardians.find((g) => g.index === 2)!;
+  g2.suspended = true;
+  g2.suspendedIn = sc.id;
+  const after = warrantChecks(challenged, sc.id);
+  assert.deepEqual(fails(after), []);
+  assert.ok(has(after, "ok", /BadProof by guardian 2/));
+
+  // A BadProof recorded against an item whose proof verifies would be a false accusation.
+  const wrong = clone(challenged);
+  const g1item = wrong.warrants[0]!.published.find((p) => p.guardian === 1)!.items[0]!;
+  wrong.warrants[0]!.violations = [{ guardian: 1, kind: "BadProof", event: g1item.event, slot: 0, recordedAt: s.ledgerTime }];
+  wrong.guardians.find((g) => g.index === 1)!.suspended = true;
+  assert.ok(has(warrantChecks(wrong, sc.id), "fail", /BadProof/));
+});

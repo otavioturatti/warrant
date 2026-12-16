@@ -90,7 +90,8 @@ export interface PublishedJson {
 
 export interface ViolationJson {
   guardian: number;
-  kind: "OutOfScope" | "WrongPoint";
+  /** BadProof exists only in the contract with challenge_item (gaps branch). */
+  kind: "OutOfScope" | "WrongPoint" | "BadProof";
   event: EventRefJson;
   slot: number;
   recordedAt: number;

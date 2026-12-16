@@ -243,6 +243,8 @@ export function warrantChecks(s: Snapshot, id: number): CheckLine[] {
   // Published bundles.
   const A = auth ? pointFromBytes(unhex(auth.key)) : null;
   const recomputed: { guardian: number; kind: ItemClass; event: string; slot: number }[] = [];
+  const proofs = new Map<string, boolean>();
+  const badOnChain = new Set(wj.violations.filter((v) => v.kind === "BadProof").map((v) => `${v.guardian}/${v.slot}`));
   const inst = instanceBytes(s);
   for (const d of wj.deliveries) {
     const pub = wj.published.find((p) => p.guardian === d.guardian);
@@ -259,9 +261,11 @@ export function warrantChecks(s: Snapshot, id: number): CheckLine[] {
       const item = deliveryItemOf(it);
       const proofOk =
         Ki !== null && A !== null && verifyDelivery({ index: d.guardian, U: pointFromBytes(item.u), V: pointFromBytes(item.v), proof: deliveryProofFromBytes(item.proof) }, Ki, pointFromBytes(item.rE), A, deliveryCtx(inst, id, item.event, item.rE));
+      proofs.set(`${d.guardian}/${slot}`, proofOk);
       const label = eventName(s, it.event);
       if (cls === "in-scope") {
-        out.push(proofOk ? ok(`guardian ${d.guardian}, slot ${slot}: ${label}, in scope, correct point, delivery proof verifies against K_${d.guardian}, R_e and the authority's key`) : warn(`VIOLATION guardian ${d.guardian}, slot ${slot}: ${label}: delivery proof does NOT verify (BadProof: the contract cannot record this; the authority's opening fails for it)`));
+        const recorded = badOnChain.has(`${d.guardian}/${slot}`);
+        out.push(proofOk ? ok(`guardian ${d.guardian}, slot ${slot}: ${label}, in scope, correct point, delivery proof verifies against K_${d.guardian}, R_e and the authority's key`) : warn(`VIOLATION guardian ${d.guardian}, slot ${slot}: ${label}: delivery proof does NOT verify (BadProof${recorded ? ", recorded by the contract" : ": the authority's opening fails for it; a contract with challenge_item records it when anyone asks"})`));
       } else if (cls === "WrongPoint") {
         const owner = pointOwner(s, it.rE);
         out.push(warn(`VIOLATION guardian ${d.guardian}, slot ${slot}: labelled ${label} but carries ${owner ? `the R_e of ${owner.label ?? eventName(s, owner.event)}` : "another event's R_e"}: WrongPoint${proofOk ? " (its proof verifies for the point it carries: a real share of another event, smuggled out)" : ""}`));
@@ -271,13 +275,19 @@ export function warrantChecks(s: Snapshot, id: number): CheckLine[] {
     });
   }
 
-  // Violations: recomputed against the contract's list.
-  const onChain = wj.violations.map((v) => ({ guardian: v.guardian, kind: v.kind as ItemClass, event: eventKey(v.event), slot: v.slot }));
+  // Violations: recomputed against the contract's list. OutOfScope and
+  // WrongPoint follow from the scope alone; a BadProof (recorded by
+  // challenge_item) must name an item whose proof fails here too.
+  const all = wj.violations.map((v) => ({ guardian: v.guardian, kind: v.kind as string, event: eventKey(v.event), slot: v.slot }));
+  const onChain = all.filter((v) => v.kind !== "BadProof");
   const key = (v: { guardian: number; kind: string; event: string; slot: number }) => `${v.guardian}/${v.kind}/${v.event}/${v.slot}`;
-  const same = recomputed.length === onChain.length && recomputed.map(key).sort().join() === onChain.map(key).sort().join();
-  const summary = onChain.length === 0 ? "none" : onChain.map((v) => `${v.kind} by guardian ${v.guardian}`).join(", ");
-  out.push(same ? ok(`violations recomputed here equal the contract's: ${summary}`, eventTx(s, "scope_violation", id)) : fail(`violations differ: recomputed ${recomputed.map(key).join(" ")}, contract ${onChain.map(key).join(" ")}`));
-  for (const g of new Set(onChain.map((v) => v.guardian))) {
+  const falseBad = all.filter((v) => v.kind === "BadProof" && proofs.get(`${v.guardian}/${v.slot}`) !== false);
+  const same = recomputed.length === onChain.length && recomputed.map(key).sort().join() === onChain.map(key).sort().join() && falseBad.length === 0;
+  const summary = all.length === 0 ? "none" : all.map((v) => `${v.kind} by guardian ${v.guardian}`).join(", ");
+  if (same) out.push(ok(`violations recomputed here equal the contract's: ${summary}`, eventTx(s, "scope_violation", id)));
+  else if (falseBad.length > 0) out.push(fail(`the contract records BadProof for ${falseBad.map((v) => `guardian ${v.guardian}, slot ${v.slot}`).join("; ")}, but that proof verifies here (or the item is not published)`));
+  else out.push(fail(`violations differ: recomputed ${recomputed.map(key).join(" ")}, contract ${onChain.map(key).join(" ")}`));
+  for (const g of new Set(all.map((v) => v.guardian))) {
     const gi = s.guardians.find((x) => x.index === g);
     out.push(gi?.suspended ? ok(`guardian ${g} is suspended on chain (suspended in warrant ${gi.suspendedIn})`) : fail(`guardian ${g} has a violation but is not suspended`));
   }

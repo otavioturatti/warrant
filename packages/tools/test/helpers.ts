@@ -136,7 +136,13 @@ export async function scenario(): Promise<Scenario> {
 }
 
 /** Guardian 2 votes and delivers a rogue bundle (or honestly), then guardian 1 approves and delivers. */
-export async function approveWith(sc: Scenario, rogue: RogueMode | null): Promise<void> {
+/**
+ * "badproof" (tests only): guardian 2 delivers one in-scope item with the
+ * right point whose proof belongs to another statement. Nothing in the
+ * contract of main refuses it; the contract of the gaps branch records it as
+ * BadProof when someone calls challenge_item.
+ */
+export async function approveWith(sc: Scenario, rogue: RogueMode | "badproof" | null): Promise<void> {
   const g2 = sc.ctxs[1]!;
   const g1 = sc.ctxs[0]!;
   const silent = { waitSeconds: 0, emit: () => undefined };
@@ -154,7 +160,8 @@ export async function approveWith(sc: Scenario, rogue: RogueMode | null): Promis
   const auth = (await sc.chain.authority(w.authority))!;
   const inst = instanceCtx(networkId(TESTNET.passphrase), sc.chain.contractId);
   const scope = await scopeFromTransfers(sc.transfers, [{ txHash: sc.t1.event.txHash }]);
-  const items = await rogueBundle({ mode: rogue, index: 2, share: share.share, authorityKey: pointFromBytes(auth.key), instanceBytes: inst, warrant: sc.id, scope, transfers: sc.transfers, smuggle: sc.t2 });
+  let items = await rogueBundle({ mode: rogue === "badproof" ? "disguise" : rogue, index: 2, share: share.share, authorityKey: pointFromBytes(auth.key), instanceBytes: inst, warrant: sc.id, scope, transfers: sc.transfers, smuggle: sc.t2 });
+  if (rogue === "badproof") items = [{ ...items[0]!, proof: items[1]!.proof }];
   const env = sealEnvelope([auth.x25519, ...g2.guardians.map((g) => g.x25519)], encodeBundle(items), concat(utf8("WARRANT_BUNDLE_ENVELOPE_V1"), inst, be32(sc.id), be32(2)));
   await sc.chain.deliver(g2.identity.keypair, sc.id, bundleHash(sc.id, 2, items), env);
 }
