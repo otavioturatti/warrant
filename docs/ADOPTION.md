@@ -97,9 +97,10 @@ testnet RPC keeps events for about 7 days. Run `npm run archive` every day
 envelope of each transfer, to a file chained by SHA-256 (for the reference
 instance, `reference/archive/<token>.json`, which guardians get with
 `git pull`). The guardian's `review` and `npm run verify -- --archive` read it for
-older transfers and check each one against its signed transaction. It took 2 s
-for one demo token. A day missed more than a week back is a gap the archive
-reports and cannot fill.
+older transfers and check each one against its signed transaction. A first
+run over one demo token's whole 7-day window took 4 s (15 events, 3
+transfers). A day missed more than a week back is a gap the
+archive reports and cannot fill.
 
 ## Adopting on an existing deployment (the Remura example)
 

@@ -226,9 +226,11 @@ warm), `npm run typecheck` 14 s, `npm test` 22 s, `npm run doctor` 4 s,
 `npm run demo` 4 min 42 s, `npm run demo -- --full` 6 min 19 s,
 `npm run demo -- --offline` 17 s (it replays the recorded lines at reading
 speed; `--fast`: 2 s), `npm run verify` 10 s, `npm run report` 10 s,
-`npm run check-mainnet` 6 s, `npm run archive` 1 s and `npm run demo:pop`
-6 min 07 s. A finished `--full` demo run again took 23 s and sent no transaction: it
-only shows the result. Earlier the same day, on the same VM, `npm run demo` took
+`npm run check-mainnet` 6 s and `npm run demo:pop` 6 min 07 s. A finished
+`--full` demo run again took 23 s and sent no transaction: it only shows the
+result. `npm run archive` took 1 s in that clone but kept 0 events, because it
+stopped at the first empty page of the RPC; after the fix it took 4 s over the
+whole 7-day window and kept the demo token's 15 events and 3 transfers. Earlier the same day, on the same VM, `npm run demo` took
 4 min 57 s, 4 min 43 s and 4 min 32 s, and `--full` 6 min 07 s and 6 min 14 s.
 In the default demo the key ceremony takes about 1 min 20 s and the countdown
 to the notice date plus its grace about 50 s; in `--full`, the countdown to
