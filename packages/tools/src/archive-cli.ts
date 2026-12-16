@@ -26,6 +26,7 @@ import { loadInstance, rpcServer } from "@warrant/chain";
 
 import { loadArchive, mergeArchive, type ArchiveFile, type ArchivedEvent } from "../../guardian/src/archive.js";
 import { REPO_ROOT, demoDir } from "./infra.js";
+import { cursorLedger } from "./live.js";
 import type { Sink } from "./ui.js";
 
 /** What the archive needs from the RPC (a fake in tests). */
@@ -68,7 +69,11 @@ export async function fetchTokenEvents(server: ArchiveRpc, token: string, fromLe
         if (tx.status === "SUCCESS" && tx.envelopeXdr) envelopes[e.txHash] = tx.envelopeXdr.toXDR("base64");
       }
     }
-    if (page.events.length < PAGE || !page.cursor || page.events.some((e) => e.ledger > end)) break;
+    if (!page.cursor || page.cursor === cursor || page.events.some((e) => e.ledger > end)) break;
+    // The RPC scans a bounded range of ledgers per request (10,000 on the
+    // public testnet RPC): a short or empty page ends the search only when its
+    // cursor has reached the latest ledger.
+    if (page.events.length < PAGE && cursorLedger(page.cursor) >= end) break;
     cursor = page.cursor;
   }
   return { fromLedger: start, toLedger: end, events, envelopes, gap };
