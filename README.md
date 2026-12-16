@@ -131,10 +131,35 @@ Requirements: Node 22.12 or newer and npm. No Rust, no Docker, no secret.
 git clone https://github.com/otavioturatti/warrant.git
 cd warrant
 npm ci                    # about 5 s and 100 MB on our VM
-npm test                  # threshold core, chain client and guardian command, no network
+npm test                  # threshold core, chain client, guardian command and judge tools, no network
 npm run typecheck
-npm run gate:mainnet      # read-only: our wasm files vs Remura's mainnet contracts
+npm run doctor            # Node, testnet RPC, Friendbot, our verifier, the life (TTL) of every contract the demo uses
+npm run demo              # the whole story on testnet with fresh accounts, about 7 minutes, resumable
+npm run demo -- --offline # no network: replays a recorded run and recomputes every check here
+npm run verify            # read-only: recomputes the setup and every warrant of the demo instance from chain data
+npm run report            # writes warrant-report.html, one file that opens offline
+npm run check-mainnet     # read-only: Remura's mainnet contracts, who controls their auditor key, the adoption plan
 ```
+
+What `npm run demo` does, in ten numbered steps with a stellar.expert link for
+every transaction: fund fresh accounts; deploy the auditor registry and the
+token from the mainnet bytes next to our verifier, with one auditor key held by
+the issuer (how Remura runs today) and a compliance desk key for institutional
+accounts; register Alice, Bob and Carol; adopt the quorum key with one role
+grant and the DKG of three guardians, each running the real `npm run guardian`
+commands in its own folder (Alice and Bob do nothing); send three transfers,
+the third from Carol under the compliance desk; file a warrant for transfer 1
+with guardian 3 offline and guardian 2 smuggling a partial of transfer 2 under
+transfer 1's label; open transfer 1 (equal to what Alice's wallet shows) and
+fail to open transfer 2 with transfer 1's secret, with the smuggled partial,
+or with the issuer's old key, while the compliance desk reads Carol's side of
+transfer 3 and nothing else; pass the notice date in silence and record `LATE`;
+publish the trail, where the contract records guardian 2's `WrongPoint`
+violation and suspends it; then recompute everything with the independent
+verifier, check the authority's evidence package and write the report. Run it
+again after an interruption and it continues where it stopped. The example
+report of a recorded run is [docs/report/index.html](docs/report/index.html);
+measured fees are in [docs/COSTS.md](docs/COSTS.md).
 
 `npm test` includes an offline run of three guardians (three state folders),
 an authority and three warrants against an in-memory contract that follows
@@ -144,30 +169,13 @@ scripts in [examples/gate](examples/gate/README.md) rerun the Dec 15 testnet
 runs with fresh Friendbot accounts. The contract tests need Rust 1.100.1 and
 run with `cargo test` in `contracts/warrant`.
 
-**In construction** (planned for Dec 19 to 23, 2026; these commands do not exist yet):
+**In construction** (these commands do not exist yet):
 
 ```
-npm run doctor                      # checks Node, testnet RPC, Friendbot, drand relays and our verifier
-npm run demo                        # testnet, fresh accounts and transactions, resumable;
-                                    # writes warrant-report.html
-npm run verify -- --warrant <id>    # read-only, anyone, any time
-npm run verify -- --reference       # read-only check of the team's reference instance
-npm run check-mainnet               # read-only: our contracts vs Remura's mainnet pilot, plus the adoption plan
 npm run demo:pop                    # optional: the quorum key passes the proof of possession
                                     # required by our fix for OpenZeppelin issue #983
-npm run demo -- --offline           # no network: replays recorded chain data, recomputes all cryptography
-npm run demo -- --no-tlock          # if no drand relay answers: guardian envelopes only
+npm run demo -- --no-tlock          # only with sunsets, which need the drand time lock (not implemented)
 ```
-
-What `npm run demo` will do, in the order a judge sees it: fund fresh accounts;
-deploy registry and token from the mainnet bytes next to our verifier and a
-Warrant contract; register accounts as Remura does today; adopt the quorum key
-by DKG and one role grant; send three transfers, one of them from an
-institutional account under a standing compliance key; file a warrant for
-transfer 1 with guardian 3 offline and guardian 2 running `--rogue=disguise`;
-open transfer 1 and fail to open transfer 2 or anything with one share; pass
-the notice date in silence and show `LATE`; publish the trail and show guardian
-2's `WrongPoint` violation; write a local `warrant-report.html`.
 
 ## Claims and how to check each one
 
@@ -175,14 +183,14 @@ the notice date in silence and show `LATE`; publish the trail and show guardian
 |---|---|---|
 | The token, registry and verifier are byte-identical to Remura's mainnet confidential USDC pilot | `npm run gate:mainnet` prints the wasm hashes from both networks; any explorer shows the same | Works |
 | Threshold opening returns exactly what OpenZeppelin's `auditTransfer` returns | `npm test`: `threshold_equals_sdk` and three differential tests on real testnet transfers produced by the unmodified SDK | Works |
-| The registry key is the output of the DKG, and every commitment carries a proof of knowledge checked on chain | The `post_dkg` and third `confirm_dkg` transactions above; `npm run verify -- --setup` will recompute it | Transactions exist; `verify` in construction |
+| The registry key is the output of the DKG, and every commitment carries a proof of knowledge checked on chain | The `post_dkg` and third `confirm_dkg` transactions above; `npm run verify -- --setup` recomputes the proofs, K, each K_i and the registry key | Works |
 | One opening covers one event; one share opens nothing | Tests `opening_is_per_event`, `single_share_fails` | Works |
-| Deliveries are correct without revealing the share | `verifyDelivery` in `packages/core`, shared vectors with the Rust code; `verify --warrant <id>` will recheck any warrant | Library works; command in construction |
+| Deliveries are correct without revealing the share | `verifyDelivery` in `packages/core`, shared vectors with the Rust code; `npm run verify -- --warrant <id>` rechecks every published item of any warrant | Works |
 | An out-of-scope item, or an in-scope label with another event's point, becomes an on-chain violation | `WrongPoint` transaction above; contract tests for both kinds | Works (`OutOfScope` in tests only) |
 | A trail nobody publishes shows on chain as late | `flag_late` transaction above | Works |
 | Notice can be extended by a new order approved 2-of-3, recorded on chain | Contract tests | In tests; not yet on testnet |
-| Institutional accounts can keep a standing compliance key while retail accounts sit behind warrants, in the same token | Mixed-mode transaction above; `testnet-mixed` test | Works |
-| With a sunset, a correctly sealed trail opens for anyone at that date through drand | `npm run demo` step 9 | In construction |
+| Institutional accounts can keep a standing compliance key while retail accounts sit behind warrants, in the same token | Mixed-mode transaction above; `testnet-mixed` test; `npm run demo` step 8 (Carol's transfer under the compliance desk) | Works |
+| With a sunset, a correctly sealed trail opens for anyone at that date through drand | Not checkable yet: the drand time-lock copy is not implemented, so the demo uses no sunset | In construction |
 | The quorum key passes the proof of possession required by our fix for OpenZeppelin #983 | `npm run demo:pop` | In construction (specified in [docs/PROTOCOL.md](docs/PROTOCOL.md), section 9) |
 | Nobody ever held the whole key | **Not provable from outside.** No production code path sums shares (test plus source scan) | Stated, not proven |
 | The token did not change | The token wasm hash is the one on mainnet and in the OpenZeppelin v0.8.0 build | Works |
@@ -354,14 +362,16 @@ packages/core/             DKG, proofs, threshold combination, encrypted deliver
 packages/chain/            typed client of the Warrant contract, transaction sending, host allowlist, in-memory contract for tests
 packages/guardian/         npm run guardian: the command each guardian runs on their own computer
 packages/cli/              npm run authority and npm run operator
+packages/tools/            npm run demo, verify, doctor, check-mainnet and report: the judge's tools
+fixtures/                  a recorded demo run and recorded mainnet answers, for --offline and the tests
 reference/testnet.json     which contract the guardians of the reference instance use
 examples/gate/             the Dec 15 testnet runs, with every transaction
 vendor/confidential-sdk/   OpenZeppelin confidential-token SDK at aad1706, MIT, unchanged
-wasm/                      OpenZeppelin v0.8.0 wasm fetched from mainnet, with SHA256SUMS
+wasm/                      OpenZeppelin v0.8.0 wasm fetched from mainnet, with SHA256SUMS; wasm/warrant/ the pinned Warrant build
 deployments/               every contract wasm we deployed, pinned to its commit
 gate/                      logs and deployment records of the testnet runs
 test-vectors/INSECURE/     vectors that publish test secrets, on purpose
-docs/                      PROTOCOL.md, THREAT_MODEL.md
+docs/                      PROTOCOL.md, THREAT_MODEL.md, COSTS.md, report/ (example audit report)
 test/                      repository checks (links, recorded hashes, no secrets outside INSECURE)
 ```
 
@@ -377,9 +387,11 @@ the wasm hash, which is why deployments are pinned to commits.
 contracts; `npm ci`, `tsc`, the Node tests of the core, the chain client and
 the guardian command (including its safety checks: allowed hosts only, no
 install scripts, no secret printed), the repository checks, and line coverage
-of at least 85% on `packages/core`; the rebuild of every pinned wasm. The
-testnet run of the guardian command (`npm run test:e2e`) needs funded testnet
-accounts and is run by hand, not in CI.
+of at least 85% on `packages/core`; the offline replay of the recorded demo
+with every check recomputed; the rebuild of every pinned wasm. The testnet runs
+(`npm run test:e2e`: the guardian command, and the demo end to end compared
+with `auditTransfer` through a test-only key reconstruction) need Friendbot and
+run by hand or with the manual `testnet` job of the workflow.
 
 ## License, reuse, security
 

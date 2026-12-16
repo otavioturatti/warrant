@@ -1,0 +1,130 @@
+/**
+ * The audit report (src/report.ts): one self-contained HTML file from a
+ * snapshot, readable offline, every warrant's timeline, the guardians, the
+ * key creation, the costs and the verifier's verdict.
+ */
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { renderReport } from "../src/report.js";
+import type { EventJson, Snapshot, TxJson } from "../src/snapshot.js";
+import { approveWith, passNotice, publish, scenario } from "./helpers.js";
+
+async function published(): Promise<Snapshot> {
+  const sc = await scenario();
+  await approveWith(sc, "disguise");
+  passNotice(sc);
+  await publish(sc);
+  return sc.snapshot();
+}
+
+const ev = (name: string, topics: unknown[], data: unknown, ledger: number, closedAt: string, txHash: string): EventJson => ({ name, topics, data, ledger, closedAt, txHash });
+
+test("the report is one self-contained HTML file: inline CSS, no script, no external resource", async () => {
+  const html = renderReport(await published());
+  assert.match(html, /^<!DOCTYPE html>/);
+  assert.match(html, /<style>[\s\S]+<\/style>/);
+  assert.doesNotMatch(html, /<script/i);
+  assert.doesNotMatch(html, /<link\b/i);
+  assert.doesNotMatch(html, /@import|url\(/i);
+  assert.doesNotMatch(html, /src=/i);
+  for (const m of html.matchAll(/href="([^"]+)"/g)) assert.match(m[1]!, /^(#|https:\/\/stellar\.expert\/explorer\/testnet\/)/, m[1]);
+  assert.doesNotMatch(html, /[\u2013\u2014]/);
+});
+
+test("guardians, key creation and the verifier's verdict are in the report", async () => {
+  const s = await published();
+  const html = renderReport(s);
+  for (const g of s.guardians) assert.ok(html.includes(g.address), g.address);
+  assert.match(html, /suspended/i);
+  assert.match(html, /Key creation/);
+  assert.ok(html.includes(s.groupKey!.key.slice(0, 16)));
+  assert.match(html, /proof of knowledge/);
+  assert.match(html, /registry/i);
+  assert.match(html, /\d+ facts? checked/);
+  assert.match(html, /0 failed/);
+});
+
+test("each warrant has its state, scope, deliveries, violations and a timeline", async () => {
+  const s = await published();
+  const html = renderReport(s);
+  assert.match(html, /Warrant 1/);
+  assert.match(html, /Published/);
+  assert.match(html, /WrongPoint/);
+  assert.match(html, /Timeline/);
+  for (const what of [/opened/i, /approved/i, /delivered/i, /scope revealed/i, /published/i, /violation/i]) assert.match(html, what);
+  assert.ok(html.includes(s.warrants[0]!.warrant.scopeHash.slice(0, 16)));
+});
+
+test("timeline entries from contract events link to their transactions on stellar.expert", async () => {
+  const s = await published();
+  const tx = "ab".repeat(32);
+  s.events = [
+    ev("warrant_opened", [1], { authority: s.warrants[0]!.warrant.authority }, 100, "2026-12-15T22:33:48Z", tx),
+    ev("warrant_vote", [1], { guardian: 2, approve: true }, 101, "2026-12-15T22:33:58Z", "cd".repeat(32)),
+    ev("warrant_late", [1], { notice_at: 1, unpublished: [1, 2] }, 150, "2026-12-15T22:40:00Z", "ef".repeat(32)),
+    ev("guardian_suspended", [2], { warrant: 1 }, 160, "2026-12-15T22:41:00Z", "01".repeat(32)),
+  ];
+  const html = renderReport(s);
+  assert.ok(html.includes(`https://stellar.expert/explorer/testnet/tx/${tx}`));
+  assert.match(html, /guardian 2 voted yes/i);
+  assert.match(html, /LATE/);
+  assert.match(html, /guardian 2 suspended/i);
+});
+
+test("costs: every transaction with its fee in XLM, and the total", async () => {
+  const s = await published();
+  const t = (hash: string, fn: string, fee: string, who: string): TxJson => ({ hash, ledger: 1, closedAt: "2026-12-15T22:00:00Z", fn, source: "G", feeCharged: fee, who });
+  s.txs = [t("aa".repeat(32), "open_warrant", "100000", "authority"), t("bb".repeat(32), "approve", "23456", "guardian 1")];
+  const html = renderReport(s);
+  assert.match(html, /Costs/);
+  assert.match(html, /0\.01/);
+  assert.match(html, /0\.0023456/);
+  assert.match(html, /0\.0123456/);
+});
+
+test("text from the chain or the instance file is escaped", async () => {
+  const s = await published();
+  s.warrants[0]!.legalText = `<img src=x onerror=alert(1)> & "quotes"`;
+  s.guardians[0]!.label = "<b>guardian</b>";
+  const html = renderReport(s);
+  assert.ok(html.includes("&lt;img src=x onerror=alert(1)&gt; &amp; &quot;quotes&quot;"));
+  assert.ok(html.includes("&lt;b&gt;guardian&lt;/b&gt;"));
+  assert.doesNotMatch(html, /<img/);
+});
+
+test("the same snapshot gives the same report, and an empty instance still renders", async () => {
+  const s = await published();
+  assert.equal(renderReport(s), renderReport(s));
+  const sc = await scenario();
+  const empty = await sc.snapshot();
+  empty.warrants = [];
+  const html = renderReport(empty);
+  assert.match(html, /No warrant yet/);
+});
+
+test("the timeline names the events of the gaps contract: extension requests and on-chain proof checks", async () => {
+  const sc = await scenario();
+  await approveWith(sc, "disguise");
+  passNotice(sc);
+  await publish(sc);
+  const s = await sc.snapshot();
+  const t = s.events[s.events.length - 1]!;
+  s.events.push(
+    { ...t, name: "extension_requested", topics: [sc.id], data: { new_notice_at: s.warrants[0]!.warrant.noticeAt + 3600, order_hash: "ab".repeat(32) } },
+    { ...t, name: "item_checked", topics: [sc.id], data: { guardian: 1, slot: 0, valid: true } },
+    { ...t, name: "item_checked", topics: [sc.id], data: { guardian: 2, slot: 1, valid: false } },
+  );
+  const html = renderReport(s);
+  assert.match(html, /the authority asked to move the notice date to /);
+  assert.match(html, /guardian 1&#39;s item 0 checked on chain: the proof verifies/);
+  assert.match(html, /guardian 2&#39;s item 1 checked on chain: the proof does NOT verify/);
+});
+
+test("costs: a short payer name such as guardian 3 stays on one line", async () => {
+  const sc = await scenario();
+  const s = await sc.snapshot();
+  s.txs = [{ hash: "ab".repeat(32), ledger: 1, closedAt: "2026-12-16T01:00:00Z", fn: "post_dkg", source: s.guardians[2]!.address, feeCharged: "100", who: "guardian 3" } as TxJson];
+  assert.match(renderReport(s), /<td class="nw">guardian 3<\/td>/);
+});

@@ -1,0 +1,25 @@
+# A recorded run of `npm run demo`
+
+`npm run demo -- --offline` uses these files when there is no network or no
+Friendbot. They come from one real run on the Stellar testnet (the date is in
+`run.json`), copied with `npm run demo -- --record`:
+
+| File | What it is |
+|---|---|
+| `run.json` | every line the run printed, in order; each stellar.expert link points at the real transaction |
+| `snapshot.json` | all public data of the demo instance, read from the chain at the end of the run: guardians, DKG dealings and proofs, group key and registry key, the authority, the warrant with its deliveries, revealed scope, published items and violations, the transfers in scope, contract events and the fee of every transaction |
+| `evidence.json` | the evidence package the authority keeps for warrant 1: the transfer, its amount and `r_transfer` (a full opening of `C_transfer`), and the deliveries combined |
+
+The offline replay does not trust the recording: it recomputes, on the judge's
+machine, every check of `npm run verify` from `snapshot.json` (proofs of
+knowledge, the group key, each verification key, the scope hash, every delivery
+proof, the violations) and checks `evidence.json` against it. CI does the same
+on every push. A tampered file fails.
+
+Nothing here is secret. The demo's keys, the guardians' shares and the
+authority's key stay in `.warrant-demo/`, which git ignores. `evidence.json`
+opens one testnet transfer on purpose: its amount is what the demo prints.
+
+To refresh: `npm run demo -- --fresh`, then `npm run demo -- --record`, which
+also rewrites the example report [docs/report/index.html](../../docs/report/index.html).
+The code is in [packages/tools/src/demo](../../packages/tools/src/demo/main.ts).

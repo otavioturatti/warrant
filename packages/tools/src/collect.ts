@@ -1,0 +1,197 @@
+/**
+ * Builds a snapshot (snapshot.ts) of one instance from a reader: the live
+ * testnet (live.ts) or, in the tests, the in-memory contract. Only reads.
+ */
+
+import type { DeliveryItem, EventRef, WarrantApi } from "@warrant/chain";
+
+import {
+  SNAPSHOT_VERSION,
+  authorityJson,
+  dealingJson,
+  deliveryItemJson,
+  eventKey,
+  eventRefJson,
+  eventRefOf,
+  groupKeyJson,
+  guardianJson,
+  hex,
+  revealedScopeJson,
+  violationJson,
+  warrantRecordJson,
+  type DkgEpochJson,
+  type EventJson,
+  type EventRefJson,
+  type ExtensionJson,
+  type Snapshot,
+  type TransferJson,
+  type TxJson,
+  type WarrantJson,
+} from "./snapshot.js";
+
+/** Everything the collector reads. The live reader talks to the RPC; tests implement it in memory. */
+export interface InstanceReader {
+  readonly chain: WarrantApi;
+  /** Latest ledger and its close time (the contract's clock). */
+  ledger(): Promise<{ sequence: number; closeTime: number }>;
+  registryKey(registry: string, auditorId: number): Promise<Uint8Array | null>;
+  /** published(id, guardian): the items of a published bundle, or null. */
+  published(id: number, guardian: number): Promise<DeliveryItem[] | null>;
+  extensions(id: number): Promise<ExtensionJson[]>;
+  /** A confidential transfer event with C_transfer (and the sender's new commitment), or null. */
+  transfer(ref: EventRef): Promise<TransferJson | null>;
+  /** The instance's contract events from `fromLedger`, with what could not be read. */
+  events(fromLedger: number | undefined): Promise<{ events: EventJson[]; gaps: string[] }>;
+  /** Transactions by hash; unknown ones are left out. */
+  txs(hashes: string[]): Promise<TxJson[]>;
+}
+
+export interface InstanceInfo {
+  contract: string;
+  registry: string;
+  auditorId: number;
+  token: string;
+  deployedLedger?: number;
+  deployTx?: string;
+  wasmSha256?: string;
+  /** Guardian labels by index, from the instance file. */
+  guardianLabels?: Record<number, string>;
+  /** Authority labels by address (the contract stores only the hash). */
+  labels?: Record<string, string>;
+  /** Legal basis texts by their SHA-256 hex. */
+  documents?: Record<string, string>;
+}
+
+/** A transaction hash the caller knows, with how to call it in the report. */
+export interface KnownTx {
+  hash: string;
+  label?: string;
+  who?: string;
+}
+
+export interface CollectOptions {
+  /** Transfers to read even before any scope is revealed (the demo knows them), with labels. */
+  transfers?: { event: EventRefJson; label?: string }[];
+  /** Transactions the caller made and recorded (labels, who), merged with what the chain shows. */
+  knownTxs?: KnownTx[];
+  /** Read fee and function of every transaction (one RPC call each). Default true. */
+  readTxs?: boolean;
+}
+
+export async function collect(reader: InstanceReader, info: InstanceInfo, opts: CollectOptions = {}): Promise<Snapshot> {
+  const chain = reader.chain;
+  const gaps: string[] = [];
+  const { sequence, closeTime } = await reader.ledger();
+  const config = await chain.config();
+  const guardians = (await chain.guardians()).map((g) => guardianJson(g, info.guardianLabels?.[g.index]));
+  const epoch = await chain.epoch();
+
+  const dkg: DkgEpochJson[] = [];
+  for (let e = 1; e <= epoch; e += 1) {
+    const st = await chain.dkgStatus(e);
+    const dealings = [];
+    for (let j = 1; j <= 3; j += 1) {
+      const d = await chain.dealing(e, j);
+      if (d) dealings.push(dealingJson(j, d));
+    }
+    dkg.push({ ...st, dealings });
+  }
+  const gk = await chain.groupKey();
+  const registryKey = await reader.registryKey(info.registry, info.auditorId);
+
+  const { events, gaps: eventGaps } = await reader.events(info.deployedLedger);
+  gaps.push(...eventGaps);
+
+  const count = await chain.warrantCount();
+  const warrants: WarrantJson[] = [];
+  const authorityAddrs = new Set<string>(events.filter((e) => e.name === "authority_proposed").map((e) => String(e.topics[0])));
+  const wantTransfers = new Map<string, { event: EventRefJson; label?: string }>();
+  for (const t of opts.transfers ?? []) wantTransfers.set(eventKey(t.event), t);
+
+  for (let id = 1; id <= count; id += 1) {
+    const w = (await chain.warrant(id))!;
+    authorityAddrs.add(w.authority);
+    const status = await chain.status(id);
+    const deliveries = [];
+    for (const g of w.delivered) {
+      const d = await chain.delivery(id, g);
+      if (d) deliveries.push({ guardian: g, bundleHash: hex(d.bundleHash), envelope: hex(d.envelope), deliveredAt: d.deliveredAt });
+    }
+    const scope = await chain.scope(id);
+    const published = [];
+    for (const g of w.published) {
+      const items = await reader.published(id, g);
+      if (items) published.push({ guardian: g, items: items.map(deliveryItemJson) });
+    }
+    for (const it of scope?.items ?? []) if (!wantTransfers.has(eventKey(eventRefJson(it.event)))) wantTransfers.set(eventKey(eventRefJson(it.event)), { event: eventRefJson(it.event) });
+    for (const p of published) for (const it of p.items) if (!wantTransfers.has(eventKey(it.event))) wantTransfers.set(eventKey(it.event), { event: it.event });
+    const legalHash = hex(w.legalBasisHash);
+    warrants.push({
+      id,
+      warrant: warrantRecordJson(w),
+      status,
+      deliveries,
+      scope: scope ? revealedScopeJson(scope) : null,
+      published,
+      violations: (await chain.violations(id)).map(violationJson),
+      extensions: await reader.extensions(id),
+      ...(info.documents?.[legalHash] ? { legalText: info.documents[legalHash] } : {}),
+    });
+  }
+
+  const authorities = [];
+  for (const a of authorityAddrs) {
+    const rec = await chain.authority(a);
+    if (rec) authorities.push(authorityJson(a, rec, info.labels?.[a]));
+  }
+
+  const transfers: TransferJson[] = [];
+  for (const t of wantTransfers.values()) {
+    const found = await reader.transfer(eventRefOf(t.event));
+    if (found) transfers.push({ ...found, ...(t.label ? { label: t.label } : {}) });
+    else gaps.push(`transfer ${t.event.txHash}#${t.event.eventIndex} not readable (older than the RPC window?)`);
+  }
+
+  const known = new Map((opts.knownTxs ?? []).map((t) => [t.hash, t] as const));
+  const hashes = new Set<string>([...events.map((e) => e.txHash), ...known.keys(), ...(info.deployTx ? [info.deployTx] : [])]);
+  let txs: TxJson[] = [];
+  if (opts.readTxs !== false) {
+    const read = await reader.txs([...hashes]);
+    const byHash = new Map(read.map((t) => [t.hash, t] as const));
+    txs = [...hashes].map((h) => {
+      const r = byHash.get(h);
+      const k = known.get(h);
+      return r ? { ...r, ...(k?.who ? { who: k.who } : {}), ...(k?.label ? { label: k.label } : {}) } : undefined;
+    }).filter((t): t is TxJson => t !== undefined);
+    for (const h of hashes) if (!byHash.has(h)) gaps.push(`transaction ${h} not readable (older than the RPC window?)`);
+  }
+  txs.sort((a, b) => a.ledger - b.ledger || a.hash.localeCompare(b.hash));
+
+  return {
+    version: SNAPSHOT_VERSION,
+    network: "testnet",
+    takenAt: new Date(closeTime * 1000).toISOString(),
+    ledger: sequence,
+    ledgerTime: closeTime,
+    contract: info.contract,
+    ...(info.deployedLedger !== undefined ? { deployedLedger: info.deployedLedger } : {}),
+    ...(info.deployTx ? { deployTx: info.deployTx } : {}),
+    ...(info.wasmSha256 ? { wasmSha256: info.wasmSha256 } : {}),
+    registry: info.registry,
+    auditorId: info.auditorId,
+    token: info.token,
+    profile: config.profile,
+    guardians,
+    epoch,
+    dkg,
+    groupKey: gk ? groupKeyJson(gk) : null,
+    registryKey: registryKey ? hex(registryKey) : null,
+    authorities,
+    warrants,
+    transfers,
+    events,
+    txs,
+    ...(info.labels && Object.keys(info.labels).length > 0 ? { labels: { ...info.labels } } : {}),
+    gaps,
+  };
+}

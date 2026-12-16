@@ -13,6 +13,8 @@ test_snapshots/
 # Local state of the demo and the guardian command, if kept inside the repo
 .warrant/
 .warrant-demo/
+# Older demo folders kept by npm run demo -- --fresh and npm run doctor (they hold testnet keys).
+.warrant-demo-*/
 warrant-report.html
 
 # Secrets and local configuration
