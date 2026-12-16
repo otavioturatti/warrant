@@ -86,7 +86,20 @@
       "network": "testnet",
       "contracts": ["CAX2FGFYRCEFF7M3OW6QZA3UMWXVTHPDMHXKURM6SQXKXMZ2EOFXIBMT", "CC7GFYBO5X7FABCQX3SANOZJLTLEV23VCH7O3ZADV4QGXHI65XXXZJ63", "CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW"],
       "popBinding": "v1",
-      "note": "The phase 3 build with the fixes of the internal review (docs/INTERNAL_REVIEW.md): dkg_timeout, blame of a silent signer in pop_restart, votes of suspended guardians not counted, low-order X25519 keys refused, ShareRevealed. Rebuilt from git archive of this commit with the same hash. The first contract is the npm run demo:pop instance (bound to the #983 registry CCJTDHO3VZ6MXF7L3DZCOCDX7GABC73BGSZBB3MARMPWJSNP6B7VSWSV), the second a V080 instance deployed only to measure the deploy cost (both in contracts/warrant/evidence/testnet-pop.json), the third the npm run demo -- --full run recorded in fixtures/demo (28 facts: 26 ok and the 2 expected warnings, ACCEPTED). npm run demo, npm run doctor and npm run operator -- deploy deploy this build from wasm/warrant/."
+      "note": "The phase 3 build with the fixes of the internal review (docs/INTERNAL_REVIEW.md): dkg_timeout, blame of a silent signer in pop_restart, votes of suspended guardians not counted, low-order X25519 keys refused, ShareRevealed. Rebuilt from git archive of this commit with the same hash. The first contract is the npm run demo:pop instance (bound to the #983 registry CCJTDHO3VZ6MXF7L3DZCOCDX7GABC73BGSZBB3MARMPWJSNP6B7VSWSV), the second a V080 instance deployed only to measure the deploy cost (both in contracts/warrant/evidence/testnet-pop.json), the third the npm run demo -- --full run recorded in fixtures/demo (28 facts: 26 ok and the 2 expected warnings, ACCEPTED). Until warrant-rfc9591, npm run demo, npm run doctor and npm run operator -- deploy deployed this build from wasm/warrant/; npm run operator -- deploy --wasm wasm/warrant/warrant-a165917f.wasm still does."
+    },
+    {
+      "name": "warrant-rfc9591",
+      "commit": "9bf33ffe1c6a897959fa6ee918e4abb05924e71d",
+      "crate": "contracts/warrant",
+      "artifact": "target/wasm32v1-none/release/warrant.wasm",
+      "sha256": "088fd0054f916a82dfc1528abd29fbfae8daa8d65dc0b5fea411791745c4e208",
+      "bytes": 90320,
+      "stellarCli": "30.0.1",
+      "network": "testnet",
+      "contracts": ["CANLSU7QNENSVI3XRHEHPQOCLBGB4FWZXYX2WMZ2XOTRQHDZ2QLXZMPQ", "CA272R7J33WYUKMEDFUHY4ZQK36XF7ZSM3X7CJIXFX7EZPNKR3KSJMOI", "CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF"],
+      "popBinding": "rfc9591",
+      "note": "The warrant-phase4 build with the binding factors of RFC 9591 (section 4.4) in the threshold proof of possession, full size instead of 128 bits, and lib.rs split into modules (dkg, pop, warrants, trail) with no other change of behavior. The first contract is the npm run demo:pop instance (contracts/warrant/evidence/testnet-pop-rfc9591.json), the second the three guardian processes of packages/guardian/test/e2e/pop.e2e.ts (testnet-pop-guardians-rfc9591.json), the third the commands of both guardian guides in Portuguese, from init to the published trail (testnet-guide-cycle-rfc9591.json). npm run demo, npm run doctor and npm run operator -- deploy deploy this build from wasm/warrant/."
     },
     {
       "name": "grumpkin-bench",
