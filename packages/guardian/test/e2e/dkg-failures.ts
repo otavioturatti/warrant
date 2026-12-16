@@ -33,7 +33,8 @@
  *              it says when and exits with code 2 (--wait: sleeps until then).
  *
  * Run: npm run dkg-failures -- <complaint|setup|status|finish> [--keys <dir>] [--wait]
- * No secret is printed or recorded; logs write the home folder as ~.
+ * No secret is printed or recorded; logs write the home folder as ~. The guardian
+ * folders are kept in clear text (WARRANT_KEYSTORE=off), as in the demos.
  */
 
 import assert from "node:assert/strict";
@@ -492,6 +493,10 @@ async function main(): Promise<void> {
   const command = argv[0];
   const k = argv.indexOf("--keys");
   const keys = resolve(k >= 0 && argv[k + 1] ? argv[k + 1]! : join(homedir(), ".warrant-dkg-failures"));
+  // The guardian folders of these runs are throwaway testnet ones, written in clear text (mode 600) by the
+  // setup: this process and every guardian it starts read them so, as the demos do, with no keystore or
+  // terminal needed between the setup and the finish a day later.
+  process.env.WARRANT_KEYSTORE = "off";
   switch (command) {
     case "complaint":
       return complaint(keys);
