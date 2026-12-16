@@ -42,6 +42,42 @@ jobs:
       - run: npm run demo -- --offline --fast
       - run: npm run verify -- --snapshot fixtures/demo/snapshot.json --setup --warrant 1 --evidence fixtures/demo/evidence.json
 
+  keystore:
+    # The guardian's encryption at rest on each system: the whole suite, then the
+    # system's own keystore for real (Windows DPAPI, the macOS keychain, the Secret
+    # Service on Linux in a private D-Bus session with a throwaway keyring). A skip
+    # of the system's own backend fails here (WARRANT_REQUIRE_REAL_KEYSTORE).
+    name: guardian keystore (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: real Secret Service (Linux)
+        if: runner.os == 'Linux'
+        env:
+          WARRANT_REQUIRE_REAL_KEYSTORE: "1"
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libsecret-tools gnome-keyring dbus
+          export XDG_DATA_HOME="$RUNNER_TEMP/keyring"
+          dbus-run-session -- sh -c 'printf throwaway | gnome-keyring-daemon --unlock --components=secrets >/dev/null; node --import tsx --test packages/guardian/test/keystore-real.test.ts'
+      - name: real DPAPI (Windows) or keychain (macOS)
+        if: runner.os != 'Linux'
+        env:
+          WARRANT_REQUIRE_REAL_KEYSTORE: "1"
+        run: node --import tsx --test packages/guardian/test/keystore-real.test.ts
+
   testnet:
     # Manual: needs the public testnet and Friendbot, no secret. About 10 minutes.
     name: testnet (doctor, then the demo end to end with the test oracle)
