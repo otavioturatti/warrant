@@ -56,13 +56,10 @@ import {
   scalarToBytes,
   scopeEnvelopeInfo,
   scopeHash,
-  sealEnvelope,
-  sealTo,
   signerSet,
   toHex,
   verificationKey,
   x25519Keypair,
-  type BoxRandomness,
   type DeliveryItem,
   type EventRef,
   type Point,
@@ -71,6 +68,7 @@ import {
   type ScopeItem,
   type SigmaProof,
 } from "../src/index.js";
+import { FIXED_RANDOMNESS_FOR_VECTORS_ONLY as fixed, type BoxRandomness } from "../src/sealing.js";
 import { seededScalars } from "./helpers.js";
 import { VECTOR_CONTRACT, VECTOR_REGISTRY } from "./pop-vectors.js";
 
@@ -130,7 +128,7 @@ export function sepVectors() {
         const rand = boxRand(`share ${d.dealer} to ${g.index}`);
         const info = shareInfo(d.dealer, g.index);
         const share = scalarToBytes(d.shares.get(g.index)!);
-        return { to: g.index, shareTestOnly: toHex(share), info: toHex(info), ephemeralSecretTestOnly: toHex(rand.ephemeralSecret), nonce: toHex(rand.nonce), box: toHex(sealTo(g.box.publicKey, share, info, rand)) };
+        return { to: g.index, shareTestOnly: toHex(share), info: toHex(info), ephemeralSecretTestOnly: toHex(rand.ephemeralSecret), nonce: toHex(rand.nonce), box: toHex(fixed.sealTo(g.box.publicKey, share, info, rand)) };
       });
     return { dealer: d.dealer, coefficientsTestOnly: [scalarHex(a0), scalarHex(a1)], A0: pointHex(d.commitments[0]!), A1: pointHex(d.commitments[1]!), pok: toHex(proofToBytes(d.pok)), shares };
   });
@@ -189,7 +187,7 @@ export function sepVectors() {
   const scopeInfo = scopeEnvelopeInfo(instance, AUTHORITY, legalBasisHash, sHash);
   const scopePayload = encodeScope(scope, salt);
   const scopeReaders = [...guardians.map((g) => g.box.publicKey), authorityBox.publicKey];
-  const scopeEnvelope = sealEnvelope(scopeReaders, scopePayload, scopeInfo, {
+  const scopeEnvelope = fixed.sealEnvelope(scopeReaders, scopePayload, scopeInfo, {
     dataKey: bytes("scope envelope|data key", 32),
     boxes: scopeReaders.map((_, k) => boxRand(`scope envelope|slot ${k}`)),
     nonce: bytes("scope envelope|nonce", 12),
@@ -204,7 +202,7 @@ export function sepVectors() {
   const bundleInfo = concat(utf8("WARRANT_BUNDLE_ENVELOPE_V1"), instance, be32(WARRANT), be32(1));
   const bundlePayload = encodeBundle(g1Items);
   const bundleReaders = [authorityBox.publicKey, ...guardians.map((g) => g.box.publicKey)];
-  const bundleEnvelope = sealEnvelope(bundleReaders, bundlePayload, bundleInfo, {
+  const bundleEnvelope = fixed.sealEnvelope(bundleReaders, bundlePayload, bundleInfo, {
     dataKey: bytes("bundle envelope|data key", 32),
     boxes: bundleReaders.map((_, k) => boxRand(`bundle envelope|slot ${k}`)),
     nonce: bytes("bundle envelope|nonce", 12),

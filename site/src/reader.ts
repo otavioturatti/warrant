@@ -122,6 +122,15 @@ export function eventJson(e: RawEvent): EventJson {
 }
 
 /** The ledger a getEvents cursor points at ("<toid>-<index>", ledger = toid >> 32). */
+/**
+ * Ledgers kept clear of the RPC's oldest one: the window moves about one
+ * ledger every 5 s, and the nodes behind a public RPC can disagree on where
+ * it starts, so asking for exactly `oldestLedger` can be refused.
+ */
+export const WINDOW_MARGIN = 12;
+const WINDOW_RETRIES = 3;
+const OUT_OF_RANGE = /startLedger must be within the ledger range/i;
+
 export function cursorLedger(cursor: string): number {
   const toid = /^(\d+)/.exec(cursor)?.[1];
   return toid ? Number(BigInt(toid) >> 32n) : Number.MAX_SAFE_INTEGER;
@@ -130,7 +139,7 @@ export function cursorLedger(cursor: string): number {
 export interface EventScan {
   /** Events by contract, in ledger order. */
   byContract: Map<string, EventJson[]>;
-  /** The first ledger the scan covered (the request, or the RPC's oldest ledger if that was later). */
+  /** The first ledger the scan covered (the request, or the RPC's oldest ledger plus WINDOW_MARGIN if that was later). */
   from: number;
   /** The latest ledger when the scan ended. */
   to: number;
@@ -144,9 +153,21 @@ export interface EventScan {
  * filter and five filters per request.
  */
 export async function scanEvents(rpc: Rpc, contracts: string[], fromLedger: number | null): Promise<EventScan> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await scanOnce(rpc, contracts, fromLedger);
+    } catch (err) {
+      // The window moved past the first ledger asked for: again, from a fresh getHealth.
+      if (attempt + 1 >= WINDOW_RETRIES || !OUT_OF_RANGE.test(err instanceof Error ? err.message : String(err))) throw err;
+    }
+  }
+}
+
+async function scanOnce(rpc: Rpc, contracts: string[], fromLedger: number | null): Promise<EventScan> {
   const byContract = new Map<string, EventJson[]>(contracts.map((c) => [c, []] as const));
   const health = (await rpc("getHealth")) as { oldestLedger: number; latestLedger: number };
-  let from = Math.max(fromLedger ?? health.oldestLedger, health.oldestLedger);
+  const floor = health.oldestLedger + WINDOW_MARGIN;
+  let from = Math.max(fromLedger ?? floor, floor);
   if (from > health.latestLedger) from = health.latestLedger;
   const groups: string[][] = [];
   for (let i = 0; i < contracts.length; i += 5) groups.push(contracts.slice(i, i + 5));
