@@ -310,7 +310,13 @@ test("readme_guardian_commands_match_the_guides", () => {
   assert.match(readme, /^npm run guardian$/m, "README.md must show the bare `npm run guardian`");
   for (const m of readme.matchAll(/git clone (\S+)/g)) assert.equal(m[1], GUIDE_REPO, "every clone line must use the guides' URL");
   assert.match(readme, /^## Guardians$/m);
-  for (const seat of ["Guardian 1", "Guardian 2", "Guardian 3"]) assert.ok(readme.includes(`| ${seat} |`), `README.md needs a row for ${seat}`);
+  // The reference instance's guardians, as the event asks: three different people on their own
+  // computers, the two besides the author not on the team; no placeholder rows before the ceremony.
+  const guardians = readme.slice(readme.indexOf("\n## Guardians\n")).split(/\n## /)[1]!.replace(/\s+/g, " ");
+  for (const s of ["three different people", "their own computer", "their own testnet account", "wrote no code", "not team members", "solo entry"]) {
+    assert.ok(guardians.includes(s), `README.md, Guardians, must say: ${s}`);
+  }
+  assert.doesNotMatch(readme, /to be filled/i, "README.md must not show placeholder rows");
 });
 
 test("readme_claims_stay_within_the_evidence", () => {

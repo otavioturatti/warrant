@@ -33,12 +33,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      # npm test includes the sealed register of examples/sealed-records and the
+      # transparency page of site/ (recorded RPC answers, no network); test:repo
+      # includes the standard proposal of docs/sep against the contract and its vectors.
       - run: npm test
       - run: npm run test:repo
-      # The examples beyond the token: the sealed register of examples/sealed-records, no network.
-      - run: npm run test:examples
-      # The standard proposal in docs/sep against the contract, the interface and its vectors.
-      - run: npm run test:sep
       # Fails under 85% of lines and functions, or 80% of branches, of packages/core/src.
       - run: npm run coverage
       # The judge's offline path: replays the recorded testnet run and recomputes

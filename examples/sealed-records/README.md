@@ -158,10 +158,11 @@ is an earlier project by the same author, finished before this event (its
 last commit is dated December 12, 2026): emergency aid on Stellar testnet,
 paid to a fresh wallet with a Groth16 proof (Circom, BLS12-381) that the
 claimant is an eligible family of the campaign, without revealing which
-family. It won the Zero-Knowledge & Privacy track of the Latam Caatinga
-Bounties in December 2026. This example uses it only as the scenario and as
+family. It was the author's entry to the Zero-Knowledge & Privacy track of
+the Latam Caatinga Bounties. This example uses it only as the scenario and as
 a reference: no code, text, keys or deployments come from it, and Mandacaru
-was not changed.
+was not changed; `npm run prior-work-check` lists every block of text the two
+repositories share.
 
 ## Next step: the full version
 
