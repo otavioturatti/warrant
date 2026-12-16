@@ -44,15 +44,20 @@ export interface ProcRun {
 }
 
 export class Run {
-  readonly id = new Date().toISOString().replace(/[:.]/g, "").slice(0, 15);
+  readonly id: string;
   readonly dir: string;
   readonly instance: string;
   readonly logLines: string[] = [];
   readonly txs: TxSeen[] = [];
   readonly procs: ProcRun[] = [];
 
-  constructor(readonly name: string) {
-    this.dir = join(ROOT, ".state", "e2e", `${name}-${this.id}`);
+  /** `o.dir`: the run's folder (keys and instance files) when it must outlive the run, outside the repository. */
+  constructor(
+    readonly name: string,
+    o: { dir?: string } = {},
+  ) {
+    this.id = new Date().toISOString().replace(/[:.]/g, "").slice(0, 15);
+    this.dir = o.dir ?? join(ROOT, ".state", "e2e", `${name}-${this.id}`);
     this.instance = join(this.dir, "instance.json");
     mkdirSync(this.dir, { recursive: true, mode: 0o700 });
   }
@@ -170,9 +175,9 @@ export class Run {
     return out;
   }
 
-  /** Writes <name>.json and .log: to contracts/warrant/evidence with WARRANT_WRITE_EVIDENCE=1, else to the run's folder. */
-  writeEvidence(file: string, summary: unknown): string {
-    const where = process.env.WARRANT_WRITE_EVIDENCE === "1" ? join(ROOT, "contracts/warrant/evidence") : this.dir;
+  /** Writes <name>.json and .log: to contracts/warrant/evidence with `record` (default: WARRANT_WRITE_EVIDENCE=1), else to the run's folder. */
+  writeEvidence(file: string, summary: unknown, record = process.env.WARRANT_WRITE_EVIDENCE === "1"): string {
+    const where = record ? join(ROOT, "contracts/warrant/evidence") : this.dir;
     mkdirSync(where, { recursive: true });
     writeFileSync(join(where, `${file}.json`), `${JSON.stringify(summary, null, 2)}\n`);
     writeFileSync(join(where, `${file}.log`), `${this.logLines.join("\n")}\n`);

@@ -18,9 +18,10 @@
  *   is told it was left out and that the key exists.
  *
  * dkg_timeout is not run here: its window (DKG_STEP_WINDOW, 86,400 s) is a
- * constant of the contract, so on the testnet it needs a day of waiting or
- * another wasm. Offline tests cover it (dkg-timeout.test.ts and the contract's
- * own tests).
+ * constant of the contract, so on the testnet it takes a day of waiting, with
+ * the same wasm. npm run dkg-failures (dkg-failures.ts) sets it up one day and
+ * finishes it the next; offline, dkg-timeout.test.ts and the contract's own
+ * tests cover it.
  *
  * Run (about 70 minutes; skipped unless WARRANT_E2E_SLOW=1):
  *   WARRANT_E2E_SLOW=1 node --import tsx --test packages/guardian/test/e2e/pop-silent.e2e.ts
