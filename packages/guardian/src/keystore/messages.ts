@@ -37,4 +37,6 @@ export const KEYSTORE_ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]
   [/^(.+) does not open with the data key of (.+) \(the file was changed\)$/, (m) => `${m[1]} não abre com a chave de dados de ${m[2]} (o arquivo foi alterado)`],
   [/^(.+): not a keystore file this version reads$/, (m) => `${m[1]}: arquivo do cofre num formato que esta versão não lê`],
   [/^(.+): not valid JSON \((.*)\)$/, (m) => `${m[1]}: não é um JSON válido (${m[2]})`],
+  [/^no passphrase was set after three tries; nothing was written$/, () => "nenhuma senha foi criada em três tentativas; nada foi gravado"],
+  [/^cancelled at the passphrase prompt$/, () => "cancelado na pergunta da senha"],
 ];

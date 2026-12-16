@@ -35,7 +35,8 @@ import { FallbackTransferLookup, archiveFor, rpcOldestLedger, type ArchiveTransf
 import { initIdentity, loadIdentity, cardOf, type Identity } from "./identity.js";
 import { contactFor, operatorContact, pickLang } from "./lang.js";
 import { errorText, onceEach, render, when, type GuardianEvent, type Lang } from "./messages.js";
-import { passphraseSource } from "./passphrase.js";
+import { keystoreLine, openKeystore } from "./keystore/session.js";
+import { keystoreLabel, vaultFor } from "./keystore/vault.js";
 import { askText, askYesNo, bold, dim, green, okFail, red, say, warn, yellow } from "./ui.js";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -60,7 +61,8 @@ const HELP_EN = `Warrant guardian (Stellar testnet only)
   npm run guardian -- --help            this text
 
 Language: --lang en or --lang pt (in PowerShell: --lang=en), else WARRANT_LANG, else the system's.
-Files: secrets only in ~/.warrant (WARRANT_HOME overrides), mode 600.
+Files: secrets only in ~/.warrant (WARRANT_HOME overrides), mode 600, encrypted with a key that
+       the system keystore keeps (WARRANT_KEYSTORE, see packages/guardian/README.md).
 Instance: reference/testnet.json in this repository (WARRANT_INSTANCE overrides); git pull updates it.
 Network: testnet RPC, Horizon and Friendbot only. In PowerShell, use npm.cmd if npm is blocked.`;
 
@@ -83,7 +85,8 @@ const HELP_PT = `Warrant: guardião (só na testnet da Stellar)
   npm run guardian -- --help            este texto
 
 Idioma: --lang pt ou --lang en (no PowerShell: --lang=pt), senão WARRANT_LANG, senão o do sistema.
-Arquivos: segredos só em ~/.warrant (WARRANT_HOME muda o lugar), modo 600.
+Arquivos: segredos só em ~/.warrant (WARRANT_HOME muda o lugar), modo 600, cifrados com uma chave
+          guardada pelo cofre do sistema (WARRANT_KEYSTORE, veja packages/guardian/README.md).
 Instância: reference/testnet.json neste repositório (WARRANT_INSTANCE muda); git pull atualiza.
 Rede: só RPC, Horizon e Friendbot da testnet. No PowerShell, use npm.cmd se o npm for bloqueado.`;
 
@@ -159,8 +162,8 @@ async function cmdInit(label: string | undefined, lang: Lang): Promise<void> {
   const r = await initIdentity(home, { label, fund: fundWithFriendbot });
   if (r.created) say(pt ? `Identidade de guardião criada em ${home}.` : `guardian identity created in ${home}`);
   else say(pt ? `Identidade já existia em ${home}; nada foi recriado.` : `identity already in ${home}; reusing it (never a second identity)`);
-  const sealedBy = passphraseSource();
-  if (sealedBy) say(pt ? `Os arquivos secretos em ${home} ficam cifrados com a senha de ${sealedBy}.` : `secret files in ${home} are encrypted with the passphrase from ${sealedBy}`);
+  const kept = keystoreLine(vaultFor(home).backend, lang);
+  if (kept) say(kept);
   if (r.funding instanceof Error) {
     say(red(pt ? `O Friendbot falhou (${r.funding.message}). Espere alguns minutos e rode o mesmo comando de novo.` : `Friendbot failed (${r.funding.message}). Wait a few minutes and run init again; your identity is kept.`));
     process.exitCode = 2;
@@ -187,6 +190,8 @@ function printStatusHeader(s: Session, lang: Lang): void {
   row(pt ? "instância" : "instance", `${s.instance.contract} ${dim(`(${s.instance.source})`)}`);
   say(`  ${" ".repeat(15)}${explorerContract(s.instance.contract)}`);
   row(pt ? "você é" : "you are", `${pt ? `guardião ${s.ctx.index} de 3` : `guardian ${s.ctx.index} of 3`}, auditor id ${s.instance.auditorId}`);
+  const kept = vaultFor(s.home).backend;
+  if (kept) row(pt ? "segredo" : "secret", keystoreLabel(kept, lang));
 }
 
 async function cmdStatus(lang: Lang): Promise<void> {
@@ -396,6 +401,8 @@ async function interactive(lang: Lang): Promise<void> {
 }
 
 async function run(cmd: Command, lang: Lang): Promise<void> {
+  // Opens the encrypted secret files (and migrates a folder in clear text) before anything else.
+  await openKeystore(warrantHome(), lang, cmd.command);
   switch (cmd.command) {
     case "help":
       say(lang === "pt" ? HELP_PT : HELP_EN);
