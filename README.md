@@ -68,7 +68,7 @@ npm run test:site         # the page's tests, and its archive compared with the 
 Windows 11: [docs/EVIDENCE.md](docs/EVIDENCE.md), section 9; macOS was not tried.
 
 On Dec 16, 2026, `npm test` runs 387 tests and `npm run test:repo` runs 56
-repository checks, all passing on Linux and on Windows 11 (where the 2 tests of Unix file modes are skipped);
+repository checks, all passing on Linux and on Windows 11; 4 skip where they need another system's keystore or Unix file modes;
 `cargo test --release` runs 70 contract tests and ignores 3 (the cost runs in wasm and the vector writer).
 
 **The transparency page.** Open [site/index.html](site/index.html) in a
