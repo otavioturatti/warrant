@@ -81,9 +81,10 @@ SDK's `auditTransfer`.
 | Our fix for OpenZeppelin stellar-contracts issue #983 (auditor binding and proof of possession), three `git format-patch` files | `upstream/openzeppelin-983/` | Written by the project's author during the event, on top of OpenZeppelin stellar-contracts commit `a3725b841f2209cb686e7597258b71e852c928f1`; offered on the issue on Dec 15, 2026; not merged upstream. The context lines of the patches are OpenZeppelin's text | MIT, like the OpenZeppelin code it changes |
 | The auditor registry built from those patches (wasm) | `wasm/oz-983/` | `stellar contract build` of OpenZeppelin's auditor example with the patches applied (stellar-cli 30.0.1); sha256 in `wasm/oz-983/SHA256SUMS` | MIT |
 
-The threshold proof of possession that answers that registry follows the
-two-round structure of FROST (Komlo and Goldberg, 2020): credited, not copied;
-the implementation in `contracts/warrant/src/pop/frost.rs` and
+The threshold proof of possession that answers that registry follows FROST
+(Komlo and Goldberg, 2020) as RFC 9591 specifies it (Connolly, Komlo, Goldberg
+and Wood, 2024), with that RFC's binding factors and test vectors: credited,
+not copied; the implementation in `contracts/warrant/src/pop/frost.rs` and
 `packages/core/src/pop.ts` is ours.
 
 Nothing else is planned for reuse. The drand time lock (`tlock-js`) is not
