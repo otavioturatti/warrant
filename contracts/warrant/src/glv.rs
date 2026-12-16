@@ -38,7 +38,7 @@ pub const PHI_H_BYTES: [u8; 64] = [
 ];
 
 /// 256-bit integers as four little-endian 64-bit limbs.
-type Limbs = [u64; 4];
+pub(crate) type Limbs = [u64; 4];
 
 const A1: Limbs = [0x8211bbeb7d4f1129, 0x6f4d8248eeb859fc, 0, 0];
 /// |b1| of v1 = (A1, -B1); also A2 of v2 = (A2, B2).
@@ -54,7 +54,7 @@ pub struct Half {
     pub mag: [u8; 32],
 }
 
-fn from_be(b: &[u8; 32]) -> Limbs {
+pub(crate) fn from_be(b: &[u8; 32]) -> Limbs {
     let mut out = [0u64; 4];
     for (i, limb) in out.iter_mut().enumerate() {
         let mut w = [0u8; 8];
@@ -64,7 +64,7 @@ fn from_be(b: &[u8; 32]) -> Limbs {
     out
 }
 
-fn to_be(x: &Limbs) -> [u8; 32] {
+pub(crate) fn to_be(x: &Limbs) -> [u8; 32] {
     let mut out = [0u8; 32];
     for (i, limb) in x.iter().enumerate() {
         out[32 - 8 * (i + 1)..32 - 8 * i].copy_from_slice(&limb.to_be_bytes());
@@ -94,7 +94,7 @@ fn mul_lo(a: &Limbs, b: &Limbs) -> Limbs {
 }
 
 /// a - b modulo 2^256.
-fn sub(a: &Limbs, b: &Limbs) -> Limbs {
+pub(crate) fn sub(a: &Limbs, b: &Limbs) -> Limbs {
     let mut out = [0u64; 4];
     let mut borrow = false;
     for i in 0..4 {
@@ -104,6 +104,16 @@ fn sub(a: &Limbs, b: &Limbs) -> Limbs {
         borrow = b1 || b2;
     }
     out
+}
+
+/// a < b.
+pub(crate) fn lt(a: &Limbs, b: &Limbs) -> bool {
+    for i in (0..4).rev() {
+        if a[i] != b[i] {
+            return a[i] < b[i];
+        }
+    }
+    false
 }
 
 /// round(k * g / 2^256) = floor((k * g + 2^255) / 2^256).

@@ -1,0 +1,150 @@
+{
+  "note": "Deterministic vectors (seed warrant/pop-v2), binding factors of RFC 9591 section 4.4 with contextString WARRANT-FROST-grumpkin-SHA256-v1: rho_i = hash_to_field(K || H4(msg) || H5(list) || be256(i)) with expand_message_xmd SHA-256, L = 48, DST = contextString || rho; msg = TAG || strkey(registry) || be32(auditorId); list = be256(a) || D_a || E_a || be256(b) || D_b || E_b. rho is 32 bytes; c is the #983 registry challenge; s = s_a + s_b mod n; partials with valid=false are the valid ones plus one.",
+  "registry": "CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU",
+  "auditorId": 13,
+  "K": "1d6916a49abf1631c77625ec712041bee08dd0b7c96146e2ae80fc48695becfe13df8ba795799e7f935d456144f7c06495cd7d8b0b52ed29f85a4eee4dd4b19f",
+  "msg": "6f70656e7a657070656c696e2f636f6e666964656e7469616c2d746f6b656e2f76313a61756469746f722d6b65792d706f7373657373696f6e43424f34465247494c475035424e3349514e325a4841524950574c4b325155464e48514e44574d4b375057544f4c46494b53504e35564a550000000d",
+  "cases": [
+    {
+      "session": 1,
+      "signers": [
+        {
+          "guardian": 1,
+          "D": "0a56c84be4c936b5135ba63ae88d508323e9cadf7e45238db70a8ae9f5f532b107b029553399013a2e62a9f1240922b4e5fd14401f5de302edef6ea00333b781",
+          "E": "05e85d74c82d4b292c09dfd8674dccdda160cf594b9cacedd3ccdc232a14d4cf1f9afa86de5a6f2e43e803094dcf9b54fe3fbc7de1d012a0c8b881e22b0d1909",
+          "Ki": "02d87bf8d67ce6071c7664e52f1c61aacb6b1b3e960fc38529b2e6755113bf65030711d27035a2ec81becaa17351a9599887bb17b70f322f4e49e8407ac5291b"
+        },
+        {
+          "guardian": 2,
+          "D": "0fc9beea928d3f5961d4a0568f20858e53d6eed9119eb34508bb067a497c59f1221c77b003c34e070f70ac8ca752145e75aa69064bb5ecc2b0836af7ce8fb30d",
+          "E": "0d01f0b587356f31a419a0785644b22a794164ec60b59997f82bd44b189c230d0e797e9375cf2bdbbacd306eee0c01e4923f9854067b0fa5a1975ca9e878cbaf",
+          "Ki": "2effd41f27d5a17e8e71cfc7cabe073ec5d701052007b11bea5cdafb296646ac1b31d8d70294a2abef72533e6de8049842e252cc6500135f959734c5906ccbb8"
+        }
+      ],
+      "rho": [
+        "19002ad1e7d2c6c633afdc562d7b760702bf10a899e49035871e72febfabd263",
+        "2c62b941d2094de793e5bfbc865f02e8384c171b4ca124b657f69135727e34d5"
+      ],
+      "R": "188145b3170a0cb9bdd64b70165893b010d1a3076b542350c8785a3721526fc201d5745b37daf1361e2c83d7726914af43aa9cfc9a10353c00448ce93d168b98",
+      "c": "ef7099038c3ead133896a0dd84c95efcb5c5e6d9c569e718a20f2971df6eb189",
+      "partials": [
+        {
+          "guardian": 1,
+          "s": "1bc3831eb7d26e325fc19266950e5e4ad9a847d612800426e7736fbf08869710",
+          "valid": true
+        },
+        {
+          "guardian": 2,
+          "s": "23dc19060da3451df197a5a8c2e151d6cb96d5ba55f1e54615841089fd20bfbd",
+          "valid": true
+        },
+        {
+          "guardian": 1,
+          "s": "1bc3831eb7d26e325fc19266950e5e4ad9a847d612800426e7736fbf08869711",
+          "valid": false
+        },
+        {
+          "guardian": 2,
+          "s": "23dc19060da3451df197a5a8c2e151d6cb96d5ba55f1e54615841089fd20bfbe",
+          "valid": false
+        }
+      ],
+      "s": "0f3b4db1e44413269908f258d66e57c40dbdb2ff00001edfc0d6f4322d2a5986",
+      "cTimesKCheck": "0947d043b7dfffd906990192f52857c4f3deb7a02e31b1ee1ff6aa8d16d0ce34"
+    },
+    {
+      "session": 2,
+      "signers": [
+        {
+          "guardian": 1,
+          "D": "0d288425e047c0875e6fa979f32f282c4691a20e2175a967d3fac28c75e0e6022810f665c5e6b0d6b66421d84cd0b0be044b4c89ab975a6d780ea12954d96262",
+          "E": "0df3963ddfe3925dfc7a6e83d1977380620ff57eede2faf75169cd91a4810722062cfb3e9f2dd085e1f867adf57f30ba84636c9213429b510e52785a5b1c9be5",
+          "Ki": "02d87bf8d67ce6071c7664e52f1c61aacb6b1b3e960fc38529b2e6755113bf65030711d27035a2ec81becaa17351a9599887bb17b70f322f4e49e8407ac5291b"
+        },
+        {
+          "guardian": 3,
+          "D": "0dde837ad279f80c1a188287cda7d1c0e2e0b4f89f4f01102e714dcbf051f7310bef3368d10fea87ccdb70d4f66ad6b5d68227ea478daf9fa2e0a90865a2b784",
+          "E": "16af3e5510e40f1f6997586bb0ec0f8dd21904c1d2e3ccbfab1fdfe35847a4a72ad4f6a492dfa03d1c7a830d16faeeb60bf177ef803150ae3d65c784b6451251",
+          "Ki": "11970d933a95e0a7c3cadf4fe6a873235b05ea6c7dab6e7bb1232f22455ff573181162c5daa0f217e356b18af1bbd2194a249e0064e0df051a086affebc33ac4"
+        }
+      ],
+      "rho": [
+        "2e83b9444755e936c39514dbbdd4c0e81419f989feb2b761d20640df88ce34df",
+        "0465a6a05fbe33bd2882e502b86109b56fe6ffe18a0f07b80a7737d9c1ea91b0"
+      ],
+      "R": "18935cd7c68a716ce46a17381c1e2c75a6cbca7a126fc14fce56b3fc8ef1b85619ad97dcd6153f8f3b3b77511c02432c9b3f8ec5d311addfca2052ea633d3985",
+      "c": "f3251826ef7fef6e485de1de450bb06746e53e6706528e2c48cab6fe423b7c92",
+      "partials": [
+        {
+          "guardian": 1,
+          "s": "191ff4c5fa145a7abd82085d5aafedee78d94f3b81a5da34054e6306709d08c4",
+          "valid": true
+        },
+        {
+          "guardian": 3,
+          "s": "0cfd8cc97048eccf43d71437320d68e0e0544789bb60c0b47a71d257a8026ab5",
+          "valid": true
+        },
+        {
+          "guardian": 1,
+          "s": "191ff4c5fa145a7abd82085d5aafedee78d94f3b81a5da34054e6306709d08c5",
+          "valid": false
+        },
+        {
+          "guardian": 3,
+          "s": "0cfd8cc97048eccf43d71437320d68e0e0544789bb60c0b47a71d257a8026ab6",
+          "valid": false
+        }
+      ],
+      "s": "261d818f6a5d474a01591c948cbd56cf592d96c53d069ae87fc0355e189f7379",
+      "cTimesKCheck": "1bc001ea0c517e80ed0e7f42ab50315f4896fe707b9805af2ed6f82b73f5893b"
+    },
+    {
+      "session": 3,
+      "signers": [
+        {
+          "guardian": 2,
+          "D": "2031cb95ed2686ce95e09361f9ab58a051fd058a93ade9df49c0e8abe3cc1d250199bb664a930a31a52130402d0174037122f3a35a76aa12c1ea3c9c2a66e2be",
+          "E": "0009ebf1981b7d96fc61a2e61b3fc4d98f765be34e2fb1f0b8ae513e64f0c3a51a1389596d7a79dbbc5b088e6a82a03c16ff6a7b49422f46874968cfe7941cd4",
+          "Ki": "2effd41f27d5a17e8e71cfc7cabe073ec5d701052007b11bea5cdafb296646ac1b31d8d70294a2abef72533e6de8049842e252cc6500135f959734c5906ccbb8"
+        },
+        {
+          "guardian": 3,
+          "D": "1273f79bf361c7fc5946c89c0669733c6f175ed8b02070f0bf77a343629a402d1147f7ed622272359afb160b4a56e73e04a32f65df1335f7bc9e47f4ea450959",
+          "E": "0884262054fc6e74c6fb03fa69f117038eda368c32f9b0893858ea150250612b1b2f36811852f58b8445c0c1f038636ee15b34922d7bc17302435c2ae009c74f",
+          "Ki": "11970d933a95e0a7c3cadf4fe6a873235b05ea6c7dab6e7bb1232f22455ff573181162c5daa0f217e356b18af1bbd2194a249e0064e0df051a086affebc33ac4"
+        }
+      ],
+      "rho": [
+        "2b62ebe53289e8161d9e0d47d9056224be25183b21af4063ed26731508a07dd6",
+        "19eb82600757429cf8ba7247819e77e5ad99130e66b7540fc0fc813a2993f4ea"
+      ],
+      "R": "084ba35f47adae40f55163a1464b7f5b903c88aa72d43da609311ba93ed5ceb826131258a1a941e8560fb7d8eded92838c9c07b351ed58629c2b339968c4d755",
+      "c": "0154dcf5e41afc8afb2f45df331e5db1b872439ddb899e833683fd336e1f49f2",
+      "partials": [
+        {
+          "guardian": 3,
+          "s": "1653596c91523999db85575fdc88f8b254801bbffa1f5f70c10d308a1f7bc010",
+          "valid": true
+        },
+        {
+          "guardian": 2,
+          "s": "19fd2123b1927b662ba5333d70009b9c0b5ba7937ea1bc154d974bdfcdfafa18",
+          "valid": true
+        },
+        {
+          "guardian": 3,
+          "s": "1653596c91523999db85575fdc88f8b254801bbffa1f5f70c10d308a1f7bc011",
+          "valid": false
+        },
+        {
+          "guardian": 2,
+          "s": "19fd2123b1927b662ba5333d70009b9c0b5ba7937ea1bc154d974bdfcdfafa19",
+          "valid": false
+        }
+      ],
+      "s": "30507a9042e4b500072a8a9d4c89944e5fdbc35378c11b860ea47c69ed76ba28",
+      "cTimesKCheck": "0ead3a960ecbcbdca79e1ac20f4f07deb5514ebae20f586096178c023f1dfab4"
+    }
+  ]
+}

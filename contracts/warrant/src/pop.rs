@@ -55,12 +55,8 @@ impl WarrantContract {
             let cfg = config(&e);
             let gk: GroupKey = pget(&e, &DataKey::GroupKey(epoch)).unwrap();
             let set = signer_set(&ps);
-            let inst = proofs::instance_ctx(&e);
             let reg = proofs::strkey(&cfg.registry);
-            let rhos = [
-                pop::binding_factor(&e, &inst, epoch, ps.session, &reg, cfg.auditor_id, &gk.key, set[0].0, &set),
-                pop::binding_factor(&e, &inst, epoch, ps.session, &reg, cfg.auditor_id, &gk.key, set[1].0, &set),
-            ];
+            let rhos = pop::binding_factors(&e, &gk.key, &set, &pop::signed_message(&e, &reg, cfg.auditor_id));
             let r = pop::group_commitment(&e, &set, &rhos);
             if r.to_array() == [0u8; 64] {
                 // Negligible probability: a new session with fresh nonces.
@@ -96,18 +92,10 @@ impl WarrantContract {
         let cfg = config(&e);
         let gk: GroupKey = pget(&e, &DataKey::GroupKey(epoch)).unwrap();
         let set = signer_set(&ps);
-        let (mine, other) = if set[0].0 == i { (&set[0], set[1].0) } else { (&set[1], set[0].0) };
-        let rho = pop::binding_factor(
-            &e,
-            &proofs::instance_ctx(&e),
-            epoch,
-            ps.session,
-            &proofs::strkey(&cfg.registry),
-            cfg.auditor_id,
-            &gk.key,
-            i,
-            &set,
-        );
+        let x = if set[0].0 == i { 0 } else { 1 };
+        let (mine, other) = (&set[x], set[1 - x].0);
+        let msg = pop::signed_message(&e, &proofs::strkey(&cfg.registry), cfg.auditor_id);
+        let rho = pop::binding_factors(&e, &gk.key, &set, &msg)[x];
         let ch = ps.c.clone().unwrap();
         let c_red = pop::reduce(&e, &ch.to_array());
         let k_i = gk.verification.get(i - 1).unwrap();

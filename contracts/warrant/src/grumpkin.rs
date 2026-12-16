@@ -326,8 +326,8 @@ impl<'a> Curve<'a> {
     }
 }
 
-/// Terms an msm takes at most (a table of 2^5 - 1 = 31 points).
-pub const MSM_MAX: usize = 5;
+/// Terms an msm takes at most (a table of 2^6 - 1 = 63 points).
+pub const MSM_MAX: usize = 6;
 
 fn bit_len(s: &[u8; 32]) -> usize {
     for (i, &b) in s.iter().enumerate() {

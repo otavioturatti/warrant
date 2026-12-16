@@ -416,25 +416,14 @@ impl Kit {
         [v[0].clone(), v[1].clone()]
     }
 
-    /// rho_i for the current session, with the contract's (TypeScript-checked) transcript.
+    /// rho_i for the current session: RFC 9591 section 4.4 with the contract's code (checked against
+    /// the RFC's vectors, TypeScript and a transcript rebuilt from the specification in rfc9591.rs).
     pub fn pop_rho(&self, epoch: u32, i: u32) -> BigUint {
-        let ps = self.c.pop_state(&epoch);
         let set = self.pop_set(epoch);
         let cfg = self.c.config();
         let key = self.c.group_key().key;
-        let r = self.e.as_contract(&self.c.address, || {
-            pop::binding_factor(
-                &self.e,
-                &proofs::instance_ctx(&self.e),
-                epoch,
-                ps.session,
-                &proofs::strkey(&cfg.registry),
-                cfg.auditor_id,
-                &key,
-                i,
-                &set,
-            )
-        });
+        let msg = pop::signed_message(&self.e, &proofs::strkey(&cfg.registry), cfg.auditor_id);
+        let r = pop::binding_factors(&self.e, &key, &set, &msg)[if set[0].0 == i { 0 } else { 1 }];
         BigUint::from_bytes_be(&r)
     }
 
