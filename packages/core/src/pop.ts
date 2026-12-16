@@ -6,7 +6,7 @@
  * The registry accepts K = k·H only with a Schnorr proof (c, s):
  *   c = SHA-256(TAG || strkey(registry) || be32(auditor_id) || K || R)
  *   s = n + c·k mod n            (c read as a 256-bit big-endian integer)
- * Nobody holds k; guardian i holds a share k_i with K_i = k_i·H on chain. Two
+ * The protocol never assembles k; guardian i holds a share k_i with K_i = k_i·H on chain. Two
  * guardians sign together, FROST style (two rounds), with the Warrant
  * contract as the message board:
  *   round 1  each signer i posts D_i = d_i·H and E_i = e_i·H;

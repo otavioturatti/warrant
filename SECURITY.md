@@ -5,7 +5,8 @@
 Warrant is a hackathon prototype that runs on the Stellar **testnet only**. It
 has not been audited. Do not use it to protect real funds, real accounts or
 real personal data. The cryptography is ours, built from known techniques and
-tested against the OpenZeppelin SDK and, for the contract's arithmetic,
+tested against the confidential-token SDK (`brozorec/stellar-confidential-token-sdk`,
+a personal repository marked not audited) and, for the contract's arithmetic,
 against arkworks on random inputs (`contracts/warrant-diff`), but no external
 cryptographer has reviewed it yet. An internal adversarial review, which is
 not an external audit, is recorded in `docs/INTERNAL_REVIEW.md` with each

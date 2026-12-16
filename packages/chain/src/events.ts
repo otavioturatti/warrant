@@ -1,6 +1,6 @@
 /**
  * Transfer events of the confidential token, read back from the testnet RPC
- * with the OpenZeppelin SDK's own parser. A scope item names an event by
+ * with the confidential-token SDK's own parser. A scope item names an event by
  * (transaction hash, event index), where the index is the last component of
  * the SDK's event id `ledger-txhash-op-event` (the RPC event order).
  *

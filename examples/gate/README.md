@@ -50,7 +50,8 @@ writes nothing to any network. Log: `gate/logs/1b-wasm-identity.log`.
 ### `npm run gate:flow`: the unmodified SDK flow in Node 22
 
 `src/flow.ts` registers two accounts, deposits, merges and sends a confidential
-transfer with the vendored OpenZeppelin SDK (`@stellar/stellar-sdk` 14.6.1;
+transfer with the vendored confidential-token SDK (`brozorec/stellar-confidential-token-sdk`,
+not audited; `@stellar/stellar-sdk` 14.6.1;
 17.x fails, see `gate/logs/npm-install-override-sdk17.log` and
 `gate/logs/stellar-sdk17-runtime-check.log`). The SDK's own `auditTransfer`
 opened the transfer: 250,000,000 stroops, channels agree, and the opening

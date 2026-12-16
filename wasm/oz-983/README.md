@@ -27,4 +27,4 @@ sha256 26551acce3d4dfcbe8273dcb8a00867d141e954ba14e21d461d64d6430af5185,
 Warrant uses it in bound mode (`npm run demo:pop`): the guardian quorum
 produces the proof of possession of the group key with a two-round threshold
 Schnorr signature, and the Warrant contract checks the aggregate before it
-calls `register_key` or `rotate_key`. Nobody ever holds the key.
+calls `register_key` or `rotate_key`. The protocol never assembles the key.

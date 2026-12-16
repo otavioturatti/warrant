@@ -3,8 +3,8 @@
  * took it for its own flags), else WARRANT_LANG, else the language of the
  * system (Portuguese when the system is in Portuguese, English otherwise).
  * A run speaks one language; in Portuguese the English phrases quoted by the
- * guardians' assistant guide stay next to their Portuguese text (see
- * messages.ts).
+ * guide written for a guardian's AI coding assistant (one of the two guides
+ * sent to the guardians) stay next to their Portuguese text (see messages.ts).
  *
  * Also the operator's contact, read from the instance file
  * (operator_contact), so no message names a person.

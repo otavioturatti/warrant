@@ -18,8 +18,8 @@ and every testnet run, oldest first, is in [docs/EVIDENCE.md](docs/EVIDENCE.md).
 - **A regulated issuer of a confidential stablecoin** on Stellar, such as
   Remura's confidential USDC pilot, that must answer court orders and
   anti-money-laundering requests without keeping a key that reads every
-  customer's transfers. It adopts Warrant with one role grant on its live
-  auditor registry, and the token contract does not change.
+  customer's transfers. It can adopt Warrant with one role grant on its live
+  auditor registry, without changing the token contract.
 - **A law firm or an audit firm as a guardian.** It reviews each warrant (who
   asks, the hash of the legal basis, how many transfers, the dates), votes on
   chain, and its share answers only for the transfers a warrant names.

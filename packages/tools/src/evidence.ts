@@ -1,6 +1,6 @@
 /**
- * The evidence package an authority keeps after opening a transfer
- * (desenho 3.3): the transaction and event, the amount and r_transfer (a
+ * The evidence package an authority keeps after opening a transfer: the
+ * transaction and event, the amount and r_transfer (a
  * full opening of C_transfer), the warrant, and the commitments of the
  * deliveries it combined. No S, no balance unless asked. `npm run verify --
  * --evidence <file>` checks it against the chain.

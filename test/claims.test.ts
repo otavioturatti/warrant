@@ -188,3 +188,34 @@ test("the README is organized for a first reader", () => {
   for (const s of ["mixed mode", "tipping off", "public_trail"]) assert.ok(issuer.toLowerCase().includes(s), `README.md, "For a regulated issuer", must cover ${s}`);
   assert.doesNotMatch(flatBody, /The event's submissions are private, so we cannot know/);
 });
+
+test("English, dates and references are consistent", () => {
+  const own = projectFiles().filter((p) => !/^vendor\/(?!confidential-sdk\/VENDORED\.md$)/.test(p) && !/\.(wasm|png|jpe?g|gif|ico|gz|tgz|zip|pdf)$/i.test(p));
+  const problems: string[] = [];
+  // contracts/warrant/src is frozen with the pinned wasm; its test comments are not edited here.
+  for (const p of own.filter((f) => /\.(ts|mjs|rs)$/.test(f) && !f.startsWith("contracts/warrant/src/"))) {
+    read(p)
+      .split("\n")
+      .forEach((line, i) => {
+        const comment = line.match(/(?:\/\/|\/\*|^\s*\*)(.*)$/)?.[1] ?? "";
+        if (/\bdesenho\b|\bfase \d/.test(comment)) problems.push(`${p}:${i + 1}: Portuguese in a comment`);
+      });
+  }
+  for (const p of own) {
+    if (/\.(wasm|json)$/.test(p) && !p.startsWith("reference/")) continue;
+    // Patches for OpenZeppelin's repository refer to that repository's docs/.
+    if (p.endsWith(".patch")) continue;
+    for (const m of read(p).matchAll(/(?<![\w/.-])docs\/([A-Z_]+\.md)/g)) {
+      if (!exists(`docs/${m[1]}`)) problems.push(`${p}: refers to docs/${m[1]}, which does not exist`);
+    }
+  }
+  const english = [...PROSE, "reference/testnet.json", "vendor/confidential-sdk/VENDORED.md", "examples/gate/README.md", "upstream/openzeppelin-983/README.md"].filter(exists);
+  for (const p of english) {
+    for (const m of read(p).matchAll(/\b\d{1,2}\/\d{1,2}\/20\d\d\b/g)) problems.push(`${p}: date ${m[0]} in day/month form`);
+  }
+  const guardian = flat("packages/guardian/README.md");
+  if (/not used yet/.test(guardian)) problems.push("packages/guardian/README.md: drand 'not used yet', but the time lock was cut");
+  if (/assistant guide/.test(guardian)) problems.push("packages/guardian/README.md: 'assistant guide' is not explained");
+  for (const doc of PROSE) if (/In construction/.test(read(doc))) problems.push(`${doc}: "In construction" (English: "Under construction")`);
+  assert.deepEqual(problems, []);
+});
