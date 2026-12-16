@@ -56,6 +56,9 @@ export const ERROR_NAMES: Readonly<Record<number, string>> = {
   53: "Blamed",
   54: "PopSessionActive",
   55: "NoPopProof",
+  56: "DkgActive",
+  57: "Disqualified",
+  58: "BadX25519",
 };
 
 export class ContractError extends Error {

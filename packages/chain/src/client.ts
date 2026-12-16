@@ -206,6 +206,11 @@ export class WarrantClient implements WarrantApi {
     return strip(await this.write(signer, "resolve_complaint", [u32Val(epoch), u32Val(by), u32Val(against)]));
   }
 
+  async dkgTimeout(signer: Keypair, epoch: number): Promise<TxResult & { disqualified: number[] }> {
+    const t = await this.write(signer, "dkg_timeout", [u32Val(epoch)]);
+    return { ...strip(t), disqualified: (scValToNative(t.returnValue!) as number[]).map(Number) };
+  }
+
   /** Bound mode, round 1 of the threshold proof of possession: D = d·H, E = e·H. */
   async popCommit(signer: Keypair, epoch: number, d: Uint8Array, e: Uint8Array): Promise<TxResult> {
     return strip(await this.write(signer, "pop_commit", [u32Val(epoch), addrVal(signer.publicKey()), bytesVal(d), bytesVal(e)]));

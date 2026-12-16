@@ -60,9 +60,14 @@ export interface DkgStatus {
   shared: number[];
   confirmed: number[];
   complaints: Complaint[];
-  /** Dealers found at fault: their commitments do not enter K. */
+  /** Dealers found at fault, or silent past the deadline: their commitments do not enter K. */
   disqualified: number[];
+  /** Ledger time of the last change; dkg_timeout is open DKG_STEP_WINDOW seconds after it. */
+  updatedAt: number;
 }
+
+/** Seconds a DKG may stand still before anyone may disqualify the silent guardians (contract: DKG_STEP_WINDOW). */
+export const DKG_STEP_WINDOW = 86_400;
 
 /** Seconds the accused dealer has to answer a complaint before anyone may decide it against it (contract: DKG_ANSWER_WINDOW). */
 export const DKG_ANSWER_WINDOW = 86_400;
@@ -72,7 +77,8 @@ export interface Complaint {
   by: number;
   against: number;
   filedAt: number;
-  outcome: "Open" | "DealerFault" | "FalseComplaint";
+  /** ShareRevealed: the dealer revealed a share that matches its commitments; nobody is blamed. */
+  outcome: "Open" | "DealerFault" | "ShareRevealed";
   /** The revealed share, 32 bytes, once answered. */
   share: Uint8Array | null;
 }
@@ -259,10 +265,12 @@ export interface WarrantApi {
   confirmDkg(signer: Keypair, epoch: number): Promise<TxResult>;
   /** One complaint per pair and epoch; the accused must answer within a day. */
   complain(signer: Keypair, epoch: number, against: number): Promise<TxResult>;
-  /** The accused reveals f_me(by); the contract checks it against the Feldman commitments and blames the right side. */
+  /** The accused reveals f_me(by); the contract checks it against the Feldman commitments: a mismatch disqualifies the dealer. */
   answerComplaint(signer: Keypair, epoch: number, by: number, share: Uint8Array): Promise<TxResult>;
   /** Anyone, after the answer window: an unanswered complaint disqualifies the accused dealer. */
   resolveComplaint(signer: Keypair, epoch: number, by: number, against: number): Promise<TxResult>;
+  /** Anyone, once the DKG stood still for DKG_STEP_WINDOW: disqualifies the guardians that did not take their step (or makes the key with two confirmations). */
+  dkgTimeout(signer: Keypair, epoch: number): Promise<TxResult & { disqualified: number[] }>;
   proposeAuthority(signer: Keypair, key: Uint8Array, pop: Uint8Array, x25519: Uint8Array, labelHash: Uint8Array): Promise<TxResult>;
   approveAuthority(signer: Keypair, authority: string): Promise<TxResult>;
   openWarrant(signer: Keypair, args: OpenWarrantArgs): Promise<TxResult & { id: number }>;

@@ -21,11 +21,13 @@ import type { Keypair } from "@stellar/stellar-sdk";
 import {
   ContractError,
   DKG_ANSWER_WINDOW,
+  DKG_STEP_WINDOW,
   TESTNET,
   explorerContract,
   explorerTx,
   type Authority,
   type DeployedInstance,
+  type DkgStatus,
   type ExtensionRequest,
   type FoundTransfer,
   type GuardianInfo,
@@ -176,6 +178,62 @@ function dealingOf(index: number, coeffs: bigint[], params: DkgParams) {
 
 const LOST = "this computer has no DKG polynomial for a round already on chain (was ~/.warrant deleted or copied from elsewhere?). Tell the operator of the instance.";
 
+/** Guardians not disqualified that have not done `done`. */
+const missing = (st: DkgStatus, done: number[]) => [1, 2, 3].filter((j) => !st.disqualified.includes(j) && !done.includes(j));
+
+/** Waiting on another guardian's step: once the DKG stood still for DKG_STEP_WINDOW, anyone moves it on with dkg_timeout. */
+async function waitOrTimeout(ctx: GuardianContext, st: DkgStatus, step: DkgStep): Promise<DkgOutcome> {
+  if (!st.complaints.some((c) => c.outcome === "Open") && (await ctx.chain.now()) > st.updatedAt + DKG_STEP_WINDOW) {
+    const tx = await ctx.chain.dkgTimeout(signer(ctx), st.epoch);
+    return { kind: "acted", step: "timeout", tx };
+  }
+  return { kind: "waiting", step };
+}
+
+type Shares = { kind: "ok"; share: bigint } | { kind: "complain"; against: number } | { kind: "waiting" };
+
+/**
+ * k_me over the dealers not disqualified: each share opened from its box (or
+ * taken from the answer to my complaint, or from my own polynomial) and
+ * checked against its dealer's commitments.
+ */
+async function shareOverQual(ctx: GuardianContext, st: DkgStatus, coeffs: bigint[] | null): Promise<Shares> {
+  const { chain, index: me } = ctx;
+  const epoch = st.epoch;
+  const params = dkgParams(ctx, epoch);
+  const dealings: PublicDealing[] = [];
+  const received = new Map<number, bigint>();
+  for (let j = 1; j <= 3; j += 1) {
+    if (st.disqualified.includes(j)) continue; // out of the key (QUAL)
+    const d = await chain.dealing(epoch, j);
+    if (!d) return { kind: "waiting" };
+    const pub: PublicDealing = { dealer: j, commitments: [pointFromBytes(d.a0), pointFromBytes(d.a1)], pok: proofFromBytes(d.pok) };
+    // A complaint of mine against j that was answered: the revealed share was checked on chain against j's commitments.
+    const answered = st.complaints.find((c) => c.by === me && c.against === j);
+    let share: bigint | null = null;
+    if (answered?.share) share = bytesToBigInt(answered.share);
+    else if (j === me) {
+      if (!coeffs) throw new Error(LOST);
+      share = dealingOf(me, coeffs, params).shares.get(me)!;
+    } else {
+      const box = d.shares.find((s) => s.to === me);
+      try {
+        share = box ? bytesToBigInt(openSealed(ctx.identity.box, box.ciphertext, shareInfo(ctx, epoch, j, me))) : null;
+      } catch {
+        share = null;
+      }
+    }
+    if (share === null || !verifyDealing(pub, params) || !verifyShare(pub, me, share)) {
+      // One complaint per dealer and epoch: never a second one (the contract would refuse it on every run).
+      if (answered) throw new Error(`the share guardian ${j} revealed on chain does not verify on this computer. Tell the operator of the instance.`);
+      return { kind: "complain", against: j };
+    }
+    dealings.push(pub);
+    received.set(j, share);
+  }
+  return { kind: "ok", share: finalShareQualified(me, params, dealings, received) };
+}
+
 /** One DKG action, or what it waits for. */
 export async function dkgStep(ctx: GuardianContext): Promise<DkgOutcome> {
   const { chain, home, index: me } = ctx;
@@ -186,23 +244,33 @@ export async function dkgStep(ctx: GuardianContext): Promise<DkgOutcome> {
 
   if (st.phase === "Confirmed") {
     const gk = await chain.groupKey();
-    const stored = loadShare(home, contract);
     if (!gk) throw new Error("the DKG is confirmed but the contract has no group key");
-    if (!stored || stored.epoch !== epoch) throw new Error("the group key was created, but this computer has no share for it. Tell the operator of the instance; 2 of 3 guardians still work.");
-    if (!same(pointToBytes(mul(stored.share, H)), gk.verification[me - 1]!)) throw new Error("your stored share does not match K_i on chain. Tell the operator of the instance.");
+    const fits = (k: bigint) => same(pointToBytes(mul(k, H)), gk.verification[me - 1]!);
+    const stored = loadShare(home, contract);
+    if (!stored || stored.epoch !== epoch || !fits(stored.share)) {
+      // A guardian back after the key was made without it, or a confirmation counted over a dealer set
+      // that changed after the share was computed: the share is computed again over the final dealer set.
+      const again = await shareOverQual(ctx, st, loadCoefficients(home, contract, epoch)).catch(() => null);
+      if (again?.kind === "ok" && fits(again.share)) saveShare(home, contract, { epoch, index: me, share: again.share });
+      else if (!stored || stored.epoch !== epoch) throw new Error("the group key was created, but this computer has no share for it. Tell the operator of the instance; 2 of 3 guardians still work.");
+      else throw new Error("your stored share does not match K_i on chain. Tell the operator of the instance.");
+    }
     deleteCoefficients(home, contract, epoch);
     const tx = await chain.keySetTx();
     return { kind: "done", key: toHex(gk.key), link: tx ? explorerTx(tx) : explorerContract(contract) };
   }
 
-  if (!st.posted.includes(me)) {
+  // A guardian disqualified for missing a round no longer posts; it still holds a share of K.
+  const out = st.disqualified.includes(me);
+
+  if (!st.posted.includes(me) && !out) {
     const d = dealingOf(me, coefficientsFor(home, contract, epoch, me), params);
     const tx = await chain.postDkg(signer(ctx), epoch, pointToBytes(d.commitments[0]!), pointToBytes(d.commitments[1]!), proofToBytes(d.pok));
     return { kind: "acted", step: "round1", tx };
   }
 
-  if (!st.shared.includes(me)) {
-    if (st.posted.length < 3) return { kind: "waiting", step: "round1" };
+  if (!st.shared.includes(me) && !out) {
+    if (missing(st, st.posted).length > 0) return waitOrTimeout(ctx, st, "round1");
     const coeffs = loadCoefficients(home, contract, epoch);
     if (!coeffs) throw new Error(LOST);
     const mine = await chain.dealing(epoch, me);
@@ -216,12 +284,13 @@ export async function dkgStep(ctx: GuardianContext): Promise<DkgOutcome> {
   }
 
   if (!st.confirmed.includes(me)) {
-    if (st.shared.length < 3) return { kind: "waiting", step: "round2" };
+    if (missing(st, st.posted).length > 0) return waitOrTimeout(ctx, st, "round1");
+    if (missing(st, st.shared).length > 0) return waitOrTimeout(ctx, st, "round2");
     const coeffs = loadCoefficients(home, contract, epoch);
-    if (!coeffs) throw new Error(LOST);
-    // Accused: answer by revealing f_me(by); the contract checks it against round 1 and blames the right side.
+    if (!coeffs && !out) throw new Error(LOST);
+    // Accused: answer by revealing f_me(by); the contract checks it against round 1.
     const accused = st.complaints.find((c) => c.against === me && c.outcome === "Open");
-    if (accused) {
+    if (accused && coeffs) {
       const share = dealingOf(me, coeffs, params).shares.get(accused.by)!;
       const tx = await chain.answerComplaint(signer(ctx), epoch, accused.by, scalarToBytes(share));
       return { kind: "acted", step: "answer", tx };
@@ -234,41 +303,18 @@ export async function dkgStep(ctx: GuardianContext): Promise<DkgOutcome> {
       return { kind: "acted", step: "resolve", tx };
     }
     if (st.complaints.some((c) => c.outcome === "Open")) return { kind: "waiting", step: "answer" };
-    const dealings: PublicDealing[] = [];
-    const received = new Map<number, bigint>();
-    for (let j = 1; j <= 3; j += 1) {
-      if (st.disqualified.includes(j)) continue; // out of the key (QUAL)
-      const d = await chain.dealing(epoch, j);
-      if (!d) return { kind: "waiting", step: "round1" };
-      const pub: PublicDealing = { dealer: j, commitments: [pointFromBytes(d.a0), pointFromBytes(d.a1)], pok: proofFromBytes(d.pok) };
-      // A complaint of mine against j that was answered: the revealed share was checked on chain against j's commitments.
-      const answered = st.complaints.find((c) => c.by === me && c.against === j);
-      let share: bigint | null = null;
-      if (answered?.share) share = bytesToBigInt(answered.share);
-      else if (j === me) share = dealingOf(me, coeffs, params).shares.get(me)!;
-      else {
-        const box = d.shares.find((s) => s.to === me);
-        try {
-          share = box ? bytesToBigInt(openSealed(ctx.identity.box, box.ciphertext, shareInfo(ctx, epoch, j, me))) : null;
-        } catch {
-          share = null;
-        }
-      }
-      if (share === null || !verifyDealing(pub, params) || !verifyShare(pub, me, share)) {
-        // One complaint per dealer and epoch: never a second one (the contract would refuse it on every run).
-        if (answered) throw new Error(`the share guardian ${j} revealed on chain does not verify on this computer. Tell the operator of the instance.`);
-        const tx = await chain.complain(signer(ctx), epoch, j);
-        return { kind: "complained", against: j, tx };
-      }
-      dealings.push(pub);
-      received.set(j, share);
+    const r = await shareOverQual(ctx, st, coeffs);
+    if (r.kind === "waiting") return { kind: "waiting", step: "round1" };
+    if (r.kind === "complain") {
+      const tx = await chain.complain(signer(ctx), epoch, r.against);
+      return { kind: "complained", against: r.against, tx };
     }
-    saveShare(home, contract, { epoch, index: me, share: finalShareQualified(me, params, dealings, received) });
+    saveShare(home, contract, { epoch, index: me, share: r.share });
     const tx = await chain.confirmDkg(signer(ctx), epoch);
     return { kind: "acted", step: "confirm", tx };
   }
 
-  return { kind: "waiting", step: "confirm" };
+  return waitOrTimeout(ctx, st, "confirm");
 }
 
 export interface RunOptions {

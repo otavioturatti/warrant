@@ -1,7 +1,9 @@
 /**
  * DKG complaints with verifiable blame (offline, in-memory contract): the
  * accused guardian's software answers by revealing the share, the contract
- * decides who is at fault, and the key is made without restarting the epoch.
+ * checks it against the dealer's commitments (a mismatch or no answer
+ * disqualifies the dealer; a match blames nobody), and the key is made without
+ * restarting the epoch.
  */
 
 import assert from "node:assert/strict";
@@ -51,7 +53,7 @@ async function garbledShareFrom3(chain: MemoryWarrant, ctxs: GuardianContext[]) 
   box.ciphertext = new Uint8Array(box.ciphertext.length).fill(7);
 }
 
-test("a share that does not decrypt: guardian 1 complains, guardian 3's software reveals the share, the complaint is ruled false and the key includes all three dealers", async (t) => {
+test("a share that does not decrypt: guardian 1 complains, guardian 3's software reveals the share, the share checks out on chain, nobody is blamed and the key includes all three dealers", async (t) => {
   const { homes, chain, ctxs } = await setup(t);
   await garbledShareFrom3(chain, ctxs);
   const c1 = await dkgStep(ctxs[0]!);
@@ -61,7 +63,7 @@ test("a share that does not decrypt: guardian 1 complains, guardian 3's software
   const a3 = await dkgStep(ctxs[2]!);
   assert.deepEqual([a3.kind, a3.kind === "acted" && a3.step], ["acted", "answer"]);
   const st = await chain.dkgStatus(1);
-  assert.equal(st.complaints[0]!.outcome, "FalseComplaint");
+  assert.equal(st.complaints[0]!.outcome, "ShareRevealed", "the contract cannot see what the box held: it blames nobody");
   assert.deepEqual(st.disqualified, []);
   for (let r = 0; r < 3; r += 1) for (const c of ctxs) await dkgStep(c);
   const gk = (await chain.groupKey())!;

@@ -200,6 +200,7 @@ export function toDkgStatus(v: unknown): DkgStatus {
     confirmed: nums(o.confirmed),
     complaints: (o.complaints as unknown[]).map(toComplaint),
     disqualified: nums(o.disqualified),
+    updatedAt: num(o.updated_at),
   };
 }
 
