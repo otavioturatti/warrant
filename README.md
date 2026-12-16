@@ -238,7 +238,7 @@ for anyone at a sunset date was cut, and new instances refuse a sunset.
 | Institutional accounts keep a standing compliance key while retail accounts sit behind warrants, in one token | `npm run demo` (Carol under the compliance desk); `testnet-mixed` test | Works |
 | The quorum passes the proof of possession of our #983 fix without assembling the key | `npm run demo:pop`; three `npm run guardian` processes on testnet ([docs/EVIDENCE.md](docs/EVIDENCE.md)); `src/test/pop.rs`, `packages/core/test/pop.test.ts`, `packages/guardian/test/pop.test.ts`, vectors `pop-v1.json` | Works |
 | A signer that goes silent in the proof of possession is blamed, and the other two finish | `pop_restart` on testnet ([docs/EVIDENCE.md](docs/EVIDENCE.md)); `src/test/review.rs`, `packages/guardian/test/pop.test.ts` | Works |
-| A bad or silent DKG dealer is disqualified; the other two make the key | `src/test/dkg.rs`, `src/test/review.rs`, `complaint.test.ts`, `dkg-timeout.test.ts` | Works in tests; on testnet only the complaint |
+| A bad or silent DKG dealer is disqualified; the other two make the key | `src/test/dkg.rs`, `src/test/review.rs`, `complaint.test.ts`, `dkg-timeout.test.ts`, `dkg-deadlines.test.ts`; `npm run dkg-failures` on testnet ([docs/EVIDENCE.md](docs/EVIDENCE.md)) | Works in tests; on testnet a complaint answered and decided; the one-day deadlines were set up on Dec 16 and close on Dec 17 |
 | The contract's Grumpkin arithmetic agrees with a reference library | `cargo test --release` in `contracts/warrant-diff` (against `ark-grumpkin`) | Works |
 | Nobody ever held the whole key | **Not provable from outside.** The protocol never needs it, but nothing public can show that it was never assembled | Stated, not proven |
 
@@ -397,8 +397,8 @@ none does threshold opening; others may exist that we cannot see.
 5. **Delivery proofs are checked on chain only when challenged**, after
    publication; at delivery the scope is still sealed. The authority checks
    them off chain on receipt.
-6. **The DKG complaint answer, decision and one-day deadline ran in tests**,
-   not yet on testnet. No proactive share refresh.
+6. **The DKG's one-day deadlines ran in tests**; on testnet they close on
+   Dec 17, 2026 (an answered complaint ran there). No proactive share refresh.
 7. **No clawback, D-auditor or continuous monitoring** under a Warrant key:
    those circuits need one prover with the whole key (use mixed mode). Only
    `Transfer` events are opened.
