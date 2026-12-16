@@ -59,8 +59,8 @@
       "bytes": 63077,
       "stellarCli": "30.0.1",
       "network": "testnet",
-      "contracts": ["CCZYXO4H2QNSSOHCOZ3PMCNP7HUJ7QAJMSE5PNGSZSFZGNJVCAINVVJC"],
-      "note": "Extension requested by the authority, challenge_item with GLV, sunsets refused by new instances. Phase 2 test instance (auditor id 13): contracts/warrant/evidence/testnet-phase2.json. The contract source is unchanged since this commit; npm run demo and npm run doctor deploy this build from wasm/warrant/."
+      "contracts": ["CCZYXO4H2QNSSOHCOZ3PMCNP7HUJ7QAJMSE5PNGSZSFZGNJVCAINVVJC", "CDFP2A7QXWVH2WOTZ7H37YAT2RHIOXXHSZVQ7FVYUFIN5KRBHYOPLUYD"],
+      "note": "Extension requested by the authority, challenge_item with GLV, sunsets refused by new instances. Phase 2 test instance (auditor id 13): contracts/warrant/evidence/testnet-phase2.json. The contract source is unchanged since this commit; npm run demo and npm run doctor deploy this build from wasm/warrant/; the second contract is the recorded demo (fixtures/demo)."
     },
     {
       "name": "grumpkin-bench",

@@ -1,15 +1,15 @@
 {
- "startedAt": "2026-12-16T01:27:29.281Z",
+ "startedAt": "2026-12-16T02:15:56.509Z",
  "runs": 1,
- "totalMs": 426727,
+ "totalMs": 435056,
  "lines": [
   {
-   "t": 61,
+   "t": 62,
    "step": 0,
    "text": "Warrant demo on the Stellar testnet"
   },
   {
-   "t": 61,
+   "t": 62,
    "step": 0,
    "text": "state in .warrant-demo; if anything stops, run npm run demo again and it continues (run 1)"
   },
@@ -24,954 +24,954 @@
    "text": "[1/10] Accounts"
   },
   {
-   "t": 6989,
+   "t": 3821,
    "step": 1,
-   "text": "  issuer   GD7BAZVQW2FOYRHSOSRHBWCZLVBOBPHLS7LMREN34GUHWULGQFH2NG7B funded by Friendbot"
+   "text": "  issuer   GC5F3FFU5VDF3N54CO5PPA3HX53LMDB7W5AHLPUHZTOHSEJBRDAJZOOE funded by Friendbot"
   },
   {
-   "t": 6989,
+   "t": 3821,
    "step": 1,
-   "text": "    https://stellar.expert/explorer/testnet/account/GD7BAZVQW2FOYRHSOSRHBWCZLVBOBPHLS7LMREN34GUHWULGQFH2NG7B"
+   "text": "    https://stellar.expert/explorer/testnet/account/GC5F3FFU5VDF3N54CO5PPA3HX53LMDB7W5AHLPUHZTOHSEJBRDAJZOOE"
   },
   {
-   "t": 10927,
+   "t": 9625,
    "step": 1,
-   "text": "    guardian 1 | testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GA7MS7WNO7SIPQ5R7G7D6WFWAGIIBWMUFFDTABQL2MTABXUQY6OODPVL"
+   "text": "    guardian 1 | testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GCT7K2RQ2P5ARWFTRRY5GYXWCL3TQDXJPHBZG3H5TNJA4Z3PWDIHFY5M"
   },
   {
-   "t": 16798,
+   "t": 14166,
    "step": 1,
-   "text": "    guardian 2 | testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GB6BS4T3HBY2CXQVNKCWHTXUKQUMTPS5IYL3L2TH3HRZSRJOSTCIZMXA"
+   "text": "    guardian 2 | testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GA65M3GWIILG4SYZVQTPUW6NWJEFUEUCJT5JGG3TT4QXRQZL3C2YOB6H"
   },
   {
-   "t": 20949,
+   "t": 18647,
    "step": 1,
-   "text": "    guardian 3 | testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GBEFESGDXJK4JIK6VZIH6QJ5LD2K7HC4ZNFTLTJ7PSV5EJ22MJJR7VYU"
+   "text": "    guardian 3 | testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GD4YQSUD2SGJ6QT7SMQIPI2TGFA63SNBUUUBBCFYJUOOLEQCVNGE2ZI3"
   },
   {
-   "t": 25734,
+   "t": 23331,
    "step": 1,
    "text": "  created 4 account(s) from the issuer (Alice, Bob, Carol, the authority)"
   },
   {
-   "t": 25734,
+   "t": 23331,
    "step": 1,
-   "text": "    https://stellar.expert/explorer/testnet/tx/3dbbf963c2672442de16fe3e3fd4ac7285d4d47b55a4308ed90a850e7b470abc"
+   "text": "    https://stellar.expert/explorer/testnet/tx/f54def58647bbc72cfc58eafdedad4eada2e94b0b2d294321dbc8408ff3eae5d"
   },
   {
-   "t": 25735,
+   "t": 23331,
    "step": 1,
-   "text": "  alice    GCYKVHHSZHTBAAKJDNY6GXJC6VXEHS7NFY3NIYJSZGH6Z4HEQCPXX43R"
+   "text": "  alice    GAULGHG5H2K2OM2ELU6R6R2NGWSI4ITBTCNJXMHAJXVCKWJPZMK7GXP5"
   },
   {
-   "t": 25735,
+   "t": 23331,
    "step": 1,
-   "text": "  bob      GDHMMLPF6H2PJLIO35AVAGVKJEAO6WXGLIRNL6XZS4X57LPMSEXUIJKS"
+   "text": "  bob      GAD3TCFTJVMPX5HVOV36EC2BVIRGBVXX264XZKBZSEOMOATAB3F3SRWQ"
   },
   {
-   "t": 25735,
+   "t": 23331,
    "step": 1,
-   "text": "  carol    GCOWJRHV4DDH4QQFQODZCOFV56Y37DJV6ENLDFLY6PZ4XPSHWRY7XIJ6 (an institutional account)"
+   "text": "  carol    GBDWZ4J4PDO4BWWULNWMIXCIZIMO3FF6T4HKUQLZO6BY3QGNV72JQJKO (an institutional account)"
   },
   {
-   "t": 25735,
+   "t": 23331,
    "step": 1,
-   "text": "  authority GAWRHUZT7LHNML66465MTBGQLKMWZKSDXRE3HLVABS3UOK6N4X3ZGBGK (Example Court (testnet fiction))"
+   "text": "  authority GAZLGWOXU4RQ2LWLSVBU4NO3JU6ZRZWSLBIJBV7JRK77Y5DVRHVCUJP5 (Example Court (testnet fiction))"
   },
   {
-   "t": 25735,
+   "t": 23331,
    "step": 1,
-   "text": "  guardian 1 GA7MS7WNO7SIPQ5R7G7D6WFWAGIIBWMUFFDTABQL2MTABXUQY6OODPVL (own WARRANT_HOME: guardian-1)"
+   "text": "  guardian 1 GCT7K2RQ2P5ARWFTRRY5GYXWCL3TQDXJPHBZG3H5TNJA4Z3PWDIHFY5M (own WARRANT_HOME: guardian-1)"
   },
   {
-   "t": 25735,
+   "t": 23331,
    "step": 1,
-   "text": "  guardian 2 GB6BS4T3HBY2CXQVNKCWHTXUKQUMTPS5IYL3L2TH3HRZSRJOSTCIZMXA (own WARRANT_HOME: guardian-2)"
+   "text": "  guardian 2 GA65M3GWIILG4SYZVQTPUW6NWJEFUEUCJT5JGG3TT4QXRQZL3C2YOB6H (own WARRANT_HOME: guardian-2)"
   },
   {
-   "t": 25735,
+   "t": 23331,
    "step": 1,
-   "text": "  guardian 3 GBEFESGDXJK4JIK6VZIH6QJ5LD2K7HC4ZNFTLTJ7PSV5EJ22MJJR7VYU (own WARRANT_HOME: guardian-3)"
+   "text": "  guardian 3 GD4YQSUD2SGJ6QT7SMQIPI2TGFA63SNBUUUBBCFYJUOOLEQCVNGE2ZI3 (own WARRANT_HOME: guardian-3)"
   },
   {
-   "t": 25736,
+   "t": 23333,
    "step": 2,
    "text": ""
   },
   {
-   "t": 25736,
+   "t": 23333,
    "step": 2,
    "text": "[2/10] The issuer today: confidential token, one auditor key"
   },
   {
-   "t": 26666,
+   "t": 24225,
    "step": 2,
    "text": "  verifier CAEYQ5TWWCWHX74KDVMBLUVQY3ZHT7SYXKYVGXWKUQ6VI2FDDAS5HZXS: OpenZeppelin v0.8.0, the five verification keys of the SDK, no admin"
   },
   {
-   "t": 30947,
+   "t": 28462,
    "step": 2,
-   "text": "  auditor registry deployed: CD7CM2GGYOED7BXHEKPLR5HOBZ7UR6VFABJYMFRJZPYCHH4SOTZWRXWJ (admin and manager: the issuer)"
+   "text": "  auditor registry deployed: CCJZ3FX7NGGLWTWGI6XVHMQL2FHKMSTTHSSOU77OHEVKML62IHLUXDR2 (admin and manager: the issuer)"
   },
   {
-   "t": 30948,
+   "t": 28462,
    "step": 2,
-   "text": "    https://stellar.expert/explorer/testnet/tx/fc0371e97fcaf834a22a3d7a3b16e36dde33b2e7c1fa9d8b85d89c32a149a77d"
+   "text": "    https://stellar.expert/explorer/testnet/tx/6e943a1fcea2cabdbfda4400e986ead9d92251a0d754547762d7675dbf408c68"
   },
   {
-   "t": 36466,
+   "t": 33920,
    "step": 2,
-   "text": "  confidential token deployed over testnet XLM: CDOAESJZD55J54QT724WBH6MBZO5FCW7BCUOB57KEGJFRTOKRMNYPEES"
+   "text": "  confidential token deployed over testnet XLM: CD4YR3PUWV6G4KUG5FCZIJU4O2PNFC4BCQSOBOELL2L6RXA5KZN3SOQI"
   },
   {
-   "t": 36466,
+   "t": 33920,
    "step": 2,
-   "text": "    https://stellar.expert/explorer/testnet/tx/468a578a411853ef888fa00580aac9f6cec76ea956171b2137cfba41dfcece95"
+   "text": "    https://stellar.expert/explorer/testnet/tx/8796ec25c97710d386027b48130961a9dc6d375f79fb4a5187727c38a588a308"
   },
   {
-   "t": 40498,
+   "t": 37901,
    "step": 2,
    "text": "  auditor id 0 = one key held by the issuer alone (how issuers run today)"
   },
   {
-   "t": 40498,
+   "t": 37901,
    "step": 2,
-   "text": "    https://stellar.expert/explorer/testnet/tx/89c3a16ec936203033776c2e0c25bddccc192402418c65c97bfde0a9e4879706"
+   "text": "    https://stellar.expert/explorer/testnet/tx/07cab7f562e13035e993c8d129440be275f1ea65462afdac419de4b062362378"
   },
   {
-   "t": 46168,
+   "t": 43510,
    "step": 2,
    "text": "  auditor id 1 = the issuer's compliance desk key, for institutional accounts (it stays a single key)"
   },
   {
-   "t": 46168,
+   "t": 43510,
    "step": 2,
-   "text": "    https://stellar.expert/explorer/testnet/tx/5dc96397aefd27f95b5f2b9686b562f2990982f69767db8c79ca14976a3707fe"
+   "text": "    https://stellar.expert/explorer/testnet/tx/db5e464b8623fde2a890c328554dade96c74433c5b0606442789da283e907379"
   },
   {
-   "t": 46169,
+   "t": 43511,
    "step": 2,
-   "text": "    https://stellar.expert/explorer/testnet/contract/CDOAESJZD55J54QT724WBH6MBZO5FCW7BCUOB57KEGJFRTOKRMNYPEES"
+   "text": "    https://stellar.expert/explorer/testnet/contract/CD4YR3PUWV6G4KUG5FCZIJU4O2PNFC4BCQSOBOELL2L6RXA5KZN3SOQI"
   },
   {
-   "t": 46170,
+   "t": 43512,
    "step": 3,
    "text": ""
   },
   {
-   "t": 46170,
+   "t": 43512,
    "step": 3,
    "text": "[3/10] Alice, Bob and Carol join the token"
   },
   {
-   "t": 50925,
+   "t": 48282,
    "step": 3,
    "text": "  alice registered under auditor id 0 (register proof made locally in 2 s)"
   },
   {
-   "t": 50925,
+   "t": 48282,
    "step": 3,
-   "text": "    https://stellar.expert/explorer/testnet/tx/9057be39f84ffeccf5edb930e98d623337ec9293f2979954b47d233047dfc90e"
+   "text": "    https://stellar.expert/explorer/testnet/tx/717fb6722b13f25c99719f5e4f0dd74cc35563d0475d95515ae13e000f589440"
   },
   {
-   "t": 55283,
+   "t": 54722,
    "step": 3,
    "text": "  bob registered under auditor id 0 (register proof made locally in 1 s)"
   },
   {
-   "t": 55283,
+   "t": 54722,
    "step": 3,
-   "text": "    https://stellar.expert/explorer/testnet/tx/269d2825214e7f417953b1d32af511b4409cc6374ca941df0cce33f00a788f44"
+   "text": "    https://stellar.expert/explorer/testnet/tx/9667dbb47758b30672d68d31e5aa2b805588a7137b5478d79aff78f64f558cb2"
   },
   {
-   "t": 61751,
+   "t": 63288,
    "step": 3,
    "text": "  carol registered under auditor id 1 (the compliance desk) (register proof made locally in 1 s)"
   },
   {
-   "t": 61751,
+   "t": 63288,
    "step": 3,
-   "text": "    https://stellar.expert/explorer/testnet/tx/218a8f3c19e0097893e3f2b00be81176fe2f692e766a3f326070a9fbcd8a6ffb"
+   "text": "    https://stellar.expert/explorer/testnet/tx/82501cc47cd1fe3a0ed2188a39ff1473cd2f1911224ca05000880675d1e4a088"
   },
   {
-   "t": 65369,
+   "t": 68985,
    "step": 3,
    "text": "  alice deposits 50 XLM into her confidential balance (a public amount, like any on-ramp)"
   },
   {
-   "t": 65370,
+   "t": 68985,
    "step": 3,
-   "text": "    https://stellar.expert/explorer/testnet/tx/e585ba55bf5c0fbe53dc99788bfe36954771107703a7ff92d3d1c83aa006b8b6"
+   "text": "    https://stellar.expert/explorer/testnet/tx/ada645868fb9ff334cb5bb5033fa85c00dfdc7c69c1d8b923149470ae07b034f"
   },
   {
-   "t": 70099,
+   "t": 73668,
    "step": 3,
    "text": "  alice merges it into her spendable balance"
   },
   {
-   "t": 70099,
+   "t": 73668,
    "step": 3,
-   "text": "    https://stellar.expert/explorer/testnet/tx/80d1bc4852f8657794ccb3da04df2e2fc17129dd4155fae8b0c20afaeb65d645"
+   "text": "    https://stellar.expert/explorer/testnet/tx/82257c1d36432d53d4a033908a3611f56728d094b41fefcd9b0d33b3cd01a683"
   },
   {
-   "t": 75425,
+   "t": 78939,
    "step": 3,
    "text": "  carol deposits 20 XLM and merges it"
   },
   {
-   "t": 75426,
+   "t": 78939,
    "step": 3,
-   "text": "    https://stellar.expert/explorer/testnet/tx/14e1aad16baa645a7ce5c9f655e75cab512c26314d7dad3f78ec1188386bb203"
+   "text": "    https://stellar.expert/explorer/testnet/tx/f9725a3129528e750a340d45b763af3d859c3462f476cbbb277c59ffc6b7bb83"
   },
   {
-   "t": 80141,
+   "t": 83630,
    "step": 3,
    "text": "  carol merges it into her spendable balance"
   },
   {
-   "t": 80141,
+   "t": 83630,
    "step": 3,
-   "text": "    https://stellar.expert/explorer/testnet/tx/537d4c5cd15f03352d1f30e69b7431dbae7c240738a352adbb3c04861a0e051e"
+   "text": "    https://stellar.expert/explorer/testnet/tx/11876d0737e163687bbe575de5025987137068ac65c2c40bc7ce72eba27eef70"
   },
   {
-   "t": 80143,
+   "t": 83631,
    "step": 3,
    "text": "  from here on, amounts move encrypted: to the recipient's key and to each party's auditor key"
   },
   {
-   "t": 80144,
+   "t": 83632,
    "step": 4,
    "text": ""
   },
   {
-   "t": 80144,
+   "t": 83632,
    "step": 4,
    "text": "[4/10] Adoption: Warrant takes over the auditor key"
   },
   {
-   "t": 85923,
+   "t": 89240,
    "step": 4,
-   "text": "  Warrant contract deployed: CBBCNUFWFZBT4LCUWNDN7TRPXRH4ES2UGEMKDPLS63G3A3F4QBGGRXNW (no admin; 3 guardians, 2 needed; profile transparency)"
+   "text": "  Warrant contract deployed: CDFP2A7QXWVH2WOTZ7H37YAT2RHIOXXHSZVQ7FVYUFIN5KRBHYOPLUYD (no admin; 3 guardians, 2 needed; profile transparency)"
   },
   {
-   "t": 85923,
+   "t": 89240,
    "step": 4,
-   "text": "    https://stellar.expert/explorer/testnet/tx/b28b099dda483838486053127389e9ed620d15f6abb87637df79e0b99eb89c80"
+   "text": "    https://stellar.expert/explorer/testnet/tx/a3ea51c31daea55fb68b4084e3393fc14aadcf87877b6cd1a69463c3991d437f"
   },
   {
-   "t": 91385,
+   "t": 93060,
    "step": 4,
    "text": "  the issuer makes the Warrant contract a manager of the registry (one role grant, the only step it signs)"
   },
   {
-   "t": 91385,
+   "t": 93060,
    "step": 4,
-   "text": "    https://stellar.expert/explorer/testnet/tx/412a4756225db7706530d9a566f89e371e7c7d540c8d86236d1c04ed352c78dc"
+   "text": "    https://stellar.expert/explorer/testnet/tx/ab3fe5572a7ee7d53a6d25bd221283ba121abdfca2604c81eeca11467acee991"
   },
   {
-   "t": 91385,
+   "t": 93061,
    "step": 4,
    "text": "  the three guardians run the key ceremony, each with npm run guardian -- next (DKG, nobody ever holds the whole key):"
   },
   {
-   "t": 95300,
+   "t": 98718,
    "step": 4,
    "text": "    guardian 3 | DKG round 1 posted: commitments and proof of knowledge."
   },
   {
-   "t": 95300,
+   "t": 98719,
    "step": 4,
-   "text": "    guardian 3 | https://stellar.expert/explorer/testnet/tx/8f6ad4963e60c1bb47c34f432fc958c31fe5ff8aacf6af22432b469c046100bd"
+   "text": "    guardian 3 | https://stellar.expert/explorer/testnet/tx/0c8d74476a6bc73e08e7c922ca90631e22113ff40fd1c2726b2a3c4a8ac76447"
   },
   {
-   "t": 95609,
+   "t": 99042,
    "step": 4,
    "text": "    guardian 3 | waiting for other guardians (DKG round 1, commitments)"
   },
   {
-   "t": 105361,
+   "t": 103133,
    "step": 4,
    "text": "    guardian 2 | DKG round 1 posted: commitments and proof of knowledge."
   },
   {
-   "t": 105361,
+   "t": 103134,
    "step": 4,
-   "text": "    guardian 2 | https://stellar.expert/explorer/testnet/tx/f9c75ffd7d59c9b883d364e699d9904436cc4d9d86cbe222ad4e0f6c724246ff"
+   "text": "    guardian 2 | https://stellar.expert/explorer/testnet/tx/25a2e5251ef08eedaf1efee17b7e07e33137eab284b74f32c4510d31825e46b7"
   },
   {
-   "t": 105677,
+   "t": 103455,
    "step": 4,
    "text": "    guardian 2 | waiting for other guardians (DKG round 1, commitments)"
   },
   {
-   "t": 116210,
+   "t": 119112,
    "step": 4,
    "text": "    guardian 1 | DKG round 1 posted: commitments and proof of knowledge."
   },
   {
-   "t": 116210,
+   "t": 119112,
    "step": 4,
-   "text": "    guardian 1 | https://stellar.expert/explorer/testnet/tx/1abbaeab92f0960c8ac8053b63bd3ea53f57b569f616a33dda9caa674f1ce9af"
+   "text": "    guardian 1 | https://stellar.expert/explorer/testnet/tx/9136b22939f9099f7d57d8aee4a407e3cd1fd3ed7ec9da0c51ea110105bb3783"
   },
   {
-   "t": 120845,
-   "step": 4,
-   "text": "    guardian 3 | DKG round 2 posted: sealed shares for the other two guardians."
-  },
-  {
-   "t": 120845,
-   "step": 4,
-   "text": "    guardian 3 | https://stellar.expert/explorer/testnet/tx/1f96791fed1501e775a218ed3f97b354a1fd166e6a661ff9b55c1023ba3b6d5b"
-  },
-  {
-   "t": 121153,
-   "step": 4,
-   "text": "    guardian 3 | waiting for other guardians (DKG round 2, sealed shares)"
-  },
-  {
-   "t": 126593,
+   "t": 123411,
    "step": 4,
    "text": "    guardian 1 | DKG round 2 posted: sealed shares for the other two guardians."
   },
   {
-   "t": 126593,
+   "t": 123411,
    "step": 4,
-   "text": "    guardian 1 | https://stellar.expert/explorer/testnet/tx/ba9e92a28945a518e3f9306483cf524d1180b09bb255a5a8789ac210d8556e90"
+   "text": "    guardian 1 | https://stellar.expert/explorer/testnet/tx/8ca0655e99d90ee0ffbc5659953bfcf61485e3f188a74a216168af487c4770bd"
   },
   {
-   "t": 126904,
+   "t": 123717,
    "step": 4,
    "text": "    guardian 1 | waiting for other guardians (DKG round 2, sealed shares)"
   },
   {
-   "t": 134995,
+   "t": 128579,
    "step": 4,
    "text": "    guardian 2 | DKG round 2 posted: sealed shares for the other two guardians."
   },
   {
-   "t": 134995,
+   "t": 128579,
    "step": 4,
-   "text": "    guardian 2 | https://stellar.expert/explorer/testnet/tx/8565f421806d5d92a1e38c871816582e9b2c3731a5d30c903ba6baaff6f11bfa"
+   "text": "    guardian 2 | https://stellar.expert/explorer/testnet/tx/b7c4131cc6d97929e02e1ccb595bce4b7fc99a7c3bdff474bff9364490a711a0"
   },
   {
-   "t": 140103,
+   "t": 128911,
    "step": 4,
-   "text": "    guardian 1 | Shares received, checked against the commitments, and confirmed."
+   "text": "    guardian 2 | waiting for other guardians (DKG round 2, sealed shares)"
   },
   {
-   "t": 140103,
+   "t": 143976,
    "step": 4,
-   "text": "    guardian 1 | https://stellar.expert/explorer/testnet/tx/f715a652ed1422a57f706e3cbcca984ef5d5d76e57c614b17086f3b295ec3cb6"
+   "text": "    guardian 3 | DKG round 2 posted: sealed shares for the other two guardians."
   },
   {
-   "t": 140408,
+   "t": 143976,
    "step": 4,
-   "text": "    guardian 1 | waiting for other guardians (DKG confirmations)"
+   "text": "    guardian 3 | https://stellar.expert/explorer/testnet/tx/a00bd7804e88cdb53a4fded55f3d9e8273d2193f8d770dfe7a25d40bbc538c41"
   },
   {
-   "t": 146371,
+   "t": 148859,
    "step": 4,
    "text": "    guardian 3 | Shares received, checked against the commitments, and confirmed."
   },
   {
-   "t": 146371,
+   "t": 148859,
    "step": 4,
-   "text": "    guardian 3 | https://stellar.expert/explorer/testnet/tx/f68af6228ea457d4e2206fa6cccbeba8643a968f3df3a68a3a10faca388b3c55"
+   "text": "    guardian 3 | https://stellar.expert/explorer/testnet/tx/5f0863ec5495e758df0e022b067452eccded0965c9feac89e8ee384940e56401"
   },
   {
-   "t": 146689,
+   "t": 149188,
    "step": 4,
    "text": "    guardian 3 | waiting for other guardians (DKG confirmations)"
   },
   {
-   "t": 155970,
+   "t": 153281,
+   "step": 4,
+   "text": "    guardian 1 | Shares received, checked against the commitments, and confirmed."
+  },
+  {
+   "t": 153281,
+   "step": 4,
+   "text": "    guardian 1 | https://stellar.expert/explorer/testnet/tx/a424c4b848cae5114b1d552834b7adb32129e51798f80ba056f17078b4bf2852"
+  },
+  {
+   "t": 153661,
+   "step": 4,
+   "text": "    guardian 1 | waiting for other guardians (DKG confirmations)"
+  },
+  {
+   "t": 163908,
    "step": 4,
    "text": "    guardian 2 | Shares received, checked against the commitments, and confirmed."
   },
   {
-   "t": 155970,
+   "t": 163908,
    "step": 4,
-   "text": "    guardian 2 | https://stellar.expert/explorer/testnet/tx/e5fd54eddb2c81df1306026f29336742638e7be73899a348e046327d45df7cc1"
+   "text": "    guardian 2 | https://stellar.expert/explorer/testnet/tx/a2aa8ac3a62e7f7d180c0abdf06a72360fced0fdcf99a1ace6a107e95e68b6ae"
   },
   {
-   "t": 156590,
+   "t": 164281,
    "step": 4,
-   "text": "    guardian 2 | group key created: 1897216e...b4b69990"
+   "text": "    guardian 1 | group key created: 1b1e9abf...49528f04"
   },
   {
-   "t": 156590,
+   "t": 164281,
    "step": 4,
-   "text": "    guardian 2 | https://stellar.expert/explorer/testnet/tx/e5fd54eddb2c81df1306026f29336742638e7be73899a348e046327d45df7cc1"
+   "text": "    guardian 1 | https://stellar.expert/explorer/testnet/tx/a2aa8ac3a62e7f7d180c0abdf06a72360fced0fdcf99a1ace6a107e95e68b6ae"
   },
   {
-   "t": 157325,
+   "t": 164486,
    "step": 4,
-   "text": "    guardian 3 | group key created: 1897216e...b4b69990"
+   "text": "    guardian 2 | group key created: 1b1e9abf...49528f04"
   },
   {
-   "t": 157325,
+   "t": 164486,
    "step": 4,
-   "text": "    guardian 3 | https://stellar.expert/explorer/testnet/tx/e5fd54eddb2c81df1306026f29336742638e7be73899a348e046327d45df7cc1"
+   "text": "    guardian 2 | https://stellar.expert/explorer/testnet/tx/a2aa8ac3a62e7f7d180c0abdf06a72360fced0fdcf99a1ace6a107e95e68b6ae"
   },
   {
-   "t": 158592,
-   "step": 4,
-   "text": "    guardian 2 | nothing to do now."
-  },
-  {
-   "t": 159264,
-   "step": 4,
-   "text": "    guardian 3 | nothing to do now."
-  },
-  {
-   "t": 161446,
-   "step": 4,
-   "text": "    guardian 1 | group key created: 1897216e...b4b69990"
-  },
-  {
-   "t": 161446,
-   "step": 4,
-   "text": "    guardian 1 | https://stellar.expert/explorer/testnet/tx/e5fd54eddb2c81df1306026f29336742638e7be73899a348e046327d45df7cc1"
-  },
-  {
-   "t": 162986,
+   "t": 165713,
    "step": 4,
    "text": "    guardian 1 | nothing to do now."
   },
   {
-   "t": 163473,
+   "t": 166615,
+   "step": 4,
+   "text": "    guardian 2 | nothing to do now."
+  },
+  {
+   "t": 170170,
+   "step": 4,
+   "text": "    guardian 3 | group key created: 1b1e9abf...49528f04"
+  },
+  {
+   "t": 170170,
+   "step": 4,
+   "text": "    guardian 3 | https://stellar.expert/explorer/testnet/tx/a2aa8ac3a62e7f7d180c0abdf06a72360fced0fdcf99a1ace6a107e95e68b6ae"
+  },
+  {
+   "t": 171365,
+   "step": 4,
+   "text": "    guardian 3 | nothing to do now."
+  },
+  {
+   "t": 171825,
    "step": 4,
    "text": "  the contract wrote the group key K into the registry (rotate_key of auditor id 0)"
   },
   {
-   "t": 163473,
+   "t": 171825,
    "step": 4,
-   "text": "    https://stellar.expert/explorer/testnet/tx/e5fd54eddb2c81df1306026f29336742638e7be73899a348e046327d45df7cc1"
+   "text": "    https://stellar.expert/explorer/testnet/tx/a2aa8ac3a62e7f7d180c0abdf06a72360fced0fdcf99a1ace6a107e95e68b6ae"
   },
   {
-   "t": 163473,
+   "t": 171826,
    "step": 4,
-   "text": "  registry get_key(0) == K 1897216ed326b90a...: yes"
+   "text": "  registry get_key(0) == K 1b1e9abf1094713d...: yes"
   },
   {
-   "t": 163473,
+   "t": 171826,
    "step": 4,
    "text": "  Alice and Bob did nothing: the same accounts, the same SDK; new transfers now encrypt to K"
   },
   {
-   "t": 163474,
+   "t": 171826,
    "step": 5,
    "text": ""
   },
   {
-   "t": 163474,
+   "t": 171826,
    "step": 5,
    "text": "[5/10] Three confidential transfers"
   },
   {
-   "t": 176699,
+   "t": 184641,
    "step": 5,
    "text": "  transfer 1: Alice to Bob, 25 XLM (transfer proof made locally in 3 s)"
   },
   {
-   "t": 176699,
+   "t": 184641,
    "step": 5,
-   "text": "    https://stellar.expert/explorer/testnet/tx/869ef0d998a802f2f8902299e136c07cd90fb0b07b31ab8264c77e457f470662"
+   "text": "    https://stellar.expert/explorer/testnet/tx/f9b4e577ccba5d0cdb24dfa880b3b40423815cfd5c6959b9446fa9b08e038332"
   },
   {
-   "t": 185745,
+   "t": 195134,
    "step": 5,
    "text": "  transfer 2: Alice to Bob, 17.5 XLM (transfer proof made locally in 3 s)"
   },
   {
-   "t": 185745,
+   "t": 195134,
    "step": 5,
-   "text": "    https://stellar.expert/explorer/testnet/tx/41961cb5e57e76fa36abc3f6a0522c190d232a83c3c7e3b0244401f32a2c77fe"
+   "text": "    https://stellar.expert/explorer/testnet/tx/7463eb9c23cac0e9c3d01b0cc8c601fc938bb62250b4e3901ede9fbd11af5586"
   },
   {
-   "t": 196142,
+   "t": 204893,
    "step": 5,
-   "text": "  transfer 3: Carol (institutional) to Bob, 9.9 XLM (transfer proof made locally in 2 s)"
+   "text": "  transfer 3: Carol (institutional) to Bob, 9.9 XLM (transfer proof made locally in 3 s)"
   },
   {
-   "t": 196142,
+   "t": 204893,
    "step": 5,
-   "text": "    https://stellar.expert/explorer/testnet/tx/6d48002a740497666f0948ac8f437396a32104233a5f32eae196407c95d3d80f"
+   "text": "    https://stellar.expert/explorer/testnet/tx/a6e35368eccdb64d76bfd7f4a96de3ce195406577c56ebf98baf46d9d385c921"
   },
   {
-   "t": 196143,
+   "t": 204894,
    "step": 5,
    "text": "  Alice's own wallet after transfer 1: balance 25 XLM (only Alice can read this)"
   },
   {
-   "t": 196143,
+   "t": 204894,
    "step": 5,
    "text": "  transfers 1 and 2 are encrypted to the quorum key (Alice and Bob are on id 0); transfer 3 to the compliance desk on Carol's side and to the quorum on Bob's"
   },
   {
-   "t": 196143,
+   "t": 204894,
    "step": 5,
    "text": "  on chain the amounts are ciphertexts; stellar.expert shows no amount"
   },
   {
-   "t": 196144,
+   "t": 204895,
    "step": 6,
    "text": ""
   },
   {
-   "t": 196144,
+   "t": 204895,
    "step": 6,
    "text": "[6/10] An authority asks for transfer 1"
   },
   {
-   "t": 200208,
+   "t": 208874,
    "step": 6,
    "text": "  authority registered with a proof of possession of its key (Example Court (testnet fiction)); guardians endorse it on first approval"
   },
   {
-   "t": 200208,
+   "t": 208874,
    "step": 6,
-   "text": "    https://stellar.expert/explorer/testnet/tx/b9dd390e36ac0ac474e194c1f912e1aacb18be73098d2c38ddeb696d5bb9b85d"
+   "text": "    https://stellar.expert/explorer/testnet/tx/132b657364415ab98747548a21bb6aae355e8efd036ed0557f91f7decef998e3"
   },
   {
-   "t": 205739,
+   "t": 214026,
    "step": 6,
-   "text": "  warrant 1 opened: scope = transfer 1, sealed to the guardians; notice date 01:33:28 UTC"
+   "text": "  warrant 1 opened: scope = transfer 1, sealed to the guardians; notice date 02:22:03 UTC"
   },
   {
-   "t": 205739,
+   "t": 214026,
    "step": 6,
-   "text": "    https://stellar.expert/explorer/testnet/tx/1f6b4ad48d418cb5c79c1ea39ff598cf6b94674256c467183e515f8efe66b834"
+   "text": "    https://stellar.expert/explorer/testnet/tx/707a0be941f383975fa88190b0d62088e3a0a76fca059472881ac57b29e37f24"
   },
   {
-   "t": 205739,
+   "t": 214026,
    "step": 6,
    "text": "  legal basis (only its SHA-256 is on chain): \"Example Court (testnet fiction), order 0001/2026: disclose the amount of transfer 1 between Alice and Bob. Demo only, not a real order.\""
   },
   {
-   "t": 205740,
+   "t": 214027,
    "step": 7,
    "text": ""
   },
   {
-   "t": 205740,
+   "t": 214027,
    "step": 7,
    "text": "[7/10] The guardians decide"
   },
   {
-   "t": 205896,
+   "t": 214176,
    "step": 7,
    "text": "  guardian 1 (honest) reviews the warrant, approves, then delivers its encrypted partial:"
   },
   {
-   "t": 205896,
+   "t": 214176,
    "step": 7,
    "text": "  guardian 2 (dishonest on purpose) approves and smuggles a partial for transfer 2 (mode disguise):"
   },
   {
-   "t": 205896,
+   "t": 214176,
    "step": 7,
    "text": "  guardian 3 stays offline: 2 of 3 is enough"
   },
   {
-   "t": 209413,
+   "t": 217352,
    "step": 7,
    "text": "    guardian 1 | Warrant 1 (state Open)"
   },
   {
-   "t": 209413,
+   "t": 217352,
    "step": 7,
-   "text": "    guardian 1 | authority:     Example Court (testnet fiction) GAWRHUZT7LHNML66465MTBGQLKMWZKSDXRE3HLVABS3UOK6N4X3ZGBGK"
+   "text": "    guardian 1 | authority:     Example Court (testnet fiction) GAZLGWOXU4RQ2LWLSVBU4NO3JU6ZRZWSLBIJBV7JRK77Y5DVRHVCUJP5"
   },
   {
-   "t": 209413,
+   "t": 217352,
    "step": 7,
    "text": "    guardian 1 | legal basis:   sha256 23737ec6b67edbcd2235dc4f7ee955d4745a56dec87e5504e52545ff1d67d25f"
   },
   {
-   "t": 209413,
+   "t": 217352,
    "step": 7,
    "text": "    guardian 1 | \"Example Court (testnet fiction), order 0001/2026: disclose the amount of transfer 1 between Alice and Bob. Demo only, not a real order.\""
   },
   {
-   "t": 209413,
+   "t": 217352,
    "step": 7,
    "text": "    guardian 1 | scope:         1 transfer(s)"
   },
   {
-   "t": 209413,
+   "t": 217352,
    "step": 7,
-   "text": "    guardian 1 | expires:       2026-12-16 01:32:58 UTC (2 min)"
+   "text": "    guardian 1 | expires:       2026-12-16 02:21:33 UTC (2 min)"
   },
   {
-   "t": 209413,
+   "t": 217352,
    "step": 7,
-   "text": "    guardian 1 | notice date:   2026-12-16 01:33:28 UTC (3 min)"
+   "text": "    guardian 1 | notice date:   2026-12-16 02:22:03 UTC (3 min)"
   },
   {
-   "t": 209413,
+   "t": 217352,
    "step": 7,
    "text": "    guardian 1 | sunset:        none"
   },
   {
-   "t": 209413,
+   "t": 217352,
    "step": 7,
    "text": "    guardian 1 | votes:         approvals [], rejections []"
   },
   {
-   "t": 209413,
+   "t": 217352,
    "step": 7,
    "text": "    guardian 1 | Automatic checks:"
   },
   {
-   "t": 209413,
+   "t": 217352,
    "step": 7,
-   "text": "    guardian 1 | ok     sealed scope opens with your key and matches scope_hash e87b94c2...a05598"
+   "text": "    guardian 1 | ok     sealed scope opens with your key and matches scope_hash 54c091a0...758d27"
   },
   {
-   "t": 209413,
+   "t": 217352,
    "step": 7,
-   "text": "    guardian 1 | ok     event 869ef0d998a8...#0: R_e matches the transfer on chain (ledger 6272194, from GCYKVH... to GDHMML...)"
+   "text": "    guardian 1 | ok     event f9b4e577ccba...#0: R_e matches the transfer on chain (ledger 6272777, from GAULGH... to GAD3TC...)"
   },
   {
-   "t": 209413,
+   "t": 217352,
    "step": 7,
    "text": "    guardian 1 | ok     seal: no sunset requested; scope and bundles are sealed to the 3 guardians and the authority"
   },
   {
-   "t": 209413,
+   "t": 217352,
    "step": 7,
-   "text": "    guardian 1 | ok     authority registered with a proof of possession of its key 0752bdf1...187137, checked on chain; state Pending"
+   "text": "    guardian 1 | ok     authority registered with a proof of possession of its key 220dc454...2bd1fb, checked on chain; state Pending"
   },
   {
-   "t": 209413,
+   "t": 217352,
    "step": 7,
    "text": "    guardian 1 | ok     authority name \"Example Court (testnet fiction)\" matches its hash on chain"
   },
   {
-   "t": 209413,
+   "t": 217352,
    "step": 7,
    "text": "    guardian 1 | ok     dates: the request is still open and expires before the notice date"
   },
   {
-   "t": 209414,
+   "t": 217352,
    "step": 7,
    "text": "    guardian 1 | ok     your share for key epoch 1 is on this computer"
   },
   {
-   "t": 209464,
+   "t": 217612,
    "step": 7,
    "text": "    guardian 2 | review of warrant 1: 7 of 7 checks ok (it looks honest so far)"
   },
   {
-   "t": 216267,
+   "t": 223007,
    "step": 7,
    "text": "    guardian 1 | Authority of warrant 1 endorsed (its first warrant)."
   },
   {
-   "t": 216267,
+   "t": 223007,
    "step": 7,
-   "text": "    guardian 1 | https://stellar.expert/explorer/testnet/tx/cc0956b2bd29591c967d1f256173db4fb8fa426cceb050c20a68101f9d7fbdc1"
+   "text": "    guardian 1 | https://stellar.expert/explorer/testnet/tx/65ea4a770153423d50e0898e6e3a603fd9618bb47ea530088eaf76bf4bc1ab26"
   },
   {
-   "t": 220120,
-   "step": 7,
-   "text": "    guardian 1 | Approval of warrant 1 recorded."
-  },
-  {
-   "t": 220120,
-   "step": 7,
-   "text": "    guardian 1 | https://stellar.expert/explorer/testnet/tx/3a881b1bb62c0c0a6372589db903c0773aac733d7c77178ced22f9901f973c04"
-  },
-  {
-   "t": 220277,
-   "step": 7,
-   "text": "    guardian 1 | warrant 1: waiting for other guardians (a second approval) before delivering. Run npm run guardian -- next later to deliver."
-  },
-  {
-   "t": 221449,
+   "t": 228075,
    "step": 7,
    "text": "    guardian 2 | authority endorsed"
   },
   {
-   "t": 221449,
+   "t": 228075,
    "step": 7,
-   "text": "    guardian 2 | https://stellar.expert/explorer/testnet/tx/9792d990cf195aeb565e00872251ee2f3017dfa42c31e7a589b8888df2baa210"
+   "text": "    guardian 2 | https://stellar.expert/explorer/testnet/tx/12097c38c1cead5c009f3db44483a1fcebe47ad88144dd68fa1eddfc44d4dc6c"
   },
   {
-   "t": 225303,
+   "t": 228563,
+   "step": 7,
+   "text": "    guardian 1 | Approval of warrant 1 recorded."
+  },
+  {
+   "t": 228563,
+   "step": 7,
+   "text": "    guardian 1 | https://stellar.expert/explorer/testnet/tx/a19c9717965f0d02dcd71aef1c8e4ca4f9b2c7681bcbafb7d2027f29d2b87af8"
+  },
+  {
+   "t": 228728,
+   "step": 7,
+   "text": "    guardian 1 | warrant 1: waiting for other guardians (a second approval) before delivering. Run npm run guardian -- next later to deliver."
+  },
+  {
+   "t": 233596,
    "step": 7,
    "text": "    guardian 2 | voted yes on warrant 1"
   },
   {
-   "t": 225303,
+   "t": 233596,
    "step": 7,
-   "text": "    guardian 2 | https://stellar.expert/explorer/testnet/tx/19e44a61037e9cecabc5eed06aee49f4abff8d6c847786a09a3e20e914cc04ef"
+   "text": "    guardian 2 | https://stellar.expert/explorer/testnet/tx/c48a92e2632a2e0779d70c7f6a6addab331902fe54873bd282d6cc70d7219589"
   },
   {
-   "t": 230238,
+   "t": 238624,
    "step": 7,
    "text": "    guardian 2 | rogue delivery recorded: warrant 1, 2 items sealed (the last one smuggled, mode disguise)"
   },
   {
-   "t": 230238,
+   "t": 238624,
    "step": 7,
-   "text": "    guardian 2 | https://stellar.expert/explorer/testnet/tx/ca9a6b77a2b200115105129bf7fa4f219881e86f6f38474fad10d9d7c087cb12"
+   "text": "    guardian 2 | https://stellar.expert/explorer/testnet/tx/c21caec8d9fa9e6ec1ff702472b086f980e66c0a4f4cd317a006a1b1df030b4a"
   },
   {
-   "t": 234999,
+   "t": 243382,
    "step": 7,
    "text": "    guardian 1 | delivery recorded: warrant 1"
   },
   {
-   "t": 234999,
+   "t": 243382,
    "step": 7,
-   "text": "    guardian 1 | https://stellar.expert/explorer/testnet/tx/9080a8a4281adf2667be804b129e2f1958c42215a004092df4166121e9181e09"
+   "text": "    guardian 1 | https://stellar.expert/explorer/testnet/tx/34041a270c2943ac161a130466153b59e69a19d2a58c57fdd0500875bdcdb693"
   },
   {
-   "t": 235382,
+   "t": 243737,
    "step": 7,
-   "text": "  guardian 2: delivery on chain, only a commitment 1eabbb93114291f9... and a sealed envelope (2866 bytes)"
+   "text": "  guardian 2: delivery on chain, only a commitment 747dac902c5ccb22... and a sealed envelope (2866 bytes)"
   },
   {
-   "t": 235548,
+   "t": 243894,
    "step": 7,
-   "text": "  guardian 1: delivery on chain, only a commitment a650e4e9c66eab41... and a sealed envelope (2866 bytes)"
+   "text": "  guardian 1: delivery on chain, only a commitment 442ea9a45d39c900... and a sealed envelope (2866 bytes)"
   },
   {
-   "t": 235548,
+   "t": 243894,
    "step": 7,
    "text": "  approvals [1,2], decision Approved; nobody but the authority can open the envelopes"
   },
   {
-   "t": 235550,
+   "t": 243895,
    "step": 8,
    "text": ""
   },
   {
-   "t": 235550,
+   "t": 243895,
    "step": 8,
    "text": "[8/10] The authority opens transfer 1, and only transfer 1"
   },
   {
-   "t": 237082,
+   "t": 245334,
    "step": 8,
    "text": "  guardian 2: 2 item(s) in its envelope, every delivery proof valid: no"
   },
   {
-   "t": 237082,
+   "t": 245334,
    "step": 8,
    "text": "  guardian 1: 1 item(s) in its envelope, every delivery proof valid: yes"
   },
   {
-   "t": 237082,
+   "t": 245334,
    "step": 8,
    "text": "  combined guardians 1 and 2 (Lagrange at zero); rejected items from guardian(s): 2"
   },
   {
-   "t": 237082,
+   "t": 245334,
    "step": 8,
    "text": "  transfer 1 opened: amount 25 XLM, Alice's balance after 25 XLM"
   },
   {
-   "t": 237082,
+   "t": 245334,
    "step": 8,
    "text": "  the same five fields as the SDK's auditTransfer: amount, sender balance, sender blinding, r_transfer, channels agree (true)"
   },
   {
-   "t": 237082,
+   "t": 245334,
    "step": 8,
    "text": "  amount and r_transfer open the on-chain commitment C_transfer: yes"
   },
   {
-   "t": 237082,
+   "t": 245334,
    "step": 8,
    "text": "  equal to what Alice's own wallet shows (25 XLM after sending 25 XLM): yes"
   },
   {
-   "t": 238069,
+   "t": 246254,
    "step": 8,
    "text": "  transfer 2 with transfer 1's secret: fails (each transfer has its own R_e; a warrant opens only its scope)"
   },
   {
-   "t": 238076,
+   "t": 246261,
    "step": 8,
    "text": "  transfer 2 with guardian 2's smuggled partial: fails (one partial is not enough: 2 of 3 are needed)"
   },
   {
-   "t": 238087,
+   "t": 246273,
    "step": 8,
    "text": "  transfer 1 with the issuer's old single key: fails (after adoption the issuer cannot read new transfers alone)"
   },
   {
-   "t": 238548,
+   "t": 246703,
    "step": 8,
    "text": "  compliance desk (auditor id 1, its own single key) reads Carol's side of transfer 3: amount 9.9 XLM, Carol's balance after 10.1 XLM (right)"
   },
   {
-   "t": 238569,
+   "t": 246726,
    "step": 8,
    "text": "  the desk's key on Bob's side of transfer 3 (under the quorum): fails; on transfer 1: fails"
   },
   {
-   "t": 238901,
+   "t": 247040,
    "step": 8,
    "text": "  evidence package for the court written: evidence-warrant-1.json (amount, r_transfer, deliveries used; no secret key)"
   },
   {
-   "t": 238902,
+   "t": 247041,
    "step": 9,
    "text": ""
   },
   {
-   "t": 238902,
+   "t": 247041,
    "step": 9,
    "text": "[9/10] Notice date: LATE, then the trail is published"
   },
   {
-   "t": 240042,
+   "t": 247757,
    "step": 9,
    "text": "  waiting for the notice date plus 30 s of grace: 156 s left (ledger clock)"
   },
   {
-   "t": 270750,
+   "t": 278309,
    "step": 9,
    "text": "  waiting for the notice date plus 30 s of grace: 121 s left (ledger clock)"
   },
   {
-   "t": 301559,
+   "t": 308893,
    "step": 9,
    "text": "  waiting for the notice date plus 30 s of grace: 91 s left (ledger clock)"
   },
   {
-   "t": 332444,
+   "t": 339444,
    "step": 9,
    "text": "  waiting for the notice date plus 30 s of grace: 61 s left (ledger clock)"
   },
   {
-   "t": 363268,
+   "t": 370027,
    "step": 9,
    "text": "  waiting for the notice date plus 30 s of grace: 31 s left (ledger clock)"
   },
   {
-   "t": 393860,
+   "t": 400627,
    "step": 9,
    "text": "  waiting for the notice date plus 30 s of grace: 1 s left (ledger clock)"
   },
   {
-   "t": 397495,
+   "t": 404226,
    "step": 9,
    "text": "  nobody published at the notice date: the contract computes Late by itself"
   },
   {
-   "t": 401382,
+   "t": 408040,
    "step": 9,
    "text": "  anyone may record it: flag_late (here the issuer)"
   },
   {
-   "t": 401382,
+   "t": 408040,
    "step": 9,
-   "text": "    https://stellar.expert/explorer/testnet/tx/ed8faf7aa0267d35ddbb83be63cf4fe3eb31080da8d319ad32693d5d2beaa921"
+   "text": "    https://stellar.expert/explorer/testnet/tx/478f6ba3ee5e227467788d335c871f172777f0ca7c1d383f0fd41339e5538c50"
   },
   {
-   "t": 415270,
+   "t": 423372,
    "step": 9,
    "text": "  the authority reveals the scope (it matches the scope_hash committed at opening)"
   },
   {
-   "t": 415270,
+   "t": 423372,
    "step": 9,
-   "text": "    https://stellar.expert/explorer/testnet/tx/1a1790099177d389ac980399d9529240791c2dc9d823d3f2af190c34c5a53b12"
+   "text": "    https://stellar.expert/explorer/testnet/tx/db9de03dbd5dbe9c85d1491eea3c3f815f204f737afa40562aeebe0e8db0e244"
   },
   {
-   "t": 415271,
+   "t": 423373,
    "step": 9,
    "text": "  the authority publishes delivery 1 of the warrant (bundle checked against its commitment)"
   },
   {
-   "t": 415271,
+   "t": 423373,
    "step": 9,
-   "text": "    https://stellar.expert/explorer/testnet/tx/510d2295043e8b4caf55e614a8aa036aede5f57f18e56d78262563e0baee2828"
+   "text": "    https://stellar.expert/explorer/testnet/tx/cc313af4f69d5a98be91ea4419e9e7c8a697f6ee8b37a120006c1c1a18886b49"
   },
   {
-   "t": 415272,
+   "t": 423374,
    "step": 9,
    "text": "  the authority publishes delivery 2 of the warrant (bundle checked against its commitment)"
   },
   {
-   "t": 415272,
+   "t": 423374,
    "step": 9,
-   "text": "    https://stellar.expert/explorer/testnet/tx/319501d0bf67eaa94f37af7219ed2c7238999ed4ad252bef43538f665cae5665"
+   "text": "    https://stellar.expert/explorer/testnet/tx/d2101edfea74389431855ef3824a288ab468a4c5f9103635342f5a4c52170aa4"
   },
   {
-   "t": 415429,
+   "t": 423525,
    "step": 9,
    "text": "  violation recorded by the contract: WrongPoint by guardian 2 (item 1)"
   },
   {
-   "t": 415586,
+   "t": 423675,
    "step": 9,
    "text": "  guardian 2 is suspended on chain: it can no longer vote or deliver"
   },
   {
-   "t": 415743,
+   "t": 423823,
    "step": 9,
    "text": "  warrant 1: Published"
   },
   {
-   "t": 415744,
+   "t": 423824,
    "step": 10,
    "text": ""
   },
   {
-   "t": 415744,
+   "t": 423824,
    "step": 10,
    "text": "[10/10] Independent check and report"
   },
   {
-   "t": 426357,
+   "t": 434693,
    "step": 10,
    "text": "  WARN guardian 2 is suspended (violation in warrant 1)"
   },
   {
-   "t": 426357,
+   "t": 434693,
    "step": 10,
    "text": "  WARN VIOLATION guardian 2, slot 1: labelled transfer 1 (Alice to Bob, 25 XLM) but carries the R_e of transfer 2 (Alice to Bob, 17.5 XLM): WrongPoint (its proof verifies for the point it carries: a real share of another event, smuggled out)"
   },
   {
-   "t": 426357,
+   "t": 434693,
    "step": 10,
    "text": "  npm run verify recomputed 27 facts from public chain data: 25 ok, 2 warnings (misbehaviour, correctly recorded), 0 FAIL"
   },
   {
-   "t": 426440,
+   "t": 434780,
    "step": 10,
    "text": "  the court's evidence package checked against the chain: ACCEPTED"
   },
   {
-   "t": 426726,
+   "t": 435055,
    "step": 10,
    "text": "  audit report written: .warrant-demo/warrant-report.html (one file, opens offline)"
   },
   {
-   "t": 426726,
+   "t": 435055,
    "step": 10,
-   "text": "  contract on stellar.expert: https://stellar.expert/explorer/testnet/contract/CBBCNUFWFZBT4LCUWNDN7TRPXRH4ES2UGEMKDPLS63G3A3F4QBGGRXNW"
+   "text": "  contract on stellar.expert: https://stellar.expert/explorer/testnet/contract/CDFP2A7QXWVH2WOTZ7H37YAT2RHIOXXHSZVQ7FVYUFIN5KRBHYOPLUYD"
   },
   {
-   "t": 426728,
+   "t": 435057,
    "step": 10,
    "text": ""
   },
   {
-   "t": 426728,
+   "t": 435057,
    "step": 10,
-   "text": "done in 7 min 07 s (this run)"
+   "text": "done in 7 min 15 s (this run)"
   },
   {
-   "t": 426729,
+   "t": 435057,
    "step": 10,
-   "text": "step times: 1: 26 s, 2: 20 s, 3: 34 s, 4: 1 min 23 s, 5: 33 s, 6: 10 s, 7: 30 s, 8: 3 s, 9: 2 min 57 s, 10: 11 s"
+   "text": "step times: 1: 23 s, 2: 20 s, 3: 40 s, 4: 1 min 28 s, 5: 33 s, 6: 9 s, 7: 30 s, 8: 3 s, 9: 2 min 57 s, 10: 11 s"
   }
  ]
 }
