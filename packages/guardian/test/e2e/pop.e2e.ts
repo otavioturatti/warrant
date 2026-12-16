@@ -14,7 +14,7 @@
  *   step-by-step guide). They make the key (DKG) and, in the same runs, the
  *   threshold proof of possession; the registry takes K only with that proof.
  *
- * Run (about 5 minutes, testnet, fresh Friendbot accounts):
+ * Run (about 3 minutes, testnet, fresh Friendbot accounts):
  *   node --import tsx --test packages/guardian/test/e2e/pop.e2e.ts
  * With WARRANT_WRITE_EVIDENCE=1 it writes the committed evidence,
  * contracts/warrant/evidence/testnet-pop-guardians.json and .log.
