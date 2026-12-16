@@ -564,7 +564,8 @@ the wasm hash, which is why deployments are pinned to commits.
 
 **Checks in CI** ([.github/workflows/ci.yml](.github/workflows/ci.yml)). The
 workflow has not run on GitHub yet, because the repository is not public yet;
-on Dec 16 every step below was run by hand in a fresh clone.
+on Dec 16 every step of this paragraph except the testnet job was run by hand
+in a fresh clone, with the same commands as the workflow.
 `cargo fmt --check`, `cargo clippy -- -D warnings` and `cargo test` for the
 contract, the differential tests and the cost bench; `npm ci`, `tsc`, the Node tests of the core, the chain client and
 the guardian command (including its safety checks: allowed hosts only, no
