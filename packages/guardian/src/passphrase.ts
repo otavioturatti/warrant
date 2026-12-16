@@ -1,11 +1,10 @@
 /**
- * Optional encryption of the guardian's secret files with a passphrase.
- *
- * Off by default: with neither WARRANT_PASSPHRASE_FILE nor WARRANT_PASSPHRASE
- * set, the secret files are JSON in clear text (mode 600 on Linux and macOS)
- * and the command never asks for a passphrase. With one of them set, every
- * secret file written to ~/.warrant (identity.json, share.json,
- * dkg-epoch<e>.json, told.json) is sealed:
+ * Passphrase sealing for the guardian's secrets, used by the passphrase
+ * protector of the keystore (keystore/passphrase.ts), which guards the data
+ * key when no system keystore answers, by the backup (keystore/backup.ts) and
+ * by keystore/vault.ts. Where the system keystore answers (Windows DPAPI, the
+ * macOS keychain, the Linux Secret Service), no passphrase is asked
+ * (keystore/session.ts). A sealed text:
  *
  *   key    scrypt(passphrase, salt, N = 2^17, r = 8, p = 1), 32 bytes
  *   AEAD   ChaCha20-Poly1305, random 12-byte nonce; the format, the scrypt
