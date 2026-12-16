@@ -24,6 +24,7 @@ import {
   H,
   authorityCtx,
   be32,
+  bundleHash,
   bytesToBigInt,
   concat,
   decodeBundle,
@@ -51,6 +52,7 @@ import {
   toHex,
   verifyDelivery,
   x25519Keypair,
+  type DeliveryItem,
   type EventRef,
   type Point,
   type ScopeItem,
@@ -205,6 +207,22 @@ export interface WarrantResult {
   events: OpenedEvent[];
 }
 
+/**
+ * The items guardian `g` delivered for warrant `id`: from its sealed bundle
+ * while the trail is not published, and from the published items after (the
+ * contract drops the sealed copy at publication and keeps the commitment).
+ */
+export async function deliveredItems(chain: WarrantApi, auth: AuthorityIdentity, id: number, g: number): Promise<DeliveryItem[] | null> {
+  const d = await chain.delivery(id, g);
+  if (!d) return null;
+  if (d.envelope.length === 0) {
+    const items = await chain.published(id, g);
+    if (items && !same(bundleHash(id, g, items), d.bundleHash)) throw new Error(`the published items of guardian ${g} do not match its commitment`);
+    return items;
+  }
+  return decodeBundle(openEnvelope(auth.box, 0, d.envelope, concat(utf8("WARRANT_BUNDLE_ENVELOPE_V1"), instanceOf(chain), be32(id), be32(g))));
+}
+
 /** Opens what the guardians delivered for warrant `id`: proofs checked, two partials combined per event, checked against C_transfer. */
 export async function openResult(chain: WarrantApi, auth: AuthorityIdentity, transfers: TransferLookup, id: number): Promise<WarrantResult> {
   const w = await chain.warrant(id);
@@ -220,9 +238,8 @@ export async function openResult(chain: WarrantApi, auth: AuthorityIdentity, tra
   const invalid = new Map<string, number[]>();
   const deliveries: WarrantResult["deliveries"] = [];
   for (const g of w.delivered) {
-    const d = await chain.delivery(id, g);
-    if (!d) continue;
-    const items = decodeBundle(openEnvelope(auth.box, 0, d.envelope, concat(utf8("WARRANT_BUNDLE_ENVELOPE_V1"), instance, be32(id), be32(g))));
+    const items = await deliveredItems(chain, auth, id, g);
+    if (!items) continue;
     const Ki = pointFromBytes(gk.verification[g - 1]!);
     let all = true;
     for (const it of items) {

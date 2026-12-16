@@ -188,6 +188,12 @@ test("offline: DKG through the contract, then two warrants opened, delivered, pu
   const st1 = await chain.status(w1.id);
   assert.equal(st1.state, "Published");
   assert.equal(st1.violations, 0);
+  // As on chain, publication drops the sealed copy of each bundle; the authority still opens the transfer, from the published items.
+  for (const g of [1, 2]) assert.equal((await chain.delivery(w1.id, g))!.envelope.length, 0, `guardian ${g}: the sealed copy is dropped`);
+  const reopened = await openResult(chain, auth, transfers, w1.id);
+  assert.equal(reopened.events[0]!.amount, 123_000_000n);
+  assert.ok(reopened.events[0]!.cTransferOk);
+  assert.deepEqual(reopened.deliveries.map((d) => d.proofsOk), [true, true]);
   // Guardian 2 published guardian 1's bundle too: guardian 1's next run says so, once.
   const told: GuardianEvent[] = [];
   await runNext(ctxs[0]!, { waitSeconds: 0, emit: (e) => told.push(e) });

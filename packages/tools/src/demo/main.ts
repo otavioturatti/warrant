@@ -45,10 +45,10 @@ import {
   waitForTx,
   type InstanceFile,
 } from "@warrant/chain";
-import { be32, concat, decodeBundle, fromHex, instanceCtx, lagrangeAtZero, mul, networkId, openDelivery, openEnvelope, openTransfer, opensCommitment, pointFromBytes, pointHex, pointToBytes as corePointToBytes, deliveryProofFromBytes, toHex } from "@warrant/core";
+import { fromHex, lagrangeAtZero, mul, openDelivery, openTransfer, opensCommitment, pointFromBytes, pointHex, pointToBytes as corePointToBytes, deliveryProofFromBytes, toHex } from "@warrant/core";
 import { H, auditTransfer, auditTransferRecipientChannel, auditTransferSenderChannel, fetchEvents, pointToBytes, scalarMul } from "@warrant/confidential-token-sdk";
 
-import { createAuthority, openResult, openWarrant, publishTrail, registerAuthority, requestExtension, scopeFromTransfers } from "../../../cli/src/authority-core.js";
+import { createAuthority, deliveredItems, openResult, openWarrant, publishTrail, registerAuthority, requestExtension, scopeFromTransfers } from "../../../cli/src/authority-core.js";
 import { checkPublishedProofs } from "../../../cli/src/challenge.js";
 import { evidenceChecks, setupChecks, warrantChecks } from "../checks.js";
 import { collect } from "../collect.js";
@@ -536,7 +536,9 @@ async function stepGuardians(d: Demo): Promise<void> {
   const w = (await chain.warrant(id))!;
   for (const g of w.delivered) {
     const rec = (await chain.delivery(id, g))!;
-    d.say(`  guardian ${g}: delivery on chain, only a commitment ${toHex(rec.bundleHash).slice(0, 16)}... and a sealed envelope (${rec.envelope.length} bytes)`);
+    const c = toHex(rec.bundleHash).slice(0, 16);
+    if (rec.envelope.length > 0) d.say(`  guardian ${g}: delivery on chain, only a commitment ${c}... and a sealed envelope (${rec.envelope.length} bytes)`);
+    else d.say(`  guardian ${g}: delivery on chain, a commitment ${c}...; its items were published at the notice date and the contract dropped the sealed copy`);
   }
   d.say(`  approvals ${JSON.stringify(w.approvals)}, decision ${w.decision}; nobody but the authority can open the envelopes`);
 }
@@ -563,12 +565,11 @@ async function stepOpen(d: Demo): Promise<void> {
   // What the authority cannot open.
   const t2 = (await transfers.transferAt({ txHash: fromHex(d.s.transfers[1]!.hash!), eventIndex: 0 }))!;
   const t1 = (await transfers.transferAt(ev.event))!;
-  const inst = instanceCtx(networkId(TESTNET.passphrase), d.s.contract!);
   const parts = new Map<number, ReturnType<typeof openDelivery>>();
   let smuggled: ReturnType<typeof openDelivery> | null = null;
   for (const g of (await chain.warrant(id))!.delivered) {
-    const rec = (await chain.delivery(id, g))!;
-    const items = decodeBundle(openEnvelope(auth.box, 0, rec.envelope, concat(new TextEncoder().encode("WARRANT_BUNDLE_ENVELOPE_V1"), inst, be32(id), be32(g))));
+    // From the sealed bundle, or from the published items once the trail is out (a rerun of a finished demo).
+    const items = (await deliveredItems(chain, auth, id, g))!;
     for (const it of items) {
       const P = openDelivery(auth.a, { index: g, U: pointFromBytes(it.u), V: pointFromBytes(it.v), proof: deliveryProofFromBytes(it.proof) });
       if (toHex(it.rE) === toHex(corePointToBytes(t1.transfer.rE))) parts.set(g, P);

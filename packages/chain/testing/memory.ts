@@ -505,6 +505,8 @@ export class MemoryWarrant implements WarrantApi {
     if (w.violations.some((v) => v.guardian === guardian)) this.suspend(guardian, id);
     w.published.push(guardian);
     w.items.set(guardian, structuredClone(items));
+    // As the contract does: the items are public now, so the sealed copy is dropped and the commitment stays.
+    w.deliveries.set(guardian, { ...d, envelope: new Uint8Array(0) });
     return this.tx(m, signer.publicKey());
   }
 
