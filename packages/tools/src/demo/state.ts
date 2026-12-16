@@ -26,6 +26,7 @@ export interface DemoTx {
 
 export interface DemoTransfer {
   label: string;
+  from?: "alice" | "carol";
   amount: string;
   /** Ledger before sending: on resume, the token's events from here tell whether it went through. */
   pendingFrom?: number;
@@ -42,13 +43,14 @@ export interface DemoState {
   elapsedMs: number;
   runs: number;
   stepMs: Record<string, number>;
-  accounts?: { issuer: string; alice: string; bob: string; authority: string; guardians: string[] };
+  accounts?: { issuer: string; alice: string; bob: string; carol?: string; authority: string; guardians: string[] };
   verifier?: string;
   registry?: string;
   token?: string;
   tokenLedger?: number;
   oldKeySet?: boolean;
-  wallets?: { fromLedger: number; alice?: boolean; bob?: boolean; funded?: boolean };
+  wallets?: { fromLedger: number; alice?: boolean; bob?: boolean; carol?: boolean; funded?: boolean; carolFunded?: boolean };
+  complianceKeySet?: boolean;
   contract?: string;
   deployedLedger?: number;
   deployTx?: string;
@@ -88,15 +90,21 @@ interface KeysFile {
   issuer: string;
   alice: string;
   bob: string;
+  /** An institutional account that stays under the issuer's compliance desk. */
+  carol?: string;
   /** The issuer's single auditor key before adopting Warrant (scalar, hex). */
   oldAuditorKey: string;
+  /** The compliance desk's single key for auditor id 1 (scalar, hex). */
+  complianceKey?: string;
 }
 
 export interface DemoKeys {
   issuer: Keypair;
   alice: Keypair;
   bob: Keypair;
+  carol: Keypair;
   oldAuditorKey: bigint;
+  complianceKey: bigint;
 }
 
 /** Testnet keys of the demo's own accounts, created once (mode 600). Never printed. */
@@ -112,11 +120,24 @@ export function demoKeys(dir: string): DemoKeys {
       issuer: Keypair.random().secret(),
       alice: Keypair.random().secret(),
       bob: Keypair.random().secret(),
+      carol: Keypair.random().secret(),
       oldAuditorKey: scalarHex(secureScalar()),
+      complianceKey: scalarHex(secureScalar()),
     };
     writeFileSync(path, `${JSON.stringify(f, null, 2)}\n`, { mode: 0o600 });
   }
-  return { issuer: Keypair.fromSecret(f.issuer), alice: Keypair.fromSecret(f.alice), bob: Keypair.fromSecret(f.bob), oldAuditorKey: BigInt(`0x${f.oldAuditorKey}`) };
+  if (!f.carol || !f.complianceKey) {
+    f = { ...f, carol: f.carol ?? Keypair.random().secret(), complianceKey: f.complianceKey ?? scalarHex(secureScalar()) };
+    writeFileSync(path, `${JSON.stringify(f, null, 2)}\n`, { mode: 0o600 });
+  }
+  return {
+    issuer: Keypair.fromSecret(f.issuer),
+    alice: Keypair.fromSecret(f.alice),
+    bob: Keypair.fromSecret(f.bob),
+    carol: Keypair.fromSecret(f.carol!),
+    oldAuditorKey: BigInt(`0x${f.oldAuditorKey}`),
+    complianceKey: BigInt(`0x${f.complianceKey!}`),
+  };
 }
 
 /** One printed line of the run, kept for `npm run demo -- --offline`. */

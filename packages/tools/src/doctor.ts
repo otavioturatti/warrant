@@ -19,7 +19,8 @@ import { existsSync, readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { TESTNET, accountExists, explorerTx, fundWithFriendbot, loadInstance, rpcServer } from "@warrant/chain";
+import { FETCH_HOSTS, QUICKNET, TESTNET, accountExists, explorerTx, fundWithFriendbot, loadInstance, rpcServer } from "@warrant/chain";
+import { toHex } from "@warrant/core";
 import type { xdr } from "@stellar/stellar-sdk";
 
 import type { CheckLine } from "./checks.js";
@@ -48,6 +49,8 @@ export interface Facts {
   node: string;
   rpc: { ok: boolean; passphrase?: string; latest?: number; error?: string };
   friendbot: { ok: boolean; status?: number; error?: string };
+  /** drand quicknet, needed only by sunsets (not implemented yet). */
+  drand?: { ok: boolean; error?: string };
   verifier: { id: string; ok: boolean; why?: string };
   entries: EntryFact[];
   demo: { exists: boolean; contract?: string; token?: string; contractLive?: boolean; tokenLive?: boolean };
@@ -80,6 +83,10 @@ export function plan(f: Facts): { lines: CheckLine[]; actions: Action[] } {
   if (f.friendbot.ok) lines.push({ verdict: "ok", text: "Friendbot reachable (new demo accounts can be funded)" });
   else lines.push({ verdict: "warn", text: `Friendbot not reachable (${f.friendbot.error ?? f.friendbot.status}): a new demo cannot fund its accounts now; npm run demo -- --offline shows a recorded run` });
 
+  if (f.drand) {
+    if (f.drand.ok) lines.push({ verdict: "ok", text: "drand quicknet relay reachable (only sunsets need it; they are not implemented yet)" });
+    else lines.push({ verdict: "info", text: `drand relays not reachable (${f.drand.error}): not needed by the demo; only sunsets need them, and they are not implemented yet` });
+  }
   if (f.verifier.ok) lines.push({ verdict: "ok", text: `verifier ${f.verifier.id}: OpenZeppelin v0.8.0, the five keys of the SDK, no admin` });
   else {
     lines.push({ verdict: "warn", text: `verifier ${f.verifier.id} not usable (${f.verifier.why}): a new one with the same five keys will be deployed` });
@@ -133,6 +140,19 @@ async function probe(dir: string): Promise<Facts> {
     facts.friendbot = r.status < 500 ? { ok: true, status: r.status } : { ok: false, status: r.status, error: `HTTP ${r.status}` };
   } catch (err) {
     facts.friendbot = { ok: false, error: (err as Error).message };
+  }
+  facts.drand = { ok: false, error: "no relay answered" };
+  for (const host of FETCH_HOSTS.filter((x) => x.includes("drand"))) {
+    try {
+      const r = await fetch(`https://${host}/${toHex(QUICKNET.chainHash)}/public/latest`, { signal: AbortSignal.timeout(10_000) });
+      if (r.ok) {
+        facts.drand = { ok: true };
+        break;
+      }
+      facts.drand = { ok: false, error: `HTTP ${r.status}` };
+    } catch (err) {
+      facts.drand = { ok: false, error: (err as Error).message };
+    }
   }
   const h = await verifierHealthy(facts.verifier.id);
   facts.verifier = { id: facts.verifier.id, ok: h.ok, ...(h.why ? { why: h.why } : {}) };

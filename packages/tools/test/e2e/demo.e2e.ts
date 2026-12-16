@@ -47,6 +47,8 @@ test("npm run demo on the testnet: ten steps, resumable, and the opening equals 
     assert.equal(first.code, 0, first.out.slice(-3000));
     for (let n = 1; n <= 10; n += 1) assert.match(first.out, new RegExp(`\\[${n}/10\\]`));
     assert.match(first.out, /done in \d+/);
+    assert.match(first.out, /reads Carol's side of transfer 3: amount 9\.9 XLM/);
+    assert.match(first.out, /transfer 2 with guardian 2's smuggled partial: fails/);
   }
   const before = JSON.parse(readFileSync(join(dir, "state.json"), "utf8")) as DemoState;
   assert.equal(before.done, true);

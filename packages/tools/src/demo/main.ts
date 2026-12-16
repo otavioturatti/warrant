@@ -44,7 +44,7 @@ import {
   type InstanceFile,
 } from "@warrant/chain";
 import { be32, concat, decodeBundle, fromHex, instanceCtx, lagrangeAtZero, mul, networkId, openDelivery, openEnvelope, openTransfer, opensCommitment, pointFromBytes, pointHex, pointToBytes as corePointToBytes, deliveryProofFromBytes, toHex } from "@warrant/core";
-import { H, auditTransfer, fetchEvents, pointToBytes, scalarMul } from "stellar-confidential-token-sdk";
+import { H, auditTransfer, auditTransferRecipientChannel, auditTransferSenderChannel, fetchEvents, pointToBytes, scalarMul } from "stellar-confidential-token-sdk";
 
 import { createAuthority, openResult, openWarrant, publishTrail, registerAuthority, scopeFromTransfers } from "../../../cli/src/authority-core.js";
 import { evidenceChecks, setupChecks, warrantChecks } from "../checks.js";
@@ -55,7 +55,7 @@ import { LiveReader } from "../live.js";
 import { renderReport } from "../report.js";
 import { toJsonText } from "../snapshot.js";
 import { bold, checkLine, dim, duration, green, red, shortAddr, tally, xlm, yellow, type Sink } from "../ui.js";
-import { recordFixtures, replay, FIXTURES } from "./offline.js";
+import { recordFixtures, replay, FIXTURES, REPORT_PAGE } from "./offline.js";
 import { ROGUE_MODES, type RogueMode } from "./rogue.js";
 import { demoKeys, loadState, runLogPath, saveState, type DemoState, type RunLine } from "./state.js";
 import { closeProvers, deposit, engine, merge, register, registeredUnder, sdkClient, spendable, transfer, wallet } from "./wallets.js";
@@ -63,9 +63,9 @@ import { closeProvers, deposit, engine, merge, register, registeredUnder, sdkCli
 const STEPS = [
   "Accounts",
   "The issuer today: confidential token, one auditor key",
-  "Alice and Bob join the token",
+  "Alice, Bob and Carol join the token",
   "Adoption: Warrant takes over the auditor key",
-  "Two confidential transfers",
+  "Three confidential transfers",
   "An authority asks for transfer 1",
   "The guardians decide",
   "The authority opens transfer 1, and only transfer 1",
@@ -74,8 +74,9 @@ const STEPS = [
 ] as const;
 
 const TRANSFERS = [
-  { label: "transfer 1: Alice to Bob, 25 XLM", amount: 250_000_000n },
-  { label: "transfer 2: Alice to Bob, 17.5 XLM", amount: 175_000_000n },
+  { label: "transfer 1: Alice to Bob, 25 XLM", amount: 250_000_000n, from: "alice" as const },
+  { label: "transfer 2: Alice to Bob, 17.5 XLM", amount: 175_000_000n, from: "alice" as const },
+  { label: "transfer 3: Carol (institutional) to Bob, 9.9 XLM", amount: 99_000_000n, from: "carol" as const },
 ];
 
 const LEGAL_TEXT = "Example Court (testnet fiction), order 0001/2026: disclose the amount of transfer 1 between Alice and Bob. Demo only, not a real order.";
@@ -85,6 +86,7 @@ const PROFILE = { name: "transparency", minNotice: 60, maxNotice: 90 * 86400, ma
 const NOTICE_IN = 160;
 const EXPIRES_IN = 130;
 const DEPOSIT = 500_000_000n;
+const CAROL_DEPOSIT = 200_000_000n;
 
 /** A path inside the repository as a relative one (logs carry no local path). */
 const rel = (p: string): string => {
@@ -229,7 +231,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function stepAccounts(d: Demo): Promise<void> {
   d.begin(1);
-  const { issuer, alice, bob } = d.keys;
+  const { issuer, alice, bob, carol } = d.keys;
   if (!(await accountExists(issuer.publicKey()))) {
     try {
       await fundWithFriendbot(issuer.publicKey());
@@ -248,11 +250,12 @@ async function stepAccounts(d: Demo): Promise<void> {
   const auth = createAuthority(d.home.authority, AUTHORITY_LABEL);
   const cards = [1, 2, 3].map((i) => parseCard(readFileSync(join(d.home.guardian(i), "card.txt"), "utf8")));
   const missing: string[] = [];
-  for (const a of [alice.publicKey(), bob.publicKey(), auth.address, ...cards.map((c) => c.address)]) if (!(await accountExists(a))) missing.push(a);
-  if (missing.length > 0) d.link(`created ${missing.length} account(s) from the issuer (Alice, Bob, the authority${missing.length > 3 ? ", guardians Friendbot missed" : ""})`, await createAccounts(issuer, missing, "100"));
-  d.s.accounts = { issuer: issuer.publicKey(), alice: alice.publicKey(), bob: bob.publicKey(), authority: auth.address, guardians: cards.map((c) => c.address) };
+  for (const a of [alice.publicKey(), bob.publicKey(), carol.publicKey(), auth.address, ...cards.map((c) => c.address)]) if (!(await accountExists(a))) missing.push(a);
+  if (missing.length > 0) d.link(`created ${missing.length} account(s) from the issuer (Alice, Bob, Carol, the authority${missing.length > 4 ? ", guardians Friendbot missed" : ""})`, await createAccounts(issuer, missing, "100"));
+  d.s.accounts = { issuer: issuer.publicKey(), alice: alice.publicKey(), bob: bob.publicKey(), carol: carol.publicKey(), authority: auth.address, guardians: cards.map((c) => c.address) };
   d.say(`  alice    ${alice.publicKey()}`);
   d.say(`  bob      ${bob.publicKey()}`);
+  d.say(`  carol    ${carol.publicKey()} (an institutional account)`);
   d.say(`  authority ${auth.address} (${AUTHORITY_LABEL})`);
   cards.forEach((c, i) => d.say(`  guardian ${i + 1} ${c.address} (own WARRANT_HOME: ${join(".", "guardian-" + String(i + 1))})`));
   d.save();
@@ -304,6 +307,16 @@ async function stepIssuer(d: Demo): Promise<void> {
     d.s.oldKeySet = true;
     d.save();
   }
+  if (!d.s.complianceKeySet) {
+    const K1 = scalarMul(d.keys.complianceKey, H);
+    const have = await registryKey(d.s.registry!, 1);
+    if (!have || toHex(have) !== toHex(pointToBytes(K1))) {
+      const t = await invokeContract(issuer, d.s.registry!, "register_key", [u32Val(1), bytesVal(pointToBytes(K1)), addrVal(me)]);
+      d.link("auditor id 1 = the issuer's compliance desk key, for institutional accounts (it stays a single key)", t.hash);
+    }
+    d.s.complianceKeySet = true;
+    d.save();
+  }
   d.say(`    ${dim(explorerContract(d.s.token!))}`);
 }
 
@@ -312,12 +325,12 @@ async function stepWallets(d: Demo): Promise<void> {
   const client = sdkClient({ token: d.s.token!, verifier: d.s.verifier!, registry: d.s.registry! });
   d.s.wallets ??= { fromLedger: d.s.tokenLedger ?? (await latestLedger()) };
   d.save();
-  for (const [name, kp] of [["alice", d.keys.alice], ["bob", d.keys.bob]] as const) {
+  for (const [name, kp, id] of [["alice", d.keys.alice, 0], ["bob", d.keys.bob, 0], ["carol", d.keys.carol, 1]] as const) {
     const w = wallet(name, kp, d.s.token!);
     const under = await registeredUnder(client, w);
     if (under === null) {
-      const r = await register(client, w, 0);
-      d.link(`${name} registered under auditor id 0 (register proof made locally in ${duration(r.proofMs)})`, r.hash);
+      const r = await register(client, w, id);
+      d.link(`${name} registered under auditor id ${id}${id === 1 ? " (the compliance desk)" : ""} (register proof made locally in ${duration(r.proofMs)})`, r.hash);
     } else d.say(`  ${name} already registered under auditor id ${under}`);
     d.s.wallets[name] = true;
     d.save();
@@ -334,7 +347,18 @@ async function stepWallets(d: Demo): Promise<void> {
     d.s.wallets.funded = true;
     d.save();
   }
-  d.say("  from here on, amounts move encrypted: to Bob's key and to the auditor key of id 0");
+  if (!d.s.wallets.carolFunded) {
+    const carol = wallet("carol", d.keys.carol, d.s.token!);
+    const e = engine(client, carol, d.s.wallets.fromLedger, d.dir);
+    const st = await e.sync();
+    if (st.spendable.v < CAROL_DEPOSIT) {
+      d.link(`carol deposits ${xlm(CAROL_DEPOSIT)} XLM and merges it`, await deposit(client, carol, CAROL_DEPOSIT));
+      d.link("carol merges it into her spendable balance", await merge(client, carol));
+    }
+    d.s.wallets.carolFunded = true;
+    d.save();
+  }
+  d.say("  from here on, amounts move encrypted: to the recipient's key and to each party's auditor key");
 }
 
 async function stepAdoption(d: Demo): Promise<void> {
@@ -371,7 +395,7 @@ async function stepAdoption(d: Demo): Promise<void> {
   if (!d.s.granted) {
     const t = await grantManager(issuer, d.s.registry!, d.s.contract);
     d.s.granted = true;
-    d.link("the issuer makes the Warrant contract a manager of the registry (its last act of power over the key)", t.hash);
+    d.link("the issuer makes the Warrant contract a manager of the registry (one role grant, the only step it signs)", t.hash);
   }
   const chain = new WarrantClient(d.s.contract, d.s.deployedLedger);
   if (!d.s.keyReady) {
@@ -392,10 +416,10 @@ async function stepAdoption(d: Demo): Promise<void> {
   d.say("  Alice and Bob did nothing: the same accounts, the same SDK; new transfers now encrypt to K");
 }
 
-async function findTransfer(d: Demo, fromLedger: number, skip: Set<string>): Promise<{ hash: string; ledger: number } | null> {
+async function findTransfer(d: Demo, from: string, fromLedger: number, skip: Set<string>): Promise<{ hash: string; ledger: number } | null> {
   const client = sdkClient({ token: d.s.token!, verifier: d.s.verifier!, registry: d.s.registry! });
   const res = await fetchEvents(client, { startLedger: fromLedger, contractId: d.s.token!, pageLimit: 200 });
-  const ev = res.events.find((e) => e.type === "transfer" && e.from === d.keys.alice.publicKey() && e.to === d.keys.bob.publicKey() && !skip.has(e.txHash));
+  const ev = res.events.find((e) => e.type === "transfer" && e.from === from && e.to === d.keys.bob.publicKey() && !skip.has(e.txHash));
   return ev ? { hash: ev.txHash, ledger: ev.ledger } : null;
 }
 
@@ -403,12 +427,15 @@ async function stepTransfers(d: Demo): Promise<void> {
   d.begin(5);
   const client = sdkClient({ token: d.s.token!, verifier: d.s.verifier!, registry: d.s.registry! });
   const alice = wallet("alice", d.keys.alice, d.s.token!);
+  const carol = wallet("carol", d.keys.carol, d.s.token!);
   const bob = wallet("bob", d.keys.bob, d.s.token!);
   const e = engine(client, alice, d.s.wallets!.fromLedger, d.dir);
+  const ec = engine(client, carol, d.s.wallets!.fromLedger, d.dir);
   for (const [i, t] of TRANSFERS.entries()) {
-    const rec = (d.s.transfers[i] ??= { label: t.label, amount: t.amount.toString() });
+    const rec = (d.s.transfers[i] ??= { label: t.label, amount: t.amount.toString(), from: t.from });
+    const sender = t.from === "carol" ? carol : alice;
     if (!rec.hash && rec.pendingFrom !== undefined) {
-      const found = await findTransfer(d, rec.pendingFrom, new Set(d.s.transfers.map((x) => x.hash ?? "")));
+      const found = await findTransfer(d, sender.address, rec.pendingFrom, new Set(d.s.transfers.map((x) => x.hash ?? "")));
       if (found) {
         rec.hash = found.hash;
         rec.ledger = found.ledger;
@@ -418,7 +445,7 @@ async function stepTransfers(d: Demo): Promise<void> {
     if (!rec.hash) {
       rec.pendingFrom = await latestLedger();
       d.save();
-      const sent = await transfer(client, alice, e, bob, t.amount);
+      const sent = await transfer(client, sender, t.from === "carol" ? ec : e, bob, t.amount);
       rec.hash = sent.hash;
       rec.ledger = (await waitForTx(sent.hash)).ledger;
       d.s.txs.push({ step: 5, label: t.label, hash: sent.hash });
@@ -429,6 +456,7 @@ async function stepTransfers(d: Demo): Promise<void> {
     d.save();
   }
   d.say(`  Alice's own wallet after transfer 1: balance ${xlm(d.s.transfers[0]!.aliceBalanceAfter ?? "0")} XLM (only Alice can read this)`);
+  d.say("  transfers 1 and 2 are encrypted to the quorum key (Alice and Bob are on id 0); transfer 3 to the compliance desk on Carol's side and to the quorum on Bob's");
   d.say("  on chain the amounts are ciphertexts; stellar.expert shows no amount");
 }
 
@@ -540,6 +568,19 @@ async function stepOpen(d: Demo): Promise<void> {
   const old = auditTransfer(d.keys.oldAuditorKey, t1.transfer);
   d.say(`  transfer 1 with the issuer's old single key: ${old.channelsAgree && old.amount === ev.amount ? red("OPENED") : green("fails")} (after adoption the issuer cannot read new transfers alone)`);
 
+  // The compliance desk (auditor id 1, one key) reads Carol's side of transfer 3, and nothing on the quorum's side.
+  const t3hash = d.s.transfers[2]?.hash;
+  if (t3hash) {
+    const t3 = (await transfers.transferAt({ txHash: fromHex(t3hash), eventIndex: 0 }))!;
+    const snd = auditTransferSenderChannel(d.keys.complianceKey, t3.transfer);
+    const right = snd.amount === TRANSFERS[2]!.amount;
+    d.say(`  compliance desk (auditor id 1, its own single key) reads Carol's side of transfer 3: amount ${xlm(snd.amount)} XLM, Carol's balance after ${xlm(snd.senderBalance)} XLM ${right ? green("(right)") : red("(WRONG)")}`);
+    const rcp = auditTransferRecipientChannel(d.keys.complianceKey, t3.transfer);
+    const onT1 = auditTransfer(d.keys.complianceKey, t1.transfer).channelsAgree;
+    d.say(`  the desk's key on Bob's side of transfer 3 (under the quorum): ${opensCommitment(rcp.amount, rcp.rTransfer, t3.cTransfer) ? red("OPENED") : green("fails")}; on transfer 1: ${onT1 ? red("OPENED") : green("fails")}`);
+    if (!right) throw new Error("the compliance desk could not read Carol's side of transfer 3");
+  }
+
   const bundles: Record<string, string> = {};
   for (const g of ev.used) bundles[String(g)] = toHex((await chain.delivery(id, g))!.bundleHash);
   const evidence = evidenceFromOpening(d.s.contract!, id, ev, bundles);
@@ -597,7 +638,7 @@ async function stepVerify(d: Demo): Promise<void> {
     deployTx: d.s.deployTx!,
     wasmSha256: d.s.wasmSha256!,
     guardianLabels: Object.fromEntries((inst.guardians ?? []).map((g) => [g.index, g.label ?? `guardian ${g.index}`])),
-    labels: { ...(inst.labels ?? {}), [d.s.accounts!.issuer]: "issuer", [d.s.accounts!.alice]: "Alice", [d.s.accounts!.bob]: "Bob" },
+    labels: { ...(inst.labels ?? {}), [d.s.accounts!.issuer]: "issuer", [d.s.accounts!.alice]: "Alice", [d.s.accounts!.bob]: "Bob", ...(d.s.accounts!.carol ? { [d.s.accounts!.carol]: "Carol" } : {}) },
     documents: inst.documents ?? {},
   };
   const snap = await collect(new LiveReader(info), info, {
@@ -632,7 +673,7 @@ async function main(): Promise<void> {
   }
   if (o.record) {
     recordFixtures(demoDir());
-    process.stdout.write(`recorded ${rel(demoDir())} into ${rel(FIXTURES)}: run.json, snapshot.json, evidence.json, report.html\n`);
+    process.stdout.write(`recorded ${rel(demoDir())} into ${rel(FIXTURES)} (run.json, snapshot.json, evidence.json) and ${rel(REPORT_PAGE)}\n`);
     return;
   }
   const dir = demoDir();

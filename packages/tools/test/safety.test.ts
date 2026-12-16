@@ -5,6 +5,7 @@
  */
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -59,7 +60,7 @@ test("tools: no line that prints also touches a secret", () => {
   for (const f of files(SRC)) {
     for (const line of text(f).split("\n")) {
       if (/console\.(log|error|warn)|process\.(stdout|stderr)\.write|\bout\(|\bsay\(|\bd\.say\(|\bd\.link\(/.test(line)) {
-        assert.doesNotMatch(line, /\.secret\(\)|stellarSecret|x25519Secret|grumpkinSecret|oldAuditorKey|\.share\b(?!s)|\bauth\.a\b/, `${f}: ${line.trim()}`);
+        assert.doesNotMatch(line, /\.secret\(\)|stellarSecret|x25519Secret|grumpkinSecret|oldAuditorKey|complianceKey|\.share\b(?!s)|\bauth\.a\b/, `${f}: ${line.trim()}`);
       }
     }
   }
@@ -70,6 +71,12 @@ test("tools: nobody reconstructs the auditor key; shares are read only by the di
     const t = text(f);
     assert.doesNotMatch(t, /reconstructSecret/, f);
     if (/loadShare\(/.test(t)) assert.equal(f, `${SRC}/demo/rogue-guardian.ts`, `${f} reads a guardian share`);
+  }
+});
+
+test("tools: every folder where the demo or the doctor keep keys is ignored by git", () => {
+  for (const p of [".warrant-demo/keys.json", ".warrant-demo-20261216T010000000Z/keys.json", ".warrant-demo-expired-20261216T010000000Z/guardian-1/identity.json", "warrant-report.html"]) {
+    assert.doesNotThrow(() => execFileSync("git", ["check-ignore", "-q", "--no-index", p], { cwd: REPO_ROOT }), `${p} is not ignored`);
   }
 });
 

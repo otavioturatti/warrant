@@ -11,7 +11,7 @@
  */
 
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, relative } from "node:path";
 
 import { evidenceChecks, setupChecks, warrantChecks, type Evidence } from "../checks.js";
 import { REPO_ROOT, demoDir } from "../infra.js";
@@ -68,23 +68,28 @@ export async function replay(o: ReplayOptions): Promise<number> {
   }
   const outDir = o.outDir ?? demoDir();
   mkdirSync(outDir, { recursive: true });
-  const report = join(outDir, "warrant-report.html");
+  // Its own name, so a live demo's warrant-report.html in the same folder is never overwritten.
+  const report = join(outDir, "warrant-report-offline.html");
   writeFileSync(report, renderReport(s));
-  out(`  audit report written: ${report}`);
+  const shown = relative(process.cwd(), report);
+  out(`  audit report written: ${shown.startsWith("..") ? report : shown} (one file, opens offline)`);
   out(dim("  the same checks run live with npm run verify; npm run demo runs it all again on the testnet"));
   return code;
 }
 
-/** Copies a finished demo folder into fixtures: run log, snapshot, evidence, report. No key, no local path. */
-export function recordFixtures(from: string, to = FIXTURES): void {
+export const REPORT_PAGE = join(REPO_ROOT, "docs", "report", "index.html");
+
+/** Copies a finished demo folder into fixtures (run log, snapshot, evidence) and writes the example report page. No key, no local path. */
+export function recordFixtures(from: string, to = FIXTURES, page = REPORT_PAGE): void {
   const st = JSON.parse(readFileSync(join(from, "state.json"), "utf8")) as Partial<DemoState>;
   const scrub = (text: string) => text.split(from).join(".warrant-demo");
   mkdirSync(to, { recursive: true });
   const run = JSON.parse(readFileSync(join(from, "run.json"), "utf8")) as RunFile;
-  run.totalMs = st.elapsedMs ?? run.totalMs;
+  run.totalMs = run.totalMs ?? st.elapsedMs;
   writeFileSync(join(to, "run.json"), scrub(`${JSON.stringify(run, null, 1)}\n`));
   const snap = scrub(readFileSync(join(from, "snapshot.json"), "utf8"));
   writeFileSync(join(to, "snapshot.json"), snap);
   copyFileSync(join(from, `evidence-warrant-${st.warrantId ?? 1}.json`), join(to, "evidence.json"));
-  writeFileSync(join(to, "report.html"), renderReport(parseSnapshot(snap, "snapshot.json")));
+  mkdirSync(dirname(page), { recursive: true });
+  writeFileSync(page, renderReport(parseSnapshot(snap, "snapshot.json")));
 }

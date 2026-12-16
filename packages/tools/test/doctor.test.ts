@@ -47,6 +47,13 @@ test("old Node, a wrong network or no RPC fail with what to do", () => {
   assert.deepEqual(down.actions, []);
 });
 
+test("drand relays are reported for information only (sunsets are not implemented yet)", () => {
+  assert.ok(has(plan(facts({ drand: { ok: true } })).lines, "ok", /drand quicknet relay reachable/));
+  const p = plan(facts({ drand: { ok: false, error: "timeout" } }));
+  assert.ok(has(p.lines, "info", /drand .*timeout.*not needed by the demo/));
+  assert.deepEqual(p.actions, []);
+});
+
 test("Friendbot down is a warning that points to the offline demo", () => {
   const p = plan(facts({ friendbot: { ok: false, error: "503" } }));
   assert.ok(has(p.lines, "warn", /Friendbot .*503/));
