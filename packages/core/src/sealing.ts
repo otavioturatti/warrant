@@ -57,12 +57,37 @@ function boxKey(shared: Uint8Array, ephPub: Uint8Array, recipientPub: Uint8Array
   return new Uint8Array(hkdfSync("sha256", shared, concat(ephPub, recipientPub), info, 32));
 }
 
+/**
+ * The random values of one box. `sealTo` draws fresh ones from the OS CSPRNG;
+ * passing fixed ones exists only to write reproducible test vectors
+ * (packages/core/test/sep-vectors.ts). A box sealed twice with the same values
+ * reuses its key and nonce.
+ */
+export interface BoxRandomness {
+  /** X25519 secret of the ephemeral key, 32 bytes. */
+  ephemeralSecret: Uint8Array;
+  /** ChaCha20-Poly1305 nonce, 12 bytes. */
+  nonce: Uint8Array;
+}
+
+/** The random values of one envelope: its data key, one BoxRandomness per recipient, in slot order, and the payload nonce. */
+export interface EnvelopeRandomness {
+  dataKey: Uint8Array;
+  boxes: readonly BoxRandomness[];
+  nonce: Uint8Array;
+}
+
+const freshBox = (): BoxRandomness => ({ ephemeralSecret: x25519.utils.randomPrivateKey(), nonce: new Uint8Array(randomBytes(NONCE)) });
+
+function freshEnvelope(count: number): EnvelopeRandomness {
+  return { dataKey: new Uint8Array(randomBytes(32)), boxes: Array.from({ length: count }, freshBox), nonce: new Uint8Array(randomBytes(NONCE)) };
+}
+
 /** Seal `plaintext` so that only the holder of `recipientPub`'s secret opens it. */
-export function sealTo(recipientPub: Uint8Array, plaintext: Uint8Array, info: Uint8Array): Uint8Array {
-  const eph = x25519Keypair();
+export function sealTo(recipientPub: Uint8Array, plaintext: Uint8Array, info: Uint8Array, rand: BoxRandomness = freshBox()): Uint8Array {
+  const eph = x25519Keypair(rand.ephemeralSecret);
   const key = boxKey(x25519.getSharedSecret(eph.secret, recipientPub), eph.publicKey, recipientPub, info);
-  const nonce = new Uint8Array(randomBytes(NONCE));
-  return concat(eph.publicKey, nonce, aead(key, nonce, plaintext, info));
+  return concat(eph.publicKey, rand.nonce, aead(key, rand.nonce, plaintext, info));
 }
 
 /** Throws if the box was not sealed to this key or with this info. */
@@ -75,12 +100,16 @@ export function openSealed(me: X25519Keypair, box: Uint8Array, info: Uint8Array)
 }
 
 /** One payload for several recipients (at most 255). */
-export function sealEnvelope(recipients: readonly Uint8Array[], payload: Uint8Array, info: Uint8Array): Uint8Array {
+export function sealEnvelope(
+  recipients: readonly Uint8Array[],
+  payload: Uint8Array,
+  info: Uint8Array,
+  rand: EnvelopeRandomness = freshEnvelope(recipients.length),
+): Uint8Array {
   if (recipients.length === 0 || recipients.length > 255) throw new Error("1 to 255 recipients");
-  const dataKey = new Uint8Array(randomBytes(32));
-  const boxes = recipients.map((r) => sealTo(r, dataKey, info));
-  const nonce = new Uint8Array(randomBytes(NONCE));
-  return concat(Uint8Array.of(ENVELOPE_VERSION, recipients.length), ...boxes, nonce, aead(dataKey, nonce, payload, info));
+  if (rand.boxes.length !== recipients.length) throw new Error("one box randomness per recipient");
+  const boxes = recipients.map((r, k) => sealTo(r, rand.dataKey, info, rand.boxes[k]!));
+  return concat(Uint8Array.of(ENVELOPE_VERSION, recipients.length), ...boxes, rand.nonce, aead(rand.dataKey, rand.nonce, payload, info));
 }
 
 /** Opens slot `slot` of an envelope with this recipient's key. */
