@@ -49,3 +49,11 @@ test("code hygiene: every docs/*.md a source file names exists", () => {
   }
   assert.deepEqual(missing, []);
 });
+
+test("code hygiene: sealing with fixed randomness stays inside the vector writer", () => {
+  // packages/core/src/sealing.ts: FIXED_RANDOMNESS_FOR_VECTORS_ONLY reuses a key and a nonce when its values repeat.
+  const allowed = (f: string) => f === "packages/core/src/sealing.ts" || f.startsWith("packages/core/test/") || f.startsWith("packages/core/scripts/") || f === "test/code-hygiene.test.ts";
+  const users = code.filter((f) => !allowed(f) && /FIXED_RANDOMNESS_FOR_VECTORS_ONLY/.test(readFileSync(join(ROOT, f), "utf8")));
+  assert.deepEqual(users, []);
+  assert.doesNotMatch(readFileSync(join(ROOT, "packages/core/src/index.ts"), "utf8").replace(/^\/\/.*$/gm, ""), /FIXED_RANDOMNESS_FOR_VECTORS_ONLY|export \* from "\.\/sealing\.js"/);
+});

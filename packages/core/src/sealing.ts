@@ -58,10 +58,10 @@ function boxKey(shared: Uint8Array, ephPub: Uint8Array, recipientPub: Uint8Array
 }
 
 /**
- * The random values of one box. `sealTo` draws fresh ones from the OS CSPRNG;
- * passing fixed ones exists only to write reproducible test vectors
- * (packages/core/test/sep-vectors.ts). A box sealed twice with the same values
- * reuses its key and nonce.
+ * The random values of one box. `sealTo` always draws fresh ones from the OS
+ * CSPRNG. Only the vector writer passes fixed ones, through
+ * FIXED_RANDOMNESS_FOR_VECTORS_ONLY below. A box sealed twice with the same
+ * values reuses its key and nonce.
  */
 export interface BoxRandomness {
   /** X25519 secret of the ephemeral key, 32 bytes. */
@@ -83,11 +83,15 @@ function freshEnvelope(count: number): EnvelopeRandomness {
   return { dataKey: new Uint8Array(randomBytes(32)), boxes: Array.from({ length: count }, freshBox), nonce: new Uint8Array(randomBytes(NONCE)) };
 }
 
-/** Seal `plaintext` so that only the holder of `recipientPub`'s secret opens it. */
-export function sealTo(recipientPub: Uint8Array, plaintext: Uint8Array, info: Uint8Array, rand: BoxRandomness = freshBox()): Uint8Array {
+function sealBox(recipientPub: Uint8Array, plaintext: Uint8Array, info: Uint8Array, rand: BoxRandomness): Uint8Array {
   const eph = x25519Keypair(rand.ephemeralSecret);
   const key = boxKey(x25519.getSharedSecret(eph.secret, recipientPub), eph.publicKey, recipientPub, info);
   return concat(eph.publicKey, rand.nonce, aead(key, rand.nonce, plaintext, info));
+}
+
+/** Seal `plaintext` so that only the holder of `recipientPub`'s secret opens it, with a fresh ephemeral key and nonce. */
+export function sealTo(recipientPub: Uint8Array, plaintext: Uint8Array, info: Uint8Array): Uint8Array {
+  return sealBox(recipientPub, plaintext, info, freshBox());
 }
 
 /** Throws if the box was not sealed to this key or with this info. */
@@ -99,18 +103,26 @@ export function openSealed(me: X25519Keypair, box: Uint8Array, info: Uint8Array)
   return unaead(key, nonce, box.subarray(32 + NONCE), info);
 }
 
-/** One payload for several recipients (at most 255). */
-export function sealEnvelope(
-  recipients: readonly Uint8Array[],
-  payload: Uint8Array,
-  info: Uint8Array,
-  rand: EnvelopeRandomness = freshEnvelope(recipients.length),
-): Uint8Array {
+function sealEnvelopeWith(recipients: readonly Uint8Array[], payload: Uint8Array, info: Uint8Array, rand: EnvelopeRandomness): Uint8Array {
   if (recipients.length === 0 || recipients.length > 255) throw new Error("1 to 255 recipients");
   if (rand.boxes.length !== recipients.length) throw new Error("one box randomness per recipient");
-  const boxes = recipients.map((r, k) => sealTo(r, rand.dataKey, info, rand.boxes[k]!));
+  const boxes = recipients.map((r, k) => sealBox(r, rand.dataKey, info, rand.boxes[k]!));
   return concat(Uint8Array.of(ENVELOPE_VERSION, recipients.length), ...boxes, rand.nonce, aead(rand.dataKey, rand.nonce, payload, info));
 }
+
+/** One payload for several recipients (at most 255), with a fresh data key, ephemeral keys and nonces. */
+export function sealEnvelope(recipients: readonly Uint8Array[], payload: Uint8Array, info: Uint8Array): Uint8Array {
+  return sealEnvelopeWith(recipients, payload, info, freshEnvelope(recipients.length));
+}
+
+/**
+ * FOR TEST VECTORS ONLY: the same boxes and envelopes, byte for byte, from
+ * given random values, so that packages/core/test/sep-vectors.ts writes
+ * reproducible vectors. Values used twice reuse a key and a nonce. Not
+ * exported by @warrant/core (src/index.ts), and test/code-hygiene.test.ts
+ * fails if a file outside packages/core/test and packages/core/scripts names it.
+ */
+export const FIXED_RANDOMNESS_FOR_VECTORS_ONLY = { sealTo: sealBox, sealEnvelope: sealEnvelopeWith } as const;
 
 /** Opens slot `slot` of an envelope with this recipient's key. */
 export function openEnvelope(me: X25519Keypair, slot: number, envelope: Uint8Array, info: Uint8Array): Uint8Array {

@@ -66,7 +66,7 @@ npm run demo:pop          # the quorum proves possession of its key to the regis
 what it will sign. Times measured on Linux and Windows 11 are in
 [docs/EVIDENCE.md](docs/EVIDENCE.md), section 9; macOS was not tried.
 
-On Dec 16, 2026, `npm test` runs 332 tests and `npm run test:repo` runs 41
+On Dec 16, 2026, `npm test` runs 336 tests and `npm run test:repo` runs 42
 repository checks, all passing on Linux and on Windows 11 (where the 2 tests of Unix file modes are skipped);
 `cargo test --release` runs 70 contract tests and ignores 3 (the cost runs in wasm and the vector writer).
 
