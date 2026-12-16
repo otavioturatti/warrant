@@ -31,7 +31,6 @@ import { fileURLToPath } from "node:url";
 
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import {
-  QUICKNET,
   WarrantClient,
   deployWarrant,
   errorMessage,
@@ -125,7 +124,7 @@ async function main(): Promise<void> {
       }
       const profile = profileFromArgs(p);
       say(profile.publicTrail ? `profile ${profile.name}: public trail` : `profile ${profile.name}: no public trail (no scope reveal, published deliveries, challenges or LATE flags on chain)`);
-      const d = await deployWarrant(kp, { wasmHash: wasmSha, registry, auditorId, cards, profile, drand: QUICKNET, salt: randomBytes(32) });
+      const d = await deployWarrant(kp, { wasmHash: wasmSha, registry, auditorId, cards, profile, salt: randomBytes(32) });
       say(`deployed ${d.contractId}\n  ${explorerTx(d.tx.hash)}\n  ${explorerContract(d.contractId)}`);
       let grantTx: string | undefined;
       try {

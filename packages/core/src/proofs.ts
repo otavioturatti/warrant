@@ -9,7 +9,8 @@
  * cheating prover passes with probability 2^-128, and a 128-bit challenge
  * halves the cost of the two `c·X` multiplications when the proof is checked
  * on chain. The transcript is byte-for-byte reproducible in Rust (see
- * docs/PROOFS.md and the shared vectors).
+ * docs/PROTOCOL.md, section 2, and the shared vectors in
+ * packages/core/test/vectors).
  *
  * Transcript = SHA-256( be32(len(domain)) || domain
  *                      || be32(len(ctx)) || ctx

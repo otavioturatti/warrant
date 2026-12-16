@@ -25,8 +25,16 @@ export { H, IDENTITY, pointFromBytes, pointToBytes, type Point };
 /** Group order n (Grumpkin scalar field). */
 export const N: bigint = FP_MODULUS;
 
-/** Scalar field of Grumpkin, for inverses and Lagrange coefficients. */
-export const Fn = Fp;
+/**
+ * Arithmetic modulo n, the group order: inverses and Lagrange coefficients
+ * of the shares. Grumpkin's coordinates live in BN254's scalar field r, and
+ * its group order is BN254's base-field prime p; so the field of Grumpkin
+ * scalars is the SDK's `Fp` (named after BN254's F_p), not its `Fr`.
+ */
+export const ScalarField = Fp;
+
+/** @deprecated The same object under its old name; use ScalarField. */
+export const Fn = ScalarField;
 
 /** A source of uniformly random scalars in [1, n). */
 export type ScalarSource = () => bigint;

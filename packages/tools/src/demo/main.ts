@@ -23,7 +23,6 @@ import { createInterface } from "node:readline";
 
 import { Asset, Keypair, Operation, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import {
-  QUICKNET,
   RpcTransferLookup,
   TESTNET,
   WarrantClient,
@@ -373,7 +372,7 @@ async function stepAdoption(d: Demo): Promise<void> {
     if (w.tx) d.link(`warrant wasm ${w.action} (sha256 ${w.sha256.slice(0, 16)}...)`, w.tx);
     const cards = [1, 2, 3].map((i) => parseCard(readFileSync(join(d.home.guardian(i), "card.txt"), "utf8")));
     const salt = randomBytes(32);
-    const r = await deployWarrant(issuer, { wasmHash: w.sha256, registry: d.s.registry!, auditorId: 0, cards, profile: PROFILE, drand: QUICKNET, salt });
+    const r = await deployWarrant(issuer, { wasmHash: w.sha256, registry: d.s.registry!, auditorId: 0, cards, profile: PROFILE, salt });
     d.s.contract = r.contractId;
     d.s.deployedLedger = r.tx.ledger;
     d.s.deployTx = r.tx.hash;

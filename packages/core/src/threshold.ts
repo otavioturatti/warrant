@@ -14,7 +14,7 @@
 
 import { sha256 } from "@noble/hashes/sha2";
 
-import { Fn, H, IDENTITY, mul, secureScalar, type Point, type ScalarSource } from "./group.js";
+import { H, IDENTITY, ScalarField, mul, secureScalar, type Point, type ScalarSource } from "./group.js";
 import { proveDleq, verifyDleq, type SigmaProof } from "./proofs.js";
 
 export interface PartialDecryption {
@@ -79,10 +79,10 @@ export function lagrangeAtZero(indices: readonly number[]): Map<number, bigint> 
     let den = 1n;
     for (const j of indices) {
       if (j === i) continue;
-      num = Fn.mul(num, BigInt(j));
-      den = Fn.mul(den, Fn.sub(BigInt(j), BigInt(i)));
+      num = ScalarField.mul(num, BigInt(j));
+      den = ScalarField.mul(den, ScalarField.sub(BigInt(j), BigInt(i)));
     }
-    out.set(i, Fn.mul(num, Fn.inv(den)));
+    out.set(i, ScalarField.mul(num, ScalarField.inv(den)));
   }
   return out;
 }
