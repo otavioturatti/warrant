@@ -358,16 +358,16 @@ async function interactive(lang: Lang): Promise<void> {
     printReview(rv, lang);
     say("");
     if (rv.allOk) {
-      if (await askYesNo(render(lang, { kind: "ask-approve", id }))) {
+      if (await askYesNo(render(lang, { kind: "ask-approve", id }), lang)) {
         await approveAndDeliver(s.ctx, id, { waitSeconds: INTERACTIVE_WAIT, emit });
-      } else if (await askYesNo(t("Registrar a RECUSA desta ordem na rede? (s/n)", "Record a REJECTION of this warrant on chain? (y/n)"))) {
+      } else if (await askYesNo(t("Registrar a RECUSA desta ordem na rede? (s/n)", "Record a REJECTION of this warrant on chain? (y/n)"), lang)) {
         await rejectWarrant(s.ctx, id, emit);
       } else {
         say(t("Nada foi feito. Rode o mesmo comando quando decidir.", "Nothing was done. Run the same command when you decide."));
       }
     } else {
       say(red(t(`Alguma conferência FALHOU. Recomendação: recusar. Mande esta tela para ${operator(lang)} antes de responder.`, `Some check FAILED. Recommendation: reject. Send this output to ${operator(lang)} before answering.`)));
-      if (await askYesNo(t("Recusar esta ordem? (s/n)", "Reject this warrant? (y/n)"))) await rejectWarrant(s.ctx, id, emit);
+      if (await askYesNo(t("Recusar esta ordem? (s/n)", "Reject this warrant? (y/n)"), lang)) await rejectWarrant(s.ctx, id, emit);
       else say(t("Nada foi feito.", "Nothing was done."));
     }
   }
@@ -381,7 +381,7 @@ async function interactive(lang: Lang): Promise<void> {
       say(red(t(`Alguma conferência da prorrogação FALHOU. Não aprove; mande esta tela para ${operator(lang)}.`, `Some check of the extension FAILED. Do not approve; send this output to ${operator(lang)}.`)));
       continue;
     }
-    if (await askYesNo(render(lang, { kind: "ask-extend", id }))) await approveExtension(s.ctx, id, emit);
+    if (await askYesNo(render(lang, { kind: "ask-extend", id }), lang)) await approveExtension(s.ctx, id, emit);
     else say(t("Nada foi feito. Rode o mesmo comando quando decidir.", "Nothing was done. Run the same command when you decide."));
   }
   const after = await warrantWork(s.ctx);

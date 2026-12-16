@@ -27,10 +27,13 @@ export function parseYesNo(answer: string): boolean | null {
   return null;
 }
 
+/** The line a question becomes without a terminal: the answer is no, said in the run's language. */
+export const noTerminalLine = (question: string, lang: "en" | "pt"): string => `${question} ${lang === "pt" ? "(sem terminal: respondo n)" : "(no terminal: answering n)"}`;
+
 /** Asks until the answer is yes or no. Without a terminal it answers no (never approves by accident). */
-export async function askYesNo(question: string): Promise<boolean> {
+export async function askYesNo(question: string, lang: "en" | "pt"): Promise<boolean> {
   if (!process.stdin.isTTY) {
-    say(`${question} (no terminal: answering n)`);
+    say(noTerminalLine(question, lang));
     return false;
   }
   const rl = createInterface({ input: process.stdin, output: process.stdout });

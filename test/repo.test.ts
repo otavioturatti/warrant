@@ -4,7 +4,8 @@
  *   - the testnet scripts of the Dec 15 gate live in examples/gate;
  *   - JSON vectors that carry test secrets live only in test-vectors/INSECURE;
  *   - no project text uses the em dash or the en dash;
- *   - the OpenZeppelin wasm files still match their SHA256SUMS.
+ *   - the OpenZeppelin wasm files still match their SHA256SUMS;
+ *   - the end-to-end tests start each command without a shell and in English.
  *
  * Run: npm run test:repo
  */
@@ -328,4 +329,23 @@ test("readme_claims_stay_within_the_evidence", () => {
     assert.ok(readme.includes(name), `prior art must name ${name}`);
   }
   assert.ok(assertCitesOnlyRecordedData("README.md") >= 15);
+});
+
+test("the end-to-end tests start each command without a shell, in English, from the file its npm script runs", () => {
+  // Through a shell, cmd.exe on Windows splits an argument with spaces (--label "e2e guardian 1") into
+  // words; and on a system in Portuguese the guardian would answer in Portuguese, while these tests read
+  // its English output.
+  const scripts = (JSON.parse(read("package.json")) as { scripts: Record<string, string> }).scripts;
+  const files = projectFiles().filter((p) => /^packages\/[^/]+\/test\/e2e\/[^/]+\.e2e\.ts$/.test(p));
+  assert.ok(files.length >= 3, files.join(", "));
+  for (const f of files) {
+    const src = read(f);
+    if (!/\bspawn\(/.test(src)) continue;
+    assert.doesNotMatch(src, /[{,]\s*shell\s*:/, `${f} starts a command through a shell`);
+    assert.doesNotMatch(src, /spawn\(npm\b/, `${f} starts npm (npm.cmd needs a shell on Windows)`);
+    if (/"guardian"/.test(src)) assert.match(src, /WARRANT_LANG: "en"/, `${f} runs the guardian without WARRANT_LANG: "en"`);
+    for (const [, name, entry] of src.matchAll(/\b(guardian|authority|operator): "(packages\/[^"]+\.ts)"/g)) {
+      assert.equal(scripts[name!], `tsx ${entry}`, `${f}: ${name} is not the file npm run ${name} runs`);
+    }
+  }
 });

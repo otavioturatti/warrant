@@ -76,7 +76,12 @@ const EVIDENCE = join(ROOT, "contracts/warrant/evidence");
 const LOG = join(EVIDENCE, "testnet-phase2.log");
 const SUMMARY = join(EVIDENCE, "testnet-phase2.json");
 const home = (who: string) => join(DIR, who);
-const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+/**
+ * The file each npm script runs (package.json), started with tsx and without a shell: through a shell,
+ * cmd.exe on Windows would split an argument with spaces into words. WARRANT_LANG=en: the checks below
+ * read the guardian's English output, whatever the language of the system.
+ */
+const ENTRY = { guardian: "packages/guardian/src/main.ts", authority: "packages/cli/src/authority.ts", operator: "packages/cli/src/operator.ts" } as const;
 const utf8 = (s: string) => new TextEncoder().encode(s);
 
 interface TxSeen {
@@ -103,14 +108,13 @@ function record(who: string, what: string, tx: TxResult): void {
   log(`[${who}] ${what}: ${tx.hash}`);
 }
 
-/** Runs `npm run -s <script> -- <args>` as its own process with its own WARRANT_HOME; exit codes outside `ok` reject. */
+/** Runs the command of `npm run <script> -- <args>` as its own process with its own WARRANT_HOME; exit codes outside `ok` reject. */
 function run(script: "guardian" | "authority" | "operator", who: string, args: string[], ok: number[] = [0]): Promise<string> {
   return new Promise((resolve, reject) => {
     log(`[${who}] npm run ${script} -- ${args.join(" ")}`);
-    const child = spawn(npm, ["run", "-s", script, "--", ...args], {
+    const child = spawn(process.execPath, ["--import", "tsx", ENTRY[script], ...args], {
       cwd: ROOT,
-      env: { ...process.env, WARRANT_HOME: home(who), WARRANT_INSTANCE: INSTANCE, NO_COLOR: "1" },
-      shell: process.platform === "win32",
+      env: { ...process.env, WARRANT_HOME: home(who), WARRANT_INSTANCE: INSTANCE, NO_COLOR: "1", WARRANT_LANG: "en" },
     });
     let out = "";
     let prev = "";

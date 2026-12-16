@@ -29,8 +29,24 @@ test("--lang wins over WARRANT_LANG, which wins over the system; the option is t
   assert.deepEqual(pickLang([], { WARRANT_LANG: "PT" }, "en-US"), { lang: "pt", rest: [] });
   assert.deepEqual(pickLang(["next"], {}, "pt-BR"), { lang: "pt", rest: ["next"] });
   assert.deepEqual(pickLang(["next"], {}, "en-US"), { lang: "en", rest: ["next"] });
-  // PowerShell's npm.ps1 drops the `--`: npm keeps --lang=en as its own setting.
+  // An npm that kept --lang=en as its own setting would hand it on as npm_config_lang.
   assert.deepEqual(pickLang(["status"], { npm_config_lang: "en" }, "pt-BR"), { lang: "en", rest: ["status"] });
+});
+
+test("--lang through npm without the -- (PowerShell's npm.ps1 always drops it): npm reads it as -l -a -n -g and hands the value on as a word", () => {
+  // Seen with npm 10.9.9 (Linux) and 11.6.1 (Windows): `npm run guardian -- status --lang en` in PowerShell,
+  // or `npm run guardian status --lang en` in any shell, runs the guardian with ["status", "en"], and npm
+  // sets npm_config_long, npm_config_all and npm_config_global to "true" (and npm_config_yes to "false").
+  const ate = { npm_config_long: "true", npm_config_all: "true", npm_config_global: "true", npm_config_yes: "false" };
+  assert.deepEqual(pickLang(["status", "en"], ate, "pt-BR"), { lang: "en", rest: ["status"] });
+  assert.deepEqual(pickLang(["pt"], ate, "en-US"), { lang: "pt", rest: [] });
+  assert.deepEqual(pickLang(["review", "1", "EN"], ate, "pt-BR"), { lang: "en", rest: ["review", "1"] });
+  assert.deepEqual(pickLang(["init", "Ana Souza", "pt"], { ...ate, npm_config_label: "true" }, "en-US"), { lang: "pt", rest: ["init", "Ana Souza"] });
+  assert.deepEqual(pickLang(["status", "en"], { ...ate, WARRANT_LANG: "pt" }, "pt-BR"), { lang: "en", rest: ["status"] });
+  // An explicit --lang still wins; without npm's mark a word "en" stays an argument (and the command refuses it).
+  assert.deepEqual(pickLang(["status", "--lang", "pt"], ate, "en-US"), { lang: "pt", rest: ["status"] });
+  assert.deepEqual(pickLang(["status", "en"], {}, "pt-BR"), { lang: "pt", rest: ["status", "en"] });
+  assert.deepEqual(pickLang(["status"], ate, "pt-BR"), { lang: "pt", rest: ["status"] });
 });
 
 test("a language other than en or pt is refused with a clear message", () => {

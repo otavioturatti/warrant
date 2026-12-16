@@ -147,6 +147,10 @@ test("offline: DKG through the contract, then two warrants opened, delivered, pu
   assert.ok(rv.allOk, JSON.stringify(rv.checks.filter((c) => !c.ok)));
   assert.equal(rv.authority.label, "Example Court, testnet fiction");
   assert.ok(rv.checks.find((c) => c.id === "event")!.ok);
+  // One language per line: the Portuguese text of the event check names sender and receiver in Portuguese.
+  const event = rv.checks.find((c) => c.id === "event")!;
+  assert.match(event.en, /\(ledger \d+, from G\w{5}\.\.\. to G\w{5}\.\.\.\)$/);
+  assert.match(event.pt, /\(ledger \d+, de G\w{5}\.\.\. para G\w{5}\.\.\.\)$/);
 
   // Guardian 1 approves first (and endorses the new authority); it has to wait for a second approval.
   const ev1: GuardianEvent[] = [];
