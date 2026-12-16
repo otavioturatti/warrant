@@ -2,7 +2,7 @@
 
 Source: `contracts/warrant/src` (soroban-sdk 30.0.0, `#![no_std]`, target `wasm32v1-none`).
 Build: `stellar contract build` in `contracts/warrant` (stellar-cli 30.0.1).
-Test: `cargo test --release` (44 tests, among them proptest state-machine runs and the GLV checks against num-bigint), `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`. Costs in wasm, metered as on chain: `stellar contract build`, then `cargo test --release cost -- --ignored --nocapture`.
+Test: `cargo test --release` (44 tests, among them proptest state-machine runs and the GLV checks against num-bigint), `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`. Costs in wasm, metered as on chain: `stellar contract build`, then `cargo test --release cost -- --ignored --nocapture`. Line coverage of the contract code (test modules excluded), measured with cargo-llvm-cov 0.9.4: 96.7% (`cargo llvm-cov --release --ignore-filename-regex "src/test/" --summary-only`); the lines left are derive code in types.rs and defensive branches. Testnet evidence of phase 2 (extension, complaint, finalize_key, OutOfScope, challenge_item, reject, LATE): `evidence/testnet-phase2.json` and `.log`, written by `packages/guardian/test/e2e/network-gaps.e2e.ts`.
 
 The contract has no admin and no upgrade path. Everything below is fixed for the life of an instance.
 
