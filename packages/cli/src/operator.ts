@@ -5,19 +5,26 @@
  *                                      with --import-secret-env, the secret comes from that environment
  *                                      variable (for the registry admin key) and is never printed
  *   deploy --cards <file> [--cards <file> ...] --registry C... --auditor-id N --token C...
- *          [--wasm <path> | --local-build] [--out <instance file>] [--min-notice 60] [--grace 60]
- *          [--profile transparency|br_judicial]
- *                                      deploys a Warrant instance from 3 guardian cards, grants it the
- *                                      registry's manager role (when the operator is the registry admin)
- *                                      and writes the instance file (default reference/testnet.json)
+ *          [--mode v080|bound] [--wasm <path> | --local-build] [--out <instance file>]
+ *          [--min-notice 60] [--grace 60] [--profile transparency|br_judicial]
+ *                                      deploys a Warrant instance from 3 guardian cards and writes the
+ *                                      instance file (default reference/testnet.json). v080 (default):
+ *                                      grants it the registry's manager role (when the operator is the
+ *                                      registry admin). bound (the #983 registry): binds the auditor id
+ *                                      to it with bind_auditor (when the operator is the registry's
+ *                                      manager); the guardians' proof of possession then opens by itself
+ *                                      when the DKG confirms, inside their usual commands
  *                                      Without --wasm it deploys the pinned build (the last contracts/warrant
  *                                      pin of deployments/warrant-wasm.json); a local build of
  *                                      contracts/warrant that is not that build is refused unless
  *                                      --local-build is given
  *                                      --profile br_judicial deploys with no public trail (profile.ts);
  *                                      the default is transparency
+ *   bind                               bound mode: bind_auditor(auditor id, this instance, operator) on
+ *                                      the #983 registry, for an operator that holds its manager role
  *   finalize-key                       writes the confirmed group key to the registry when the
- *                                      contract got the manager role only after the DKG
+ *                                      contract got the manager role (v080) or its binding (bound)
+ *                                      only after the DKG or the proof of possession
  *   flag-late <id>                     records on chain that a warrant is LATE
  *   challenge <id>                     checks every published delivery proof off chain and sends
  *                                      challenge_item for each one that does not verify
@@ -36,6 +43,8 @@ import {
   errorMessage,
   explorerContract,
   explorerTx,
+  bindAuditor,
+  boundAuditor,
   fundWithFriendbot,
   grantManager,
   instancePath,
@@ -51,6 +60,7 @@ import {
 
 import { idArg, one, parseCommandLine, required } from "./args.js";
 import { challengeInvalid, checkPublishedProofs } from "./challenge.js";
+import { registryModeArg } from "./mode.js";
 import { profileFromArgs } from "./profile.js";
 import { readSecretJson, warrantHome, writeSecretJson } from "./store.js";
 import { defaultWarrantWasm } from "./wasm.js";
@@ -61,9 +71,14 @@ const say = (s = "") => process.stdout.write(`${s}\n`);
 const HELP = `Warrant operator (testnet only)
   npm run operator -- init [--import-secret-env NAME]
   npm run operator -- deploy --cards <file> [--cards <file> ...] --registry C... --auditor-id N --token C...
-                     [--wasm <path> | --local-build] [--out <instance file>] [--min-notice 60] [--grace 60]
-                     [--profile transparency|br_judicial]   br_judicial: no public trail (sealed orders)
-  npm run operator -- finalize-key          after the registry admin grants the manager role late
+                     [--mode v080|bound] [--wasm <path> | --local-build] [--out <instance file>]
+                     [--min-notice 60] [--grace 60] [--profile transparency|br_judicial]
+                     v080 (default): grants the instance the registry's manager role.
+                     bound (#983 registry): bind_auditor(auditor id, instance, operator); the guardians
+                     then prove possession of the key with their usual commands, right after the DKG.
+                     br_judicial: no public trail (sealed orders).
+  npm run operator -- bind                  bound mode, later: bind_auditor as the registry's manager
+  npm run operator -- finalize-key          after the registry admin grants the manager role (or binds) late
   npm run operator -- flag-late <id>
   npm run operator -- challenge <id>       check the published proofs; challenge the invalid ones on chain
   npm run operator -- status`;
@@ -110,6 +125,7 @@ async function main(): Promise<void> {
       const registry = required(p, "registry");
       const token = required(p, "token");
       const auditorId = Number(required(p, "auditor-id"));
+      const mode = registryModeArg(p);
       const wasmPath = one(p, "wasm");
       if (wasmPath !== undefined && !existsSync(wasmPath)) throw new Error(`no wasm at ${wasmPath}`);
       const chosen = wasmPath === undefined ? defaultWarrantWasm(REPO_ROOT, { localBuild: one(p, "local-build") !== undefined }) : undefined;
@@ -124,15 +140,20 @@ async function main(): Promise<void> {
       }
       const profile = profileFromArgs(p);
       say(profile.publicTrail ? `profile ${profile.name}: public trail` : `profile ${profile.name}: no public trail (no scope reveal, published deliveries, challenges or LATE flags on chain)`);
-      const d = await deployWarrant(kp, { wasmHash: wasmSha, registry, auditorId, cards, profile, salt: randomBytes(32) });
-      say(`deployed ${d.contractId}\n  ${explorerTx(d.tx.hash)}\n  ${explorerContract(d.contractId)}`);
+      const d = await deployWarrant(kp, { wasmHash: wasmSha, registry, auditorId, cards, profile, mode, salt: randomBytes(32) });
+      say(`deployed ${d.contractId} (mode ${mode})\n  ${explorerTx(d.tx.hash)}\n  ${explorerContract(d.contractId)}`);
       let grantTx: string | undefined;
-      try {
-        grantTx = (await grantManager(kp, registry, d.contractId)).hash;
-        say(`registry manager role granted to the contract\n  ${explorerTx(grantTx)}`);
-      } catch (err) {
-        say(`could not grant the manager role as ${kp.publicKey()} (${errorMessage(err)}).`);
-        say(`The registry admin must call: grant_role(${d.contractId}, "manager", <admin>) on ${registry}; until then the third confirmation leaves the key pending and finalize_key writes it later.`);
+      let bindTx: string | undefined;
+      if (mode === "Bound") {
+        bindTx = await bindInstance(kp, registry, auditorId, d.contractId);
+      } else {
+        try {
+          grantTx = (await grantManager(kp, registry, d.contractId)).hash;
+          say(`registry manager role granted to the contract\n  ${explorerTx(grantTx)}`);
+        } catch (err) {
+          say(`could not grant the manager role as ${kp.publicKey()} (${errorMessage(err)}).`);
+          say(`The registry admin must call: grant_role(${d.contractId}, "manager", <admin>) on ${registry}; until then the third confirmation leaves the key pending and finalize_key writes it later.`);
+        }
       }
       const out = one(p, "out") ?? instancePath(process.env, REPO_ROOT);
       const file: InstanceFile = {
@@ -142,6 +163,7 @@ async function main(): Promise<void> {
         deployedLedger: d.tx.ledger,
         deployTx: d.tx.hash,
         ...(grantTx ? { grantTx } : {}),
+        ...(mode === "Bound" ? { mode, ...(bindTx ? { bindTx } : {}) } : {}),
         wasmSha256: wasmSha,
         registry,
         auditorId,
@@ -152,6 +174,14 @@ async function main(): Promise<void> {
       };
       saveInstance(out, file);
       say(`instance file written: ${out}`);
+      return;
+    }
+    case "bind": {
+      const inst = loadInstance(instancePath(process.env, REPO_ROOT));
+      if (!inst.deployed) throw new Error("no deployed instance");
+      const cfg = await new WarrantClient(inst.contract, inst.deployedLedger).config();
+      if (cfg.mode !== "Bound") throw new Error(`the instance ${inst.contract} runs in ${cfg.mode} mode: bind is for an instance bound to the #983 registry`);
+      if (!(await bindInstance(operator(), cfg.registry, cfg.auditorId, inst.contract))) process.exitCode = 1;
       return;
     }
     case "finalize-key": {
@@ -202,6 +232,16 @@ async function main(): Promise<void> {
       say(`instance ${inst.contract} (auditor id ${inst.auditorId}, registry ${inst.registry})`);
       say(`dkg epoch ${e} ${d.phase}: posted [${d.posted}] shared [${d.shared}] confirmed [${d.confirmed}]`);
       say(`group key: ${gk ? `${Buffer.from(gk.key).toString("hex")} in registry ${gk.inRegistry}` : "not yet"}`);
+      const cfg = await chain.config();
+      if (cfg.mode === "Bound") {
+        const bound = await boundAuditor(cfg.registry, cfg.auditorId);
+        say(`mode Bound: registry ${cfg.registry} auditor id ${cfg.auditorId} bound to ${bound ?? "nobody yet"}${bound === inst.contract ? " (this instance)" : bound ? " (NOT this instance)" : " (run npm run operator -- bind as the registry's manager)"}`);
+        const ps = gk ? await chain.popState(gk.epoch) : null;
+        const proof = gk ? await chain.popProof(gk.epoch) : null;
+        if (proof) say(`proof of possession: complete (session ${ps?.session ?? "?"}), c ${Buffer.from(proof.c).toString("hex")}`);
+        else if (ps) say(`proof of possession: session ${ps.session}, commitments [${ps.commitments.map((c) => c.guardian)}] signers [${ps.signers}] responses [${ps.responses.map((r) => r.guardian)}] left out [${ps.blamed}]; the guardians run it with npm run guardian -- next`);
+        else say("proof of possession: opens when the DKG confirms");
+      }
       for (const g of await chain.guardians()) say(`guardian ${g.index} ${g.address}${g.suspended ? ` SUSPENDED (warrant ${g.suspendedIn})` : ""}`);
       const n = await chain.warrantCount();
       for (let id = 1; id <= n; id += 1) {
@@ -212,6 +252,24 @@ async function main(): Promise<void> {
     }
     default:
       throw new Error(`unknown command ${p.command} (npm run operator -- --help)`);
+  }
+}
+
+/** bind_auditor as the operator (the registry's manager); says what to do when the operator is not the manager. */
+async function bindInstance(kp: Keypair, registry: string, auditorId: number, warrant: string): Promise<string | undefined> {
+  const already = await boundAuditor(registry, auditorId);
+  if (already === warrant) {
+    say(`auditor id ${auditorId} of ${registry} is already bound to ${warrant}`);
+    return undefined;
+  }
+  try {
+    const tx = (await bindAuditor(kp, registry, auditorId, warrant)).hash;
+    say(`registry bind_auditor(${auditorId}, ${warrant}, ${kp.publicKey()}): only this contract can now register or rotate the key of id ${auditorId}, and only with a proof of possession\n  ${explorerTx(tx)}`);
+    return tx;
+  } catch (err) {
+    say(`could not bind auditor id ${auditorId} as ${kp.publicKey()} (${errorMessage(err)}).`);
+    say(`The registry's manager must call: bind_auditor(${auditorId}, ${warrant}, <manager>) on ${registry}. The guardians' proof of possession completes anyway; then npm run operator -- finalize-key writes the key.`);
+    return undefined;
   }
 }
 

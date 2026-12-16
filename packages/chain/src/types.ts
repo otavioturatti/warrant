@@ -72,6 +72,9 @@ export const DKG_STEP_WINDOW = 86_400;
 /** Seconds the accused dealer has to answer a complaint before anyone may decide it against it (contract: DKG_ANSWER_WINDOW). */
 export const DKG_ANSWER_WINDOW = 86_400;
 
+/** Seconds a proof-of-possession session may stand still before anyone may restart it (contract: POP_SESSION_TIMEOUT, from the moment the signer set was fixed). */
+export const POP_SESSION_TIMEOUT = 3_600;
+
 /** One complaint per (by, against) pair and epoch; the accused answers by revealing f_against(by). */
 export interface Complaint {
   by: number;
@@ -287,6 +290,17 @@ export interface WarrantApi {
   extend(signer: Keypair, id: number, newNoticeAt: number, orderHash: Uint8Array): Promise<TxResult>;
   /** Checks one published delivery proof on chain; `valid` is the contract's answer. */
   challengeItem(signer: Keypair, id: number, guardian: number, slot: number): Promise<TxResult & { valid: boolean }>;
+
+  /** Bound mode: the proof-of-possession session of `epoch`, or null when there is none. */
+  popState(epoch: number): Promise<PopState | null>;
+  /** Bound mode: the aggregated proof the contract checked, or null before it exists. */
+  popProof(epoch: number): Promise<KeyProof | null>;
+  /** Round 1: the nonce commitments D = d·H and E = e·H for the open session. */
+  popCommit(signer: Keypair, epoch: number, d: Uint8Array, e: Uint8Array): Promise<TxResult>;
+  /** Round 2: the partial response; `accepted` is false when the contract found it wrong (the guardian is blamed). */
+  popRespond(signer: Keypair, epoch: number, s: Uint8Array): Promise<TxResult & { accepted: boolean }>;
+  /** Anyone, once a session stood still for POP_SESSION_TIMEOUT: a new session; a signer that stayed silent while the other answered is blamed. */
+  popRestart(signer: Keypair, epoch: number): Promise<TxResult>;
 }
 
 /** A confidential `transfer` event as read back from the token, with where it came from. */

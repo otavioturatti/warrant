@@ -3,6 +3,9 @@
  * (checks in the documented order for the paths the commands use), and
  * synthetic confidential transfers encrypted to a given auditor key. The
  * offline tests run guardians, the authority and the operator against it.
+ * With `{ mode: "Bound" }` it plays an instance bound to the #983 registry:
+ * the third confirmation opens the threshold proof of possession, and K goes
+ * to the registry (an in-memory map) only with the aggregated proof.
  * Nothing in src/ imports this file.
  */
 
@@ -38,12 +41,21 @@ import {
   type EventRef,
   type Point,
   type ScopeItem,
+  bytesToBigInt,
+  groupCommitment,
+  possessionChallenge,
+  scalarToBytes,
+  signerSet,
+  verifyKeyPossession,
+  verifyPopPartial,
+  type PopCommitment,
+  type PopSessionContext,
 } from "@warrant/core";
 import { DOMAIN, commit, frMod, poseidonWithDomain, spongeSqueeze2, spongeSqueeze3, type TransferEvent } from "@warrant/confidential-token-sdk";
 
 import { ContractError } from "../src/errors.js";
 import { TESTNET } from "../src/network.js";
-import { DKG_ANSWER_WINDOW, DKG_STEP_WINDOW } from "../src/types.js";
+import { DKG_ANSWER_WINDOW, DKG_STEP_WINDOW, POP_SESSION_TIMEOUT } from "../src/types.js";
 import type {
   Authority,
   Complaint,
@@ -58,8 +70,11 @@ import type {
   FoundTransfer,
   GroupKey,
   GuardianInfo,
+  KeyProof,
   OpenWarrantArgs,
+  PopState,
   Profile,
+  RegistryMode,
   RevealedScope,
   TransferLookup,
   TxResult,
@@ -127,15 +142,28 @@ export class MemoryWarrant implements WarrantApi {
   private readonly authorities = new Map<string, Authority>();
   private readonly warrants: WarrantRec[] = [];
   private readonly instance: Uint8Array;
+  readonly mode: RegistryMode;
+  /** The registry's contract id (a strkey: the proof of possession binds it). */
+  readonly registryId: string;
+  /** Bound mode: false plays a registry that has not bound this contract yet (register_key fails, the key stays pending). */
+  registryAccepts = true;
+  private readonly pops = new Map<number, PopState>();
+  private readonly popProofs = new Map<number, KeyProof>();
+  private readonly usedNonces = new Set<string>();
+  /** Optional hook run at the start of pop_commit, before the state is read (tests of races). */
+  beforePopCommit: (() => Promise<void>) | null = null;
 
   constructor(
     cards: { address: string; x25519: Uint8Array }[],
     readonly profile: Profile = FAST_PROFILE,
     auditorId = 0,
+    opts: { mode?: RegistryMode } = {},
   ) {
     if (cards.length !== 3) throw new Error("3 cards");
     if (cards.some((c) => lowOrderX25519(c.x25519))) fail(13, "__constructor");
     this.contractId = StrKey.encodeContract(randomBytes(32));
+    this.registryId = StrKey.encodeContract(randomBytes(32));
+    this.mode = opts.mode ?? "V080";
     this.auditorId = auditorId;
     this.g = cards.map((c, i) => ({ index: i + 1, address: c.address, x25519: c.x25519, suspended: false, suspendedIn: null }));
     this.instance = instanceCtx(networkId(TESTNET.passphrase), this.contractId);
@@ -177,7 +205,7 @@ export class MemoryWarrant implements WarrantApi {
     return this.clock;
   }
   async config(): Promise<Config> {
-    return { registry: "CREGISTRY", auditorId: this.auditorId, profile: this.profile, mode: "V080", ttl: { trail: 0xffffffff, working: 518_400 } };
+    return { registry: this.mode === "Bound" ? this.registryId : "CREGISTRY", auditorId: this.auditorId, profile: this.profile, mode: this.mode, ttl: { trail: 0xffffffff, working: 518_400 } };
   }
   async guardians(): Promise<GuardianInfo[]> {
     return this.g.map((x) => ({ ...x }));
@@ -327,10 +355,118 @@ export class MemoryWarrant implements WarrantApi {
     const K = ds.reduce((acc, x) => acc.add(pointFromBytes(x.a0)), IDENTITY);
     const S1 = ds.reduce((acc, x) => acc.add(pointFromBytes(x.a1)), IDENTITY);
     const verification = [1, 2, 3].map((k) => pointToBytes(K.add(mul(BigInt(k), S1))));
+    if (this.mode === "Bound") {
+      // As the contract: K is stored and session 1 of the proof of possession opens; the registry waits for the proof.
+      this.gk = { epoch, key: pointToBytes(K), verification, inRegistry: false, rotated: false };
+      this.openPopSession(epoch, 1, []);
+      return;
+    }
     const rotated = this.registry.has(this.auditorId);
     this.registry.set(this.auditorId, pointToBytes(K));
     this.gk = { epoch, key: pointToBytes(K), verification, inRegistry: true, rotated };
     this.keyTx = txHash;
+  }
+
+  // ------------------------------------------------------------ proof of possession (bound mode)
+
+  private openPopSession(epoch: number, session: number, blamed: number[]): void {
+    this.pops.set(epoch, { epoch, session, openedAt: this.clock, commitments: [], signers: [], r: null, c: null, responses: [], blamed: [...blamed], done: false });
+  }
+
+  private popOpen(epoch: number, m: string): PopState {
+    if (this.mode !== "Bound") fail(49, m);
+    const ps = this.pops.get(epoch) ?? fail(50, m);
+    if (ps.done) fail(50, m);
+    return ps;
+  }
+
+  private popCtx(epoch: number, session: number): PopSessionContext {
+    return { instance: this.instance, epoch, session, registry: this.registryId, auditorId: this.auditorId, key: pointFromBytes(this.gk!.key) };
+  }
+
+  private popSet(ps: PopState): [PopCommitment, PopCommitment] {
+    return signerSet(ps.commitments.map((c) => ({ guardian: c.guardian, D: pointFromBytes(c.d), E: pointFromBytes(c.e) })));
+  }
+
+  async popState(epoch: number): Promise<PopState | null> {
+    const ps = this.pops.get(epoch);
+    return ps ? structuredClone(ps) : null;
+  }
+
+  async popProof(epoch: number): Promise<KeyProof | null> {
+    const p = this.popProofs.get(epoch);
+    return p ? structuredClone(p) : null;
+  }
+
+  async popCommit(signer: Keypair, epoch: number, d: Uint8Array, e: Uint8Array): Promise<TxResult> {
+    const m = "pop_commit";
+    await this.beforePopCommit?.();
+    const i = this.guardianIndex(signer.publicKey(), m);
+    this.notSuspended(i, m);
+    const ps = this.popOpen(epoch, m);
+    if (ps.blamed.includes(i)) fail(53, m);
+    if (ps.signers.length > 0) fail(50, m);
+    if (ps.commitments.some((c) => c.guardian === i)) fail(51, m);
+    try {
+      pointFromBytes(d).assertValidity();
+      pointFromBytes(e).assertValidity();
+    } catch {
+      return fail(4, m);
+    }
+    if (eq(d, e)) fail(4, m);
+    if (this.usedNonces.has(hex(d)) || this.usedNonces.has(hex(e))) fail(52, m);
+    this.usedNonces.add(hex(d));
+    this.usedNonces.add(hex(e));
+    ps.commitments.push({ guardian: i, d: new Uint8Array(d), e: new Uint8Array(e) });
+    if (ps.commitments.length === 2) {
+      const set = this.popSet(ps);
+      const R = groupCommitment(this.popCtx(epoch, ps.session), set);
+      ps.signers = [set[0].guardian, set[1].guardian];
+      ps.r = pointToBytes(R);
+      ps.c = possessionChallenge(this.registryId, this.auditorId, pointFromBytes(this.gk!.key), R);
+      ps.openedAt = this.clock;
+    }
+    return this.tx(m, signer.publicKey());
+  }
+
+  async popRespond(signer: Keypair, epoch: number, s: Uint8Array): Promise<TxResult & { accepted: boolean }> {
+    const m = "pop_respond";
+    const i = this.guardianIndex(signer.publicKey(), m);
+    this.notSuspended(i, m);
+    const ps = this.popOpen(epoch, m);
+    if (!ps.signers.includes(i) || ps.responses.some((r) => r.guardian === i)) fail(51, m);
+    const t = this.tx(m, signer.publicKey());
+    const Ki = pointFromBytes(this.gk!.verification[i - 1]!);
+    if (!verifyPopPartial(this.popCtx(epoch, ps.session), i, bytesToBigInt(s), Ki, this.popSet(ps))) {
+      this.openPopSession(epoch, ps.session + 1, [...ps.blamed, i]);
+      return { ...t, accepted: false };
+    }
+    ps.responses.push({ guardian: i, s: new Uint8Array(s) });
+    if (ps.responses.length === 2) {
+      const agg = modN(bytesToBigInt(ps.responses[0]!.s) + bytesToBigInt(ps.responses[1]!.s));
+      const K = pointFromBytes(this.gk!.key);
+      if (!verifyKeyPossession(this.registryId, this.auditorId, K, ps.c!, agg)) fail(11, m);
+      ps.done = true;
+      this.popProofs.set(epoch, { c: ps.c!, s: scalarToBytes(agg), r: ps.r! });
+      if (this.registryAccepts) {
+        const rotated = this.registry.has(this.auditorId);
+        this.registry.set(this.auditorId, this.gk!.key);
+        this.gk = { ...this.gk!, inRegistry: true, rotated };
+        this.keyTx = t.hash;
+      }
+    }
+    return { ...t, accepted: true };
+  }
+
+  async popRestart(signer: Keypair, epoch: number): Promise<TxResult> {
+    const m = "pop_restart";
+    const ps = this.popOpen(epoch, m);
+    if (this.clock <= ps.openedAt + POP_SESSION_TIMEOUT) fail(54, m);
+    const blamed = [...ps.blamed];
+    if (ps.responses.length > 0) for (const g of ps.signers) if (!ps.responses.some((r) => r.guardian === g) && !blamed.includes(g)) blamed.push(g);
+    const t = this.tx(m, signer.publicKey());
+    this.openPopSession(epoch, ps.session + 1, blamed);
+    return t;
   }
 
   async confirmDkg(signer: Keypair, epoch: number): Promise<TxResult> {

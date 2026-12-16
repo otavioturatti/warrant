@@ -4,6 +4,9 @@
  *
  *   DKG       post round 1 (commitments and proof of knowledge), then the sealed
  *             shares, then open and check the shares received and confirm
+ *   PoP       bound mode only (the #983 registry): the threshold proof of
+ *             possession of the key, in two rounds with nonces kept in
+ *             ~/.warrant; a session stalled by a silent signer is restarted
  *   review    open the sealed scope, check every R_e against the transfer on
  *             chain, the authority's registration and the dates
  *   approve   endorse a new authority if needed, vote, and once the warrant is
@@ -13,7 +16,9 @@
  *   publish   at the notice date, reveal the scope and publish the bundles
  *
  * The share k_i never leaves this computer and is never combined with
- * another guardian's: only points (U, V and proofs) go out.
+ * another guardian's: only points (U, V and proofs) and the partial
+ * responses of the proof of possession (s_i, checked on chain against K_i) go
+ * out.
  */
 
 import { sha256 } from "@noble/hashes/sha2";
@@ -22,6 +27,7 @@ import {
   ContractError,
   DKG_ANSWER_WINDOW,
   DKG_STEP_WINDOW,
+  POP_SESSION_TIMEOUT,
   TESTNET,
   errorMessage,
   explorerContract,
@@ -32,6 +38,8 @@ import {
   type ExtensionRequest,
   type FoundTransfer,
   type GuardianInfo,
+  type PopState,
+  type RegistryMode,
   type TransferLookup,
   type TxResult,
   type Warrant,
@@ -63,27 +71,32 @@ import {
   pointFromBytes,
   pointToBytes,
   proofFromBytes,
+  popRespond,
   proofToBytes,
   scalarToBytes,
   scopeEnvelopeInfo,
   scopeHash,
+  signerSet,
   sealEnvelope,
   sealTo,
   secureScalar,
   toHex,
   verifyDealing,
   verifyDelivery,
+  verifyPopPartial,
   verifyShare,
   type DeliveryItem,
   type DkgParams,
   type EventRef,
+  type PopCommitment,
+  type PopSessionContext,
   type PublicDealing,
   type ScopeItem,
 } from "@warrant/core";
 
 import type { Identity } from "./identity.js";
-import { when, type DkgStep, type GuardianEvent } from "./messages.js";
-import { coefficientsFor, deleteCoefficients, loadCoefficients, loadShare, saveShare } from "./secrets.js";
+import { when, type DkgStep, type GuardianEvent, type PopStepName } from "./messages.js";
+import { coefficientsFor, deleteCoefficients, deletePopNonces, loadCoefficients, loadPopNonces, loadShare, popNoncesFor, saveShare } from "./secrets.js";
 import { loadTold, saveTold } from "./told.js";
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
@@ -126,6 +139,11 @@ export interface GuardianContext {
   /** network id || contract strkey: the prefix of every context and seal. */
   instanceBytes: Uint8Array;
   publicTrail: boolean;
+  /** V080: the third confirmation writes K to the registry. Bound (#983 registry): K goes there only with the quorum's proof of possession. */
+  mode: RegistryMode;
+  /** The registry and auditor id from the contract's own config: the proof of possession binds them. */
+  registry: string;
+  auditorId: number;
 }
 
 export interface ContextInput {
@@ -163,6 +181,9 @@ export async function guardianContext(i: ContextInput): Promise<GuardianContext>
     guardians,
     instanceBytes: instanceCtx(networkId(TESTNET.passphrase), i.chain.contractId),
     publicTrail: cfg.profile.publicTrail,
+    mode: cfg.mode,
+    registry: cfg.registry,
+    auditorId: cfg.auditorId,
   };
 }
 
@@ -339,6 +360,7 @@ export async function runDkg(ctx: GuardianContext, o: RunOptions): Promise<"done
   const sleep = o.sleep ?? realSleep;
   let lastWait = "";
   let acted = false;
+  let blamedTold = false;
   for (;;) {
     const r = await dkgStep(ctx);
     if (r.kind === "acted") {
@@ -352,10 +374,37 @@ export async function runDkg(ctx: GuardianContext, o: RunOptions): Promise<"done
       continue;
     }
     if (r.kind === "done") {
+      let link = r.link;
+      if (ctx.mode === "Bound") {
+        // The key is final once the quorum proved possession of it to the #983 registry.
+        const p = await popStep(ctx);
+        if (p.kind === "acted") {
+          acted = true;
+          o.emit({ kind: "pop-acted", step: p.step, session: p.session, link: explorerTx(p.tx.hash), silent: p.silent });
+          continue;
+        }
+        if (p.kind === "waiting" || p.kind === "blamed") {
+          if (p.kind === "blamed" && !blamedTold) o.emit({ kind: "pop-blamed" });
+          if (p.kind === "blamed") blamedTold = true;
+          const step = p.kind === "waiting" ? p.step : "pop2";
+          if (lastWait !== step) o.emit({ kind: "dkg-waiting", step });
+          lastWait = step;
+          if (Date.now() >= deadline) return "waiting";
+          await sleep(POLL_SECONDS);
+          continue;
+        }
+        if (p.leftOut && !blamedTold && loadTold(ctx.home, ctx.chain.contractId).groupKey !== r.key) {
+          o.emit({ kind: "pop-blamed" });
+          blamedTold = true;
+        }
+        if (!p.inRegistry) o.emit({ kind: "key-pending" });
+        const tx = p.inRegistry ? await ctx.chain.keySetTx() : null;
+        link = tx ? explorerTx(tx) : explorerContract(ctx.chain.contractId);
+      }
       // Said in the run that took part in the end of the DKG, or else in the next run; not after that.
       const told = loadTold(ctx.home, ctx.chain.contractId);
       if (acted || lastWait !== "" || told.groupKey !== r.key) {
-        o.emit({ kind: "dkg-done", key: r.key, link: r.link });
+        o.emit({ kind: "dkg-done", key: r.key, link });
         saveTold(ctx.home, ctx.chain.contractId, { ...told, groupKey: r.key });
       }
       return "done";
@@ -365,6 +414,98 @@ export async function runDkg(ctx: GuardianContext, o: RunOptions): Promise<"done
     if (Date.now() >= deadline) return "waiting";
     await sleep(POLL_SECONDS);
   }
+}
+
+// ---------------------------------------------------------------- proof of possession (bound mode)
+
+export type PopOutcome =
+  | { kind: "acted"; step: PopStepName; session: number; tx: TxResult; silent: number[] }
+  | { kind: "waiting"; step: "pop1" | "pop2"; session: number }
+  /** The contract left this guardian out of the current proof (a wrong partial, or silence after committing). */
+  | { kind: "blamed"; session: number }
+  /** The proof exists; `leftOut` when the contract left this guardian out of it. */
+  | { kind: "done"; inRegistry: boolean; leftOut: boolean };
+
+const popCtx = (ctx: GuardianContext, epoch: number, session: number, key: Uint8Array): PopSessionContext => ({
+  instance: ctx.instanceBytes,
+  epoch,
+  session,
+  registry: ctx.registry,
+  auditorId: ctx.auditorId,
+  key: pointFromBytes(key),
+});
+
+const popSet = (ps: PopState): [PopCommitment, PopCommitment] => signerSet(ps.commitments.map((c) => ({ guardian: c.guardian, D: pointFromBytes(c.d), E: pointFromBytes(c.e) })));
+
+/**
+ * One step of the threshold proof of possession of the group key (FROST
+ * style, two rounds, the contract as message board), or what it waits for.
+ * The nonces of a commitment are written to ~/.warrant before it is sent and
+ * answer only the session in which that commitment stands on chain; a
+ * response is checked here against K_i before it is sent. A session whose
+ * signer set has stood still for POP_SESSION_TIMEOUT is restarted by whoever
+ * runs next (the contract blames a signer that committed and stayed silent
+ * while the other answered).
+ */
+export async function popStep(ctx: GuardianContext): Promise<PopOutcome> {
+  const { chain, home, index: me } = ctx;
+  const contract = chain.contractId;
+  const gk = await chain.groupKey();
+  if (!gk) throw new Error("the DKG is confirmed but the contract has no group key");
+  const epoch = gk.epoch;
+  const ps = await chain.popState(epoch);
+  const leftOut = ps !== null && ps.blamed.includes(me);
+  if (await chain.popProof(epoch)) {
+    deletePopNonces(home, contract, epoch);
+    return { kind: "done", inRegistry: gk.inRegistry, leftOut };
+  }
+  if (!ps) return { kind: "waiting", step: "pop1", session: 0 };
+  const restart = async (): Promise<PopOutcome | null> => {
+    if ((await chain.now()) <= ps.openedAt + POP_SESSION_TIMEOUT) return null;
+    const silent = ps.responses.length > 0 ? ps.signers.filter((g) => !ps.responses.some((r) => r.guardian === g) && !ps.blamed.includes(g)) : [];
+    const tx = await tolerate(chain.popRestart(signer(ctx), epoch), ["PopSessionActive", "PopNotOpen"]);
+    return tx ? { kind: "acted", step: "restart", session: ps.session, tx, silent } : { kind: "waiting", step: "pop1", session: ps.session + 1 };
+  };
+
+  if (ps.signers.length === 0) {
+    // Round 1: the first two commitments fix the signer set.
+    if (ps.blamed.includes(me)) return { kind: "blamed", session: ps.session };
+    if (ps.commitments.some((c) => c.guardian === me)) return { kind: "waiting", step: "pop1", session: ps.session };
+    const n = popNoncesFor(home, contract, epoch, ps.session, me);
+    try {
+      const tx = await chain.popCommit(signer(ctx), epoch, pointToBytes(n.D), pointToBytes(n.E));
+      return { kind: "acted", step: "commit", session: ps.session, tx, silent: [] };
+    } catch (err) {
+      // Two other guardians fixed the set first: not an error, this session is theirs.
+      if (err instanceof ContractError && ["PopNotOpen", "NotSigner"].includes(err.errorName)) return { kind: "waiting", step: "pop2", session: ps.session };
+      throw err;
+    }
+  }
+
+  // Round 2: the signer set {a, b}, R and the registry's challenge are fixed.
+  const answered = ps.responses.some((r) => r.guardian === me);
+  if (!ps.signers.includes(me) || answered) {
+    const r = await restart();
+    if (r) return r;
+    return ps.blamed.includes(me) ? { kind: "blamed", session: ps.session } : { kind: "waiting", step: "pop2", session: ps.session };
+  }
+  const mine = ps.commitments.find((c) => c.guardian === me)!;
+  const stored = loadPopNonces(home, contract, epoch);
+  const ours = stored !== null && same(pointToBytes(stored.nonces.D), mine.d) && same(pointToBytes(stored.nonces.E), mine.e);
+  if (!ours) {
+    // The commitment on chain is not one this computer can answer (nonces lost, or the folder came from elsewhere):
+    // never answer with other nonces; once the window passes the session restarts.
+    return (await restart()) ?? { kind: "waiting", step: "pop2", session: ps.session };
+  }
+  const share = loadShare(home, contract);
+  if (!share || share.epoch !== epoch) throw new Error(`this computer has no share for key epoch ${epoch}`);
+  const pctx = popCtx(ctx, epoch, ps.session, gk.key);
+  const set = popSet(ps);
+  const s = popRespond(pctx, me, share.share, stored.nonces, set);
+  if (!verifyPopPartial(pctx, me, s, pointFromBytes(gk.verification[me - 1]!), set)) throw new Error("internal error: a proof-of-possession response did not verify");
+  const tx = await chain.popRespond(signer(ctx), epoch, scalarToBytes(s));
+  if (!tx.accepted) throw new Error(`the contract refused this guardian's proof-of-possession response in session ${ps.session}. Tell the operator of the instance.`);
+  return { kind: "acted", step: "respond", session: ps.session, tx, silent: [] };
 }
 
 // ---------------------------------------------------------------- review
@@ -862,6 +1003,11 @@ export interface WarrantLine {
 export interface StatusReport {
   index: number;
   suspended: boolean;
+  mode: RegistryMode;
+  /** Bound mode: the proof-of-possession session of the key's epoch (null when there is none). */
+  pop: PopState | null;
+  /** Bound mode: the aggregated proof exists. Always true in V080 mode. */
+  popDone: boolean;
   epoch: number;
   dkg: Awaited<ReturnType<WarrantApi["dkgStatus"]>>;
   groupKey: string | null;
@@ -882,9 +1028,13 @@ export async function statusReport(ctx: GuardianContext, maxWarrants = 10): Prom
     warrants.push({ id, status: st, myVote: st.approvals.includes(ctx.index) ? "approved" : st.rejections.includes(ctx.index) ? "rejected" : null, iDelivered: st.delivered.includes(ctx.index) });
   }
   const g = (await ctx.chain.guardians())[ctx.index - 1]!;
+  const bound = ctx.mode === "Bound" && gk !== null;
   return {
     index: ctx.index,
     suspended: g.suspended,
+    mode: ctx.mode,
+    pop: bound ? await ctx.chain.popState(gk.epoch) : null,
+    popDone: bound ? (await ctx.chain.popProof(gk.epoch)) !== null : true,
     epoch,
     dkg,
     groupKey: gk ? toHex(gk.key) : null,
