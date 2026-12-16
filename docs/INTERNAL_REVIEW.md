@@ -1,0 +1,338 @@
+# Internal review, December 2026
+
+This is an **internal adversarial review, not an external audit**. It was done
+by the project itself on December 16, 2026, with two separate passes that
+tried to break the design: one on the cryptography (DKG, threshold proof of
+possession, sealed envelopes, delivery proofs) and one on the contract and the
+tools around it (votes, publication, the event archive, deployment). Each
+finding below came with a concrete scenario; most were reproduced as a failing
+test before anything changed. No external cryptographer or auditing firm has
+reviewed Warrant (see [SECURITY.md](../SECURITY.md)).
+
+## Scope
+
+- `contracts/warrant` at commit `58b242e` (the `warrant-phase3` build) and the
+  #983 registry it binds to in `Bound` mode, as far as Warrant uses it.
+- `packages/core`, `packages/chain` (with its in-memory contract used by the
+  tests), `packages/guardian`, `packages/cli` and `packages/tools`.
+- The documents that make security claims: README, `docs/PROTOCOL.md`,
+  `docs/THREAT_MODEL.md`, `contracts/warrant/INTERFACE.md`.
+
+Not in scope: the OpenZeppelin v0.8.0 contracts and circuits, the UltraHonk
+verifier, the Stellar network itself, and the machines and habits of the people
+who will run the guardians.
+
+## Method
+
+For each finding rated critical, high or medium, a test that reproduces the
+scenario was written first and run to see it fail. A finding whose test could
+not be made to fail would have been recorded as refuted, with no code change;
+none was. Then the smallest change that makes the test pass was made, and the
+whole suite (TypeScript tests, repository tests, `cargo test`, `clippy`,
+`fmt`) was run before each commit. Low findings were fixed when the fix was
+small and safe; the others are accepted and listed in
+[THREAT_MODEL.md](THREAT_MODEL.md), section "Known limits".
+
+The contract changed, so it was rebuilt and pinned as `warrant-phase4` in
+[deployments/warrant-wasm.json](../deployments/warrant-wasm.json) (sha256
+`a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e`, built from
+commit `ed0f3bf`), and `npm run demo:pop` and `npm run demo -- --full` were run
+again on testnet with it.
+
+## Summary
+
+| Id | Severity | Finding | Decision |
+|---|---|---|---|
+| C1 | High | A sealed scope copied into another account's warrant was opened for that account | Fixed |
+| A1 | High | The event archive accepted a transfer that never entered a ledger | Fixed |
+| A2 | High | One silent guardian blocked the proof of possession, and the DKG, forever | Fixed |
+| C2 | Medium | A share of zero was valid on chain and refused by the guardian, which blocked the DKG | Fixed |
+| C3 | Medium | A guardian that disappears in the middle of the DKG blocked the key forever | Fixed |
+| A3 | Medium | The earlier vote of a guardian suspended later still decided a pending warrant | Fixed |
+| A4 | Medium | One unreadable delivery envelope stopped publication of the whole trail | Fixed, with a residual limit |
+| A5 | Medium | Nothing checked that an instance runs a pinned build | Fixed |
+| C4 | Low | In the proof of possession, a signer that commits and never answers was never blamed | Fixed (with A2) |
+| C5 | Low | A disqualification between a share computation and its confirmation left a wrong stored share | Fixed |
+| C6 | Low | The complaint outcome named "FalseComplaint" blamed a complainer it could not prove wrong | Fixed |
+| C7 | Low | Low-order X25519 keys were accepted for guardians and authorities | Fixed |
+| M1 | Low | A review was clean for an unnamed authority with no legal text | Fixed (with C1) |
+| A6 | Low | An authority nobody endorsed can open warrants without limit | Accepted risk |
+| M2 | Low | The rent of the code falls on whoever makes an ordinary call | Accepted risk |
+| M3 | Low | Publication over entries the network archived was never exercised | Accepted risk |
+| M4 | Observation | The scope of a rejected or expired warrant can be revealed | Accepted, documented |
+| Known (a) | Medium | `operator deploy` took any local build, even an old one | Fixed (with A5) |
+| Known (b) | Low | A complaint about an unreadable share answered with the right share came out "false" | Fixed (with C6) |
+
+No finding was refuted: every scenario rated medium or above reproduced as a
+failing test.
+
+## Findings
+
+### C1. Sealed scope not bound to its authority (high): fixed
+
+**Scenario.** Any account proposes itself as an authority, copies
+`scope_hash`, `legal_basis_hash` and the sealed scope of an existing warrant
+from the chain, and opens a warrant of its own. The scope envelope's `info`
+named only the instance and the scope hash, so the copy opened for the
+guardians, every automatic check passed, and the guardian command endorsed the
+unknown authority as part of `approve`. Two approvals would deliver partials
+encrypted to the copier's key, which could then read the transfers the real
+authority asked about.
+
+**Fix.** The scope envelope is sealed with
+`info = "WARRANT_SCOPE_ENVELOPE_V2" || instance || strkey(authority) ||
+legal_basis_hash || scope_hash`, so a copy under another authority or another
+legal basis does not open. The review is clean only when the authority has a
+name in the instance file and the legal basis text in the instance file
+matches the hash on chain (M1).
+
+**Commit** `f52ec0a`. **Tests** `packages/guardian/test/flow.test.ts`
+("another account copies a warrant's scope_hash, legal basis and sealed scope
+into a warrant of its own; the guardians refuse it"), and
+`packages/core/test/wire.test.ts` (`scopeEnvelopeInfo`).
+
+### A1. Archive accepted a phantom transfer (high): fixed
+
+**Scenario.** The archive stores each transfer's signed transaction envelope,
+and the transaction hash does not cover the signatures. An authority could
+take the envelope of a real transfer Y, change the fee, drop the signatures,
+append an event with the new hash, and reseal the file's SHA-256. The guardian
+used the archive for any hash the RPC did not know, checked only that the
+envelope hashed to the cited hash and carried the cited `R_e`, and reported
+"R_e matches the transfer on chain". Y would be opened while the trail cites a
+transaction that never existed.
+
+**Fix.** An archived transfer is accepted only when its transaction calls the
+token contract, its source account is the sender of the transfer, and it
+carries a valid signature of that source. The archive is consulted only for a
+ledger older than the oldest one the RPC keeps, so a recent transfer must come
+from the RPC. The review says when a transfer came from the archive.
+
+**Residual.** The archive still cannot prove inclusion in a ledger: a sender
+could sign a second copy of its own transfer. The sender already knows its own
+amounts, so this does not open anything the sender could not disclose itself.
+
+**Commit** `7a5de7a`. **Tests** `packages/guardian/test/archive.test.ts`
+(four "review A1" cases: a copy that never entered a ledger, a copy re-signed
+by another account, a transaction to another contract, and an archived
+transaction inside the RPC window).
+
+### A2 and C4. A silent guardian blocked the proof of possession and the DKG (high, low): fixed
+
+**Scenario.** In `Bound` mode, a guardian commits first in every
+proof-of-possession session and never answers; `pop_restart` reopened the
+session with nobody blamed, forever. In the DKG, a guardian that does not post
+round 2, or does not confirm, kept `confirm_dkg` at `DkgIncomplete` forever,
+with no way to complain or move on. In `Bound` mode the auditor id is bound
+before the DKG and cannot be bound again, so the id would stay without a key.
+
+**Fix.** `pop_restart` blames a signer that did not answer while the other
+signer did (event `pop_silent`); a blamed guardian cannot commit again in that
+epoch, and the other two finish. For the DKG, see C3 (`dkg_timeout`).
+
+**Commits** `ed0f3bf` (contract), `344d321` (guardian command).
+**Tests** `contracts/warrant/src/test/review.rs`
+(`a_signer_that_commits_and_never_answers_is_blamed_when_the_session_restarts`,
+`two_silent_signers_restart_without_blame`, and the DKG tests listed under C3).
+
+### C2. A share of zero blocked the DKG (medium): fixed
+
+**Scenario.** A dishonest dealer picks `a0 = -a1`, so its share to guardian 1
+is 0. The contract accepts 0 as a share; the guardian's `verifyShare` refused
+it, complained, the dealer revealed 0, the contract ruled against the honest
+complainer, and the guardian then refused the revealed share again and got
+`AlreadyComplained` on every run. It never confirmed, so the key never came
+out.
+
+**Fix.** `verifyShare` accepts `0 <= share < n`, like the contract. After an
+answered complaint the guardian uses the revealed share and never complains
+twice against the same dealer.
+
+**Commit** `c9f644e`. **Tests** `packages/core/test/dkg.test.ts` ("a share of
+zero that matches the commitments verifies") and
+`packages/guardian/test/complaint.test.ts` ("a dealer whose share to guardian 1
+is zero").
+
+### C3. A guardian that disappears blocked the key forever (medium): fixed
+
+**Scenario.** A guardian posts round 1 and disappears, or posts everything and
+never confirms. The other two wait forever; `complain` gives `DkgIncomplete`;
+the contract has no admin and no upgrade, so only a new instance would help.
+
+**Fix.** A new function `dkg_timeout(epoch)`, callable by anyone once the
+epoch has not changed for `DKG_STEP_WINDOW` (one day) and no complaint is
+open. It disqualifies the guardians holding the DKG up: first those that have
+not posted round 1, else round 2, else, with both rounds complete, those that
+have not confirmed, unless two have confirmed, in which case the key is made
+from those two confirmations. A disqualified dealer's commitments leave K and
+every K_i. The guardian command calls it by itself and computes its share over
+the final dealer set. `npm run verify` recomputes the key over the dealers
+that were not disqualified.
+
+**Commits** `ed0f3bf`, `344d321`, `8487018`. **Tests**
+`contracts/warrant/src/test/review.rs`
+(`a_guardian_that_never_posts_round_one_is_disqualified_after_the_window_and_the_other_two_make_the_key`,
+`a_guardian_that_never_posts_round_two_is_disqualified_after_the_window`,
+`a_guardian_that_never_confirms_does_not_block_the_key_and_one_confirmation_is_not_enough`,
+`a_timeout_waits_for_open_complaints_and_for_the_window_after_the_last_step`),
+`packages/guardian/test/dkg-timeout.test.ts` (three "review C3" cases) and
+`packages/tools/test/checks.test.ts` ("a key made without a disqualified
+dealer is recomputed over the dealers left").
+
+### A3. A suspended guardian's earlier vote still counted (medium): fixed
+
+**Scenario.** Guardian 2 approves pending warrant 2, then is suspended for a
+violation in warrant 1. Guardian 1 approves warrant 2: two approvals, so it
+became `Approved`, but guardian 2 can no longer deliver and guardian 3 can no
+longer approve. The warrant could never be opened. Rejections behaved the
+same.
+
+**Fix.** `approve`, `reject` and `approve_authority` count only votes of
+guardians that are not suspended, as `extend` already did. `npm run verify`
+counts the same way.
+
+**Commits** `ed0f3bf`, `8487018`. **Tests**
+`contracts/warrant/src/test/review.rs`
+(`a_suspended_guardians_earlier_approval_does_not_decide_a_pending_warrant`,
+`a_suspended_guardians_earlier_rejection_does_not_close_a_pending_warrant`,
+`a_suspended_guardians_earlier_endorsement_does_not_activate_an_authority`)
+and `packages/tools/test/checks.test.ts` ("the earlier approval of a guardian
+suspended since does not count").
+
+### A4. One unreadable envelope stopped the trail (medium): fixed, with a residual limit
+
+**Scenario.** A dishonest guardian approves and delivers first, with a 3-byte
+envelope. At the notice date the honest guardian's command revealed the scope
+and then failed on the bad envelope, never publishing its own bundle, on every
+run, and the same error stopped its other warrants. The authority's tools
+failed at the same point.
+
+**Fix.** A guardian publishes its own bundle first. A bundle of another
+guardian that does not open, or whose items do not match the `bundle_hash`
+committed on chain, is reported and skipped, and the guardian goes on with the
+rest of the trail and with its other warrants. The authority's tools skip such
+a bundle too and say so.
+
+**Residual.** A bundle that nobody can open is never published, so a violation
+inside it is never recorded on chain. If its guardian is one of the two
+approvers, the authority cannot open the warrant: this costs availability, not
+secrecy. Listed in the threat model.
+
+**Commit** `2a5ee4e`. **Tests** `packages/guardian/test/publish.test.ts` (two
+"review A4" cases).
+
+### A5 and known defect (a). No check that an instance runs a pinned build (medium): fixed
+
+**Scenario.** `npm run operator -- deploy` without `--wasm` took any build
+found in `contracts/warrant/target`, even one of an old commit, and nothing
+downstream noticed: the guardians ran normally and `npm run verify` said
+ACCEPTED, because neither read the code hash of the instance.
+
+**Fix.** `operator deploy` deploys the last pinned build by default (from
+`wasm/warrant/`, checked against its pin) and refuses a local build with
+another hash unless `--local-build` is given. The guardian command reads the
+wasm hash of the instance from its ledger entry and stops when it is not one
+of the pins in `deployments/warrant-wasm.json`. `npm run verify` reads the same
+hash from the chain (not from the instance file) and fails on the same
+condition.
+
+**Commit** `785b6a0`. **Tests** `packages/guardian/test/operator-wasm.test.ts`
+("a local build that is not the pinned build is refused, unless asked for
+explicitly", "a local build equal to the pin is the pinned build"),
+`packages/guardian/test/flow.test.ts` ("a guardian refuses an instance whose
+contract runs a wasm that is not a pinned build") and
+`packages/tools/test/checks.test.ts` ("verify reads the instance's wasm from
+the chain and fails when it is not a pinned build").
+
+### C5. A share computed over an outdated dealer set (low): fixed
+
+**Scenario.** A guardian reads the DKG status, computes its share over three
+dealers and sends `confirm_dkg`; before that transaction lands, a complaint is
+decided against a dealer. The confirmation then counts for the new dealer set,
+and the stored share no longer matches K_i.
+
+**Fix.** When the key comes out, the guardian command recomputes its share
+over the dealers that are still qualified and stores that one.
+
+**Commit** `344d321`. **Test** `packages/guardian/test/dkg-timeout.test.ts`
+("the dealer set changes between a guardian's share computation and its
+confirmation: the share is computed again over the final set").
+
+### C6 and known defect (b). "FalseComplaint" blamed an honest complainer (low): fixed
+
+**Scenario.** A dealer seals an unreadable share, or a readable wrong one, and
+reveals the right share when the honest guardian complains. The contract saw
+only that the revealed share verifies and recorded `FalseComplaint`, which the
+documents read as "the complainer is blamed". The sealed box is not verifiable
+on chain, so the contract cannot know who was right.
+
+**Fix.** The outcome is now `ShareRevealed`: the revealed share verifies, the
+complainer uses it, and nobody is blamed. The documents say that this case
+does not catch the dealer.
+
+**Commit** `ed0f3bf`. **Tests** `contracts/warrant/src/test/dkg.rs`
+(`a_complaint_answered_with_the_right_share_blames_nobody_and_the_epoch_goes_on`),
+`contracts/warrant/src/test/review.rs`
+(`a_complaint_answered_with_a_matching_share_blames_nobody`) and
+`packages/guardian/test/complaint.test.ts`.
+
+### C7. Low-order X25519 keys (low): fixed
+
+**Scenario.** A guardian card with a low-order X25519 point passed the
+constructor; nobody could then seal a DKG share to that guardian. An authority
+with such a key made every delivery fail. Denial of service only.
+
+**Fix.** The constructor (`BadGuardians`) and `propose_authority`
+(`BadX25519`, error 58) refuse zero and the low-order points of Curve25519.
+
+**Commit** `ed0f3bf`. **Test** `contracts/warrant/src/test/review.rs`
+(`low_order_x25519_keys_are_refused_for_guardians_and_authorities`).
+
+### M1. Clean review for an unnamed authority (low): fixed with C1
+
+The review now fails its `authority-label` check when the instance file has no
+name for the authority, and has a `legal-basis` check that needs the legal
+text in the instance file with the SHA-256 on chain. **Commit** `f52ec0a`.
+**Test** `packages/guardian/test/flow.test.ts` ("a warrant whose legal basis
+text is not in the instance file is not approved").
+
+### A6. Unendorsed authorities open warrants without limit (low): accepted risk
+
+Any account can propose itself and open warrants; on testnet that is free.
+The guardians refuse them (C1 and M1), but `next` reads every warrant on each
+run and `status` shows only the last 10. Requiring an endorsed authority in
+`open_warrant` changes who can start the first warrant of a new authority,
+which is a design change for a later version, not a small fix. Listed in the
+threat model.
+
+### M2. Rent of the code paid by an ordinary call (low): accepted risk
+
+Every write keeps the instance and its wasm alive for 30 days once they fall
+under 15; the call that crosses the threshold pays the rent of the code. This
+is how Soroban rent works for a contract with no admin. Documented in the
+threat model and in `docs/COSTS.md`.
+
+### M3. Publication over archived entries not exercised (low): accepted risk
+
+The scope envelope and the sealed deliveries live 30 days after their last
+use, while a notice date can be 120 days away in the deployment profile. Any
+entry the network archived can be restored by anyone, but this path was not
+run on testnet. Listed in the threat model.
+
+### M4. Revealing a rejected or expired warrant (observation): accepted, documented
+
+`reveal_scope` does not look at the decision, as the design allows: whoever
+holds the scope may reveal it after the notice date. The threat model now says
+that the trail can show refused requests too.
+
+## Left out
+
+- No external audit or formal verification. The DKG, the threshold proof of
+  possession and the delivery proofs rest on arguments in
+  [PROTOCOL.md](PROTOCOL.md), tests, shared vectors and differential tests
+  against arkworks, not on proofs.
+- `dkg_timeout` and the `pop_silent` blame ran in tests only, not on testnet.
+- The machines, key storage and operational security of the people who will
+  run the guardians.
+- The OpenZeppelin v0.8.0 stack and the #983 registry patches beyond the calls
+  Warrant makes.

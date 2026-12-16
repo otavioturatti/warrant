@@ -2,21 +2,21 @@
   "kind": "warrant-evidence",
   "version": 1,
   "network": "testnet",
-  "contract": "CDDFHVSCXTJGKJ5TV2CL3FJGGQEWSYRTGFTMBBF2VEK2RHUDOFWEKOJ5",
+  "contract": "CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW",
   "warrant": 1,
   "event": {
-    "txHash": "f44e0c17852fbbce219039256cb0a60cc25e0c8a929669ff9afae567b2726980",
+    "txHash": "4d5e71ebb2819512c9d5db99eb5d90dff255334e7c356e0862b964fd5fc1b053",
     "eventIndex": 0
   },
   "amount": "250000000",
-  "rTransfer": "5508565072939634344399668288723595969661725216096501344672030377815653107108",
+  "rTransfer": "4093430641896599067893801794105052146772213438075136906819725704624511054545",
   "guardians": [
     1,
     2
   ],
   "bundleHashes": {
-    "1": "5fdefad5a4313dc47fdc45f51752aba7cfd3ff2cb6812fbfed1da1d2eb4cdacc",
-    "2": "629cfe2a234e5d52140a0d3dce34ad58092abbaec5b8a127b38541f3a2c863d6"
+    "1": "9be528c3644629f7a6d6e893a314b9e9289c9b0d2fd202c43937038a96a333cb",
+    "2": "0915b8b96363063165783f7905653f47b5d65bc354eaef1e93e6ca4db3aa4feb"
   },
-  "createdAt": "2026-12-16T05:36:43.742Z"
+  "createdAt": "2026-12-16T07:24:13.398Z"
 }

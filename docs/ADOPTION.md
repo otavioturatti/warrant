@@ -10,7 +10,7 @@ Testnet only today. The profiles below are examples, not legal advice.
 - **Users**: nothing. Same accounts, same SDK, same fees. New transfers are
   encrypted to the quorum's key instead of the issuer's single auditor key.
 - **The issuer**: can no longer read transfers under that auditor id alone.
-  That is the point. Accounts that need a standing reader go under another
+  Accounts that need a standing reader go under another
   auditor id (mixed mode, below).
 - **An authority** files a warrant with `npm run authority`, and receives the
   opening of exactly the transfers it names.
@@ -32,7 +32,7 @@ illustrative arrangement:
 
 What a guardian does: creates its card once (`npm run guardian -- init`),
 takes part in the key ceremony, and for each warrant reviews it
-(`npm run guardian -- review <id>`: who asked, the legal basis hash, the dates,
+(`npm run guardian -- review <id>`: who asked, the legal basis, the dates,
 and every scoped transfer checked against the chain) before approving or
 rejecting. A guardian that slips an item outside the scope into its delivery
 is recorded as a violation on chain and suspended; one that publishes an
@@ -47,18 +47,19 @@ the resource model is the same, but mainnet sets its own rent rates.
 
 | What | Who pays | XLM on testnet | How often |
 |---|---|---|---|
-| Upload the Warrant wasm, if nobody on the network has yet | anyone | 19.66293 | once per network |
-| Deploy the Warrant contract and grant it the manager role | issuer | 0.5487074 | once |
-| Create the quorum key | the three guardians | 1.0327321 | once per key |
-| One warrant of one transfer, no extension, no violation | authority about 2.97, each of two guardians about 0.54 | 4.050902 | per warrant |
-| Move the notice date: the request and two votes | authority and two guardians | 0.4263304 | per extension |
-| `challenge_item` on one published proof | anyone | 0.0078846 | per challenge |
-| Keep the instance alive 30 more days | issuer (anyone may) | 0.210954 | every 30 days without calls |
-| Keep the wasm alive 30 more days | anyone; shared by every instance of the build | 84.2268013 | every 30 days |
+| Upload the Warrant wasm, if nobody on the network has yet | anyone | 20.7433726 | once per network |
+| Deploy the Warrant contract and grant it the manager role | issuer | 0.5919949 | once |
+| Create the quorum key | the three guardians | 1.0523448 | once per key |
+| One warrant of one transfer, no extension, no violation | authority about 3.02, each of two guardians about 0.55 | 4.1295639 | per warrant |
+| Move the notice date: the request and two votes | authority and two guardians | 0.4345613 | per extension |
+| `challenge_item` on one published proof | anyone | 0.0079034 | per challenge |
+| Keep the instance alive 30 more days | issuer (anyone may) | 0.2160146 | every 30 days without calls |
+| Keep the wasm alive 30 more days | anyone; shared by every instance of the build | 89.0262706 | every 30 days |
 
 Almost all of each fee is rent for storage. The issuer's recurring cost is
 keeping its instance alive; the wasm's rent is shared by every instance of the
-same build, so whoever deploys first can carry it and anyone may renew it.
+same build, so whoever deploys first can carry it and anyone may renew it
+(else the first write under 15 days left renews it, paid by its sender).
 
 ## Clawback and mixed mode
 
@@ -92,15 +93,14 @@ deviation is seen only by the guardians and the authority.
 ## The daily archive
 
 Guardians check each scoped transfer against the token's events, and the
-testnet RPC keeps events for about 7 days. Run `npm run archive` every day
-(for example from cron): it appends the token's new events, with the signed
+testnet RPC keeps events for about 7 days. Run `npm run archive` daily
+(from cron): it appends the token's new events, with the signed
 envelope of each transfer, to a file chained by SHA-256 (for the reference
 instance, `reference/archive/<token>.json`, which guardians get with
 `git pull`). The guardian's `review` and `npm run verify -- --archive` read it for
 older transfers and check each one against its signed transaction. A first
-run over one demo token's whole 7-day window took 4 s (15 events, 3
-transfers). A day missed more than a week back is a gap the
-archive reports and cannot fill.
+run over one demo token's 7-day window took 4 s (15 events). A day missed
+more than a week back is a gap the archive reports and cannot fill.
 
 ## Adopting on an existing deployment (the Remura example)
 

@@ -7,7 +7,9 @@ has not been audited. Do not use it to protect real funds, real accounts or
 real personal data. The cryptography is ours, built from known techniques and
 tested against the OpenZeppelin SDK and, for the contract's arithmetic,
 against arkworks on random inputs (`contracts/warrant-diff`), but no external
-cryptographer has reviewed it yet. `docs/THREAT_MODEL.md` lists what it
+cryptographer has reviewed it yet. An internal adversarial review, which is
+not an external audit, is recorded in `docs/INTERNAL_REVIEW.md` with each
+finding and what was done about it. `docs/THREAT_MODEL.md` lists what Warrant
 defends against and what it does not.
 
 ## Reporting a vulnerability
