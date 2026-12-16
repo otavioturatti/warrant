@@ -1,0 +1,1096 @@
+{
+  "version": 1,
+  "network": "testnet",
+  "takenAt": "2026-12-16T01:34:38.000Z",
+  "ledger": 6272245,
+  "ledgerTime": 1797384878,
+  "contract": "CBBCNUFWFZBT4LCUWNDN7TRPXRH4ES2UGEMKDPLS63G3A3F4QBGGRXNW",
+  "deployedLedger": 6272176,
+  "deployTx": "b28b099dda483838486053127389e9ed620d15f6abb87637df79e0b99eb89c80",
+  "wasmSha256": "7b53113901c88d7514cd7c92a3801deb8e81164e1bbe68bc0f277072d95eabc2",
+  "registry": "CD7CM2GGYOED7BXHEKPLR5HOBZ7UR6VFABJYMFRJZPYCHH4SOTZWRXWJ",
+  "auditorId": 0,
+  "token": "CDOAESJZD55J54QT724WBH6MBZO5FCW7BCUOB57KEGJFRTOKRMNYPEES",
+  "profile": {
+    "name": "transparency",
+    "minNotice": 60,
+    "maxNotice": 7776000,
+    "maxExtension": 2592000,
+    "grace": 30,
+    "sunset": "Optional",
+    "publicTrail": true
+  },
+  "guardians": [
+    {
+      "index": 1,
+      "address": "GA7MS7WNO7SIPQ5R7G7D6WFWAGIIBWMUFFDTABQL2MTABXUQY6OODPVL",
+      "x25519": "20d835cfb522ccbdecde5f0d6273b2a3d2c158ec1e6770ec9d3b278ba7c9e73c",
+      "suspended": false,
+      "suspendedIn": null,
+      "label": "demo guardian 1"
+    },
+    {
+      "index": 2,
+      "address": "GB6BS4T3HBY2CXQVNKCWHTXUKQUMTPS5IYL3L2TH3HRZSRJOSTCIZMXA",
+      "x25519": "0542200727ce2d755ace2ff998977658734f9748d9011cdfd9328cf6081a9212",
+      "suspended": true,
+      "suspendedIn": 1,
+      "label": "demo guardian 2"
+    },
+    {
+      "index": 3,
+      "address": "GBEFESGDXJK4JIK6VZIH6QJ5LD2K7HC4ZNFTLTJ7PSV5EJ22MJJR7VYU",
+      "x25519": "a9ca88088587fc60190bda783788ea6ef87025294b149f6560fec7579b53c54c",
+      "suspended": false,
+      "suspendedIn": null,
+      "label": "demo guardian 3"
+    }
+  ],
+  "epoch": 1,
+  "dkg": [
+    {
+      "epoch": 1,
+      "phase": "Confirmed",
+      "posted": [
+        3,
+        2,
+        1
+      ],
+      "shared": [
+        3,
+        1,
+        2
+      ],
+      "confirmed": [
+        1,
+        3,
+        2
+      ],
+      "complaints": [],
+      "dealings": [
+        {
+          "dealer": 1,
+          "a0": "0579894e95d9beed5d1651a4bb642e8e7c6ae84bc3f62f377d0174ee71563628005584931aaa072eea13043cc236795df967a0cfce24e8917c0e821a3ffb0c34",
+          "a1": "11e331e2bb70c332e5c2aaf4e04ad08d2586f4e202e7e6df4c17c7e3d5e5ca62128869b7ab96a8c98da582b1ca355bd3e1312a9b9702668500a56646a426b018",
+          "pok": "ef394b18fe406afb984b541877d1291325bf6728fab5444a24b388dcb972722d8c9606eff1e1e212239f819bf87c5790",
+          "shares": 2
+        },
+        {
+          "dealer": 2,
+          "a0": "06a7eada7fef6483c774a0dffa0d33e341be00f3915733acefc7fabf7217bc3211b5a8ad4fd4e6c6a5cfd3b4152d3319580dbec5593af8483132a7313e270325",
+          "a1": "0d06d542a8503b15d05a4f0a6978600e88b073580d68a190eae0a43a51f3e74d184216d177e34336206c2d7027e48d2d7c03a79a6f1776b0917c93c087b6fcd9",
+          "pok": "930d0da8084a2ade9ab2b1b4dabb2a88090f174d7cd8d43d3357ba1174c60e43bba32c310a301b8e73f69f450bb1f39d",
+          "shares": 2
+        },
+        {
+          "dealer": 3,
+          "a0": "297b6a908bbd8b6b716a574cb8a73c5945da5bdd6908ed0a635a50b57497f5650baeb2da08275db0fa2595652814fe5e6075d012913679a88253a2bbd5ee36a6",
+          "a1": "02c6e866bd2da488228581c76ea7fea9663d5ffd7dfa9d1ba2ab830a4dde191102e53c89385e5c09849e3d18bfe53c9fea5f6e21fc3504cb7051ef270bd3fc8b",
+          "pok": "71d0dd2d8175ad9e3eb72c2964b2bac72760a56a48f0da97d0dd24e5921af6b588a11469649cea57d285a2548db18f9b",
+          "shares": 2
+        }
+      ]
+    }
+  ],
+  "groupKey": {
+    "epoch": 1,
+    "key": "1897216ed326b90a72031f2b0f13dd54e20bdcead42fb6242af285138340e1761b81e9392c0e141b20a2ecd8e87a5ce81fc131aeae30002dc1c09bc0b4b69990",
+    "verification": [
+      "1a7d1f67a437980a9c006721194aa8da090ad27b48ea389f0ca27088557a76d52835298e5d4c2192f4bfb500547c4c07609f1e7482369aa88155495fb6f02f53",
+      "2bb90693f90a810190f3e778f55249c197125bb35e75d26a6b7b0d89fb419cbe1999409c59344fbdcb8c1064e9635625bc7400d1c20acbfa5339e4d71774ec5a",
+      "2d767283281c736d8b58d48023dc9585a241982ae031a16de46585a858f6347822d1059dc20ae3035a1b562e08ce8bb7cb6d63f8558d8ab3e26413d6fa39403a"
+    ],
+    "inRegistry": true,
+    "rotated": true
+  },
+  "registryKey": "1897216ed326b90a72031f2b0f13dd54e20bdcead42fb6242af285138340e1761b81e9392c0e141b20a2ecd8e87a5ce81fc131aeae30002dc1c09bc0b4b69990",
+  "authorities": [
+    {
+      "address": "GAWRHUZT7LHNML66465MTBGQLKMWZKSDXRE3HLVABS3UOK6N4X3ZGBGK",
+      "key": "0752bdf10c2096119d2028b67f198e1b8a3c3ef6f5b7dabf009094fc81ba85311f022f81811627ac4ac12a4d335ac748ecdc7e7cfbb11ded6766d35886187137",
+      "x25519": "c58314b03862f26ef8fbfdbd8b7aa3c7497b9c4f1aef84fbcfb151a08ca4b842",
+      "labelHash": "e864dd37d0aa04787d20c90b1051d8bf36c42c593bd342f7b36854df84f1cd5f",
+      "state": "Active",
+      "approvals": [
+        1,
+        2
+      ],
+      "label": "Example Court (testnet fiction)"
+    }
+  ],
+  "warrants": [
+    {
+      "id": 1,
+      "warrant": {
+        "authority": "GAWRHUZT7LHNML66465MTBGQLKMWZKSDXRE3HLVABS3UOK6N4X3ZGBGK",
+        "epoch": 1,
+        "scopeHash": "e87b94c2d7919cebc3ef63276f6007073c654348cbdad24312ed31c215a05598",
+        "legalBasisHash": "23737ec6b67edbcd2235dc4f7ee955d4745a56dec87e5504e52545ff1d67d25f",
+        "openedAt": 1797384653,
+        "expiresAt": 1797384778,
+        "originalNoticeAt": 1797384808,
+        "noticeAt": 1797384808,
+        "sunsetAt": null,
+        "approvals": [
+          1,
+          2
+        ],
+        "rejections": [],
+        "decision": "Approved",
+        "delivered": [
+          2,
+          1
+        ],
+        "published": [
+          2,
+          1
+        ],
+        "revealedAt": 1797384853,
+        "lateFlaggedAt": 1797384848
+      },
+      "status": {
+        "id": 1,
+        "state": "Published",
+        "decision": "Approved",
+        "noticeAt": 1797384808,
+        "lateAfter": 1797384838,
+        "sunsetAt": null,
+        "approvals": [
+          1,
+          2
+        ],
+        "rejections": [],
+        "delivered": [
+          2,
+          1
+        ],
+        "published": [
+          2,
+          1
+        ],
+        "unpublished": [],
+        "extensions": 0,
+        "violations": 1
+      },
+      "deliveries": [
+        {
+          "guardian": 2,
+          "bundleHash": "1eabbb93114291f9a2b0f2fe097eac50dd959e3a3c60dd8376970c5104f872fc",
+          "envelope": "010404d417cd89797bbb2cea532da2f96ce66b8ff717c318d8d6f8002219c7e0e148c137d3661f5a6817b04750549524389e2ea8b256ba20c861bd8f3a4e59738b554f6676a08b096df7f7db1db5fa92b34e3609bfff76dc0e7337807037ee84d050e8d22bd72ba6aa71582f4f9917b65ead03d4c3eb984bb1d0d3838275c13494708ac625e00fce42985cfcd13bd424e213cf7cd8aafb68b4834b2718fdf250c9fdf65775ae4f59a4b6d06c75b2374143ee2becbdaa20da548817a94927c08108b28595303a8fb7c9f943c137d77ead3fcf05e1537de59593785412f7b8105db098ed7b4565c9265c39747705af69b622cc9fa5d35da43f521a08f81a6afbdeb83e8e8f415522ef988ef6d5a05b7256fed1aaad8d320c2f6ecfd85a5744def22b81cb88b9fdc6967280c719c4196368c23165d2d23905f993288d26e9ba7e6d5498848e44efa2ef2a43315b00fb26d84d97b021c8dd7ca7050c345bf4a97f92189404f1582e423ec882aa32e42f701a32911c26da8f36a12c6eedb0d244a887c5d35c88b1b01649884aef640e8f8a5c69d409ae5c9a99a1f679021f6d5194d0a9240f86a92a59379f8eda29e038eb1233623687730877267788b7bc5bb6a29a154c4b4089a45ed51e406cdda9e0a4cabe962016ea1f1e102ba0b63fd060fe520e94b0a041c223a9ec773336a91579fc4130bbe9b6fdc410cc4144399098f5436a69dc012c653997e94a158f59dffe4a92a747e9cb6144a32ab93eda43e4022d5b07c57f3db43d2d6a78050b87eb8cd29f0b8e551a89cd59237f8bc51a21dbefce5c0a943122c79880653abc3267ead528b0fcfbc5c76e0dac3a93164452ba08232711c8803d0e25db6dd33b0e7642888d2e2e7fe19f5f8404bd0aff0755b563936faa8839fffa856c55b0f60fc3d682f34f8ad4b66f304dbc7fd57c262fe0ca5e73a9946c6b492ddf9efb73503913e50a26c9afc095282c2f465986717ac1ac8393ea0a57170240b200a732363281c9661a5820e6387d64ef9bc87b38b0ff2cef346fdfbbb5a91df6514092a1e24130d18445b874cf7c16f1e6a1d0bc1b6e9453a54f2e658c7f0fbc2412ddf0c15ea70292c62a2d3ccb5959ffe12ba2aab66ab40345aa440e1361d5fa9bc5c21de83d898e52f6ef15fe435f0e569fdb01c5ece6a015b5d5fa5d80f73f650cd818b264c414467b781586889e1ecdd7938de1ad4e1532bad85c9cc643f849a1d8d9697a5edcbcdf01fbe1a3e24a30581d715abdba27f62496534329ec5d1d8f5464bb4056b371177a4785006b8623ac283df23eec3e7bd86479d16d3ee1716fa476a803af2be521243b8e57127b74a78ae41c987e46a6ddd93704e97f885cf33d6b9e4c152b49b44aa35b821fef62a17d863daad610fb4e4216b3230d892415759ecdf0a0b1952a57bca8c6a834366e21e47c8643a3d9038ccaa583923b65dd7a641ffb4a4e7a8ef70d0f4ad7f2092c9a7191093966a2de2d3dffdaf8584948d453d05f4ceda10524b54610d2c882b7982c2d058f116e70fbeaa16bb92c70f1ea6db099a8ba9577f36c889c05f88aadaaf8a8bf1a8c566e517f21057483d677fb591ef5a12aea0bcc81c851cd6afb7e64cfa3a1ec60b3f56bca32dc12eec71d51ee2de7d3ca8b9bed14b4d1dcb7a53ab4ddd21f6709d8a571f069647e94d64027bc0bbc92ff6c0d38a07f24db292392b6b464889fdcdfef6ea1b1fcef3e97bd47cac2ef1843e5df7be937eef698127456df2be965e26298d1d1f61702e57fe2c3cf5b236b89366a2a81ade01acce3d388ac0bc0dbffef0765c0a25390826dd996abaa1111398455c43c0baab688e0d2661863ea2272f51355e05fd226b1456cd9d5eaffa2270171f51a6c5aaf012c00e0cc556417021d63c7bedf2d9feb7b1c7100db2accf89c9c2d4e8416f70fc23c9ac87aca13d97e59d8518930a9c244d80132e40815bb5517e4b9cf1679e3c38c3f626182f484737980578761bd8df33c554e6b5d1e99725e8bf5ef444487a0d8137a22cf2d9c40ba3cdc0cb44789131e48066a4ddfb332efba564ba897abdff117ca59b026b84f8b63e4ee5db52d92e8752d9a3b91f4069cda43aa3c125e30d38a105ec311de731c746fa3702bf72bf7e8901e24311c45c7c05877d3b8b22a54ba7c90f1a33f7489c9848e730ab6aabef61ac0dc4958aba2d9f5ed7aa1adf698e094666837f556c99877bd20e2ff5ffeff07514ca38add7abec07db1eb4a72a11ed06fdb42cc4f800c298cfa34367e27cb4d14c37147318528ae9ea8058231a495ca1f322fd2c58c06acc72601eabbbeab21ad0b9656c2d552939558c1d6c0fdc61e56e90801a2d3faca5b9ca75e67b53feb370db62aa1f4224f853f65554d89984fcf9cb77ad007fcd668423f7e3621bc6d9f5130791c2034d4cf594ac2a158647f4f82b4a135bcf7ca57824c4e2a3778c5a1f8dc3224d4e2e7aa7601559082192310f0f997b55f51b467e9269107be00e3dee68c6c72eb60311bd1092fe6161411a204744183a6b64c87dc216e62ded6e946a4c975811fdfeff5a1ddab468442325dfa27a891b7b01c6257eaa555d983ae100f9705ee3d61f3102387fe41c5792074a67a724d8193fe502fa339d9d45688c35fe9aff14b4d448fc1fb993c561b53dbb43cd49c92aefc668d84fbd1e1df1af71367f51e4373e51b0824b9cc0f1c1e28d924816c134b5ad980782ca79e2a5acc7ec41edeb65bc8fc7343e89cd3b5bee2093cdc18d81fbbd210913edaa2b0f499089876f5f498d6f46986c2bf083b620a598ad9053743a29e3d794420c7e43bc4957c89a8ac741befd79e6f660b3c4c3dbf5ad7077dd5f5604876afc488fca384bd0575c657a952e514e5bb329227cef4147caad8bd1d6e67b317aaa691b29d7885f0abdd5c9619fc1387552a2ad3cf0a6cd18f4becc12e1f6e32779efc7c2ad4375dca1dfb0ce787bb4f42b3baceaf8eaa5f0af78942316abde2ef858ecbe09948806cf62866d41d16006588a07dc02de0d8396da1113c7ea6a2cf26e92686c3ffb4fda565f974f69a9a20de6a96b088129ce57b99344b7c7ec61086d9497dbd0a6ec5135548a106dd72fc18396926287cc11cb7610fb5b8ffdc274c0744ab80ddda1b5cb70fccd23f8981fc2fad49d317537b4005b6e1defa2967a5bb6e49055724c42152987d605e4e4ccf180803dfd4e39734fe2fa85bfd91f7ef9a205820fb0f76d6278584742c0fc246177984e9fe267790a300191524f967f22a032d5f799abb68dbf18759200cec49e05e12254aa3f9ccfba89ea5d8d9280e533770ffd923595aafd8387a4abb4fe584cd023e2bdc16e7f326982ad81d109a76b76a03f412a0b6aa51add53fb3c63cda4dbf0205f246a7d2a37b040eb2351fe984ab35a421f078338e0ad096009db099703611cceb64c44acfe0f5b3cac80c7175d2f53490b040b86c54f6cc8b3942a86ab01c98b5b55c42570a807aea995bdffa191b166b201b0a6e9e5788a6c2712101f61b727cb66c5eab6789b8b927efccf1b2f39e58aea393be8cf5c44c5ed7ebd8576ba70126e9d7683b8dcde6e17f7da1fa0ee79e35d7389dee00bdf9db072f6efff7dcfe24584891244251e75edb64b578ebf661c127f3013e6f462d4b14d47ef48cb43717f5dc20cb5d4133a1162e16d7c2f02a62c1fa5c568cc52ac83a58257f946a84d7d6a057a55550d4dbed20dda6ff8944d94f8c1d1fb45c3e6ff18ade6329ee30d28543fbc522302e2be6081024e328513668d8ef5fa273982a7a2e04fa5e68b038263b6c5b46124777b3cc9892d7dd9360db82ff7e21acee4e846dc7cdb8c3cf07a6fbc8401166a5959763a3a61883c0121b38da5291ec61bf509f14281e60f245bf00ddad0cb93b21e73f12cf77c8f2673cd44635a0a0392aa41f2356ff2f857d80c3cb4c33d933d39bc740b2f6fc60a3d9f119059c0cc0574334aaffa6faff275eee920a9fb583ec3254fd5c2b6155a345b74239b6bb3fadfde406ef0070128160656ccc4a30166bb24db79b90d09d4e",
+          "deliveredAt": 1797384678
+        },
+        {
+          "guardian": 1,
+          "bundleHash": "a650e4e9c66eab41bbd812ac41f804b4b1612f7d939c3001ae034c1292b80f9a",
+          "envelope": "0104cc2e36f4d77349aa66ea7341f423ce96970822da95ce3b3c1a3904a770f3713b2a8af92468e43460d728f943a286022fff0ce886e9e21296bc9b4796663c50bfbb10960aea5502be0042194183319d2e6268f1fbcc2c73151c8979247b2276824ad8630fa05057f53536103bb7828714d23645934deee754e38a7044c8d44510100d5ff092a8ebbb70a97c394f19c1d7e0a1482c97d99bdf8c791c9cca0e62e7af1fd22bff979c88ea31b0eb8a6c308120a1018184a965a627be562f8e9c9af3cabcd1ad27beeb0e3572e0f93666d6432c66308ad442f07304b4ec19279f11a27781b94804d13f14d7b5050661cf283c7b8804eaa52d96081d1356aca7291beab0196f57b6a1c44a9afa91f160c5389529af123c11c45f8ae7e0abca6715a5cb23f459573eefed25cd0f8ba88dbc71f24ca48b445361d8b1a3dda6e54a093808ef733f8680c3b071c8f87bf2c964814a44957a8c12bd98c6e824dd411232441d1f215be391f88a4482afac8b8c46f034a2e00c65ee2fbd615fdfce273a69c49667a64188533ddf5616811f334716dbf7d0a978d8a50f11258cfd76ae24aa5677f3362d7286a79e4d12c549818e3aab2047d01b9f630693efb4da449300dfc4a79e568da22c7605dc4a751062b1b5e03ad845a838be906bce97c7915b30c97c46fa93bff49cb90f0a445bcff9145e0262f7f0f63315e29fe74942a6c8332cdfb398063250eae2e72baf9acaaeb99029d80640dd6b3f2fc6d2f284757a041058e05a4f337bf0b3ca6ed2e265d73c37656e80696e9defc7aa255ff1a50ae6202e6294de9314f292781ecebd0048d50702221cb6fecc0f79514a4caceabe3c1e8e3666382941e5738b90bed5e8ae94e4d5330055397ab5903d07e0a54fea333b0df41ba80e714b103c5b723d94cf9c665514f764bc62f2bd08c05fe442bddbb5dfc24acc012a99bd3fd03b0a5138fa361f47bbc2223fdf7610d04cfdc0b2272ab3cbb22c4a2daf20bcc6bdd4d2cba5d8baa5221483089aac78f57035235db61a93a5ebe009fe40047e280c3f093e0d860f7db6e0c7df2a48ba25ca552da5c2d578b6fadc34140d2c58301627e0f57624e43fadafdf6d00fa711a8a7aef19f868e094793059a57d75198a662580d065fe7faf73531a9c93b104166aaa86c614191e0d53bfe8a9df8b1b26068cfc60d3fed950c3300b350137024492e7965105be53a7973b019be998810f181a3b81448e2899a67f772d45c4bd48e56147b7e878809951b5ed902d64d7e45d4dd1c95abd5eb07681dccbd79a070dde4c1a98476cfb77d39196f65d9bcab925186757f40aa22e6346b521b8b632912a89774f2a55644f23adbe81c95d02a9040664ca5039f5aeddb486d68486bcc7c72a1c3a649222feff09bc250084bec1ecb58af72848c763a179d979cdd2ee58b78df2dc9f2024c5f21ec6b1fbf86a1db1d64845f74e1bead75dbe236c3174ba91935ec2fa15619a277caab1645f492c78498da4455917fa4f1273627aa0e718a9490839581f2aaf39fcf112040fbb37576831a3bdc157482651d4c15578713d1616387a85905709e9a548e41b6a050d8af6e9384fbe38058e85be0162caac0dc2ae6c32f51dca70e33138c2d9de9181d86222ad5e3c5673c8873a7f2a144d1ef9163b5a1b526816a43ea81cbdb92be0fe71eb179b49013e4350f0e3571ba02db8f847a1913f2ce0b2082d75417d9077be1ef0b49f7c2b46fc8a656df4e6d8a762ae48902355e49d0dc565359092acfd4fae93750416722293321eaaa095d8e0764f1ecccded7bb6ad949e1b9d33d759cbe49f6b94aec0fbdd7ec3ebeafe1ac9035f5a9a877055a053b2122cf409563b2049d008569cae17471809ce089a37f576602604ce9c779b1e9082d8d609fe8b3922ac8932aae9706d33fd9e19d012ea206187b7a96f9ed037e8e8a82232f96662824664e78943f7e4f5ea72645838d3004fa5a1932f292f4dc42bbd20168784811e0861dd7f53b14459af1083b9b678d9732b2070babdddedb5d2d5bb6fc737deeed5e3002ff8e515269b2dd849127f3124495c24479692124f8f39f75970afac4d8ab0bd4b49b952f0ec83e2abd2ac6f481e015f0012ba4236270d42cf5103159bae4cafb2ee3cd9596ba21d729a8771e75838995ed82851cbb73d21c0476dc5a1d13b9a25f5df38a7ba68576dab11b454cd795de452ca6a8515a9ebec0149072974adeee4f04885a109524e5d183c67261bc6d34431de2410d8c13f21559407475d21b69f77249abe3a21a1cb7d3271dd0df9d1fb6db80f7da578868d13033f5269712534006dbf07387137f5021a15e5a83ac198aa2314bad3435351f868c55c4afafaf2218f139e0201c7b056b8f1f54278abe295a1036c47335deb6d042d2c6fae76730c8d4ef397883a02244bbcafe660d18d1d2d3c9710a57063a81f25d1a7e18ad4b42d37b3a1665a5a6262c5fad7144cf98736c5c21240732b50d3720b45561dc3f5bef3827ef73ab93e1f215d9461ae338e665555f66d48931379f9fb6aa48ef92a5febac4e39d828e42be1a568b1b8356bef0feed6b0752de403754c9792d4f4028865471aa138417f8a0af4d68b73895c693f0c9fc97f153d6c6987c05f37228ce25049b37d487b7da6a358b2bb3c695bb26416a1e25d2b56a738997d47913257ced38d6cf61874fd723b1c85c583187de5b716a4433184154cb0f9aa97ba1354ed148cf64209cac0361809114bfe468693d2f7934d8d89af8c2d03288a91ecede7a54f30b21a431d258e7d190727458470dfea8eb45e455ae80c0f7ffd53e2c74404d455267d62e198bc7b94af856fb95dc0442e2d5ac51f159b6601319f0e95e983345f048ed1f0e7d7d845f202e4484d6615c36380a06532ed50d90b019ae7fa75c00b36d2911f0d1cb11e9df9d2c9610015e9b1c8fe5344c6730cc39ed02c0960d1e1aa8a280591a05b716e4347bf5882932d0717cb3cdbab80e9b185b43dd06ca03f79bb7057be0afb24b4c09dce54651058748f7a94273797bd437643ad90c810a1740249a5848e0828d96b95ac6f5561cdb42fc7a31b442ab8fce19fa79de105d240e722181f7e39e8c988432e39a081b474a75840a8977c9601c86671e2d5320e128764084d7882245575ec62c40daa20d36658083f1cbe4b7acf08326cc81786c3e15eaf3e005e8c01c6211ccebd890f7128e24efbb28b980acf275e3c12cba61a3c02beef301f128a4c828cc0b4a8e295cf7dd720d1f78d6220c286ff8c1c41e38db55ff32347456c7494eee631ffadc9552b2b2d701ad414918a2f4a49a6dd23fdfbc2e0ab968527ffd5aa3464fc677f2ad2484a6c94a5206b26a4b5dceee82b2773855a37ac4b68fb394239c36fa9e64974b9c6ab1737224e696d07a80fcad80a2f5dc16704173e15500e7dfb0e059a2bcc7c92df6916bc8105c6801dbdb5e4dc1c0cca7d34b0545262ac4699f3736ec83a393cc43c9bfd5bc0ea8acef4554a9f34e0be77829016a7972539b858d06d85b82090e04af00ecba2604de650b3711bf5d5a86e617fe139ac83e30b95c9d58b737a438e41a3117057c8fd6707a6475a539ae42da75fce74c1f055a108d3434ba617fca527f420873313c1db765595281823cef86e7c0e53980952b385d14acc3ad84df78c3b97329a0e6e27848757027d73491c22b818d9e32d2ca132a625e525941e406402e936cd29629ae9216d783a24ee6d462ab87e0e8c506469b4e01bcc3e48e1d8890bdb5c9a218820463d7a2eee49a88ff960b65cbf056e46290b8e1497130666713c58b521821d6d5874ac89ef6c242e8bff3b0c2eb4a01b83842f3da4f01d6dc52efbda7f8b71f9b58069060f05bff5d77595929c973835268d5308ce1a312977115a0dce2c5d1251183f03213d14e8fa48e4a9058a36f9a5a478e661fbb4529f6766a762fd593a36681163cd1a4bdf5a9ee3c1dab72d269c09f0e84706e576b6e140e5a83f1e13c35d5be99d94c00ee42e7959ef51d5654c86ebc9168386d64f6250c8f965",
+          "deliveredAt": 1797384683
+        }
+      ],
+      "scope": {
+        "items": [
+          {
+            "event": {
+              "txHash": "869ef0d998a802f2f8902299e136c07cd90fb0b07b31ab8264c77e457f470662",
+              "eventIndex": 0
+            },
+            "rE": "170b6bc9b1676ab8b68a85b15f1a5048d16533f08c5bbd63f1360504e21c8cf4235a9b27955d8c8d83639603c3e4c554e75556d80c97cd9e4f3694b7ade9dc0f"
+          }
+        ],
+        "salt": "36dcaec0b1f8986912948cadcbfba722e547576c9c3e94aa6c1eb486b7ccc76a",
+        "revealedAt": 1797384853
+      },
+      "published": [
+        {
+          "guardian": 2,
+          "items": [
+            {
+              "event": {
+                "txHash": "869ef0d998a802f2f8902299e136c07cd90fb0b07b31ab8264c77e457f470662",
+                "eventIndex": 0
+              },
+              "rE": "170b6bc9b1676ab8b68a85b15f1a5048d16533f08c5bbd63f1360504e21c8cf4235a9b27955d8c8d83639603c3e4c554e75556d80c97cd9e4f3694b7ade9dc0f",
+              "u": "2bd7733a71b57f1440d352447015431c02b6288eea8b9dfadba2c186688bde401d46762bcb7d5c0d08aa4839307f51ea42dfeb4d9c4a61057eeb63bbfa400e30",
+              "v": "1c285d7018debb143d2e9c57a20a595c8efd09cc0ddfd3167704eb8e2f45f9e600b3ecc07271cbb077a5026d2f28e81698e9f8233f687ca5cb314e89b5150828",
+              "proof": "f7d8465f3cc19a415fc89c7654cae2a4061abb3ed063e52910caca8763225939acb27dad40e8d771493239dafe72d6931ecc7e451fc92fab70b04506f22af57e936b3f1f3617b82e9ae5455bfd0b7f22"
+            },
+            {
+              "event": {
+                "txHash": "869ef0d998a802f2f8902299e136c07cd90fb0b07b31ab8264c77e457f470662",
+                "eventIndex": 0
+              },
+              "rE": "137aa7ab2a182d019bc2f4b47106619123b3b995ed3f999a52d65da9bffb90e9141fd3375c76accad8630b89623265a4d5cdd3bd5be3df5d684fa3bffece8285",
+              "u": "16cac203241be9a7e2d0f87bc8c700cbd6ff499065623405ead9a05c47bce08d1871394423f968b0c97d7741055706ea1923d88843337cdc3929539edb42d78f",
+              "v": "16b2e692a806e2642199b4e7dd35b1ca5d592bce1169c85718e3fc00183ddd751cf707554b811dd1ae03afde7c70429dd810e06fadbfeb3eb9041f1734eb66c2",
+              "proof": "e236fe8ea25f84f88cf115122c6c169d240b3fa3afec8cd53fb740b2c11f5b3e104130763aef260dbc635a77b3958d092644533a428a2495d12370308f906f226037c1dee008ff258e81ca53f1368f37"
+            }
+          ]
+        },
+        {
+          "guardian": 1,
+          "items": [
+            {
+              "event": {
+                "txHash": "869ef0d998a802f2f8902299e136c07cd90fb0b07b31ab8264c77e457f470662",
+                "eventIndex": 0
+              },
+              "rE": "170b6bc9b1676ab8b68a85b15f1a5048d16533f08c5bbd63f1360504e21c8cf4235a9b27955d8c8d83639603c3e4c554e75556d80c97cd9e4f3694b7ade9dc0f",
+              "u": "19f728fcf441b82191edf3b0a0cd0b362dded2ad950510e626c18611077901bf02ae345ffa63e07856304d4cf28a5282f769c46f03e3803d91e41bdd20763785",
+              "v": "1b9a80b785cff8a1f49ad7ce3c7a7ad6ebbdfa334abfd10b25cace614af22b170b24a7dfd6eda5570fb42ad1f676ffd152bbe8d94e12db56fa5cc8440775e35f",
+              "proof": "ab8a5ea727e5dd596f859a82c6a9cd681cda2ec7fb986774f182f69b4c66d4b937769340d1f881fc74a7170dfa50c1c422d5bf70a6093e2291e2f9cb542a5763a1e4d5a150e1d24dd5d4adad73785c02"
+            }
+          ]
+        }
+      ],
+      "violations": [
+        {
+          "guardian": 2,
+          "kind": "WrongPoint",
+          "event": {
+            "txHash": "869ef0d998a802f2f8902299e136c07cd90fb0b07b31ab8264c77e457f470662",
+            "eventIndex": 0
+          },
+          "slot": 1,
+          "recordedAt": 1797384858
+        }
+      ],
+      "extensions": [],
+      "legalText": "Example Court (testnet fiction), order 0001/2026: disclose the amount of transfer 1 between Alice and Bob. Demo only, not a real order."
+    }
+  ],
+  "transfers": [
+    {
+      "event": {
+        "txHash": "869ef0d998a802f2f8902299e136c07cd90fb0b07b31ab8264c77e457f470662",
+        "eventIndex": 0
+      },
+      "ledger": 6272194,
+      "transfer": {
+        "ledger": 6272194,
+        "txHash": "869ef0d998a802f2f8902299e136c07cd90fb0b07b31ab8264c77e457f470662",
+        "from": "GCYKVHHSZHTBAAKJDNY6GXJC6VXEHS7NFY3NIYJSZGH6Z4HEQCPXX43R",
+        "to": "GDHMMLPF6H2PJLIO35AVAGVKJEAO6WXGLIRNL6XZS4X57LPMSEXUIJKS",
+        "rE": "170b6bc9b1676ab8b68a85b15f1a5048d16533f08c5bbd63f1360504e21c8cf4235a9b27955d8c8d83639603c3e4c554e75556d80c97cd9e4f3694b7ade9dc0f",
+        "vTilde": "20b7e6362239e9e0a9f49ae74b2bc134534e21f7b29ed307e398e92d2b4e1b20",
+        "sigma": "18216a1b76b8274d59e5347fabd22d696482fb5496215f71f02d1569d5ee8a89",
+        "bTilde": "2038af5fa2d6ebe6b41e9b7c6b42d40a8c52caae4e4e16e277dc24adc1976d9d",
+        "vAudR": "031f41f86609a997962ec1e0f1758b8ba4927459037beaab8c4fbc93b6ba5dce",
+        "rAudR": "2955ae3d68efff2cf332f5f0a36f7c9df40d156d63af133183c388851ef90fe9",
+        "vAudS": "2c5b50c25ab154901c6a4334be7a86dfbf9fafe9c4b9246926295631a2a1db4d",
+        "bAudS": "0963bb2d2be01092b8cb70cbb711b4572613fb3331da684ef06420a1220640e1",
+        "rAudS": "124435370902a5235463816798233fe8b5f8b6fc80b353b6619acda9934c04ee"
+      },
+      "cTransfer": "2fb89e1afe10ba9d3dec07414b6ed9c05458fc4afd048e7ea571c7e7cf5873782c7c6c39f671ea4c81e55c355a84d88003e1ce01f3144fdcc543a2c8661f8110",
+      "cSpendNew": "285b808d658d430a92bffea3f5840e717a89002c2b413a68bbdca764484a5131267e53c3f50b927a3fbf9186077753d718a0f6152d563a94bedfbec3e0af8cd0",
+      "label": "transfer 1 (Alice to Bob, 25 XLM)"
+    },
+    {
+      "event": {
+        "txHash": "41961cb5e57e76fa36abc3f6a0522c190d232a83c3c7e3b0244401f32a2c77fe",
+        "eventIndex": 0
+      },
+      "ledger": 6272196,
+      "transfer": {
+        "ledger": 6272196,
+        "txHash": "41961cb5e57e76fa36abc3f6a0522c190d232a83c3c7e3b0244401f32a2c77fe",
+        "from": "GCYKVHHSZHTBAAKJDNY6GXJC6VXEHS7NFY3NIYJSZGH6Z4HEQCPXX43R",
+        "to": "GDHMMLPF6H2PJLIO35AVAGVKJEAO6WXGLIRNL6XZS4X57LPMSEXUIJKS",
+        "rE": "137aa7ab2a182d019bc2f4b47106619123b3b995ed3f999a52d65da9bffb90e9141fd3375c76accad8630b89623265a4d5cdd3bd5be3df5d684fa3bffece8285",
+        "vTilde": "220938ad98886e0dda195a14b02c25c63eaa15e7d4157ba1e5f75625dced41a0",
+        "sigma": "0a03cc260dd8ce26fd4c135653baf94a9c32e21a506f154153e0d8f832881258",
+        "bTilde": "0bd64ca71e76f78bf840e5636f8716b269eb34fda4ba4f1aa1636ddba42a1e71",
+        "vAudR": "121de020785775ef161dff08a6060b3a455e3da96d522c4c74e046039746b614",
+        "rAudR": "1729bbfd1e47276e08d995c95a372b1df2b567960d35d0751729c231d6497113",
+        "vAudS": "0b0489083bfa487f28481a47161bc83c198c5370d3ee1e3dbc2586558b01e42d",
+        "bAudS": "16dde1c292843e33186e628c1901a56abdc53ed7913176e49fba5715e2c5f004",
+        "rAudS": "10f03b41c930e0574d63abbd7332f0bdfbac081252e760e6a2a5490576af870e"
+      },
+      "cTransfer": "22022f13eae31b9e31cd79cb8d4bc8066ccc3f13f6358e19d148927e657c487d03574a938786dc3119859e91a305f01d9d5ecdc3134b19d70834339d29dc2f23",
+      "cSpendNew": "151b7edc974f33f033d7781c52bcd1c164f150394deaa6ecd6ce9da913dc0531232b1c13e21b8062dea265c44034669e337f7b17241ec356e7310d3336ef7acb",
+      "label": "transfer 2 (Alice to Bob, 17.5 XLM)"
+    },
+    {
+      "event": {
+        "txHash": "6d48002a740497666f0948ac8f437396a32104233a5f32eae196407c95d3d80f",
+        "eventIndex": 0
+      },
+      "ledger": 6272198,
+      "transfer": {
+        "ledger": 6272198,
+        "txHash": "6d48002a740497666f0948ac8f437396a32104233a5f32eae196407c95d3d80f",
+        "from": "GCOWJRHV4DDH4QQFQODZCOFV56Y37DJV6ENLDFLY6PZ4XPSHWRY7XIJ6",
+        "to": "GDHMMLPF6H2PJLIO35AVAGVKJEAO6WXGLIRNL6XZS4X57LPMSEXUIJKS",
+        "rE": "2b9ddaac88121c5364d40001f5506c02aa02c920f6df7d721dbb1b907a2111b501458e5aceea50e2c6aebfa739cfb0234aa698557a8b8330a6d6a8e92d85b2ed",
+        "vTilde": "1800d710d1a6eb9ef816a50dd7de2784e93c58d3a84acf41259e3ebd0b43b30f",
+        "sigma": "0df4129b1c6c2a57f87a6bed3cfc124e6a4eb8001ce81fa8b85e5f38e3c154da",
+        "bTilde": "1dd230f13ee43b2b770ccea7dc79d6265a06f19936daf7a637332f18f9f5fb08",
+        "vAudR": "1ef83ed4aaa8e5b3f32f7a4f20d72c141e58a56e7b0decca3612f0a70b8be408",
+        "rAudR": "060151098379531d4a195f753651bebfb15a4ad55d783093109dc3b6e606d9b3",
+        "vAudS": "2feeebc331615052796e5926abe1d80666f3e0b5dc49867712315b23b5d1eb4d",
+        "bAudS": "13cfe4f6f19c806b2fc8575bec772d3d795fb80c67f973a059e89cd5f16481d5",
+        "rAudS": "2bfac23eb5a2a81704856a45d4254d8e5d0676372b2cbd9927cc745e0b6ab543"
+      },
+      "cTransfer": "2965e78a4ae21149374483db1e13d0049deacede039a064b137e0d780c8b6f4b26e5046b3dc4c9d5267ac79217f9c07f29d288ad9dde9b24c922b473311a7664",
+      "cSpendNew": "2d06ce8e89e6c99eb97ad03789f76cb401cb6fd1a755604fa8e52ea6e771235e12109af0a7df39787b6e5018dec1f23df9572ace44fad55a070eee8f70a87e36",
+      "label": "transfer 3 (Carol (institutional) to Bob, 9.9 XLM)"
+    }
+  ],
+  "events": [
+    {
+      "name": "dkg_round1",
+      "txHash": "8f6ad4963e60c1bb47c34f432fc958c31fe5ff8aacf6af22432b469c046100bd",
+      "ledger": 6272178,
+      "closedAt": "2026-12-16T01:29:03Z",
+      "topics": [
+        1,
+        3
+      ],
+      "data": {
+        "a0": "297b6a908bbd8b6b716a574cb8a73c5945da5bdd6908ed0a635a50b57497f5650baeb2da08275db0fa2595652814fe5e6075d012913679a88253a2bbd5ee36a6",
+        "a1": "02c6e866bd2da488228581c76ea7fea9663d5ffd7dfa9d1ba2ab830a4dde191102e53c89385e5c09849e3d18bfe53c9fea5f6e21fc3504cb7051ef270bd3fc8b",
+        "pok": "71d0dd2d8175ad9e3eb72c2964b2bac72760a56a48f0da97d0dd24e5921af6b588a11469649cea57d285a2548db18f9b"
+      }
+    },
+    {
+      "name": "dkg_round1",
+      "txHash": "f9c75ffd7d59c9b883d364e699d9904436cc4d9d86cbe222ad4e0f6c724246ff",
+      "ledger": 6272180,
+      "closedAt": "2026-12-16T01:29:13Z",
+      "topics": [
+        1,
+        2
+      ],
+      "data": {
+        "a0": "06a7eada7fef6483c774a0dffa0d33e341be00f3915733acefc7fabf7217bc3211b5a8ad4fd4e6c6a5cfd3b4152d3319580dbec5593af8483132a7313e270325",
+        "a1": "0d06d542a8503b15d05a4f0a6978600e88b073580d68a190eae0a43a51f3e74d184216d177e34336206c2d7027e48d2d7c03a79a6f1776b0917c93c087b6fcd9",
+        "pok": "930d0da8084a2ade9ab2b1b4dabb2a88090f174d7cd8d43d3357ba1174c60e43bba32c310a301b8e73f69f450bb1f39d"
+      }
+    },
+    {
+      "name": "dkg_round1",
+      "txHash": "1abbaeab92f0960c8ac8053b63bd3ea53f57b569f616a33dda9caa674f1ce9af",
+      "ledger": 6272182,
+      "closedAt": "2026-12-16T01:29:23Z",
+      "topics": [
+        1,
+        1
+      ],
+      "data": {
+        "a0": "0579894e95d9beed5d1651a4bb642e8e7c6ae84bc3f62f377d0174ee71563628005584931aaa072eea13043cc236795df967a0cfce24e8917c0e821a3ffb0c34",
+        "a1": "11e331e2bb70c332e5c2aaf4e04ad08d2586f4e202e7e6df4c17c7e3d5e5ca62128869b7ab96a8c98da582b1ca355bd3e1312a9b9702668500a56646a426b018",
+        "pok": "ef394b18fe406afb984b541877d1291325bf6728fab5444a24b388dcb972722d8c9606eff1e1e212239f819bf87c5790"
+      }
+    },
+    {
+      "name": "dkg_round2",
+      "txHash": "1f96791fed1501e775a218ed3f97b354a1fd166e6a661ff9b55c1023ba3b6d5b",
+      "ledger": 6272183,
+      "closedAt": "2026-12-16T01:29:28Z",
+      "topics": [
+        1,
+        3
+      ],
+      "data": {
+        "shares": [
+          {
+            "ciphertext": "d9f2378d812d5185b73383cad81ec68d1c66bd736ad773c0f290121280acc4059e3436691440f63631fd48a097eb2c8088161ec2d52fa3cb136d189846c43d8e8a79774f433b61be34dde60a6200f8aa4ec3291ce6ac27ec6c788d66",
+            "to": 1
+          },
+          {
+            "ciphertext": "016467bc153086530696afd2330b9d47aca3eb607982525bbbbb07fcc3156e49d06ed767b895d1f2c06de2ce0eb2382167e45774c79ce283106a34f5e235ef739598da47c29bed8d2185eab3a68e7186436c3d57b641b3a6e46248d0",
+            "to": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "dkg_round2",
+      "txHash": "ba9e92a28945a518e3f9306483cf524d1180b09bb255a5a8789ac210d8556e90",
+      "ledger": 6272184,
+      "closedAt": "2026-12-16T01:29:33Z",
+      "topics": [
+        1,
+        1
+      ],
+      "data": {
+        "shares": [
+          {
+            "ciphertext": "34d8eb574402d888cbc813f44727bb9feb76cbc9836191b0a106c1a837557060b205962f3a90982203a8ec60769668f18ef3ec9ab28f4ef3c9b5cfae9661aca1d0e1778eb20485d10c8339ff38687b6c60bbfbcffa9c1681ba0a1ac6",
+            "to": 2
+          },
+          {
+            "ciphertext": "a993f9331de80a5c4d3311e3e606a0c2787949bd65e2abd41d03f091140c3e111a9659da517734e673b59e36ab0f0272280a2b276ad213c0fed4668ef5ecfeac9f81e18a693b3a431c77f4ba3c0d1c5123080a24fdf8b1e9e398b379",
+            "to": 3
+          }
+        ]
+      }
+    },
+    {
+      "name": "dkg_round2",
+      "txHash": "8565f421806d5d92a1e38c871816582e9b2c3731a5d30c903ba6baaff6f11bfa",
+      "ledger": 6272186,
+      "closedAt": "2026-12-16T01:29:43Z",
+      "topics": [
+        1,
+        2
+      ],
+      "data": {
+        "shares": [
+          {
+            "ciphertext": "225595ff4059e3f19f6be85c0218cd215d4da301b8c6aa1b2f183140ef68ac31e9704549dc22fdb52e23dde071ebefa989986aafca61c741432834aff951b4651c8d83f7577bbc528f6fd88fbf38d20b57cad2b5eb0f2afbc643e9da",
+            "to": 1
+          },
+          {
+            "ciphertext": "e363a8fc3d3dcd4e51e353151a0ca7d7ee1a12faba773b2561ad1fe2ab6e963361b69d591fb68355bed5b5a2dd5ea8c712bdf21f7c2009659c8e564d522c41d67b329b361bac4b716e54fd15f3a413d0908b873c9150d2c6546c6f11",
+            "to": 3
+          }
+        ]
+      }
+    },
+    {
+      "name": "dkg_confirmed",
+      "txHash": "f715a652ed1422a57f706e3cbcca984ef5d5d76e57c614b17086f3b295ec3cb6",
+      "ledger": 6272187,
+      "closedAt": "2026-12-16T01:29:48Z",
+      "topics": [
+        1,
+        1
+      ],
+      "data": {}
+    },
+    {
+      "name": "dkg_confirmed",
+      "txHash": "f68af6228ea457d4e2206fa6cccbeba8643a968f3df3a68a3a10faca388b3c55",
+      "ledger": 6272188,
+      "closedAt": "2026-12-16T01:29:53Z",
+      "topics": [
+        1,
+        3
+      ],
+      "data": {}
+    },
+    {
+      "name": "dkg_confirmed",
+      "txHash": "e5fd54eddb2c81df1306026f29336742638e7be73899a348e046327d45df7cc1",
+      "ledger": 6272190,
+      "closedAt": "2026-12-16T01:30:03Z",
+      "topics": [
+        1,
+        2
+      ],
+      "data": {}
+    },
+    {
+      "name": "key_set",
+      "txHash": "e5fd54eddb2c81df1306026f29336742638e7be73899a348e046327d45df7cc1",
+      "ledger": 6272190,
+      "closedAt": "2026-12-16T01:30:03Z",
+      "topics": [
+        1
+      ],
+      "data": {
+        "auditor_id": 0,
+        "key": "1897216ed326b90a72031f2b0f13dd54e20bdcead42fb6242af285138340e1761b81e9392c0e141b20a2ecd8e87a5ce81fc131aeae30002dc1c09bc0b4b69990",
+        "rotated": true
+      }
+    },
+    {
+      "name": "authority_proposed",
+      "txHash": "b9dd390e36ac0ac474e194c1f912e1aacb18be73098d2c38ddeb696d5bb9b85d",
+      "ledger": 6272199,
+      "closedAt": "2026-12-16T01:30:48Z",
+      "topics": [
+        "GAWRHUZT7LHNML66465MTBGQLKMWZKSDXRE3HLVABS3UOK6N4X3ZGBGK"
+      ],
+      "data": {
+        "key": "0752bdf10c2096119d2028b67f198e1b8a3c3ef6f5b7dabf009094fc81ba85311f022f81811627ac4ac12a4d335ac748ecdc7e7cfbb11ded6766d35886187137",
+        "label_hash": "e864dd37d0aa04787d20c90b1051d8bf36c42c593bd342f7b36854df84f1cd5f",
+        "x25519": "c58314b03862f26ef8fbfdbd8b7aa3c7497b9c4f1aef84fbcfb151a08ca4b842"
+      }
+    },
+    {
+      "name": "warrant_opened",
+      "txHash": "1f6b4ad48d418cb5c79c1ea39ff598cf6b94674256c467183e515f8efe66b834",
+      "ledger": 6272200,
+      "closedAt": "2026-12-16T01:30:53Z",
+      "topics": [
+        1
+      ],
+      "data": {
+        "authority": "GAWRHUZT7LHNML66465MTBGQLKMWZKSDXRE3HLVABS3UOK6N4X3ZGBGK",
+        "expires_at": 1797384778,
+        "legal_basis_hash": "23737ec6b67edbcd2235dc4f7ee955d4745a56dec87e5504e52545ff1d67d25f",
+        "notice_at": 1797384808,
+        "scope_hash": "e87b94c2d7919cebc3ef63276f6007073c654348cbdad24312ed31c215a05598"
+      }
+    },
+    {
+      "name": "authority_approval",
+      "txHash": "cc0956b2bd29591c967d1f256173db4fb8fa426cceb050c20a68101f9d7fbdc1",
+      "ledger": 6272202,
+      "closedAt": "2026-12-16T01:31:03Z",
+      "topics": [
+        "GAWRHUZT7LHNML66465MTBGQLKMWZKSDXRE3HLVABS3UOK6N4X3ZGBGK"
+      ],
+      "data": {
+        "guardian": 1
+      }
+    },
+    {
+      "name": "warrant_vote",
+      "txHash": "3a881b1bb62c0c0a6372589db903c0773aac733d7c77178ced22f9901f973c04",
+      "ledger": 6272203,
+      "closedAt": "2026-12-16T01:31:08Z",
+      "topics": [
+        1
+      ],
+      "data": {
+        "approve": true,
+        "guardian": 1
+      }
+    },
+    {
+      "name": "authority_approval",
+      "txHash": "9792d990cf195aeb565e00872251ee2f3017dfa42c31e7a589b8888df2baa210",
+      "ledger": 6272203,
+      "closedAt": "2026-12-16T01:31:08Z",
+      "topics": [
+        "GAWRHUZT7LHNML66465MTBGQLKMWZKSDXRE3HLVABS3UOK6N4X3ZGBGK"
+      ],
+      "data": {
+        "guardian": 2
+      }
+    },
+    {
+      "name": "authority_active",
+      "txHash": "9792d990cf195aeb565e00872251ee2f3017dfa42c31e7a589b8888df2baa210",
+      "ledger": 6272203,
+      "closedAt": "2026-12-16T01:31:08Z",
+      "topics": [
+        "GAWRHUZT7LHNML66465MTBGQLKMWZKSDXRE3HLVABS3UOK6N4X3ZGBGK"
+      ],
+      "data": {
+        "approvers": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "name": "warrant_vote",
+      "txHash": "19e44a61037e9cecabc5eed06aee49f4abff8d6c847786a09a3e20e914cc04ef",
+      "ledger": 6272204,
+      "closedAt": "2026-12-16T01:31:13Z",
+      "topics": [
+        1
+      ],
+      "data": {
+        "approve": true,
+        "guardian": 2
+      }
+    },
+    {
+      "name": "warrant_approved",
+      "txHash": "19e44a61037e9cecabc5eed06aee49f4abff8d6c847786a09a3e20e914cc04ef",
+      "ledger": 6272204,
+      "closedAt": "2026-12-16T01:31:13Z",
+      "topics": [
+        1
+      ],
+      "data": {
+        "approvers": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "name": "delivery_committed",
+      "txHash": "ca9a6b77a2b200115105129bf7fa4f219881e86f6f38474fad10d9d7c087cb12",
+      "ledger": 6272205,
+      "closedAt": "2026-12-16T01:31:18Z",
+      "topics": [
+        1
+      ],
+      "data": {
+        "bundle_hash": "1eabbb93114291f9a2b0f2fe097eac50dd959e3a3c60dd8376970c5104f872fc",
+        "guardian": 2
+      }
+    },
+    {
+      "name": "delivery_committed",
+      "txHash": "9080a8a4281adf2667be804b129e2f1958c42215a004092df4166121e9181e09",
+      "ledger": 6272206,
+      "closedAt": "2026-12-16T01:31:23Z",
+      "topics": [
+        1
+      ],
+      "data": {
+        "bundle_hash": "a650e4e9c66eab41bbd812ac41f804b4b1612f7d939c3001ae034c1292b80f9a",
+        "guardian": 1
+      }
+    },
+    {
+      "name": "warrant_late",
+      "txHash": "ed8faf7aa0267d35ddbb83be63cf4fe3eb31080da8d319ad32693d5d2beaa921",
+      "ledger": 6272239,
+      "closedAt": "2026-12-16T01:34:08Z",
+      "topics": [
+        1
+      ],
+      "data": {
+        "notice_at": 1797384808,
+        "unpublished": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "name": "scope_revealed",
+      "txHash": "1a1790099177d389ac980399d9529240791c2dc9d823d3f2af190c34c5a53b12",
+      "ledger": 6272240,
+      "closedAt": "2026-12-16T01:34:13Z",
+      "topics": [
+        1
+      ],
+      "data": {
+        "items": 1
+      }
+    },
+    {
+      "name": "scope_violation",
+      "txHash": "510d2295043e8b4caf55e614a8aa036aede5f57f18e56d78262563e0baee2828",
+      "ledger": 6272241,
+      "closedAt": "2026-12-16T01:34:18Z",
+      "topics": [
+        1
+      ],
+      "data": {
+        "event": {
+          "event_index": 0,
+          "tx_hash": "869ef0d998a802f2f8902299e136c07cd90fb0b07b31ab8264c77e457f470662"
+        },
+        "guardian": 2,
+        "kind": [
+          "WrongPoint"
+        ],
+        "slot": 1
+      }
+    },
+    {
+      "name": "guardian_suspended",
+      "txHash": "510d2295043e8b4caf55e614a8aa036aede5f57f18e56d78262563e0baee2828",
+      "ledger": 6272241,
+      "closedAt": "2026-12-16T01:34:18Z",
+      "topics": [
+        2
+      ],
+      "data": {
+        "warrant": 1
+      }
+    },
+    {
+      "name": "delivery_published",
+      "txHash": "510d2295043e8b4caf55e614a8aa036aede5f57f18e56d78262563e0baee2828",
+      "ledger": 6272241,
+      "closedAt": "2026-12-16T01:34:18Z",
+      "topics": [
+        1
+      ],
+      "data": {
+        "guardian": 2,
+        "items": 2,
+        "violations": 1
+      }
+    },
+    {
+      "name": "delivery_published",
+      "txHash": "319501d0bf67eaa94f37af7219ed2c7238999ed4ad252bef43538f665cae5665",
+      "ledger": 6272242,
+      "closedAt": "2026-12-16T01:34:23Z",
+      "topics": [
+        1
+      ],
+      "data": {
+        "guardian": 1,
+        "items": 1,
+        "violations": 0
+      }
+    }
+  ],
+  "txs": [
+    {
+      "hash": "3dbbf963c2672442de16fe3e3fd4ac7285d4d47b55a4308ed90a850e7b470abc",
+      "ledger": 6272164,
+      "closedAt": "2026-12-16T01:27:53.000Z",
+      "fn": "createAccount x4",
+      "source": "GD7BAZVQW2FOYRHSOSRHBWCZLVBOBPHLS7LMREN34GUHWULGQFH2NG7B",
+      "feeCharged": "400",
+      "label": "created 4 account(s) from the issuer (Alice, Bob, Carol, the authority)"
+    },
+    {
+      "hash": "fc0371e97fcaf834a22a3d7a3b16e36dde33b2e7c1fa9d8b85d89c32a149a77d",
+      "ledger": 6272165,
+      "closedAt": "2026-12-16T01:27:58.000Z",
+      "fn": "create contract",
+      "source": "GD7BAZVQW2FOYRHSOSRHBWCZLVBOBPHLS7LMREN34GUHWULGQFH2NG7B",
+      "feeCharged": "314407",
+      "instructions": 1325107,
+      "label": "auditor registry deployed: CD7CM2GGYOED7BXHEKPLR5HOBZ7UR6VFABJYMFRJZPYCHH4SOTZWRXWJ (admin and manager: the issuer)"
+    },
+    {
+      "hash": "468a578a411853ef888fa00580aac9f6cec76ea956171b2137cfba41dfcece95",
+      "ledger": 6272166,
+      "closedAt": "2026-12-16T01:28:03.000Z",
+      "fn": "create contract",
+      "source": "GD7BAZVQW2FOYRHSOSRHBWCZLVBOBPHLS7LMREN34GUHWULGQFH2NG7B",
+      "feeCharged": "225393",
+      "instructions": 3881304,
+      "label": "confidential token deployed over testnet XLM: CDOAESJZD55J54QT724WBH6MBZO5FCW7BCUOB57KEGJFRTOKRMNYPEES"
+    },
+    {
+      "hash": "89c3a16ec936203033776c2e0c25bddccc192402418c65c97bfde0a9e4879706",
+      "ledger": 6272167,
+      "closedAt": "2026-12-16T01:28:08.000Z",
+      "fn": "register_key",
+      "source": "GD7BAZVQW2FOYRHSOSRHBWCZLVBOBPHLS7LMREN34GUHWULGQFH2NG7B",
+      "feeCharged": "766655",
+      "instructions": 801315,
+      "label": "auditor id 0 = one key held by the issuer alone (how issuers run today)"
+    },
+    {
+      "hash": "5dc96397aefd27f95b5f2b9686b562f2990982f69767db8c79ca14976a3707fe",
+      "ledger": 6272168,
+      "closedAt": "2026-12-16T01:28:13.000Z",
+      "fn": "register_key",
+      "source": "GD7BAZVQW2FOYRHSOSRHBWCZLVBOBPHLS7LMREN34GUHWULGQFH2NG7B",
+      "feeCharged": "67823",
+      "instructions": 800150,
+      "label": "auditor id 1 = the issuer's compliance desk key, for institutional accounts (it stays a single key)"
+    },
+    {
+      "hash": "9057be39f84ffeccf5edb930e98d623337ec9293f2979954b47d233047dfc90e",
+      "ledger": 6272169,
+      "closedAt": "2026-12-16T01:28:18.000Z",
+      "fn": "register",
+      "source": "GCYKVHHSZHTBAAKJDNY6GXJC6VXEHS7NFY3NIYJSZGH6Z4HEQCPXX43R",
+      "feeCharged": "520940",
+      "instructions": 86519484,
+      "label": "alice registered under auditor id 0 (register proof made locally in 2 s)"
+    },
+    {
+      "hash": "269d2825214e7f417953b1d32af511b4409cc6374ca941df0cce33f00a788f44",
+      "ledger": 6272170,
+      "closedAt": "2026-12-16T01:28:23.000Z",
+      "fn": "register",
+      "source": "GDHMMLPF6H2PJLIO35AVAGVKJEAO6WXGLIRNL6XZS4X57LPMSEXUIJKS",
+      "feeCharged": "316199",
+      "instructions": 86533082,
+      "label": "bob registered under auditor id 0 (register proof made locally in 1 s)"
+    },
+    {
+      "hash": "218a8f3c19e0097893e3f2b00be81176fe2f692e766a3f326070a9fbcd8a6ffb",
+      "ledger": 6272171,
+      "closedAt": "2026-12-16T01:28:28.000Z",
+      "fn": "register",
+      "source": "GCOWJRHV4DDH4QQFQODZCOFV56Y37DJV6ENLDFLY6PZ4XPSHWRY7XIJ6",
+      "feeCharged": "520955",
+      "instructions": 86565186,
+      "label": "carol registered under auditor id 1 (the compliance desk) (register proof made locally in 1 s)"
+    },
+    {
+      "hash": "e585ba55bf5c0fbe53dc99788bfe36954771107703a7ff92d3d1c83aa006b8b6",
+      "ledger": 6272172,
+      "closedAt": "2026-12-16T01:28:33.000Z",
+      "fn": "deposit",
+      "source": "GCYKVHHSZHTBAAKJDNY6GXJC6VXEHS7NFY3NIYJSZGH6Z4HEQCPXX43R",
+      "feeCharged": "1109533",
+      "instructions": 12693666,
+      "label": "alice deposits 50 XLM into her confidential balance (a public amount, like any on-ramp)"
+    },
+    {
+      "hash": "80d1bc4852f8657794ccb3da04df2e2fc17129dd4155fae8b0c20afaeb65d645",
+      "ledger": 6272173,
+      "closedAt": "2026-12-16T01:28:38.000Z",
+      "fn": "merge",
+      "source": "GCYKVHHSZHTBAAKJDNY6GXJC6VXEHS7NFY3NIYJSZGH6Z4HEQCPXX43R",
+      "feeCharged": "4425",
+      "instructions": 1121624,
+      "label": "alice merges it into her spendable balance"
+    },
+    {
+      "hash": "14e1aad16baa645a7ce5c9f655e75cab512c26314d7dad3f78ec1188386bb203",
+      "ledger": 6272174,
+      "closedAt": "2026-12-16T01:28:43.000Z",
+      "fn": "deposit",
+      "source": "GCOWJRHV4DDH4QQFQODZCOFV56Y37DJV6ENLDFLY6PZ4XPSHWRY7XIJ6",
+      "feeCharged": "736547",
+      "instructions": 12177788,
+      "label": "carol deposits 20 XLM and merges it"
+    },
+    {
+      "hash": "537d4c5cd15f03352d1f30e69b7431dbae7c240738a352adbb3c04861a0e051e",
+      "ledger": 6272175,
+      "closedAt": "2026-12-16T01:28:48.000Z",
+      "fn": "merge",
+      "source": "GCOWJRHV4DDH4QQFQODZCOFV56Y37DJV6ENLDFLY6PZ4XPSHWRY7XIJ6",
+      "feeCharged": "4425",
+      "instructions": 1121624,
+      "label": "carol merges it into her spendable balance"
+    },
+    {
+      "hash": "b28b099dda483838486053127389e9ed620d15f6abb87637df79e0b99eb89c80",
+      "ledger": 6272176,
+      "closedAt": "2026-12-16T01:28:53.000Z",
+      "fn": "create contract",
+      "source": "GD7BAZVQW2FOYRHSOSRHBWCZLVBOBPHLS7LMREN34GUHWULGQFH2NG7B",
+      "feeCharged": "5061200",
+      "instructions": 1860800,
+      "label": "Warrant contract deployed: CBBCNUFWFZBT4LCUWNDN7TRPXRH4ES2UGEMKDPLS63G3A3F4QBGGRXNW (no admin; 3 guardians, 2 needed; profile transparency)"
+    },
+    {
+      "hash": "412a4756225db7706530d9a566f89e371e7c7d540c8d86236d1c04ed352c78dc",
+      "ledger": 6272177,
+      "closedAt": "2026-12-16T01:28:58.000Z",
+      "fn": "grant_role",
+      "source": "GD7BAZVQW2FOYRHSOSRHBWCZLVBOBPHLS7LMREN34GUHWULGQFH2NG7B",
+      "feeCharged": "141884",
+      "instructions": 866672,
+      "label": "the issuer makes the Warrant contract a manager of the registry (one role grant, the only step it signs)"
+    },
+    {
+      "hash": "8f6ad4963e60c1bb47c34f432fc958c31fe5ff8aacf6af22432b469c046100bd",
+      "ledger": 6272178,
+      "closedAt": "2026-12-16T01:29:03.000Z",
+      "fn": "post_dkg",
+      "source": "GBEFESGDXJK4JIK6VZIH6QJ5LD2K7HC4ZNFTLTJ7PSV5EJ22MJJR7VYU",
+      "feeCharged": "3870601",
+      "instructions": 132120883
+    },
+    {
+      "hash": "f9c75ffd7d59c9b883d364e699d9904436cc4d9d86cbe222ad4e0f6c724246ff",
+      "ledger": 6272180,
+      "closedAt": "2026-12-16T01:29:13.000Z",
+      "fn": "post_dkg",
+      "source": "GB6BS4T3HBY2CXQVNKCWHTXUKQUMTPS5IYL3L2TH3HRZSRJOSTCIZMXA",
+      "feeCharged": "3869475",
+      "instructions": 128358179
+    },
+    {
+      "hash": "1abbaeab92f0960c8ac8053b63bd3ea53f57b569f616a33dda9caa674f1ce9af",
+      "ledger": 6272182,
+      "closedAt": "2026-12-16T01:29:23.000Z",
+      "fn": "post_dkg",
+      "source": "GA7MS7WNO7SIPQ5R7G7D6WFWAGIIBWMUFFDTABQL2MTABXUQY6OODPVL",
+      "feeCharged": "3871026",
+      "instructions": 133510728
+    },
+    {
+      "hash": "1f96791fed1501e775a218ed3f97b354a1fd166e6a661ff9b55c1023ba3b6d5b",
+      "ledger": 6272183,
+      "closedAt": "2026-12-16T01:29:28.000Z",
+      "fn": "post_dkg_shares",
+      "source": "GBEFESGDXJK4JIK6VZIH6QJ5LD2K7HC4ZNFTLTJ7PSV5EJ22MJJR7VYU",
+      "feeCharged": "3115712",
+      "instructions": 1353408
+    },
+    {
+      "hash": "ba9e92a28945a518e3f9306483cf524d1180b09bb255a5a8789ac210d8556e90",
+      "ledger": 6272184,
+      "closedAt": "2026-12-16T01:29:33.000Z",
+      "fn": "post_dkg_shares",
+      "source": "GA7MS7WNO7SIPQ5R7G7D6WFWAGIIBWMUFFDTABQL2MTABXUQY6OODPVL",
+      "feeCharged": "3115706",
+      "instructions": 1336341
+    },
+    {
+      "hash": "8565f421806d5d92a1e38c871816582e9b2c3731a5d30c903ba6baaff6f11bfa",
+      "ledger": 6272186,
+      "closedAt": "2026-12-16T01:29:43.000Z",
+      "fn": "post_dkg_shares",
+      "source": "GB6BS4T3HBY2CXQVNKCWHTXUKQUMTPS5IYL3L2TH3HRZSRJOSTCIZMXA",
+      "feeCharged": "3115719",
+      "instructions": 1346075
+    },
+    {
+      "hash": "f715a652ed1422a57f706e3cbcca984ef5d5d76e57c614b17086f3b295ec3cb6",
+      "ledger": 6272187,
+      "closedAt": "2026-12-16T01:29:48.000Z",
+      "fn": "confirm_dkg",
+      "source": "GA7MS7WNO7SIPQ5R7G7D6WFWAGIIBWMUFFDTABQL2MTABXUQY6OODPVL",
+      "feeCharged": "84881",
+      "instructions": 1099114
+    },
+    {
+      "hash": "f68af6228ea457d4e2206fa6cccbeba8643a968f3df3a68a3a10faca388b3c55",
+      "ledger": 6272188,
+      "closedAt": "2026-12-16T01:29:53.000Z",
+      "fn": "confirm_dkg",
+      "source": "GBEFESGDXJK4JIK6VZIH6QJ5LD2K7HC4ZNFTLTJ7PSV5EJ22MJJR7VYU",
+      "feeCharged": "84890",
+      "instructions": 1117064
+    },
+    {
+      "hash": "e5fd54eddb2c81df1306026f29336742638e7be73899a348e046327d45df7cc1",
+      "ledger": 6272190,
+      "closedAt": "2026-12-16T01:30:03.000Z",
+      "fn": "confirm_dkg",
+      "source": "GB6BS4T3HBY2CXQVNKCWHTXUKQUMTPS5IYL3L2TH3HRZSRJOSTCIZMXA",
+      "feeCharged": "5930920",
+      "instructions": 6680724,
+      "label": "the contract wrote the group key K into the registry (rotate_key of auditor id 0)"
+    },
+    {
+      "hash": "869ef0d998a802f2f8902299e136c07cd90fb0b07b31ab8264c77e457f470662",
+      "ledger": 6272194,
+      "closedAt": "2026-12-16T01:30:23.000Z",
+      "fn": "confidential_transfer",
+      "source": "GCYKVHHSZHTBAAKJDNY6GXJC6VXEHS7NFY3NIYJSZGH6Z4HEQCPXX43R",
+      "feeCharged": "826707",
+      "instructions": 89519790,
+      "label": "transfer 1: Alice to Bob, 25 XLM"
+    },
+    {
+      "hash": "41961cb5e57e76fa36abc3f6a0522c190d232a83c3c7e3b0244401f32a2c77fe",
+      "ledger": 6272196,
+      "closedAt": "2026-12-16T01:30:33.000Z",
+      "fn": "confidential_transfer",
+      "source": "GCYKVHHSZHTBAAKJDNY6GXJC6VXEHS7NFY3NIYJSZGH6Z4HEQCPXX43R",
+      "feeCharged": "102613",
+      "instructions": 89844939,
+      "label": "transfer 2: Alice to Bob, 17.5 XLM"
+    },
+    {
+      "hash": "6d48002a740497666f0948ac8f437396a32104233a5f32eae196407c95d3d80f",
+      "ledger": 6272198,
+      "closedAt": "2026-12-16T01:30:43.000Z",
+      "fn": "confidential_transfer",
+      "source": "GCOWJRHV4DDH4QQFQODZCOFV56Y37DJV6ENLDFLY6PZ4XPSHWRY7XIJ6",
+      "feeCharged": "102787",
+      "instructions": 89873342,
+      "label": "transfer 3: Carol (institutional) to Bob, 9.9 XLM"
+    },
+    {
+      "hash": "b9dd390e36ac0ac474e194c1f912e1aacb18be73098d2c38ddeb696d5bb9b85d",
+      "ledger": 6272199,
+      "closedAt": "2026-12-16T01:30:48.000Z",
+      "fn": "propose_authority",
+      "source": "GAWRHUZT7LHNML66465MTBGQLKMWZKSDXRE3HLVABS3UOK6N4X3ZGBGK",
+      "feeCharged": "4227599",
+      "instructions": 126231284,
+      "label": "authority registered with a proof of possession of its key (Example Court (testnet fiction)); guardians endorse it on first approval"
+    },
+    {
+      "hash": "1f6b4ad48d418cb5c79c1ea39ff598cf6b94674256c467183e515f8efe66b834",
+      "ledger": 6272200,
+      "closedAt": "2026-12-16T01:30:53.000Z",
+      "fn": "open_warrant",
+      "source": "GAWRHUZT7LHNML66465MTBGQLKMWZKSDXRE3HLVABS3UOK6N4X3ZGBGK",
+      "feeCharged": "20535167",
+      "instructions": 1621929,
+      "label": "warrant 1 opened: scope = transfer 1, sealed to the guardians; notice date 01:33:28 UTC"
+    },
+    {
+      "hash": "cc0956b2bd29591c967d1f256173db4fb8fa426cceb050c20a68101f9d7fbdc1",
+      "ledger": 6272202,
+      "closedAt": "2026-12-16T01:31:03.000Z",
+      "fn": "approve_authority",
+      "source": "GA7MS7WNO7SIPQ5R7G7D6WFWAGIIBWMUFFDTABQL2MTABXUQY6OODPVL",
+      "feeCharged": "85403",
+      "instructions": 1102490
+    },
+    {
+      "hash": "3a881b1bb62c0c0a6372589db903c0773aac733d7c77178ced22f9901f973c04",
+      "ledger": 6272203,
+      "closedAt": "2026-12-16T01:31:08.000Z",
+      "fn": "approve",
+      "source": "GA7MS7WNO7SIPQ5R7G7D6WFWAGIIBWMUFFDTABQL2MTABXUQY6OODPVL",
+      "feeCharged": "85500",
+      "instructions": 1257215
+    },
+    {
+      "hash": "9792d990cf195aeb565e00872251ee2f3017dfa42c31e7a589b8888df2baa210",
+      "ledger": 6272203,
+      "closedAt": "2026-12-16T01:31:08.000Z",
+      "fn": "approve_authority",
+      "source": "GB6BS4T3HBY2CXQVNKCWHTXUKQUMTPS5IYL3L2TH3HRZSRJOSTCIZMXA",
+      "feeCharged": "85852",
+      "instructions": 1132125
+    },
+    {
+      "hash": "19e44a61037e9cecabc5eed06aee49f4abff8d6c847786a09a3e20e914cc04ef",
+      "ledger": 6272204,
+      "closedAt": "2026-12-16T01:31:13.000Z",
+      "fn": "approve",
+      "source": "GB6BS4T3HBY2CXQVNKCWHTXUKQUMTPS5IYL3L2TH3HRZSRJOSTCIZMXA",
+      "feeCharged": "85858",
+      "instructions": 1285655
+    },
+    {
+      "hash": "ca9a6b77a2b200115105129bf7fa4f219881e86f6f38474fad10d9d7c087cb12",
+      "ledger": 6272205,
+      "closedAt": "2026-12-16T01:31:18.000Z",
+      "fn": "deliver",
+      "source": "GB6BS4T3HBY2CXQVNKCWHTXUKQUMTPS5IYL3L2TH3HRZSRJOSTCIZMXA",
+      "feeCharged": "30938319",
+      "instructions": 1486019
+    },
+    {
+      "hash": "9080a8a4281adf2667be804b129e2f1958c42215a004092df4166121e9181e09",
+      "ledger": 6272206,
+      "closedAt": "2026-12-16T01:31:23.000Z",
+      "fn": "deliver",
+      "source": "GA7MS7WNO7SIPQ5R7G7D6WFWAGIIBWMUFFDTABQL2MTABXUQY6OODPVL",
+      "feeCharged": "30938320",
+      "instructions": 1477886
+    },
+    {
+      "hash": "ed8faf7aa0267d35ddbb83be63cf4fe3eb31080da8d319ad32693d5d2beaa921",
+      "ledger": 6272239,
+      "closedAt": "2026-12-16T01:34:08.000Z",
+      "fn": "flag_late",
+      "source": "GD7BAZVQW2FOYRHSOSRHBWCZLVBOBPHLS7LMREN34GUHWULGQFH2NG7B",
+      "feeCharged": "85051",
+      "instructions": 1219069,
+      "label": "anyone may record it: flag_late (here the issuer)"
+    },
+    {
+      "hash": "1a1790099177d389ac980399d9529240791c2dc9d823d3f2af190c34c5a53b12",
+      "ledger": 6272240,
+      "closedAt": "2026-12-16T01:34:13.000Z",
+      "fn": "reveal_scope",
+      "source": "GAWRHUZT7LHNML66465MTBGQLKMWZKSDXRE3HLVABS3UOK6N4X3ZGBGK",
+      "feeCharged": "4311367",
+      "instructions": 1339236,
+      "label": "the authority reveals the scope (it matches the scope_hash committed at opening)"
+    },
+    {
+      "hash": "510d2295043e8b4caf55e614a8aa036aede5f57f18e56d78262563e0baee2828",
+      "ledger": 6272241,
+      "closedAt": "2026-12-16T01:34:18.000Z",
+      "fn": "publish_delivery",
+      "source": "GAWRHUZT7LHNML66465MTBGQLKMWZKSDXRE3HLVABS3UOK6N4X3ZGBGK",
+      "feeCharged": "14326211",
+      "instructions": 2264605,
+      "label": "the authority publishes delivery 1 of the warrant (bundle checked against its commitment)"
+    },
+    {
+      "hash": "319501d0bf67eaa94f37af7219ed2c7238999ed4ad252bef43538f665cae5665",
+      "ledger": 6272242,
+      "closedAt": "2026-12-16T01:34:23.000Z",
+      "fn": "publish_delivery",
+      "source": "GAWRHUZT7LHNML66465MTBGQLKMWZKSDXRE3HLVABS3UOK6N4X3ZGBGK",
+      "feeCharged": "6025952",
+      "instructions": 1807997,
+      "label": "the authority publishes delivery 2 of the warrant (bundle checked against its commitment)"
+    }
+  ],
+  "labels": {
+    "GAWRHUZT7LHNML66465MTBGQLKMWZKSDXRE3HLVABS3UOK6N4X3ZGBGK": "Example Court (testnet fiction)",
+    "GD7BAZVQW2FOYRHSOSRHBWCZLVBOBPHLS7LMREN34GUHWULGQFH2NG7B": "issuer",
+    "GCYKVHHSZHTBAAKJDNY6GXJC6VXEHS7NFY3NIYJSZGH6Z4HEQCPXX43R": "Alice",
+    "GDHMMLPF6H2PJLIO35AVAGVKJEAO6WXGLIRNL6XZS4X57LPMSEXUIJKS": "Bob",
+    "GCOWJRHV4DDH4QQFQODZCOFV56Y37DJV6ENLDFLY6PZ4XPSHWRY7XIJ6": "Carol"
+  },
+  "gaps": []
+}

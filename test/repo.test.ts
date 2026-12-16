@@ -179,7 +179,7 @@ test("no_stellar_secret_seed_in_project_files", () => {
   assert.deepEqual(offenders, []);
 });
 
-const DOCS = ["README.md", "REUSE.md", "SECURITY.md", "docs/PROTOCOL.md", "docs/THREAT_MODEL.md", "examples/gate/README.md", "test-vectors/INSECURE/README.md"];
+const DOCS = ["README.md", "REUSE.md", "SECURITY.md", "docs/PROTOCOL.md", "docs/THREAT_MODEL.md", "docs/COSTS.md", "examples/gate/README.md", "fixtures/demo/README.md", "test-vectors/INSECURE/README.md", "wasm/warrant/README.md"];
 
 test("relative_markdown_links_resolve", () => {
   const broken: string[] = [];
@@ -254,6 +254,8 @@ test("ci_runs_every_check", () => {
     "node scripts/check-wasm-pins.mjs",
     "sha256sum -c SHA256SUMS",
     "fetch-depth: 0",
+    "npm run demo -- --offline",
+    "npm run verify -- --snapshot fixtures/demo/snapshot.json",
   ]) {
     assert.ok(ci.includes(step), `ci.yml must run: ${step}`);
   }

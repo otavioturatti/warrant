@@ -37,6 +37,26 @@ jobs:
       - run: npm run test:repo
       # Fails under 85% of lines and functions, or 80% of branches, of packages/core/src.
       - run: npm run coverage
+      # The judge's offline path: replays the recorded testnet run and recomputes
+      # every check (proofs, keys, scope, deliveries, violations) with no network.
+      - run: npm run demo -- --offline --fast
+      - run: npm run verify -- --snapshot fixtures/demo/snapshot.json --setup --warrant 1 --evidence fixtures/demo/evidence.json
+
+  testnet:
+    # Manual: needs the public testnet and Friendbot, no secret. About 10 minutes.
+    name: testnet (doctor, then the demo end to end with the test oracle)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run doctor -- --check
+      - run: node --import tsx --test packages/tools/test/e2e/demo.e2e.ts
 
   rust:
     name: rust (${{ matrix.crate }})
