@@ -5,10 +5,10 @@
  */
 
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readdirSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync as mkdtempSyncFs, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 
 import { parseInstance, type DeployedInstance } from "@warrant/chain";
 import { H, mul, pointFromBytes, pointToBytes, toHex } from "@warrant/core";
@@ -21,6 +21,17 @@ import { approveAndDeliver, deliverWarrant, dkgStep, guardianContext, rejectWarr
 import { initIdentity } from "../src/identity.js";
 import type { GuardianEvent } from "../src/messages.js";
 import { loadShare } from "../src/secrets.js";
+
+// Every temporary folder a test makes is removed when the file ends.
+const made: string[] = [];
+const mkdtempSync = (prefix: string): string => {
+  const d = mkdtempSyncFs(prefix);
+  made.push(d);
+  return d;
+};
+after(() => {
+  for (const d of made) rmSync(d, { recursive: true, force: true });
+});
 
 const fresh = () => join(mkdtempSync(join(tmpdir(), "warrant-flow-")), "home");
 const posix = process.platform !== "win32";

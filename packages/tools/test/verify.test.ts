@@ -5,14 +5,25 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync as mkdtempSyncFs, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 
 import { parseVerifyArgs, runVerify, type VerifyDeps } from "../src/verify.js";
 import { toJsonText } from "../src/snapshot.js";
 import { approveWith, evidence, passNotice, publish, scenario, type Scenario } from "./helpers.js";
+
+// Every temporary folder a test makes is removed when the file ends.
+const made: string[] = [];
+const mkdtempSync = (prefix: string): string => {
+  const d = mkdtempSyncFs(prefix);
+  made.push(d);
+  return d;
+};
+after(() => {
+  for (const d of made) rmSync(d, { recursive: true, force: true });
+});
 
 const tmp = () => mkdtempSync(join(tmpdir(), "warrant-verify-"));
 

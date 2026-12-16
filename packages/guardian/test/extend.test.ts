@@ -6,10 +6,10 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync as mkdtempSyncFs, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 
 import { sha256 } from "@noble/hashes/sha2";
 import { parseInstance, type DeployedInstance } from "@warrant/chain";
@@ -23,6 +23,17 @@ import { approveAndDeliver, approveExtension, dkgStep, guardianContext, reviewWa
 import { initIdentity } from "../src/identity.js";
 import { render, type GuardianEvent } from "../src/messages.js";
 import { loadShare } from "../src/secrets.js";
+
+// Every temporary folder a test makes is removed when the file ends.
+const made: string[] = [];
+const mkdtempSync = (prefix: string): string => {
+  const d = mkdtempSyncFs(prefix);
+  made.push(d);
+  return d;
+};
+after(() => {
+  for (const d of made) rmSync(d, { recursive: true, force: true });
+});
 
 const fresh = () => join(mkdtempSync(join(tmpdir(), "warrant-extend-")), "home");
 const utf8 = (s: string) => new TextEncoder().encode(s);

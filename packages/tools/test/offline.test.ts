@@ -5,15 +5,26 @@
  */
 
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync as mkdtempSyncFs, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 
 import { recordFixtures, replay } from "../src/demo/offline.js";
 import { REPO_ROOT } from "../src/infra.js";
 import { toJsonText } from "../src/snapshot.js";
 import { approveWith, evidence, passNotice, publish, scenario } from "./helpers.js";
+
+// Every temporary folder a test makes is removed when the file ends.
+const made: string[] = [];
+const mkdtempSync = (prefix: string): string => {
+  const d = mkdtempSyncFs(prefix);
+  made.push(d);
+  return d;
+};
+after(() => {
+  for (const d of made) rmSync(d, { recursive: true, force: true });
+});
 
 async function fixtureDir(tamper = false): Promise<string> {
   const sc = await scenario();

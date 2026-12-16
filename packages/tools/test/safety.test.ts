@@ -6,15 +6,26 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { mkdtempSync as mkdtempSyncFs, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 
 import { FETCH_HOSTS, LINK_HOSTS } from "@warrant/chain";
 
 import { demoKeys } from "../src/demo/state.js";
 import { REPO_ROOT } from "../src/infra.js";
+
+// Every temporary folder a test makes is removed when the file ends.
+const made: string[] = [];
+const mkdtempSync = (prefix: string): string => {
+  const d = mkdtempSyncFs(prefix);
+  made.push(d);
+  return d;
+};
+after(() => {
+  for (const d of made) rmSync(d, { recursive: true, force: true });
+});
 
 const SRC = "packages/tools/src";
 const MAINNET_READER = `${SRC}/check-mainnet.ts`;
