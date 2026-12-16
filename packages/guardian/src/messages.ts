@@ -9,13 +9,18 @@
 import { contactFor, type Lang } from "./lang.js";
 
 export type { Lang } from "./lang.js";
-export type DkgStep = "round1" | "round2" | "confirm" | "answer" | "resolve" | "timeout";
+export type DkgStep = "round1" | "round2" | "confirm" | "answer" | "resolve" | "timeout" | "pop1" | "pop2";
+/** Bound mode: what this guardian sent for the proof of possession of the key. */
+export type PopStepName = "commit" | "respond" | "restart";
 
 export type GuardianEvent =
   | { kind: "dkg-acted"; step: DkgStep; link: string }
   | { kind: "dkg-complaint"; against: number; link: string }
   | { kind: "dkg-waiting"; step: DkgStep }
   | { kind: "dkg-done"; key: string; link: string }
+  | { kind: "pop-acted"; step: PopStepName; session: number; link: string; silent: number[] }
+  | { kind: "pop-blamed"; session: number }
+  | { kind: "key-pending" }
   | { kind: "authority-endorsed"; id: number; link: string }
   | { kind: "voted"; id: number; approve: boolean; link: string }
   | { kind: "waiting-approval"; id: number }
@@ -58,6 +63,8 @@ const STEP_EN: Record<DkgStep, string> = {
   answer: "answer to a complaint",
   resolve: "complaint decision",
   timeout: "deadline",
+  pop1: "proof of possession, round 1",
+  pop2: "proof of possession, round 2",
 };
 const STEP_PT: Record<DkgStep, string> = {
   round1: "rodada 1, compromissos",
@@ -66,6 +73,8 @@ const STEP_PT: Record<DkgStep, string> = {
   answer: "resposta a uma reclamação",
   resolve: "decisão de uma reclamação",
   timeout: "prazo",
+  pop1: "prova de posse, rodada 1",
+  pop2: "prova de posse, rodada 2",
 };
 
 export function render(lang: Lang, ev: GuardianEvent, contact: string | null = null): string {
@@ -92,9 +101,31 @@ export function render(lang: Lang, ev: GuardianEvent, contact: string | null = n
         ? `A parcela do guardião ${ev.against} não confere. Reclamação registrada; ele tem um dia para revelar a parcela na rede, e sai da chave se ela não conferir com os compromissos dele ou se não responder.\n  ${ev.link}`
         : `The share from guardian ${ev.against} does not verify. Complaint recorded; it has a day to reveal the share on chain, and leaves the key if the share does not match its commitments or if it does not answer.\n  ${ev.link}`;
     case "dkg-waiting":
-      return pt ? `aguardando os outros guardiões (waiting for other guardians): ${STEP_PT[ev.step]}` : `waiting for other guardians (DKG ${STEP_EN[ev.step]})`;
+      return pt
+        ? `aguardando os outros guardiões (waiting for other guardians): ${STEP_PT[ev.step]}`
+        : `waiting for other guardians (${ev.step === "pop1" || ev.step === "pop2" ? STEP_EN[ev.step] : `DKG ${STEP_EN[ev.step]}`})`;
     case "dkg-done":
       return pt ? `chave do grupo criada (group key created): ${short(ev.key)}\n  ${ev.link}` : `group key created: ${short(ev.key)}\n  ${ev.link}`;
+    case "pop-acted":
+      if (ev.step === "commit")
+        return pt
+          ? `Prova de posse da chave, rodada 1 (sessão ${ev.session}): compromissos de nonce enviados.\n  ${ev.link}`
+          : `Proof of possession of the key, round 1 (session ${ev.session}): nonce commitments posted.\n  ${ev.link}`;
+      if (ev.step === "respond")
+        return pt
+          ? `Prova de posse da chave, rodada 2 (sessão ${ev.session}): resposta parcial enviada; o contrato a conferiu com a sua parte pública K_i.\n  ${ev.link}`
+          : `Proof of possession of the key, round 2 (session ${ev.session}): partial response posted; the contract checked it against your public share K_i.\n  ${ev.link}`;
+      return pt
+        ? `A sessão ${ev.session} da prova de posse ficou parada por mais de uma hora: nova sessão aberta.${ev.silent.length ? ` O guardião ${ev.silent.join(" e ")} se comprometeu e não respondeu, e fica de fora desta prova.` : ""}\n  ${ev.link}`
+        : `Proof of possession session ${ev.session} stood still for more than an hour: a new session is open.${ev.silent.length ? ` Guardian ${ev.silent.join(" and ")} committed and did not answer, and sits out this proof.` : ""}\n  ${ev.link}`;
+    case "pop-blamed":
+      return pt
+        ? `O contrato deixou você de fora desta prova de posse (resposta errada, ou silêncio depois do compromisso, na sessão ${ev.session}). Os outros dois guardiões a terminam; a sua parte da chave continua valendo para as ordens.`
+        : `The contract left you out of this proof of possession (a wrong response, or silence after your commitment, in session ${ev.session}). The other two guardians finish it; your share still counts for warrants.`;
+    case "key-pending":
+      return pt
+        ? `Prova de posse completa, mas o registro de auditores ainda não aceitou a chave. Avise ${contactFor(lang, contact)}: falta vincular este contrato ao auditor no registro (bind_auditor) e rodar npm run operator -- finalize-key.`
+        : `Proof of possession complete, but the auditor registry has not taken the key yet. Tell ${contactFor(lang, contact)}: the registry must bind this contract to the auditor id (bind_auditor), then npm run operator -- finalize-key writes the key.`;
     case "authority-endorsed":
       return pt ? `Autoridade da ordem ${ev.id} endossada (primeira ordem dela).\n  ${ev.link}` : `Authority of warrant ${ev.id} endorsed (its first warrant).\n  ${ev.link}`;
     case "voted":

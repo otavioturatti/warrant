@@ -47,8 +47,9 @@ const HELP_EN = `Warrant guardian (Stellar testnet only)
   npm run guardian -- init [--label X]  create your testnet account and X25519 key in
                                         ~/.warrant and print your guardian card
   npm run guardian -- status            the reference instance, your index, DKG and warrants
-  npm run guardian -- next [--wait 15m] do what is pending: DKG rounds, the delivery after
-                                        an approval, the trail at the notice date
+  npm run guardian -- next [--wait 15m] do what is pending: DKG rounds (and, with the #983
+                                        registry, the proof of possession of the key), the
+                                        delivery after an approval, the trail at the notice date
   npm run guardian -- review <id>       who asks, legal basis hash, scope size, dates and
                                         the automatic checks (each ok or FAIL)
   npm run guardian -- approve <id>      vote yes, then deliver your encrypted partial
@@ -70,7 +71,8 @@ const HELP_PT = `Warrant: guardião (só na testnet da Stellar)
   npm run guardian -- init [--label X]  cria a sua conta de testes e a chave X25519 em
                                         ~/.warrant e mostra o seu cartão de guardião
   npm run guardian -- status            a instância de referência, o seu número, a DKG e as ordens
-  npm run guardian -- next [--wait 15m] faz o que estiver pendente: rodadas da DKG, a entrega
+  npm run guardian -- next [--wait 15m] faz o que estiver pendente: rodadas da DKG (e, com o
+                                        registro do #983, a prova de posse da chave), a entrega
                                         depois de uma aprovação, a trilha na data de aviso
   npm run guardian -- review <id>       quem pede, hash da base legal, tamanho do escopo, datas
                                         e as conferências automáticas (cada uma ok ou FALHOU)
@@ -201,7 +203,8 @@ async function cmdStatus(lang: Lang): Promise<void> {
   const r = await statusReport(s.ctx);
   if (r.suspended) say(red(pt ? "  SUSPENSO: uma violação sua foi gravada na rede." : "  SUSPENDED: a violation of yours is recorded on chain."));
   const d = r.dkg;
-  const stage = d.phase === "Confirmed" ? "done" : "dkg";
+  // Bound mode: the key is final once the quorum proved possession of it to the registry.
+  const stage = d.phase === "Confirmed" && r.popDone ? "done" : "dkg";
   row(pt ? "etapa" : "stage", stage);
   row(
     "dkg",
@@ -213,6 +216,7 @@ async function cmdStatus(lang: Lang): Promise<void> {
     row(pt ? "chave" : "group key", `${r.groupKey.slice(0, 16)}...${r.groupKey.slice(-8)}, ${pt ? "no registro" : "in registry"}: ${r.inRegistry ? (pt ? "sim" : "yes") : pt ? "não" : "no"}`);
     row(pt ? "sua parte" : "your share", `${r.shareMatches === null ? red(pt ? "AUSENTE neste computador" : "MISSING on this computer") : r.shareMatches ? green(pt ? "guardada, confere com K_i" : "stored, matches K_i") : red(pt ? "NÃO confere com K_i" : "does NOT match K_i")}`);
   }
+  if (r.mode === "Bound" && r.groupKey) row(pt ? "prova de posse" : "possession", popLine(r, lang));
   if (r.warrants.length === 0) row(pt ? "ordens" : "warrants", pt ? "nenhuma ainda" : "none yet");
   for (const w of r.warrants) {
     const st = w.status;
@@ -233,8 +237,20 @@ async function cmdStatus(lang: Lang): Promise<void> {
   }
   const work = r.groupKey ? await warrantWork(s.ctx) : null;
   const reviewId = work ? (work.decide[0] ?? work.extend[0]) : undefined;
-  const next = !r.groupKey ? "npm run guardian -- next --wait 15m" : reviewId !== undefined ? `npm run guardian -- review ${reviewId}` : work && (work.deliver.length || work.publish.length) ? "npm run guardian -- next" : null;
+  const next = !r.groupKey || !r.popDone ? "npm run guardian -- next --wait 15m" : reviewId !== undefined ? `npm run guardian -- review ${reviewId}` : work && (work.deliver.length || work.publish.length) ? "npm run guardian -- next" : null;
   if (next) row(pt ? "próximo passo" : "next step", next);
+}
+
+/** Bound mode: where the threshold proof of possession of the key stands. */
+function popLine(r: Awaited<ReturnType<typeof statusReport>>, lang: Lang): string {
+  const pt = lang === "pt";
+  const p = r.pop;
+  if (r.popDone) return pt ? `completa, conferida pelo registro do #983${r.inRegistry ? "" : " (a chave ainda espera o registro)"}` : `complete, checked by the #983 registry${r.inRegistry ? "" : " (the key still waits for the registry)"}`;
+  if (!p) return pt ? "ainda não aberta" : "not open yet";
+  const list = (xs: number[]) => `[${xs.join(",")}]`;
+  return pt
+    ? `sessão ${p.session}; compromissos ${list(p.commitments.map((c) => c.guardian))}, assinantes ${list(p.signers)}, respostas ${list(p.responses.map((x) => x.guardian))}, de fora ${list(p.blamed)}`
+    : `session ${p.session}; commitments ${list(p.commitments.map((c) => c.guardian))}, signers ${list(p.signers)}, responses ${list(p.responses.map((x) => x.guardian))}, left out ${list(p.blamed)}`;
 }
 
 function printReview(rv: Review, lang: Lang): void {
