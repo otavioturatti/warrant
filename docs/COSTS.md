@@ -31,22 +31,22 @@ page gives ranges, not exact numbers.
 ## Summary
 
 Testnet: the low end is what the transactions paid; the high end adds the
-same transactions repriced at the testnet's rent rate of 16:39 UTC, 12% above
+same transactions repriced at the testnet's rent rate of 16:49 UTC, 13% above
 the morning's. Mainnet: the range of the recomputation (see "How the mainnet
 figures are made").
 
 | What | Who pays | Testnet, XLM | Mainnet, XLM | How often |
 |---|---|---|---|---|
-| Upload the Warrant wasm | anyone | 20.74 to 23.33 | about 86.1 (the upload must offer 99.04) | once per network, shared by every issuer |
+| Upload the Warrant wasm | anyone | 20.74 to 23.39 | about 86.1 (the upload must offer 99.04) | once per network, shared by every issuer |
 | Adopt: deploy an instance from a live wasm, then `grant_role` (v0.8.0 registry) or `bind_auditor` (#983 registry) | issuer | 0.59 to 0.74 | 0.32 to 0.35 | once |
 | Create the key: the nine DKG transactions | guardians | 1.04 to 1.18 | 0.39 to 0.57 | once per key |
 | Proof of possession of the key (#983 registry only): two commitments, two responses | the two signing guardians | 0.61 to 0.62 | 0.23 to 0.33 | once per key |
 | Register an authority: its key with a proof of possession, endorsed by two guardians | authority, guardians | 0.46 to 0.51 | 0.11 | once per authority |
-| One honest warrant of one transfer: open, two approvals, two deliveries, scope revealed, two publications | authority, guardians | 4.12 to 4.63 | 1.85 to 1.95 | per warrant |
+| One honest warrant of one transfer: open, two approvals, two deliveries, scope revealed, two publications | authority, guardians | 4.12 to 4.64 | 1.85 to 1.95 | per warrant |
 | Move the notice date: the authority's request and two votes | authority, guardians | 0.43 to 0.49 | 0.15 to 0.17 | per extension |
 | `challenge_item`: the contract recomputes one published proof | anyone | 0.008 | 0.008 | per challenge |
 | Keep an instance alive 30 more days | anyone | 0.22 to 0.24 | 0.05 | every 30 days without calls |
-| Keep the Warrant wasm alive 30 more days | anyone | 89.03 to 99.87 | about 21.5 | every 30 days, shared by every instance of that wasm |
+| Keep the Warrant wasm alive 30 more days | anyone | 89.03 to 100.13 | about 21.5 | every 30 days, shared by every instance of that wasm |
 
 Who pays, in more detail:
 
@@ -108,7 +108,7 @@ reads, writes, transaction size, events and history.
 
 | Setting | Testnet | Mainnet |
 |---|---|---|
-| Rent rate, stroops per KB, computed from the settings | 4,640 (16:39 UTC; 4,125 at 07:20) | 1,000 |
+| Rent rate, stroops per KB, computed from the settings | 4,652 (16:49 UTC; 4,125 at 07:20) | 1,000 |
 | Live state of Soroban contracts (30-sample average) | 5.61 GB | 1.71 GB |
 | State size at which the rate reaches 10,000 per KB | 7 GB | 3 GB |
 | Minimum lifetime of a new persistent entry, ledgers | 120,960 | 2,073,600 |
@@ -117,22 +117,24 @@ reads, writes, transaction size, events and history.
 
 The rate per KB rises in a straight line with the state size, from -17,000 at
 an empty state to 10,000 at the target, with a floor of 1,000. The testnet,
-at 80% of its target, pays 4,640; the mainnet, at 57% of its, is below the
+at 80% of its target, pays 4,652; the mainnet, at 57% of its, is below the
 floor and pays 1,000, and stays there until its state reaches 2.0 GB; past
 that, each further 100 MB adds 900 stroops per KB until 10,000 at 3 GB.
 Validators can also vote new settings. So the mainnet rent of December 16 is
 a floor price: the same storage costs more if the mainnet state grows by a
 sixth or the settings change.
 
-The testnet rate rose by 12% in nine and a half hours on December 16, from
-4,125 to 4,640 stroops per KB. That is why the same calls cost about 10% more
-in the afternoon run than in the morning ones: `npm run costs` reproduces the
-rent of all 96 transactions to the stroop with one rate per transaction and the
-sizes of their own storage changes, and the morning and afternoon versions
-of the same calls write entries of the same sizes at different rates
-(4,125 to 4,142 in the morning, 4,554 at 15:29). Builds measured on other
-days paid other rates; their figures stay in their evidence files and are not
-compared here.
+The testnet rate rose by 13% in nine and a half hours on December 16, from
+4,125 to 4,652 stroops per KB, and the same calls cost about 10% more in the
+afternoon run than in the morning ones. The rate accounts for that difference:
+`npm run costs` reproduces the rent of all 96 transactions to the stroop with
+the sizes of their own storage changes and one rate per transaction (4,125 to
+4,142 in the morning runs, 4,554 in the guardian processes at 15:29). For
+example, `post_dkg_shares` writes entries of the same sizes in both runs and
+paid 608,282 stroops of rent at 4,130 and 670,472 at 4,554: set aside the
+2,541 stroops for writing the two lifetimes it extends, a fixed cost, and the ratio
+is the ratio of the rates, 1.1027. Builds measured on other days paid other
+rates; their figures stay in their evidence files and are not compared here.
 
 ## How the mainnet figures are made
 

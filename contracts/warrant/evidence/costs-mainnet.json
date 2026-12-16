@@ -1,10 +1,10 @@
 {
-  "takenAt": "2026-12-16T16:39:30.213Z",
+  "takenAt": "2026-12-16T16:49:08.382Z",
   "note": "npm run costs -- --write. Read-only: testnet transactions fetched from the testnet RPC; mainnet settings read and mainnet transactions only simulated (unsigned, not sent). Fees in stroops (1 XLM = 10,000,000 stroops). The mainnet range comes from packages/tools/src/fees.ts (mainnetRent): new entries pay the mainnet's minimum TTL, extensions of older entries are left out (low) or kept (high).",
   "testnet": {
     "rpc": "https://soroban-testnet.stellar.org",
-    "ledger": 6283093,
-    "rentRatePer1Kb": "4640",
+    "ledger": 6283208,
+    "rentRatePer1Kb": "4652",
     "params": {
       "feePerInstructionIncrement": "3",
       "feeDiskReadEntry": "781",
@@ -20,7 +20,7 @@
       "growthFactor": "5000",
       "persistentDenominator": "1215",
       "temporaryDenominator": "2430",
-      "stateSize": "5610112613",
+      "stateSize": "5613316291",
       "minPersistentTtl": 120960,
       "minTemporaryTtl": 720,
       "maxEntryTtl": 3110400
@@ -28,7 +28,7 @@
   },
   "mainnet": {
     "rpc": "https://mainnet.sorobanrpc.com",
-    "ledger": 66029560,
+    "ledger": 66029676,
     "rentRatePer1Kb": "1000",
     "params": {
       "feePerInstructionIncrement": "3",
@@ -45,7 +45,7 @@
       "growthFactor": "5000",
       "persistentDenominator": "1215",
       "temporaryDenominator": "2430",
-      "stateSize": "1713500018",
+      "stateSize": "1712513220",
       "minPersistentTtl": 2073600,
       "minTemporaryTtl": 17280,
       "maxEntryTtl": 3110400
@@ -63,10 +63,10 @@
     "note": "the size the host bills for rent for the Warrant code entry: its 89,288 XDR bytes plus the memory of the parsed module; solved from the testnet upload (wasmUpload) and checked on the other transactions that touch the code entry (rentReproduced)",
     "wasm30Days": {
       "mainnet": "215247521",
-      "testnetAtCurrentRate": "998743871",
+      "testnetAtCurrentRate": "1001326826",
       "note": "rent of 518,400 more ledgers for the billed size at each network's current rate; the extend transaction adds a few thousand stroops"
     },
-    "uploadTestnetAtCurrentRate": "233299052"
+    "uploadTestnetAtCurrentRate": "233901742"
   },
   "simulations": {
     "mainnetUpload": {
@@ -83,27 +83,27 @@
     "warrantCodeExtendTestnet": {
       "present": true,
       "liveUntil": 7313199,
-      "latestLedger": 6283093,
-      "ledgersAdded": 2080293,
-      "minResourceFee": "4609052196"
+      "latestLedger": 6283209,
+      "ledgersAdded": 2080409,
+      "minResourceFee": "4621229811"
     },
     "tokenCodeExtend": {
       "wasmSha256": "c8464491d0a9e1d3f0b26ec2d1a7d1fa8aae4601cacad8b732c935711a136cd3",
       "testnet": {
         "present": true,
         "liveUntil": 9281232,
-        "latestLedger": 6283093,
-        "ledgersAdded": 112260,
-        "minResourceFee": "168629399"
+        "latestLedger": 6283209,
+        "ledgersAdded": 112376,
+        "minResourceFee": "169240180"
       },
       "mainnet": {
         "present": true,
         "liveUntil": 69045008,
-        "latestLedger": 66029561,
-        "ledgersAdded": 94952,
-        "minResourceFee": "30745375"
+        "latestLedger": 66029676,
+        "ledgersAdded": 95067,
+        "minResourceFee": "30782603"
       },
-      "testnetOverMainnetPerLedger": 4.64
+      "testnetOverMainnetPerLedger": 4.65
     },
     "grantRoleOnRemuraRegistry": {
       "ok": true,
@@ -127,7 +127,7 @@
           "testnetRentRates": [
             "4125"
           ],
-          "testnetFeeAtCurrentRate": "233299310",
+          "testnetFeeAtCurrentRate": "233901840",
           "mainnet": {
             "low": "861244210",
             "high": "861244210"
@@ -149,7 +149,7 @@
           "testnetRentRates": [
             "4125"
           ],
-          "testnetFeeAtCurrentRate": "772202528",
+          "testnetFeeAtCurrentRate": "774199092",
           "mainnet": {
             "low": "2928469",
             "high": "167953111"
@@ -172,7 +172,7 @@
           "testnetRentRates": [
             "4130"
           ],
-          "testnetFeeAtCurrentRate": "6648887",
+          "testnetFeeAtCurrentRate": "6665394",
           "mainnet": {
             "low": "3498740",
             "high": "3498740"
@@ -189,7 +189,7 @@
           "testnetRentRates": [
             "4554"
           ],
-          "testnetFeeAtCurrentRate": "7371944",
+          "testnetFeeAtCurrentRate": "7390864",
           "mainnet": {
             "low": "3154125",
             "high": "3330618"
@@ -220,7 +220,7 @@
             "4130",
             "4136"
           ],
-          "testnetFeeAtCurrentRate": "11788842",
+          "testnetFeeAtCurrentRate": "11816127",
           "mainnet": {
             "low": "3924963",
             "high": "5297113"
@@ -244,7 +244,7 @@
           "testnetRentRates": [
             "4125"
           ],
-          "testnetFeeAtCurrentRate": "11674031",
+          "testnetFeeAtCurrentRate": "11700988",
           "mainnet": {
             "low": "4509173",
             "high": "5709434"
@@ -268,7 +268,7 @@
           "testnetRentRates": [
             "4554"
           ],
-          "testnetFeeAtCurrentRate": "11671204",
+          "testnetFeeAtCurrentRate": "11700450",
           "mainnet": {
             "low": "4508622",
             "high": "5708887"
@@ -293,7 +293,7 @@
           "testnetRentRates": [
             "4554"
           ],
-          "testnetFeeAtCurrentRate": "6218619",
+          "testnetFeeAtCurrentRate": "6233943",
           "mainnet": {
             "low": "2343763",
             "high": "3273565"
@@ -317,7 +317,7 @@
           "testnetRentRates": [
             "4136"
           ],
-          "testnetFeeAtCurrentRate": "5116108",
+          "testnetFeeAtCurrentRate": "5128722",
           "mainnet": {
             "low": "1145491",
             "high": "1148036"
@@ -335,7 +335,7 @@
           "testnetRentRates": [
             "4130"
           ],
-          "testnetFeeAtCurrentRate": "5113740",
+          "testnetFeeAtCurrentRate": "5126349",
           "mainnet": {
             "low": "1143119",
             "high": "1145663"
@@ -363,7 +363,7 @@
           "testnetRentRates": [
             "4136"
           ],
-          "testnetFeeAtCurrentRate": "46316917",
+          "testnetFeeAtCurrentRate": "46433292",
           "mainnet": {
             "low": "18514888",
             "high": "19481436"
@@ -386,7 +386,7 @@
           "testnetRentRates": [
             "4130"
           ],
-          "testnetFeeAtCurrentRate": "46316991",
+          "testnetFeeAtCurrentRate": "46433326",
           "mainnet": {
             "low": "18514885",
             "high": "19481442"
@@ -410,7 +410,7 @@
           "testnetRentRates": [
             "4136"
           ],
-          "testnetFeeAtCurrentRate": "4872497",
+          "testnetFeeAtCurrentRate": "4883135",
           "mainnet": {
             "low": "1507318",
             "high": "1683802"
@@ -452,7 +452,7 @@
           "testnetRentRates": [
             "4136"
           ],
-          "testnetFeeAtCurrentRate": "2423222",
+          "testnetFeeAtCurrentRate": "2429327",
           "mainnet": {
             "low": "524193",
             "high": "524193"
@@ -474,7 +474,7 @@
           "testnetRentRates": [
             "4136"
           ],
-          "testnetFeeAtCurrentRate": "998747181",
+          "testnetFeeAtCurrentRate": "1001329985",
           "mainnet": {
             "low": "215249164",
             "high": "215249164"
@@ -517,6 +517,7 @@
       "rent": "207175787",
       "rentRate": "4125",
       "rentReproduced": true,
+      "rentAtCurrentRate": "233643901",
       "mainnet": {
         "low": "861244210",
         "high": "861244210"
@@ -534,6 +535,7 @@
       "rent": "686486471",
       "rentRate": "4125",
       "rentReproduced": true,
+      "rentAtCurrentRate": "774189831",
       "mainnet": {
         "low": "2928469",
         "high": "167953111"
@@ -551,6 +553,7 @@
       "rent": "778279",
       "rentRate": "4125",
       "rentReproduced": true,
+      "rentAtCurrentRate": "877385",
       "mainnet": {
         "low": "225656",
         "high": "402151"
@@ -568,6 +571,7 @@
       "rent": "731296",
       "rentRate": "4125",
       "rentReproduced": true,
+      "rentAtCurrentRate": "824399",
       "mainnet": {
         "low": "694360",
         "high": "695631"
@@ -585,6 +589,7 @@
       "rent": "731295",
       "rentRate": "4125",
       "rentReproduced": true,
+      "rentAtCurrentRate": "824398",
       "mainnet": {
         "low": "693395",
         "high": "694666"
@@ -602,6 +607,7 @@
       "rent": "731295",
       "rentRate": "4125",
       "rentReproduced": true,
+      "rentAtCurrentRate": "824398",
       "mainnet": {
         "low": "693382",
         "high": "694653"
@@ -619,6 +625,7 @@
       "rent": "607548",
       "rentRate": "4125",
       "rentReproduced": true,
+      "rentAtCurrentRate": "684843",
       "mainnet": {
         "low": "154727",
         "high": "537271"
@@ -636,6 +643,7 @@
       "rent": "607548",
       "rentRate": "4125",
       "rentReproduced": true,
+      "rentAtCurrentRate": "684843",
       "mainnet": {
         "low": "154734",
         "high": "537278"
@@ -653,6 +661,7 @@
       "rent": "607548",
       "rentRate": "4125",
       "rentReproduced": true,
+      "rentAtCurrentRate": "684843",
       "mainnet": {
         "low": "154740",
         "high": "537284"
@@ -670,6 +679,7 @@
       "rent": "83773",
       "rentRate": "4125",
       "rentReproduced": true,
+      "rentAtCurrentRate": "94313",
       "mainnet": {
         "low": "24064",
         "high": "25336"
@@ -687,6 +697,7 @@
       "rent": "83773",
       "rentRate": "4125",
       "rentReproduced": true,
+      "rentAtCurrentRate": "94313",
       "mainnet": {
         "low": "24070",
         "high": "25342"
@@ -704,6 +715,7 @@
       "rent": "6033190",
       "rentRate": "4125",
       "rentReproduced": true,
+      "rentAtCurrentRate": "6803488",
       "mainnet": {
         "low": "1915701",
         "high": "1961973"
@@ -721,6 +733,7 @@
       "rent": "808191",
       "rentRate": "4125",
       "rentReproduced": true,
+      "rentAtCurrentRate": "910957",
       "mainnet": {
         "low": "536063",
         "high": "792335"
@@ -738,6 +751,7 @@
       "rent": "1014442",
       "rentRate": "4125",
       "rentReproduced": true,
+      "rentAtCurrentRate": "1143558",
       "mainnet": {
         "low": "610365",
         "high": "1016637"
@@ -755,6 +769,7 @@
       "rent": "152525",
       "rentRate": "4125",
       "rentReproduced": true,
+      "rentAtCurrentRate": "171849",
       "mainnet": {
         "low": "69629",
         "high": "180901"
@@ -771,7 +786,9 @@
       "events": "977",
       "rent": "1273",
       "rentRate": "3457",
+      "rentRateHigh": "6912",
       "rentReproduced": true,
+      "rentAtCurrentRate": "1273",
       "mainnet": {
         "low": "33788",
         "high": "35060"
@@ -789,6 +806,7 @@
       "rent": "809166",
       "rentRate": "4130",
       "rentReproduced": true,
+      "rentAtCurrentRate": "910957",
       "mainnet": {
         "low": "536067",
         "high": "792339"
@@ -806,6 +824,7 @@
       "rent": "1015667",
       "rentRate": "4130",
       "rentReproduced": true,
+      "rentAtCurrentRate": "1143558",
       "mainnet": {
         "low": "610369",
         "high": "1016641"
@@ -823,6 +842,7 @@
       "rent": "152709",
       "rentRate": "4130",
       "rentReproduced": true,
+      "rentAtCurrentRate": "171849",
       "mainnet": {
         "low": "70265",
         "high": "181537"
@@ -840,6 +860,7 @@
       "rent": "3411107",
       "rentRate": "4130",
       "rentReproduced": true,
+      "rentAtCurrentRate": "3841441",
       "mainnet": {
         "low": "1127755",
         "high": "1283741"
@@ -857,6 +878,7 @@
       "rent": "4337771",
       "rentRate": "4130",
       "rentReproduced": true,
+      "rentAtCurrentRate": "4885871",
       "mainnet": {
         "low": "1093682",
         "high": "1093682"
@@ -874,6 +896,7 @@
       "rent": "9281279",
       "rentRate": "4130",
       "rentReproduced": true,
+      "rentAtCurrentRate": "10454040",
       "mainnet": {
         "low": "3934210",
         "high": "3934210"
@@ -891,6 +914,7 @@
       "rent": "83874",
       "rentRate": "4130",
       "rentReproduced": true,
+      "rentAtCurrentRate": "94315",
       "mainnet": {
         "low": "24490",
         "high": "25762"
@@ -908,6 +932,7 @@
       "rent": "85155",
       "rentRate": "4130",
       "rentReproduced": true,
+      "rentAtCurrentRate": "95597",
       "mainnet": {
         "low": "24773",
         "high": "27319"
@@ -925,6 +950,7 @@
       "rent": "83874",
       "rentRate": "4130",
       "rentReproduced": true,
+      "rentAtCurrentRate": "94315",
       "mainnet": {
         "low": "24947",
         "high": "26219"
@@ -942,6 +968,7 @@
       "rent": "85155",
       "rentRate": "4130",
       "rentReproduced": true,
+      "rentAtCurrentRate": "95597",
       "mainnet": {
         "low": "25143",
         "high": "27689"
@@ -959,6 +986,7 @@
       "rent": "5414131",
       "rentRate": "4130",
       "rentReproduced": true,
+      "rentAtCurrentRate": "6097952",
       "mainnet": {
         "low": "5201446",
         "high": "5203990"
@@ -976,6 +1004,7 @@
       "rent": "5414131",
       "rentRate": "4130",
       "rentReproduced": true,
+      "rentAtCurrentRate": "6097952",
       "mainnet": {
         "low": "5201445",
         "high": "5203989"
@@ -993,6 +1022,7 @@
       "rent": "4462991",
       "rentRate": "4130",
       "rentReproduced": true,
+      "rentAtCurrentRate": "5026758",
       "mainnet": {
         "low": "1087395",
         "high": "1088678"
@@ -1010,6 +1040,7 @@
       "rent": "8201882",
       "rentRate": "4130",
       "rentReproduced": true,
+      "rentAtCurrentRate": "9238054",
       "mainnet": {
         "low": "1520234",
         "high": "1997781"
@@ -1027,6 +1058,7 @@
       "rent": "8201882",
       "rentRate": "4130",
       "rentReproduced": true,
+      "rentAtCurrentRate": "9238054",
       "mainnet": {
         "low": "1520239",
         "high": "1997786"
@@ -1044,6 +1076,7 @@
       "rent": "102446",
       "rentRate": "4130",
       "rentReproduced": true,
+      "rentAtCurrentRate": "115234",
       "mainnet": {
         "low": "1227",
         "high": "26996"
@@ -1061,6 +1094,7 @@
       "rent": "5763896",
       "rentRate": "4130",
       "rentReproduced": true,
+      "rentAtCurrentRate": "6492086",
       "mainnet": {
         "low": "2921784",
         "high": "2921784"
@@ -1078,6 +1112,7 @@
       "rent": "732178",
       "rentRate": "4130",
       "rentReproduced": true,
+      "rentAtCurrentRate": "824398",
       "mainnet": {
         "low": "694254",
         "high": "695525"
@@ -1095,6 +1130,7 @@
       "rent": "139062",
       "rentRate": "4130",
       "rentReproduced": true,
+      "rentAtCurrentRate": "156317",
       "mainnet": {
         "low": "576956",
         "high": "576956"
@@ -1112,6 +1148,7 @@
       "rent": "732179",
       "rentRate": "4130",
       "rentReproduced": true,
+      "rentAtCurrentRate": "824399",
       "mainnet": {
         "low": "695299",
         "high": "696570"
@@ -1129,6 +1166,7 @@
       "rent": "732179",
       "rentRate": "4130",
       "rentReproduced": true,
+      "rentAtCurrentRate": "824399",
       "mainnet": {
         "low": "693844",
         "high": "695115"
@@ -1146,6 +1184,7 @@
       "rent": "608282",
       "rentRate": "4130",
       "rentReproduced": true,
+      "rentAtCurrentRate": "684843",
       "mainnet": {
         "low": "154730",
         "high": "537274"
@@ -1163,6 +1202,7 @@
       "rent": "608286",
       "rentRate": "4130",
       "rentReproduced": true,
+      "rentAtCurrentRate": "684847",
       "mainnet": {
         "low": "154730",
         "high": "537277"
@@ -1180,6 +1220,7 @@
       "rent": "609168",
       "rentRate": "4136",
       "rentReproduced": true,
+      "rentAtCurrentRate": "684848",
       "mainnet": {
         "low": "154739",
         "high": "537285"
@@ -1197,6 +1238,7 @@
       "rent": "83993",
       "rentRate": "4136",
       "rentReproduced": true,
+      "rentAtCurrentRate": "94313",
       "mainnet": {
         "low": "24066",
         "high": "25338"
@@ -1214,6 +1256,7 @@
       "rent": "83993",
       "rentRate": "4136",
       "rentReproduced": true,
+      "rentAtCurrentRate": "94313",
       "mainnet": {
         "low": "24067",
         "high": "25339"
@@ -1231,6 +1274,7 @@
       "rent": "6148311",
       "rentRate": "4136",
       "rentReproduced": true,
+      "rentAtCurrentRate": "6914888",
       "mainnet": {
         "low": "1329234",
         "high": "1547390"
@@ -1248,6 +1292,7 @@
       "rent": "4344071",
       "rentRate": "4136",
       "rentReproduced": true,
+      "rentAtCurrentRate": "4885871",
       "mainnet": {
         "low": "1096057",
         "high": "1096057"
@@ -1265,6 +1310,7 @@
       "rent": "9294759",
       "rentRate": "4136",
       "rentReproduced": true,
+      "rentAtCurrentRate": "10454040",
       "mainnet": {
         "low": "3934210",
         "high": "3934210"
@@ -1282,6 +1328,7 @@
       "rent": "83996",
       "rentRate": "4136",
       "rentReproduced": true,
+      "rentAtCurrentRate": "94316",
       "mainnet": {
         "low": "24492",
         "high": "25765"
@@ -1299,6 +1346,7 @@
       "rent": "85282",
       "rentRate": "4136",
       "rentReproduced": true,
+      "rentAtCurrentRate": "95604",
       "mainnet": {
         "low": "24775",
         "high": "27322"
@@ -1316,6 +1364,7 @@
       "rent": "83994",
       "rentRate": "4136",
       "rentReproduced": true,
+      "rentAtCurrentRate": "94315",
       "mainnet": {
         "low": "24942",
         "high": "26214"
@@ -1333,6 +1382,7 @@
       "rent": "85275",
       "rentRate": "4136",
       "rentReproduced": true,
+      "rentAtCurrentRate": "95597",
       "mainnet": {
         "low": "25138",
         "high": "27684"
@@ -1350,6 +1400,7 @@
       "rent": "5421991",
       "rentRate": "4136",
       "rentReproduced": true,
+      "rentAtCurrentRate": "6097952",
       "mainnet": {
         "low": "5201441",
         "high": "5203985"
@@ -1367,6 +1418,7 @@
       "rent": "5421997",
       "rentRate": "4136",
       "rentReproduced": true,
+      "rentAtCurrentRate": "6097960",
       "mainnet": {
         "low": "5201448",
         "high": "5203994"
@@ -1384,6 +1436,7 @@
       "rent": "613040",
       "rentRate": "4136",
       "rentReproduced": true,
+      "rentAtCurrentRate": "688729",
       "mainnet": {
         "low": "595905",
         "high": "599735"
@@ -1401,6 +1454,7 @@
       "rent": "228753",
       "rentRate": "4136",
       "rentReproduced": true,
+      "rentAtCurrentRate": "257133",
       "mainnet": {
         "low": "59928",
         "high": "226200"
@@ -1418,6 +1472,7 @@
       "rent": "3481981",
       "rentRate": "4136",
       "rentReproduced": true,
+      "rentAtCurrentRate": "3915434",
       "mainnet": {
         "low": "851485",
         "high": "857867"
@@ -1435,6 +1490,7 @@
       "rent": "84044",
       "rentRate": "4136",
       "rentReproduced": true,
+      "rentAtCurrentRate": "94370",
       "mainnet": {
         "low": "24028",
         "high": "25312"
@@ -1452,6 +1508,7 @@
       "rent": "4469424",
       "rentRate": "4136",
       "rentReproduced": true,
+      "rentAtCurrentRate": "5026704",
       "mainnet": {
         "low": "1087398",
         "high": "1088669"
@@ -1469,6 +1526,7 @@
       "rent": "8213793",
       "rentRate": "4136",
       "rentReproduced": true,
+      "rentAtCurrentRate": "9238055",
       "mainnet": {
         "low": "1520239",
         "high": "1997786"
@@ -1486,6 +1544,7 @@
       "rent": "16824837",
       "rentRate": "4136",
       "rentReproduced": true,
+      "rentAtCurrentRate": "18923239",
       "mainnet": {
         "low": "3608801",
         "high": "4091348"
@@ -1503,6 +1562,7 @@
       "rent": "0",
       "rentRate": null,
       "rentReproduced": true,
+      "rentAtCurrentRate": "0",
       "mainnet": {
         "low": "79034",
         "high": "79034"
@@ -1520,6 +1580,7 @@
       "rent": "890261479",
       "rentRate": "4136",
       "rentReproduced": true,
+      "rentAtCurrentRate": "1001328758",
       "mainnet": {
         "low": "1227",
         "high": "215249164"
@@ -1537,6 +1598,7 @@
       "rent": "2158893",
       "rentRate": "4136",
       "rentReproduced": true,
+      "rentAtCurrentRate": "2428074",
       "mainnet": {
         "low": "1253",
         "high": "524193"
@@ -1554,6 +1616,7 @@
       "rent": "5780636",
       "rentRate": "4142",
       "rentReproduced": true,
+      "rentAtCurrentRate": "6492086",
       "mainnet": {
         "low": "2921784",
         "high": "2921784"
@@ -1571,6 +1634,7 @@
       "rent": "6362966",
       "rentRate": "4554",
       "rentReproduced": true,
+      "rentAtCurrentRate": "6499839",
       "mainnet": {
         "low": "2928469",
         "high": "2928469"
@@ -1588,6 +1652,7 @@
       "rent": "858949",
       "rentRate": "4554",
       "rentReproduced": true,
+      "rentAtCurrentRate": "877379",
       "mainnet": {
         "low": "225656",
         "high": "402149"
@@ -1605,6 +1670,7 @@
       "rent": "807087",
       "rentRate": "4554",
       "rentReproduced": true,
+      "rentAtCurrentRate": "824401",
       "mainnet": {
         "low": "694558",
         "high": "695829"
@@ -1622,6 +1688,7 @@
       "rent": "807086",
       "rentRate": "4554",
       "rentReproduced": true,
+      "rentAtCurrentRate": "824399",
       "mainnet": {
         "low": "693270",
         "high": "694541"
@@ -1639,6 +1706,7 @@
       "rent": "807086",
       "rentRate": "4554",
       "rentReproduced": true,
+      "rentAtCurrentRate": "824399",
       "mainnet": {
         "low": "692762",
         "high": "694033"
@@ -1656,6 +1724,7 @@
       "rent": "670472",
       "rentRate": "4554",
       "rentReproduced": true,
+      "rentAtCurrentRate": "684845",
       "mainnet": {
         "low": "154731",
         "high": "537277"
@@ -1673,6 +1742,7 @@
       "rent": "670467",
       "rentRate": "4554",
       "rentReproduced": true,
+      "rentAtCurrentRate": "684842",
       "mainnet": {
         "low": "154731",
         "high": "537275"
@@ -1690,6 +1760,7 @@
       "rent": "670472",
       "rentRate": "4554",
       "rentReproduced": true,
+      "rentAtCurrentRate": "684845",
       "mainnet": {
         "low": "154736",
         "high": "537282"
@@ -1707,6 +1778,7 @@
       "rent": "92353",
       "rentRate": "4554",
       "rentReproduced": true,
+      "rentAtCurrentRate": "94313",
       "mainnet": {
         "low": "24066",
         "high": "25338"
@@ -1724,6 +1796,7 @@
       "rent": "92355",
       "rentRate": "4554",
       "rentReproduced": true,
+      "rentAtCurrentRate": "94315",
       "mainnet": {
         "low": "24073",
         "high": "25345"
@@ -1741,6 +1814,7 @@
       "rent": "6660247",
       "rentRate": "4554",
       "rentReproduced": true,
+      "rentAtCurrentRate": "6803490",
       "mainnet": {
         "low": "1915695",
         "high": "1961967"
@@ -1758,6 +1832,7 @@
       "rent": "891847",
       "rentRate": "4554",
       "rentReproduced": true,
+      "rentAtCurrentRate": "910957",
       "mainnet": {
         "low": "536061",
         "high": "792333"
@@ -1775,6 +1850,7 @@
       "rent": "1119548",
       "rentRate": "4554",
       "rentReproduced": true,
+      "rentAtCurrentRate": "1143558",
       "mainnet": {
         "low": "610260",
         "high": "1016532"
@@ -1792,6 +1868,7 @@
       "rent": "168255",
       "rentRate": "4554",
       "rentReproduced": true,
+      "rentAtCurrentRate": "171849",
       "mainnet": {
         "low": "70472",
         "high": "181744"
@@ -1809,6 +1886,7 @@
       "rent": "3760648",
       "rentRate": "4554",
       "rentReproduced": true,
+      "rentAtCurrentRate": "3841440",
       "mainnet": {
         "low": "1126970",
         "high": "1282956"
@@ -1826,6 +1904,7 @@
       "rent": "2471315",
       "rentRate": "4561",
       "rentReproduced": true,
+      "rentAtCurrentRate": "2520570",
       "mainnet": {
         "low": "2631803",
         "high": "2631803"
@@ -1843,6 +1922,7 @@
       "rent": "860265",
       "rentRate": "4561",
       "rentReproduced": true,
+      "rentAtCurrentRate": "877379",
       "mainnet": {
         "low": "225656",
         "high": "402149"
@@ -1860,6 +1940,7 @@
       "rent": "171549",
       "rentRate": "4561",
       "rentReproduced": true,
+      "rentAtCurrentRate": "174947",
       "mainnet": {
         "low": "674502",
         "high": "687058"
@@ -1877,6 +1958,7 @@
       "rent": "171549",
       "rentRate": "4561",
       "rentReproduced": true,
+      "rentAtCurrentRate": "174947",
       "mainnet": {
         "low": "675423",
         "high": "687979"
@@ -1894,6 +1976,7 @@
       "rent": "171549",
       "rentRate": "4561",
       "rentReproduced": true,
+      "rentAtCurrentRate": "174947",
       "mainnet": {
         "low": "676591",
         "high": "689147"
@@ -1911,6 +1994,7 @@
       "rent": "138348",
       "rentRate": "4561",
       "rentReproduced": true,
+      "rentAtCurrentRate": "141109",
       "mainnet": {
         "low": "38392",
         "high": "528060"
@@ -1928,6 +2012,7 @@
       "rent": "138348",
       "rentRate": "4561",
       "rentReproduced": true,
+      "rentAtCurrentRate": "141109",
       "mainnet": {
         "low": "38399",
         "high": "528067"
@@ -1945,6 +2030,7 @@
       "rent": "138348",
       "rentRate": "4561",
       "rentReproduced": true,
+      "rentAtCurrentRate": "141109",
       "mainnet": {
         "low": "38405",
         "high": "528073"
@@ -1961,7 +2047,9 @@
       "events": "264",
       "rent": "3548",
       "rentRate": "4561",
+      "rentRateHigh": "4562",
       "rentReproduced": true,
+      "rentAtCurrentRate": "3618",
       "mainnet": {
         "low": "4842",
         "high": "17398"
@@ -1978,7 +2066,9 @@
       "events": "264",
       "rent": "3548",
       "rentRate": "4561",
+      "rentRateHigh": "4562",
       "rentReproduced": true,
+      "rentAtCurrentRate": "3618",
       "mainnet": {
         "low": "4848",
         "high": "17404"
@@ -1996,6 +2086,7 @@
       "rent": "457628",
       "rentRate": "4561",
       "rentReproduced": true,
+      "rentAtCurrentRate": "466707",
       "mainnet": {
         "low": "1469811",
         "high": "1527367"
@@ -2013,6 +2104,7 @@
       "rent": "210066",
       "rentRate": "4561",
       "rentReproduced": true,
+      "rentAtCurrentRate": "214207",
       "mainnet": {
         "low": "470898",
         "high": "791064"
@@ -2030,6 +2122,7 @@
       "rent": "263275",
       "rentRate": "4561",
       "rentReproduced": true,
+      "rentAtCurrentRate": "268478",
       "mainnet": {
         "low": "506436",
         "high": "1014936"
@@ -2047,6 +2140,7 @@
       "rent": "39021",
       "rentRate": "4561",
       "rentReproduced": true,
+      "rentAtCurrentRate": "39800",
       "mainnet": {
         "low": "41628",
         "high": "179739"
@@ -2064,6 +2158,7 @@
       "rent": "0",
       "rentRate": null,
       "rentReproduced": true,
+      "rentAtCurrentRate": "0",
       "mainnet": {
         "low": "4466",
         "high": "4466"
@@ -2081,6 +2176,7 @@
       "rent": "212788",
       "rentRate": "4633",
       "rentReproduced": true,
+      "rentAtCurrentRate": "213651",
       "mainnet": {
         "low": "470779",
         "high": "791065"
@@ -2098,6 +2194,7 @@
       "rent": "266910",
       "rentRate": "4640",
       "rentReproduced": true,
+      "rentAtCurrentRate": "267594",
       "mainnet": {
         "low": "507208",
         "high": "1015898"
@@ -2115,6 +2212,7 @@
       "rent": "39457",
       "rentRate": "4640",
       "rentReproduced": true,
+      "rentAtCurrentRate": "39559",
       "mainnet": {
         "low": "42137",
         "high": "180300"
@@ -2132,6 +2230,7 @@
       "rent": "443193",
       "rentRate": "4640",
       "rentReproduced": true,
+      "rentAtCurrentRate": "444330",
       "mainnet": {
         "low": "856129",
         "high": "1037809"

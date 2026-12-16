@@ -97,3 +97,19 @@ test("the mainnet figures of docs/COSTS.md are the ones npm run costs computed, 
   }
   assert.ok(doc.includes(`${e.simulationMargin.min.toFixed(2)}`), "the simulation margin");
 });
+
+test("the testnet ranges of docs/COSTS.md run from what was paid to the same changes at the rate npm run costs read", { skip: !existsSync(EST) }, () => {
+  const doc = readFileSync(DOC, "utf8");
+  const e = JSON.parse(readFileSync(EST, "utf8")) as Estimate;
+  const rate = Number(e.testnet.rentRatePer1Kb).toLocaleString("en-US");
+  assert.ok(doc.includes(`| ${rate} (`), `the settings table quotes the testnet rate npm run costs read, ${rate}`);
+  for (const id of ["upload", "adopt", "dkg", "pop", "authority", "warrant", "extension", "instance30", "wasm30"]) {
+    const g = e.groups.find((x) => x.id === id)!;
+    const paid = g.runs.map((r) => BigInt(r.testnetFee));
+    const all = [...paid, ...g.runs.filter((r) => r.testnetFeeAtCurrentRate !== null).map((r) => BigInt(r.testnetFeeAtCurrentRate!))];
+    const low = xlmRounded(paid.reduce((a, b) => (b < a ? b : a)), 2);
+    const high = xlmRounded(all.reduce((a, b) => (b > a ? b : a)), 2);
+    const text = low === high ? `| ${low} |` : `| ${low} to ${high} |`;
+    assert.ok(doc.includes(text), `group ${id}: the testnet range must be ${text}`);
+  }
+});

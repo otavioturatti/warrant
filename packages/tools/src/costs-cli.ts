@@ -32,7 +32,7 @@ import { Account, Operation, TransactionBuilder, rpc, xdr } from "@stellar/stell
 import { TESTNET } from "@warrant/chain";
 
 import { LivePort, PLACEHOLDER_WARRANT, REMURA } from "./check-mainnet.js";
-import { eventsFee, impliedRentRate, mainnetRent, nonRefundableFee, rentFee, rentRatePer1Kb, type FeeParams, type RentChange } from "./fees.js";
+import { mainnetRent, nonRefundableFee, rentFee, rentRateRange, rentRatePer1Kb, type FeeParams, type RentChange } from "./fees.js";
 import { REPO_ROOT, warrantPin, wasmBytes } from "./infra.js";
 
 const MAINNET_RPC = "https://mainnet.sorobanrpc.com";
@@ -42,7 +42,6 @@ const LEDGERS_30_DAYS = 518_400;
 const OUT = join(REPO_ROOT, "contracts/warrant/evidence/costs-mainnet.json");
 
 const sha = (b: Buffer): string => createHash("sha256").update(b).digest("hex");
-const divCeil = (a: bigint, b: bigint): bigint => (a + b - 1n) / b;
 
 // ---------------------------------------------------------------- settings
 
@@ -113,9 +112,13 @@ export interface TxCost extends TxSource {
   nonRefundable?: string;
   events?: string;
   rent?: string;
-  /** The rent rate (stroops per KB) that reproduces the rent to the stroop; null when the transaction paid no rent. */
+  /** The rent rate (stroops per KB) that reproduces the rent to the stroop (the lowest, for a small rent); null when the transaction paid no rent. */
   rentRate?: string | null;
+  /** For a small rent, the highest rate that also reproduces it. */
+  rentRateHigh?: string;
   rentReproduced?: boolean;
+  /** The same storage changes at the testnet rate of the moment npm run costs ran. */
+  rentAtCurrentRate?: string;
   mainnet?: { low: string; high: string };
   note?: string;
 }
@@ -136,7 +139,7 @@ function entryKey(e: xdr.LedgerEntry): xdr.LedgerKey | null {
 }
 
 /** Everything fees.ts needs from one transaction, from its envelope and metadata. */
-async function txCost(server: rpc.Server, t: TxSource, seen: Seen, codeSizes: Map<string, number>, test: FeeParams, main: FeeParams): Promise<TxCost> {
+async function txCost(server: rpc.Server, t: TxSource, seen: Seen, codeSizes: Map<string, number>, test: FeeParams, main: FeeParams, rateNow: bigint): Promise<TxCost> {
   const r = await server.getTransaction(t.hash);
   if (r.status !== "SUCCESS") return { ...t, ledger: null, feeCharged: null, note: r.status === "NOT_FOUND" ? "not available from the testnet RPC (outside its retention window)" : r.status };
   const env = r.envelopeXdr;
@@ -210,7 +213,9 @@ async function txCost(server: rpc.Server, t: TxSource, seen: Seen, codeSizes: Ma
     rows.push({ persistent: code || k.contractData().durability().name === "persistent", code, oldSize: isNew ? 0 : oldSize, newSize, oldLiveUntil, newLiveUntil });
     seen.set(kh, { size: newSize, liveUntil: newLiveUntil });
   }
-  const rate = rent === 0n && rentFee(rows, 1_000_000n, r.ledger, test) === 0n ? 0n : impliedRentRate(rows, r.ledger, rent, test);
+  const noRent = rent === 0n && rentFee(rows, 1_000_000n, r.ledger, test) === 0n;
+  const band = noRent ? null : rentRateRange(rows, r.ledger, rent, test);
+  const rate = noRent ? 0n : (band?.low ?? null);
   const events = refund - rent;
   const inclusion = BigInt(fee) - nonRef - refund;
   const mr = mainnetRent(rows, r.ledger, main);
@@ -225,7 +230,9 @@ async function txCost(server: rpc.Server, t: TxSource, seen: Seen, codeSizes: Ma
     events: events.toString(),
     rent: rent.toString(),
     rentRate: rate === null || rate === 0n ? null : rate.toString(),
+    ...(band && band.high !== band.low ? { rentRateHigh: band.high.toString() } : {}),
     rentReproduced: rate !== null,
+    rentAtCurrentRate: rentFee(rows, rateNow, r.ledger, test).toString(),
     mainnet: { low: (rest + mr.low).toString(), high: (rest + mr.high).toString() },
     ...(notes.length ? { note: notes.join("; ") } : {}),
   };
@@ -335,8 +342,7 @@ export interface GroupRun {
   complete: boolean;
 }
 
-function groupRuns(costs: TxCost[], testNow: FeeParams): { id: string; what: string; runs: GroupRun[] }[] {
-  const rateNow = rentRatePer1Kb(testNow);
+function groupRuns(costs: TxCost[]): { id: string; what: string; runs: GroupRun[] }[] {
   return GROUPS.map((g) => ({
     id: g.id,
     what: g.what,
@@ -353,12 +359,12 @@ function groupRuns(costs: TxCost[], testNow: FeeParams): { id: string; what: str
         if (ok.length !== picked.length) complete = false;
         const sum = (f: (c: TxCost) => bigint) => ok.reduce((a, x) => a + f(x.c) * BigInt(x.times), 0n);
         const known = ok.every((x) => x.c.rentReproduced);
-        const atNow = known ? sum((c) => BigInt(c.feeCharged!) - BigInt(c.rent!) + (c.rentRate ? divCeil(BigInt(c.rent!) * rateNow, BigInt(c.rentRate)) : 0n)) : null;
+        const atNow = known ? sum((c) => BigInt(c.feeCharged!) - BigInt(c.rent!) + BigInt(c.rentAtCurrentRate!)) : null;
         return {
           run: r.run,
           transactions: ok.map((x) => (x.times > 1 ? `${x.c.hash} (x${x.times})` : x.c.hash)),
           testnetFee: sum((c) => BigInt(c.feeCharged!)).toString(),
-          testnetRentRates: [...new Set(ok.filter((x) => x.c.rentRate !== null).map((x) => (x.c.rentReproduced ? x.c.rentRate! : "not reproduced")))],
+          testnetRentRates: [...new Set(ok.filter((x) => x.c.rentRate !== null).map((x) => (!x.c.rentReproduced ? "not reproduced" : x.c.rentRateHigh ? `${x.c.rentRate} to ${x.c.rentRateHigh}` : x.c.rentRate!)))],
           testnetFeeAtCurrentRate: atNow === null ? null : atNow.toString(),
           mainnet: { low: sum((c) => BigInt(c.mainnet![g.extends ? "high" : "low"])).toString(), high: sum((c) => BigInt(c.mainnet!.high)).toString() },
           complete: complete && ok.length > 0,
@@ -422,7 +428,7 @@ export async function measure(say: (s: string) => void): Promise<Record<string, 
   const pass = async (codeSizes: Map<string, number>) => {
     const seen: Seen = new Map();
     const out: TxCost[] = [];
-    for (const { s } of order) out.push(await txCost(T, s, seen, codeSizes, t.params, m.params));
+    for (const { s } of order) out.push(await txCost(T, s, seen, codeSizes, t.params, m.params, rt));
     return out;
   };
   // First pass without code entries; then the size the host bills for the Warrant code entry (its XDR plus the memory of the
@@ -468,7 +474,7 @@ export async function measure(say: (s: string) => void): Promise<Record<string, 
   const admin = await port.read(REMURA.registry, "get_admin", []);
   const grant = "value" in admin && typeof admin.value === "string" ? await port.simulateGrant(REMURA.registry, PLACEHOLDER_WARRANT, admin.value) : null;
 
-  const groups = groupRuns(costs, t.params);
+  const groups = groupRuns(costs);
   const perLedger = (x: typeof tokenTest) => ("ledgersAdded" in x && x.ledgersAdded && x.ledgersAdded > 0 ? Number(x.minResourceFee) / x.ledgersAdded : null);
   const tt = perLedger(tokenTest), tm = perLedger(tokenMain);
   return {

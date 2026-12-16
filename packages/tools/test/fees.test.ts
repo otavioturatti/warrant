@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { impliedRentRate, mainnetRent, nonRefundableFee, rentFee, rentRatePer1Kb, type FeeParams, type RentChange } from "../src/fees.js";
+import { impliedRentRate, mainnetRent, nonRefundableFee, rentFee, rentRateRange, rentRatePer1Kb, type FeeParams, type RentChange } from "../src/fees.js";
 
 /** The settings both networks had on 2026-12-16 (ConfigSetting entries); they differ in the four marked fields. */
 const COMMON = {
@@ -71,6 +71,15 @@ test("the rent of three testnet transactions, to the stroop, at the rate they pa
     assert.equal(impliedRentRate(t.changes, t.ledger, t.rent, TESTNET), 4554n, "the rate is recovered from the fee");
   }
   assert.equal(impliedRentRate(POST_DKG.changes, POST_DKG.ledger, POST_DKG.rent + 1n, TESTNET), null, "no rate gives a fee that is off by one");
+});
+
+test("a small rent fixes the rate only within a band: the wrong partial response of demo:pop (8eb36d31...)", () => {
+  // One entry shrinks from 968 to 360 bytes and lives one more ledger: 1,271 stroops for the lifetime write, plus
+  // ceil(360 x rate / 1,244,160), which is 2 for every rate from 3,457 to 6,912.
+  const wrong = [p({ oldSize: 968, newSize: 360, oldLiveUntil: 6_794_752, newLiveUntil: 6_794_753 })];
+  assert.deepEqual(rentRateRange(wrong, 6_276_353, 1273n, TESTNET), { low: 3457n, high: 6912n });
+  assert.deepEqual(rentRateRange(POST_DKG.changes, POST_DKG.ledger, POST_DKG.rent, TESTNET), { low: 4554n, high: 4554n }, "a large rent fixes it");
+  assert.equal(rentRateRange(POST_DKG.changes, POST_DKG.ledger, POST_DKG.rent + 1n, TESTNET), null);
 });
 
 test("a code entry pays a third of the rent of a data entry of the same size", () => {

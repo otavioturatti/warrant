@@ -115,16 +115,32 @@ export function rentFee(changes: readonly RentChange[], rate: bigint, ledger: nu
   return fee + p.feeWriteEntry * extended + perIncrement(TTL_ENTRY_SIZE * extended, p.feeWrite1Kb, KB);
 }
 
-/** The rent rate a transaction paid: the one that gives its rent to the stroop, or null if none does. */
-export function impliedRentRate(changes: readonly RentChange[], ledger: number, charged: bigint, p: FeeParams): bigint | null {
+/** The smallest rate at which the rent of `changes` reaches `target`. */
+function firstRateReaching(changes: readonly RentChange[], ledger: number, target: bigint, p: FeeParams): bigint {
   let lo = MINIMUM_RENT_PER_1KB;
   let hi = 1_000_000n;
   while (lo < hi) {
     const mid = (lo + hi) / 2n;
-    if (rentFee(changes, mid, ledger, p) >= charged) hi = mid;
+    if (rentFee(changes, mid, ledger, p) >= target) hi = mid;
     else lo = mid + 1n;
   }
-  return rentFee(changes, lo, ledger, p) === charged ? lo : null;
+  return lo;
+}
+
+/**
+ * The rent rates that give a transaction's rent to the stroop: one rate when
+ * the rent is large, a band when it is a few stroops (rounding up hides the
+ * rate), null when no rate does.
+ */
+export function rentRateRange(changes: readonly RentChange[], ledger: number, charged: bigint, p: FeeParams): { low: bigint; high: bigint } | null {
+  const low = firstRateReaching(changes, ledger, charged, p);
+  if (rentFee(changes, low, ledger, p) !== charged) return null;
+  return { low, high: firstRateReaching(changes, ledger, charged + 1n, p) - 1n };
+}
+
+/** The lowest rent rate that gives a transaction's rent to the stroop, or null if none does. */
+export function impliedRentRate(changes: readonly RentChange[], ledger: number, charged: bigint, p: FeeParams): bigint | null {
+  return rentRateRange(changes, ledger, charged, p)?.low ?? null;
 }
 
 /**
