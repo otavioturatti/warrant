@@ -155,7 +155,7 @@ test("a legal basis reads as sealed before the notice date, then as published an
 });
 
 test("after the notice date a legal basis still sealed reads as unpublished (a warning) for an approved warrant, and as sealed for good, a normal state, for a rejected one", () => {
-  const c = Object.keys(archive.records).find((k) => k.startsWith("CCCM55ID"))!;
+  const c = Object.keys(archive.records).find((k) => k.startsWith("CBTVBT2P"))!;
   const r = JSON.parse(JSON.stringify(archive.records[c]!)) as InstanceRecord;
   for (const w of r.snapshot!.warrants) {
     delete w.legalText;
@@ -184,12 +184,13 @@ test("a plain SHA-256 text before the notice date reads as early; an empty list 
 });
 
 test("the sealed-orders run: the legal bases published at their notice dates open their commitments, and warrant 3's stays sealed", () => {
-  const v = view("CCCM55ID");
+  const v = view("CBTVBT2P");
   assert.deepEqual(v.warrants.map((w) => [w.id, w.state, w.legalState]), [
     [1, "Published", "published"],
-    [2, "Rejected", "published"],
+    [2, "Rejected", "unapproved"],
     [3, "Open", "sealed"],
   ]);
+  assert.equal(v.warrants[1]!.legalText, null, "the refused warrant's text stays sealed");
   assert.match(v.warrants[0]!.legalText ?? "", /order 2026-12-17\/tipoff-1$/);
   assert.equal(v.warrants[2]!.legalText, null);
   assert.equal(v.warrants[0]!.extensions.length, 1);

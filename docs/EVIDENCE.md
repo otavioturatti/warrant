@@ -279,13 +279,14 @@ of each court order (the legal basis, and the order behind an extension) to
 each guardian and to itself, and the chain and the instance file hold only a
 salted commitment and those sealed copies ([PROTOCOL.md](PROTOCOL.md),
 section 7). The contract did not change: this ran on the pinned build
-`warrant-rfc9591`, with the client code of commit `dc8aa2c8`.
+`warrant-rfc9591`, with the client code of commit `9315fd90` and the script in
+the repository (its SHA-256 is in the evidence).
 
 The commands of both guardian guides, typed as the guides give them, in
 Portuguese, three `WARRANT_HOME` folders and each command its own process in a
 pseudoterminal, on contract
-`CCCM55IDLPA7WAWUBNM2GWFHEYT5XIE7WDXEORFVXJ4SYDRN5OLJJUHH` (bound mode, a
-fresh #983 registry), 16 min 49 s in all. Every hash, check and phrase is in
+`CBTVBT2POW5IV336XCRMRYRUPDJI5MJKUZ6FO45AKUJ4YEJCOI65GOC2` (bound mode, a
+fresh #983 registry), 16 min 59 s in all. Every hash, check and phrase is in
 [contracts/warrant/evidence/testnet-guide-cycle-tipoff.json](../contracts/warrant/evidence/testnet-guide-cycle-tipoff.json),
 and every line of output in
 [testnet-guide-cycle-tipoff.log](../contracts/warrant/evidence/testnet-guide-cycle-tipoff.log).
@@ -294,42 +295,24 @@ The script is
 run again with `node --import tsx packages/guardian/test/e2e/guide-cycle-tipoff.ts`
 from the repository root (`WARRANT_WRITE_EVIDENCE=1` writes the evidence; it
 needs the testnet, the stellar CLI and `script`, and deletes its test keys at
-the end).
+the end). An earlier run the same day, on an older client, is replaced by this
+one (its files are in the git history).
 
 | What | Evidence |
 |---|---|
-| `init`, the key ceremony with `next --wait 15m` and the plain `npm run guardian`, the proof of possession, and a confidential transfer of 5.5 XLM under the key | key [41ff57f9...](https://stellar.expert/explorer/testnet/tx/41ff57f96f622ca2a65dd27a649b10b7341482e0f71ae0332558f9e93624a6fc), transfer [14cb2e33...](https://stellar.expert/explorer/testnet/tx/14cb2e33d1ba1be6926dfbccac35ab9fe6350a9b79f679505ddfddcfa97b11b6) |
-| `npm run authority -- open ... --record` opens warrants 1 and 2: on chain `legal_basis_hash` is the salted commitment (warrant 1: `744c6376...`, not the plain SHA-256 of the text, `098f958e...`), and the instance file gets four sealed copies of each text (guardians 1, 2, 3 and the authority) and no text; before the notice date `npm run verify` reports each legal basis as sealed | warrant 1 [f3e606be...](https://stellar.expert/explorer/testnet/tx/f3e606beec1749a83152bdd174a9efa984b8bd9ee06bcd57bdc56f508b4ab401), warrant 2 [3ffe85d4...](https://stellar.expert/explorer/testnet/tx/3ffe85d4bbe922f67a331872d0e48947f39dac49f13021f920fc135bdfc33bd7) |
-| Guardian 1's `review 1` opens its copy with its key and shows the text under the hash of the legal basis, with "(lacrado: aberto com a sua chave; só fica público na data de aviso)". On two changed copies of the instance file it fails: a copy sealed for guardian 2 put in guardian 1's place ("não abre com a sua chave"), and the text in the clear before the notice date, with a zero salt ("isso avisa o alvo antes da hora"); `approve 1` on the first copy refuses, and no vote reaches the chain | no transaction |
-| Warrant 1 approved and delivered by guardians 1 and 2 (the plain command answers `s`), warrant 2 refused by guardians 2 and 3 (`n`, then `s` to record the refusal), each reading the legal basis from its own sealed copy; the authority opens the transfer and checks `C_transfer` | deliveries [a0509295...](https://stellar.expert/explorer/testnet/tx/a0509295bfc310bede97440b9dff9b4cbf4fa2d7600a7fb8a8ea7bf068afc62b), [a369f886...](https://stellar.expert/explorer/testnet/tx/a369f886d136e153b14e0e0a4d3eac8a599f9c8c734eee84ff89c0ed0f6df67a); refusals [daa3e246...](https://stellar.expert/explorer/testnet/tx/daa3e24616c3a497c54d4d38311ac1e51d5c0113afda6285ad7aa2239d91fb23), [6d616388...](https://stellar.expert/explorer/testnet/tx/6d616388cb2c5040307c8a371d38c0f575d1eee45fa2122c590343af8cfd5811) |
-| An extension of warrant 1 under a new order, sealed the same way (commitment `a3ff1ecf...`); guardian 1 votes with `extend 1`, guardian 2 answers `s` to "Aprovar esta prorrogação? (s/n)", and the notice date moves by 120 s. Before it, `npm run authority -- publish 1` refuses: the texts stay sealed | request [a405a2fa...](https://stellar.expert/explorer/testnet/tx/a405a2fa510e16c6aca3f49c901fd03ff2a4030ef21eefab735d69ee7c16a64e), applied [f1b098c7...](https://stellar.expert/explorer/testnet/tx/f1b098c7b4a5c5c42c82400dd6ffe9213ee9abc1a98982de36d212a193ccac7d) |
-| At the notice date guardian 1's `next` publishes the trail; then `npm run authority -- publish <id> --record` puts the texts and salts of the legal bases of warrants 1 and 2 and of the extension order in the instance file, and `npm run verify` checks that each opens its commitment (0 failed); a copy with a forged text fails with exit 1 | trail [1ae1bf01...](https://stellar.expert/explorer/testnet/tx/1ae1bf01afd60b8c97347df2be63a8b7bcebd54a94e51ea927a3bef2eb3c05b8) |
-| Warrant 3, opened at the end with a notice date 30 days away: nobody reviews it, the instance file holds only its commitment (`134c3f9b...`) and sealed copies, and `npm run verify` reports it sealed. Its text is testnet fiction, written in the script, and the log shows a placeholder instead; its salt was deleted with the run's folder, so nobody can confirm the commitment | [2bd936dd...](https://stellar.expert/explorer/testnet/tx/2bd936dda6f235caa3ca855f973d472473a207918d1918b6986a0e8cc60154ca) |
-
-Warrant 2's text was published in this run because the authority then
-published the texts of every warrant at its notice date. A rule adopted
-after this run keeps the text of a warrant never approved (refused, or
-expired without a quorum) sealed, also after its notice date: its commitment
-and the votes already show that it was asked for and who refused it
-([PROTOCOL.md](PROTOCOL.md), section 7). Today `publish 2 --record` keeps it
-sealed, and this publication would need
-`npm run authority -- publish 2 --record --unapproved`. A published text that
-opens its commitment is accepted for any warrant, so `npm run verify` still
-checks warrant 2's.
-
-The leak copy of this run held the text in the clear with a zero salt, which
-does not open the commitment; the review refused it because it then took any
-entry under the commitment for a leak. Since a correction made after this
-run, only an entry that opens the commitment (text and salt, or an older
-run's text under its plain SHA-256) is a leak; one that does not is set aside
-with a note, and the review reads the guardian's own box. The script in the
-repository was added after the run and checks both steps the new way
-(warrant 2 first sealed, then `--unapproved`; the leak with the real salt, and
-the zero salt set aside); it has not run on testnet since.
+| `init`, the key ceremony with `next --wait 15m` and the plain `npm run guardian`, the proof of possession, and a confidential transfer of 5.5 XLM under the key | proof of possession [0764c310...](https://stellar.expert/explorer/testnet/tx/0764c310823f4a3fbf1af09f8fc495735437f768dcf9e20e5332dd53a9db39d2), transfer [ec0b5668...](https://stellar.expert/explorer/testnet/tx/ec0b566870a1dd0961289bcc2fa22a804520f94e3b8608ddc52de4b75984862f) |
+| `npm run authority -- open ... --legal-file <file> --record` opens warrants 1 and 2, each text read from a file and never on the command line: on chain `legal_basis_hash` is the salted commitment (warrant 1: `4a24c205...`, not the plain SHA-256 of the text, `098f958e...`), and the instance file gets four sealed copies of each text (guardians 1, 2, 3 and the authority) and no text; before the notice date `npm run verify` reports each legal basis as sealed | warrant 1 [854e2a5e...](https://stellar.expert/explorer/testnet/tx/854e2a5ec05880031513ff3035e1cb0da4b261c00b406f66e40ae1cbbf9f3a8e), warrant 2 [232492ae...](https://stellar.expert/explorer/testnet/tx/232492ae8fa8367fafec92d41b3e385f380f6c02dc6ac96ec0acde0f3f66bb6b) |
+| Guardian 1's `review 1` opens its copy with its key and shows the text under the hash of the legal basis, with "(lacrado: aberto com a sua chave; só fica público na data de aviso)". On changed copies of the instance file: a copy sealed for guardian 2 in guardian 1's place fails ("não abre com a sua chave"); the text with the authority's real salt, in the clear before the notice date, fails with exit 2 ("isso avisa o alvo antes da hora"); `approve 1` refuses on both, and no vote reaches the chain. A copy whose entry holds the text with a zero salt, which does not open the commitment, is set aside with a note ("aviso ... não abre o compromisso") and the review passes on the guardian's own copy | no transaction |
+| Warrant 1 approved and delivered by guardians 1 and 2 (the plain command answers `s`), warrant 2 refused by guardians 2 and 3 (`n`, then `s` to record the refusal), each reading the legal basis from its own sealed copy; the authority opens the transfer and checks `C_transfer` | deliveries [ace9741f...](https://stellar.expert/explorer/testnet/tx/ace9741f20b9375f55eb851a39c2b64df45e6b7019d58343b75f7dbca07c50da), [674b6dfb...](https://stellar.expert/explorer/testnet/tx/674b6dfb109018dedb1c58e75bc499cb8c278138fe19b8281eec20a0ba06e07b); refusals [2dea43a6...](https://stellar.expert/explorer/testnet/tx/2dea43a600b6eed831ce145e7651e0cfa59401d6a575e4e80497d15849fae305), [172de329...](https://stellar.expert/explorer/testnet/tx/172de329ebdb8f7390da4f5a7c4d4be0ec62a206392cd626c2c3873440b94f59) |
+| An extension of warrant 1 under a new order read from a file (`--order-file`), sealed the same way (commitment `9096f318...`); guardians 1 and 2 both read it from their own copies, guardian 1 votes with `extend 1`, guardian 2 answers `s` to "Aprovar esta prorrogação? (s/n)", and the notice date moves by 120 s. Before it, `npm run authority -- publish 1` refuses: the texts stay sealed | request [13541aef...](https://stellar.expert/explorer/testnet/tx/13541aefa10ae585fe5e76a3c0ceeb8c72c191c9fd2913043c78344074abda76), applied [cfc97bbf...](https://stellar.expert/explorer/testnet/tx/cfc97bbf18cdc71ebb56ee2fdc8400e96be5563819f33f5e089487c19c9f35ef) |
+| At the notice date guardian 1's `next` publishes the trail; `npm run authority -- publish 1 --record` puts the texts and salts of warrant 1's legal basis and extension order in the instance file, and `npm run verify` checks that each opens its commitment (0 failed); a copy with a forged text fails with exit 1 | trail [56f8f245...](https://stellar.expert/explorer/testnet/tx/56f8f245c49c4ac0edf0b786e4aef759b43b435523d9323fac37c4c2435f1480) |
+| Warrant 2, refused, after its notice date: `npm run authority -- publish 2 --record` leaves its text sealed ("stays sealed, because warrant 2 was never approved"), and `npm run verify` shows it as a normal state, with no warning. `--unapproved`, tried on a copy of the instance file only, publishes it and the text opens its commitment (`531bac48...`) | no transaction |
+| Warrant 3, opened at the end with a notice date 30 days away: nobody reviews it, the instance file holds only its commitment (`330f4a59...`) and sealed copies, and `npm run verify` reports it sealed. Its text is testnet fiction, written in the script, and the log shows a placeholder instead; its salt was deleted with the run's folder, so nobody can confirm the commitment | [e75f045b...](https://stellar.expert/explorer/testnet/tx/e75f045b0eae965b8b83371b0727a6936e08ee504d42d9729ce90a07d51e5c42) |
+| The time to live of the warrant contract and of the registry (instance and wasm of each) extended to 841,174 ledgers, so they live until ledger 7,143,271 or later, past 2027-01-31 (about ledger 7,083,269 at 5 s a ledger) | [e44d5694...](https://stellar.expert/explorer/testnet/tx/e44d56945e67485fb766bb2d02a2bb420dce41123b71364a35f8dca01b83b456) |
 
 Every phrase the guides quote appeared as quoted, among them "Aprovar esta
 ordem? (s/n)", "Registrar a RECUSA desta ordem na rede? (s/n)", "entrega
 gravada", "trilha publicada" and "Nada pendente agora. Rode o mesmo comando
-quando o operador avisar."; 37 processes, the 5 that exited with an error
-being the five refusals above; no output held any of the 15 secrets of the
+quando o operador avisar."; 41 processes, the 6 that exited with an error
+being the refusals above; no output held any of the 15 secrets of the
 run's folders (Stellar keys, X25519 and Grumpkin secrets, shares).
