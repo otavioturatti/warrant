@@ -7,6 +7,8 @@
  * operators. The page says so on every one of them.
  */
 
+import type { PublishedDocument, SealedDocument } from "../../packages/chain/src/instance.js";
+
 export const REPO_URL = "https://github.com/otavioturatti/warrant";
 const doc = (path: string, anchor = ""): string => `${REPO_URL}/blob/main/${path}${anchor ? `#${anchor}` : ""}`;
 
@@ -30,8 +32,12 @@ export interface Run {
   /** Labels known off chain (the contract stores only hashes): authority labels by address, transfer labels by "txhash#index". */
   labels?: Record<string, string>;
   transferLabels?: Record<string, string>;
-  /** Legal basis texts by their SHA-256, when the run recorded them. */
+  /** Older runs: legal basis texts by their plain SHA-256, when the run recorded them. */
   documents?: Record<string, string>;
+  /** Court orders sealed to the guardians, by their commitment: what the run's instance file holds before the notice date. */
+  sealedDocuments?: Record<string, SealedDocument>;
+  /** Court order texts the authority published at the notice date, with their salts, by their commitment. */
+  publishedDocuments?: Record<string, PublishedDocument>;
   recordedTxs: RecordedTx[];
 }
 

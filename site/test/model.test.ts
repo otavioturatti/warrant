@@ -10,6 +10,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { orderCommitment, toHex } from "@warrant/core";
+
+import type { InstanceRecord } from "../src/archive.js";
 import { describe as describeEvent, instanceView, totals, warrantOf } from "../src/model.js";
 import { REPO_ROOT } from "../src/paths.js";
 import { RUNS } from "../src/runs.js";
@@ -104,4 +107,49 @@ test("every event of INTERFACE.md section 7 has its own sentence, and the warran
     assert.equal(warrantOf({ name, txHash: "", ledger: 1, closedAt: "", topics: [5], data: {} }), 5, name);
   }
   assert.equal(warrantOf({ name: "guardian_suspended", txHash: "", ledger: 1, closedAt: "", topics: [2], data: { warrant: 7 } }), 7);
+});
+
+test("a legal basis reads as sealed before the notice date, then as published and checked against its commitment, and a text that does not open it is flagged", () => {
+  const c = Object.keys(archive.records).find((k) => k.startsWith("CBIVJ4Q4"))!;
+  const make = (edit: (r: InstanceRecord) => void) => {
+    const r = JSON.parse(JSON.stringify(archive.records[c]!)) as InstanceRecord;
+    edit(r);
+    return instanceView(r, { pins: archive.pins }).warrants[0]!;
+  };
+  const text = "Example Court, testnet fiction: order 2026-12-17/sealed";
+  const salt = new Uint8Array(32).fill(7);
+  const commitment = toHex(orderCommitment(salt, text));
+  const sealed = make((r) => {
+    const w = r.snapshot!.warrants[0]!;
+    w.warrant.legalBasisHash = commitment;
+    delete w.legalText;
+    w.legalSealedFor = [1, 2, 3];
+    r.readAt.ledgerTime = w.warrant.noticeAt - 60;
+  });
+  assert.equal(sealed.legalState, "sealed");
+  assert.equal(sealed.legalText, null);
+  const published = make((r) => {
+    const w = r.snapshot!.warrants[0]!;
+    w.warrant.legalBasisHash = commitment;
+    w.legalText = text;
+    w.legalSalt = toHex(salt);
+  });
+  assert.equal(published.legalState, "published");
+  assert.equal(published.legalText, text);
+  const forged = make((r) => {
+    const w = r.snapshot!.warrants[0]!;
+    w.warrant.legalBasisHash = commitment;
+    w.legalText = `${text}, and more`;
+    w.legalSalt = toHex(salt);
+  });
+  assert.equal(forged.legalState, "mismatch");
+  const early = make((r) => {
+    const w = r.snapshot!.warrants[0]!;
+    w.warrant.legalBasisHash = commitment;
+    w.legalText = text;
+    w.legalSalt = toHex(salt);
+    r.readAt.ledgerTime = w.warrant.noticeAt - 60;
+  });
+  assert.equal(early.legalState, "early");
+  assert.equal(view("CBIVJ4Q4").warrants[0]!.legalState, "legacy", "the recorded demo kept its text in the clear under the plain SHA-256");
 });

@@ -6,6 +6,10 @@
  * every step and the transaction that wrote it. Pure: no DOM, no network.
  */
 
+import { sha256 } from "@noble/hashes/sha2";
+import { fromHex, publishedOrderMatches, toHex } from "@warrant/core";
+
+import type { PublishedDocument, SealedDocument } from "../../packages/chain/src/instance.js";
 import type { EventJson, ExtensionJson, ViolationJson } from "../../packages/tools/src/snapshot.js";
 
 import { eventsOf, type InstanceRecord, type Mode, type Pin } from "./archive.js";
@@ -58,7 +62,17 @@ export interface WarrantView {
   authority: string | null;
   authorityLabel: string | null;
   legalBasisHash: string | null;
+  /** The legal basis text, only once it is public (published at the notice date, or kept in the clear by an older run). */
   legalText: string | null;
+  /**
+   * sealed: before the notice date, only its commitment is public (copies sealed to the guardians);
+   * published: published at the notice date, and with its salt it opens the commitment;
+   * mismatch: a published text that does NOT open the commitment;
+   * early: a text that opens the commitment but is public before the notice date (it tips off the target);
+   * legacy: an older run kept the text in the clear under its plain SHA-256;
+   * unpublished: the notice date passed and the text is not published.
+   */
+  legalState: LegalState | null;
   scopeHash: string | null;
   openedAt: number | null;
   expiresAt: number | null;
@@ -238,6 +252,8 @@ interface NormWarrant {
   scopeHash: string | null;
   legalBasisHash: string | null;
   legalText: string | null;
+  legalSalt: string | null;
+  legalSealedFor: number[] | null;
   openedAt: number | null;
   expiresAt: number | null;
   noticeAt: number | null;
@@ -277,6 +293,8 @@ function normalize(r: InstanceRecord) {
           scopeHash: w.warrant.scopeHash,
           legalBasisHash: w.warrant.legalBasisHash,
           legalText: w.legalText ?? null,
+          legalSalt: w.legalSalt ?? null,
+          legalSealedFor: w.legalSealedFor ?? null,
           openedAt: w.warrant.openedAt,
           expiresAt: w.warrant.expiresAt,
           noticeAt: w.warrant.noticeAt,
@@ -313,6 +331,8 @@ function normalize(r: InstanceRecord) {
       (w): NormWarrant => ({
         ...w,
         legalText: null,
+        legalSalt: null,
+        legalSealedFor: null,
         lateAfter: w.noticeAt !== null && o?.grace !== null && o?.grace !== undefined && o.publicTrail ? w.noticeAt + o.grace : null,
         extensions: null,
         scopeItems: null,
@@ -327,7 +347,43 @@ export interface ViewOptions {
   pins: Pin[];
   /** Labels the page knows off chain (authority labels by address), merged over the record's. */
   labels?: Record<string, string>;
+  /** Older runs: legal basis texts in the clear, by their plain SHA-256. */
   documents?: Record<string, string>;
+  /** Court orders sealed to the guardians, by their commitment. */
+  sealedDocuments?: Record<string, SealedDocument>;
+  /** Court order texts published at the notice date, with their salts, by their commitment. */
+  publishedDocuments?: Record<string, PublishedDocument>;
+}
+
+export type LegalState = "sealed" | "published" | "mismatch" | "early" | "legacy" | "unpublished";
+
+/** What the page may say about a legal basis at `now`: its text only once public, and whether it opens the commitment on chain. */
+export function legalBasisState(commitment: string | null, text: string | null, salt: string | null, sealedFor: number[] | null, noticeAt: number | null, now: number): { state: LegalState | null; text: string | null } {
+  if (!commitment) return { state: null, text: null };
+  if (text !== null) {
+    let matches = false;
+    try {
+      matches = salt !== null ? publishedOrderMatches(fromHex(commitment), text, fromHex(salt)) : toHex(sha256(new TextEncoder().encode(text))) === commitment;
+    } catch {
+      matches = false;
+    }
+    if (!matches) return { state: "mismatch", text };
+    if (salt === null) return { state: "legacy", text };
+    return { state: noticeAt !== null && now < noticeAt ? "early" : "published", text };
+  }
+  if (noticeAt !== null && now < noticeAt) return { state: "sealed", text: null };
+  return { state: sealedFor ? "unpublished" : null, text: null };
+}
+
+function legalOf(w: NormWarrant | undefined, commitment: string | null, noticeAt: number | null, now: number, o: ViewOptions): { legalText: string | null; legalState: LegalState | null } {
+  const pub = commitment ? o.publishedDocuments?.[commitment] : undefined;
+  const legacy = commitment ? o.documents?.[commitment] : undefined;
+  const text = w?.legalText ?? pub?.text ?? legacy ?? null;
+  const salt = w?.legalText != null ? w.legalSalt : (pub?.salt ?? null);
+  const sealed = commitment ? o.sealedDocuments?.[commitment] : undefined;
+  const sealedFor = w?.legalSealedFor ?? (sealed ? Object.keys(sealed.boxes).map(Number).filter((x) => x >= 1) : null);
+  const r = legalBasisState(commitment, text, salt, sealedFor, noticeAt, now);
+  return { legalText: r.text, legalState: r.state };
 }
 
 export function instanceView(r: InstanceRecord, o: ViewOptions): InstanceView {
@@ -389,7 +445,7 @@ export function instanceView(r: InstanceRecord, o: ViewOptions): InstanceView {
         authority,
         authorityLabel: authority ? (labels[authority] ?? null) : null,
         legalBasisHash,
-        legalText: w?.legalText ?? (legalBasisHash ? (o.documents?.[legalBasisHash] ?? null) : null),
+        ...legalOf(w, legalBasisHash, w?.noticeAt ?? n(od.notice_at), r.readAt.ledgerTime, o),
         scopeHash: w?.scopeHash ?? (typeof od.scope_hash === "string" ? od.scope_hash : null),
         openedAt: w?.openedAt ?? (opened ? Math.floor(Date.parse(opened.closedAt) / 1000) : null),
         expiresAt: w?.expiresAt ?? n(od.expires_at),

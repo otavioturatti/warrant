@@ -2721,6 +2721,21 @@
   var NONCE = 12;
   var BOX_OVERHEAD = 32 + NONCE + TAG;
 
+  // packages/core/src/orders.ts
+  var ORDER_TEXT_TAG = "WARRANT_ORDER_TEXT_V1";
+  var utf82 = (s) => new TextEncoder().encode(s);
+  var sameBytes = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+  function salt32(salt) {
+    if (salt.length !== 32) throw new Error(`salt: expected 32 bytes, got ${salt.length}`);
+    return salt;
+  }
+  function orderCommitment(salt, text) {
+    return sha256(concat(utf82(ORDER_TEXT_TAG), salt32(salt), utf82(text)));
+  }
+  function publishedOrderMatches(commitment, text, salt) {
+    return salt.length === 32 && sameBytes(orderCommitment(salt, text), commitment);
+  }
+
   // packages/tools/src/snapshot.ts
   var SNAPSHOT_VERSION = 1;
   var hex = (b) => toHex(b);
@@ -2921,6 +2936,8 @@
             scopeHash: w.warrant.scopeHash,
             legalBasisHash: w.warrant.legalBasisHash,
             legalText: w.legalText ?? null,
+            legalSalt: w.legalSalt ?? null,
+            legalSealedFor: w.legalSealedFor ?? null,
             openedAt: w.warrant.openedAt,
             expiresAt: w.warrant.expiresAt,
             noticeAt: w.warrant.noticeAt,
@@ -2957,6 +2974,8 @@
         (w) => ({
           ...w,
           legalText: null,
+          legalSalt: null,
+          legalSealedFor: null,
           lateAfter: w.noticeAt !== null && o?.grace !== null && o?.grace !== void 0 && o.publicTrail ? w.noticeAt + o.grace : null,
           extensions: null,
           scopeItems: null
@@ -2965,6 +2984,32 @@
     };
   }
   var TONE_OF_STATE = { Open: "neutral", Approved: "neutral", Delivered: "neutral", Rejected: "neutral", Expired: "neutral", Late: "warn", Revealed: "ok", Published: "ok" };
+  function legalBasisState(commitment, text, salt, sealedFor, noticeAt, now) {
+    if (!commitment) return { state: null, text: null };
+    if (text !== null) {
+      let matches = false;
+      try {
+        matches = salt !== null ? publishedOrderMatches(fromHex(commitment), text, fromHex(salt)) : toHex(sha256(new TextEncoder().encode(text))) === commitment;
+      } catch {
+        matches = false;
+      }
+      if (!matches) return { state: "mismatch", text };
+      if (salt === null) return { state: "legacy", text };
+      return { state: noticeAt !== null && now < noticeAt ? "early" : "published", text };
+    }
+    if (noticeAt !== null && now < noticeAt) return { state: "sealed", text: null };
+    return { state: sealedFor ? "unpublished" : null, text: null };
+  }
+  function legalOf(w, commitment, noticeAt, now, o) {
+    const pub = commitment ? o.publishedDocuments?.[commitment] : void 0;
+    const legacy = commitment ? o.documents?.[commitment] : void 0;
+    const text = w?.legalText ?? pub?.text ?? legacy ?? null;
+    const salt = w?.legalText != null ? w.legalSalt : pub?.salt ?? null;
+    const sealed = commitment ? o.sealedDocuments?.[commitment] : void 0;
+    const sealedFor = w?.legalSealedFor ?? (sealed ? Object.keys(sealed.boxes).map(Number).filter((x) => x >= 1) : null);
+    const r = legalBasisState(commitment, text, salt, sealedFor, noticeAt, now);
+    return { legalText: r.text, legalState: r.state };
+  }
   function instanceView(r, o) {
     const s = normalize(r);
     const labels = { ...s.labels, ...o.labels ?? {} };
@@ -3020,7 +3065,7 @@
         authority,
         authorityLabel: authority ? labels[authority] ?? null : null,
         legalBasisHash,
-        legalText: w?.legalText ?? (legalBasisHash ? o.documents?.[legalBasisHash] ?? null : null),
+        ...legalOf(w, legalBasisHash, w?.noticeAt ?? n(od.notice_at), r.readAt.ledgerTime, o),
         scopeHash: w?.scopeHash ?? (typeof od.scope_hash === "string" ? od.scope_hash : null),
         openedAt: w?.openedAt ?? (opened ? Math.floor(Date.parse(opened.closedAt) / 1e3) : null),
         expiresAt: w?.expiresAt ?? n(od.expires_at),
@@ -3288,6 +3333,21 @@
   }
 
   // packages/tools/src/collect.ts
+  function orderTextOf(info2, commitment) {
+    const pub = info2.publishedDocuments?.[commitment];
+    const legacy = info2.documents?.[commitment];
+    const sealed = info2.sealedDocuments?.[commitment];
+    const sealedFor = sealed ? Object.keys(sealed.boxes).map(Number).filter((r) => r >= 1).sort((a, b) => a - b) : void 0;
+    return {
+      ...pub ? { text: pub.text, salt: pub.salt } : legacy !== void 0 ? { text: legacy } : {},
+      ...sealedFor ? { sealedFor } : {}
+    };
+  }
+  var legalFields = (o) => ({
+    ...o.text !== void 0 ? { legalText: o.text } : {},
+    ...o.salt ? { legalSalt: o.salt } : {},
+    ...o.sealedFor ? { legalSealedFor: o.sealedFor } : {}
+  });
   async function collect(reader, info2, opts = {}) {
     const chain = reader.chain;
     const gaps = [];
@@ -3341,8 +3401,11 @@
         scope: scope ? revealedScopeJson(scope) : null,
         published,
         violations: (await chain.violations(id)).map(violationJson),
-        extensions: await reader.extensions(id),
-        ...info2.documents?.[legalHash] ? { legalText: info2.documents[legalHash] } : {}
+        extensions: (await reader.extensions(id)).map((x) => {
+          const o = orderTextOf(info2, x.orderHash);
+          return { ...x, ...o.text !== void 0 ? { orderText: o.text } : {}, ...o.salt ? { orderSalt: o.salt } : {} };
+        }),
+        ...legalFields(orderTextOf(info2, legalHash))
       });
     }
     const authorities = [];
@@ -3731,7 +3794,7 @@
     if (!r.done) throw new Error("trailing bytes after an ScVal");
     return v;
   }
-  var utf82 = new TextDecoder("utf-8", { fatal: true });
+  var utf83 = new TextDecoder("utf-8", { fatal: true });
   function toNative(v) {
     switch (v.t) {
       case "void":
@@ -3755,7 +3818,7 @@
       case "string":
       case "symbol":
         try {
-          return utf82.decode(v.v);
+          return utf83.decode(v.v);
         } catch {
           return v.v;
         }
@@ -4231,7 +4294,9 @@
         ...o.deployedLedger !== void 0 ? { deployedLedger: o.deployedLedger } : {},
         ...o.guardianLabels ? { guardianLabels: o.guardianLabels } : {},
         ...o.labels ? { labels: o.labels } : {},
-        ...o.documents ? { documents: o.documents } : {}
+        ...o.documents ? { documents: o.documents } : {},
+        ...o.sealedDocuments ? { sealedDocuments: o.sealedDocuments } : {},
+        ...o.publishedDocuments ? { publishedDocuments: o.publishedDocuments } : {}
       };
       const reader = new FetchReader(rpc, info2, { events }, o.transfers ?? null);
       const snapshot = await collect(reader, info2, { readTxs: false });
@@ -4370,14 +4435,35 @@
   function pointOwner(s, rE) {
     return s.transfers.find((t) => t.transfer.rE === rE);
   }
+  function orderTextLine(what, commitment, o, noticeAt, now) {
+    if (o.text !== void 0) {
+      let matches = false;
+      try {
+        matches = o.salt !== void 0 ? publishedOrderMatches(unhex(commitment), o.text, unhex(o.salt)) : toHex(sha256(new TextEncoder().encode(o.text))) === commitment;
+      } catch {
+        matches = false;
+      }
+      if (!matches) return fail(`${what}: the published text does NOT match the commitment on chain ${short(commitment)}`);
+      if (o.salt === void 0) return info(`${what}: kept in the clear by an older run (before order texts were sealed); it matches its plain SHA-256 ${short(commitment)} on chain`);
+      if (now < noticeAt) return warn(`${what} is public before the notice date ${isoTime(noticeAt)}: the text tips off the target (it opens the commitment ${short(commitment)})`);
+      return ok(`${what}: the text published at the notice date, with its salt, opens the commitment made when the warrant was opened (${short(commitment)})`);
+    }
+    if (now < noticeAt) {
+      return o.sealedFor?.length ? info(`${what}: sealed until the notice date ${isoTime(noticeAt)}; only its salted commitment ${short(commitment)} is public, with one sealed copy for each of guardians ${o.sealedFor.join(", ")}`) : info(`${what}: not public before the notice date ${isoTime(noticeAt)}; only its commitment ${short(commitment)} is on chain`);
+    }
+    if (o.sealedFor === void 0) return null;
+    return info(`${what}: the notice date passed and the text is not published yet (the authority publishes it with npm run authority -- publish <id> --record); its commitment ${short(commitment)} stays on chain`);
+  }
   function warrantChecks(s, id) {
     const wj = s.warrants.find((x) => x.id === id);
     if (!wj) return [fail(`warrant ${id} does not exist in ${short(s.contract)} (there are ${s.warrants.length})`)];
     const w = wj.warrant;
     const out = [];
     const auth = s.authorities.find((a) => a.address === w.authority);
-    out.push(info(`warrant ${id}: authority ${auth?.label ?? short(w.authority)}, legal basis sha256 ${short(w.legalBasisHash)}, opened ${isoTime(w.openedAt)}, expires ${isoTime(w.expiresAt)}, notice ${isoTime(w.noticeAt)}`, eventTx(s, "warrant_opened", id)));
+    out.push(info(`warrant ${id}: authority ${auth?.label ?? short(w.authority)}, legal basis commitment ${short(w.legalBasisHash)}, opened ${isoTime(w.openedAt)}, expires ${isoTime(w.expiresAt)}, notice ${isoTime(w.noticeAt)}`, eventTx(s, "warrant_opened", id)));
     out.push(auth ? ok(`authority registered with a proof of possession of its key ${short(auth.key)} (checked on chain at registration), state ${auth.state}`) : fail("the warrant's authority is not registered"));
+    const legal = orderTextLine("legal basis", w.legalBasisHash, { ...wj.legalText !== void 0 ? { text: wj.legalText } : {}, ...wj.legalSalt ? { salt: wj.legalSalt } : {}, ...wj.legalSealedFor ? { sealedFor: wj.legalSealedFor } : {} }, w.noticeAt, s.ledgerTime);
+    if (legal) out.push(legal);
     const st = computeState(w, s.profile, s.ledgerTime);
     const near = [-15, 15].some((d2) => computeState(w, s.profile, s.ledgerTime + d2) === wj.status.state);
     out.push(st === wj.status.state ? ok(`state ${st}, recomputed from the record and the ledger clock`) : near ? info(`state ${wj.status.state} (a ledger boundary: recomputed ${st} at the snapshot time)`) : fail(`contract says ${wj.status.state}, recomputed ${st}`));
@@ -4396,6 +4482,7 @@
     for (const e of wj.extensions) {
       const inLimit = e.newNoticeAt <= w.originalNoticeAt + s.profile.maxExtension && (w.sunsetAt === null || e.newNoticeAt <= w.sunsetAt);
       out.push(inLimit ? ok(`notice extended from ${isoTime(e.previousNoticeAt)} to ${isoTime(e.newNoticeAt)} under order ${short(e.orderHash)}, approved by [${e.approvers.join(",")}], within the profile`) : fail(`extension to ${isoTime(e.newNoticeAt)} is beyond the profile's limit`));
+      if (e.orderText !== void 0) out.push(orderTextLine(`extension order ${short(e.orderHash)}`, e.orderHash, { text: e.orderText, ...e.orderSalt ? { salt: e.orderSalt } : {} }, w.noticeAt, s.ledgerTime));
     }
     if (w.decision !== "Approved") return out;
     if (!s.profile.publicTrail) {
@@ -4860,6 +4947,26 @@
       )
     );
   }
+  function legalBasis(w) {
+    const commitment = hash(w.legalBasisHash, w.legalState === "legacy" ? "SHA-256 of the legal basis (an older run)" : "Salted commitment to the legal basis");
+    const quote = w.legalText !== null ? h("span", { class: "legal-text" }, ` "${w.legalText}"`) : null;
+    switch (w.legalState) {
+      case "sealed":
+        return [commitment, h("span", { class: "muted" }, " (sealed: the text is encrypted to each guardian until the notice date; only this salted commitment is public)")];
+      case "published":
+        return [commitment, quote, h("span", { class: "muted" }, " (published at the notice date; with its salt it opens the commitment made at opening)")];
+      case "mismatch":
+        return [commitment, quote, h("span", { class: "o-bad" }, " (this published text does NOT open the commitment on chain)")];
+      case "early":
+        return [commitment, quote, h("span", { class: "o-warn" }, " (public before the notice date: it tips off the target)")];
+      case "legacy":
+        return [commitment, quote, h("span", { class: "muted" }, " (an older run kept the text in the clear; it matches the SHA-256 on chain)")];
+      case "unpublished":
+        return [commitment, h("span", { class: "muted" }, " (the notice date passed; the authority has not published the text yet)")];
+      default:
+        return [commitment, h("span", { class: "muted" }, " (only its hash is on chain; the text stays off chain)")];
+    }
+  }
   function warrantSection(e, w) {
     const notice = [when(w.noticeAt)];
     if (w.originalNoticeAt !== null && w.noticeAt !== null && w.originalNoticeAt !== w.noticeAt) notice.push(h("span", { class: "muted" }, ` (first set to ${utc(w.originalNoticeAt)})`));
@@ -4880,7 +4987,7 @@
         "dl",
         { class: "fields" },
         field("Requested by", w.authority ? account(w.authority, w.authorityLabel) : h("span", { class: "muted" }, "not read")),
-        field("Legal basis", hash(w.legalBasisHash, "SHA-256 of the legal basis"), w.legalText ? h("span", { class: "legal-text" }, ` "${w.legalText}"`) : h("span", { class: "muted" }, " (SHA-256; the text stays off chain)")),
+        field("Legal basis", ...legalBasis(w)),
         field("Scope", hash(w.scopeHash, "Scope hash committed at opening"), h("span", { class: "muted" }, " (hash committed at opening; the transfers stay sealed until the notice date)")),
         field("Opened", when(w.openedAt)),
         field("Votes and deliveries close", when(w.expiresAt)),
@@ -4969,11 +5076,27 @@
         ...typeof file.registry === "string" ? { registry: file.registry } : {},
         ...typeof file.auditorId === "number" ? { auditorId: file.auditorId } : {},
         ...file.labels ? { labels: file.labels } : {},
-        ...file.documents ? { documents: file.documents } : {}
+        ...file.documents ? { documents: file.documents } : {},
+        ...file.sealedDocuments ? { sealedDocuments: file.sealedDocuments } : {},
+        ...file.publishedDocuments ? { publishedDocuments: file.publishedDocuments } : {}
       };
     }
     const run = RUNS.find((r) => r.contract === contract);
-    return { ...run?.labels ? { labels: run.labels } : {}, ...run?.documents ? { documents: run.documents } : {} };
+    return {
+      ...run?.labels ? { labels: run.labels } : {},
+      ...run?.documents ? { documents: run.documents } : {},
+      ...run?.sealedDocuments ? { sealedDocuments: run.sealedDocuments } : {},
+      ...run?.publishedDocuments ? { publishedDocuments: run.publishedDocuments } : {}
+    };
+  }
+  function viewOptions(pins, opts) {
+    return {
+      pins,
+      ...opts.labels ? { labels: opts.labels } : {},
+      ...opts.documents ? { documents: opts.documents } : {},
+      ...opts.sealedDocuments ? { sealedDocuments: opts.sealedDocuments } : {},
+      ...opts.publishedDocuments ? { publishedDocuments: opts.publishedDocuments } : {}
+    };
   }
   function boot(o) {
     useDocument(o.document);
@@ -5000,7 +5123,7 @@
         live: null,
         liveError: null,
         comparison: null,
-        view: instanceView(archived, { pins, ...opts.labels ? { labels: opts.labels } : {}, ...opts.documents ? { documents: opts.documents } : {} }),
+        view: instanceView(archived, viewOptions(pins, opts)),
         sources: sourcesOf(archived, null),
         recheck: null,
         recheckTransfersFromArchive: false,
@@ -5096,7 +5219,7 @@
         displayedRecords.set(e.contract, shown);
         e.comparison = e.archived ? compareRecords(e.archived, r) : null;
         const opts = readOptionsFor(item.role, r.contract, referenceFile);
-        e.view = instanceView(shown, { pins, ...opts.labels ? { labels: opts.labels } : {}, ...opts.documents ? { documents: opts.documents } : {} });
+        e.view = instanceView(shown, viewOptions(pins, opts));
         e.sources = sourcesOf(e.archived, r);
       }
       live = { state: "done", ledger: scan.to, at: records[0]?.readAt.iso ?? (/* @__PURE__ */ new Date()).toISOString() };

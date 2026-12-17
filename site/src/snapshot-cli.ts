@@ -16,6 +16,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import type { PublishedDocument, SealedDocument } from "../../packages/chain/src/instance.js";
 import { LiveReader } from "../../packages/tools/src/live.js";
 import { eventKey } from "../../packages/tools/src/snapshot.js";
 
@@ -53,6 +54,8 @@ export function referenceOptions(f: Record<string, unknown>): ReadOptions {
     ...(typeof f.token === "string" ? { token: f.token } : {}),
     ...(f.labels ? { labels: f.labels as Record<string, string> } : {}),
     ...(f.documents ? { documents: f.documents as Record<string, string> } : {}),
+    ...(f.sealedDocuments ? { sealedDocuments: f.sealedDocuments as Record<string, SealedDocument> } : {}),
+    ...(f.publishedDocuments ? { publishedDocuments: f.publishedDocuments as Record<string, PublishedDocument> } : {}),
     ...(Object.keys(guardianLabels).length ? { guardianLabels } : {}),
   };
 }
@@ -74,7 +77,13 @@ export async function takeSnapshot(rpc: Rpc, previous: Archive | null, root = RE
   const refContract = typeof reference.contract === "string" ? reference.contract : null;
   const items: { contract: string; options?: ReadOptions }[] = RUNS.map((r) => ({
     contract: r.contract,
-    options: { ...(r.labels ? { labels: r.labels } : {}), ...(r.documents ? { documents: r.documents } : {}), ...(withTransfers ? { transfers: transferSource(r.contract, "") } : {}) },
+    options: {
+      ...(r.labels ? { labels: r.labels } : {}),
+      ...(r.documents ? { documents: r.documents } : {}),
+      ...(r.sealedDocuments ? { sealedDocuments: r.sealedDocuments } : {}),
+      ...(r.publishedDocuments ? { publishedDocuments: r.publishedDocuments } : {}),
+      ...(withTransfers ? { transfers: transferSource(r.contract, "") } : {}),
+    },
   }));
   if (refContract) {
     const o = referenceOptions(reference);

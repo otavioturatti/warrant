@@ -318,6 +318,28 @@ function guardianCopies(v: InstanceView, labels: Record<number, string>): HTMLEl
   );
 }
 
+/** The legal basis: its commitment on chain, and its text only once public, checked against that commitment. */
+function legalBasis(w: WarrantView): Child[] {
+  const commitment = hash(w.legalBasisHash, w.legalState === "legacy" ? "SHA-256 of the legal basis (an older run)" : "Salted commitment to the legal basis");
+  const quote = w.legalText !== null ? h("span", { class: "legal-text" }, ` "${w.legalText}"`) : null;
+  switch (w.legalState) {
+    case "sealed":
+      return [commitment, h("span", { class: "muted" }, " (sealed: the text is encrypted to each guardian until the notice date; only this salted commitment is public)")];
+    case "published":
+      return [commitment, quote, h("span", { class: "muted" }, " (published at the notice date; with its salt it opens the commitment made at opening)")];
+    case "mismatch":
+      return [commitment, quote, h("span", { class: "o-bad" }, " (this published text does NOT open the commitment on chain)")];
+    case "early":
+      return [commitment, quote, h("span", { class: "o-warn" }, " (public before the notice date: it tips off the target)")];
+    case "legacy":
+      return [commitment, quote, h("span", { class: "muted" }, " (an older run kept the text in the clear; it matches the SHA-256 on chain)")];
+    case "unpublished":
+      return [commitment, h("span", { class: "muted" }, " (the notice date passed; the authority has not published the text yet)")];
+    default:
+      return [commitment, h("span", { class: "muted" }, " (only its hash is on chain; the text stays off chain)")];
+  }
+}
+
 function warrantSection(e: Entry, w: WarrantView): HTMLElement {
   const notice: Child[] = [when(w.noticeAt)];
   if (w.originalNoticeAt !== null && w.noticeAt !== null && w.originalNoticeAt !== w.noticeAt) notice.push(h("span", { class: "muted" }, ` (first set to ${utc(w.originalNoticeAt)})`));
@@ -339,7 +361,7 @@ function warrantSection(e: Entry, w: WarrantView): HTMLElement {
       "dl",
       { class: "fields" },
       field("Requested by", w.authority ? account(w.authority, w.authorityLabel) : h("span", { class: "muted" }, "not read")),
-      field("Legal basis", hash(w.legalBasisHash, "SHA-256 of the legal basis"), w.legalText ? h("span", { class: "legal-text" }, ` "${w.legalText}"`) : h("span", { class: "muted" }, " (SHA-256; the text stays off chain)")),
+      field("Legal basis", ...legalBasis(w)),
       field("Scope", hash(w.scopeHash, "Scope hash committed at opening"), h("span", { class: "muted" }, " (hash committed at opening; the transfers stay sealed until the notice date)")),
       field("Opened", when(w.openedAt)),
       field("Votes and deliveries close", when(w.expiresAt)),

@@ -24,6 +24,7 @@ import {
   toWarrant,
   toWarrantStatus,
 } from "../../packages/chain/src/scval.js";
+import type { PublishedDocument, SealedDocument } from "../../packages/chain/src/instance.js";
 import type { DeliveryItem, EventRef, WarrantApi } from "../../packages/chain/src/types.js";
 import { collect, type InstanceInfo, type InstanceReader } from "../../packages/tools/src/collect.js";
 import type { EventJson, ExtensionJson, TransferJson, TxJson, ViolationJson } from "../../packages/tools/src/snapshot.js";
@@ -409,6 +410,9 @@ export interface ReadOptions {
   labels?: Record<string, string>;
   guardianLabels?: Record<number, string>;
   documents?: Record<string, string>;
+  /** Court orders sealed to the guardians, and order texts published at the notice date, by their commitment. */
+  sealedDocuments?: Record<string, SealedDocument>;
+  publishedDocuments?: Record<string, PublishedDocument>;
   registry?: string;
   auditorId?: number;
   token?: string;
@@ -440,6 +444,8 @@ export async function readInstance(rpc: Rpc, contract: string, o: ReadOptions = 
       ...(o.guardianLabels ? { guardianLabels: o.guardianLabels } : {}),
       ...(o.labels ? { labels: o.labels } : {}),
       ...(o.documents ? { documents: o.documents } : {}),
+      ...(o.sealedDocuments ? { sealedDocuments: o.sealedDocuments } : {}),
+      ...(o.publishedDocuments ? { publishedDocuments: o.publishedDocuments } : {}),
     };
     const reader = new FetchReader(rpc, info, { events }, o.transfers ?? null);
     const snapshot = await collect(reader, info, { readTxs: false });

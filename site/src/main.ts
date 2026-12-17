@@ -5,11 +5,13 @@
  * no network, the archive alone fills the page.
  */
 
-import { eventsOf, parseArchive, type Archive, type InstanceRecord } from "./archive.js";
+import type { PublishedDocument, SealedDocument } from "../../packages/chain/src/instance.js";
+
+import { eventsOf, parseArchive, type Archive, type InstanceRecord, type Pin } from "./archive.js";
 import { compareRecords, eventIdentity } from "./compare.js";
 import { replace, useDocument } from "./dom.js";
 import { mergeRecord } from "./merge.js";
-import { instanceView } from "./model.js";
+import { instanceView, type ViewOptions } from "./model.js";
 import { readInstances, type ReadOptions } from "./reader.js";
 import { recheck } from "./recheck.js";
 import { renderCase, renderDocket, renderReference, renderSources, renderSummary, type Entry, type LiveState, type Source } from "./render.js";
@@ -54,10 +56,28 @@ function readOptionsFor(role: "reference" | "demo", contract: string, file: Reco
       ...(typeof file.auditorId === "number" ? { auditorId: file.auditorId } : {}),
       ...(file.labels ? { labels: file.labels as Record<string, string> } : {}),
       ...(file.documents ? { documents: file.documents as Record<string, string> } : {}),
+      ...(file.sealedDocuments ? { sealedDocuments: file.sealedDocuments as Record<string, SealedDocument> } : {}),
+      ...(file.publishedDocuments ? { publishedDocuments: file.publishedDocuments as Record<string, PublishedDocument> } : {}),
     };
   }
   const run = RUNS.find((r) => r.contract === contract);
-  return { ...(run?.labels ? { labels: run.labels } : {}), ...(run?.documents ? { documents: run.documents } : {}) };
+  return {
+    ...(run?.labels ? { labels: run.labels } : {}),
+    ...(run?.documents ? { documents: run.documents } : {}),
+    ...(run?.sealedDocuments ? { sealedDocuments: run.sealedDocuments } : {}),
+    ...(run?.publishedDocuments ? { publishedDocuments: run.publishedDocuments } : {}),
+  };
+}
+
+/** The view options a record is drawn with: the pins, and what the page knows off chain. */
+function viewOptions(pins: Pin[], opts: ReadOptions): ViewOptions {
+  return {
+    pins,
+    ...(opts.labels ? { labels: opts.labels } : {}),
+    ...(opts.documents ? { documents: opts.documents } : {}),
+    ...(opts.sealedDocuments ? { sealedDocuments: opts.sealedDocuments } : {}),
+    ...(opts.publishedDocuments ? { publishedDocuments: opts.publishedDocuments } : {}),
+  };
 }
 
 export function boot(o: BootOptions): Page {
@@ -86,7 +106,7 @@ export function boot(o: BootOptions): Page {
       live: null,
       liveError: null,
       comparison: null,
-      view: instanceView(archived, { pins, ...(opts.labels ? { labels: opts.labels } : {}), ...(opts.documents ? { documents: opts.documents } : {}) }),
+      view: instanceView(archived, viewOptions(pins, opts)),
       sources: sourcesOf(archived, null),
       recheck: null,
       recheckTransfersFromArchive: false,
@@ -192,7 +212,7 @@ export function boot(o: BootOptions): Page {
       displayedRecords.set(e.contract, shown);
       e.comparison = e.archived ? compareRecords(e.archived, r) : null;
       const opts = readOptionsFor(item.role, r.contract, referenceFile);
-      e.view = instanceView(shown, { pins, ...(opts.labels ? { labels: opts.labels } : {}), ...(opts.documents ? { documents: opts.documents } : {}) });
+      e.view = instanceView(shown, viewOptions(pins, opts));
       e.sources = sourcesOf(e.archived, r);
     }
     live = { state: "done", ledger: scan.to, at: records[0]?.readAt.iso ?? new Date().toISOString() };
