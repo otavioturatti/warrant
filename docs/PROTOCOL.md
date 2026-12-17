@@ -363,11 +363,21 @@ never the text. A guardian's `review` opens its own copy with its X25519 key,
 shows the text, and checks it against the commitment; a copy that is missing,
 does not open, or does not match blocks the approval, and so does a text found
 in the clear before the notice date. From the notice date the authority
-publishes text and salt (`npm run authority -- publish <id> --record` writes
-them to `publishedDocuments`), and `npm run verify`, the report and the page
+publishes the text and salt of an approved warrant
+(`npm run authority -- publish <id> --record` writes them to
+`publishedDocuments`), and `npm run verify`, the report and the page
 recompute the commitment: before the notice date they show the legal basis as
 sealed, after it as published and matching, or fail on a text that does not
-match. Runs from before this change kept the text in the clear under its plain
+match; an approved warrant whose text is still sealed after its notice date
+is a warning (exit code 0). The text of a warrant never approved (refused, or
+expired without a quorum) stays sealed after the notice date too, and the
+verifier, the report and the page show that as a normal state: its commitment
+and the votes already show that it was asked for and who refused it, and its
+text would expose a person with no authorized basis. Whoever must check it
+gets a copy from the authority, which keeps its own box, and compares it with
+the commitment. `publish <id> --record --unapproved` publishes it on purpose,
+and a published text that opens its commitment is accepted for any warrant.
+Runs from before this change kept the text in the clear under its plain
 SHA-256 (`documents`); they are still read and marked as such. What stays
 public before the notice date, and what no cryptography prevents (a guardian
 must read the order, so a dishonest one can still warn the target), is in
@@ -376,7 +386,8 @@ must read the order, so a dishonest one can still warn the target), is in
 **Extension.** The authority asks to move the notice date under a new court
 order with `request_extension(id, new_notice_at, order_hash)`; `order_hash`
 is the same salted commitment of the order's text, which is sealed to each
-guardian like the legal basis and published at the notice date. Two guardians
+guardian like the legal basis and, once the extension is applied, published at
+the notice date (still sealed by then: a warning). Two guardians
 that are not suspended vote `extend` with exactly the same date and
 commitment, after opening their copy and checking it; the second matching
 vote applies it. The

@@ -289,6 +289,12 @@ fresh #983 registry), 16 min 49 s in all. Every hash, check and phrase is in
 [contracts/warrant/evidence/testnet-guide-cycle-tipoff.json](../contracts/warrant/evidence/testnet-guide-cycle-tipoff.json),
 and every line of output in
 [testnet-guide-cycle-tipoff.log](../contracts/warrant/evidence/testnet-guide-cycle-tipoff.log).
+The script is
+[packages/guardian/test/e2e/guide-cycle-tipoff.ts](../packages/guardian/test/e2e/guide-cycle-tipoff.ts),
+run again with `node --import tsx packages/guardian/test/e2e/guide-cycle-tipoff.ts`
+from the repository root (`WARRANT_WRITE_EVIDENCE=1` writes the evidence; it
+needs the testnet, the stellar CLI and `script`, and deletes its test keys at
+the end).
 
 | What | Evidence |
 |---|---|
@@ -299,6 +305,19 @@ and every line of output in
 | An extension of warrant 1 under a new order, sealed the same way (commitment `a3ff1ecf...`); guardian 1 votes with `extend 1`, guardian 2 answers `s` to "Aprovar esta prorrogação? (s/n)", and the notice date moves by 120 s. Before it, `npm run authority -- publish 1` refuses: the texts stay sealed | request [a405a2fa...](https://stellar.expert/explorer/testnet/tx/a405a2fa510e16c6aca3f49c901fd03ff2a4030ef21eefab735d69ee7c16a64e), applied [f1b098c7...](https://stellar.expert/explorer/testnet/tx/f1b098c7b4a5c5c42c82400dd6ffe9213ee9abc1a98982de36d212a193ccac7d) |
 | At the notice date guardian 1's `next` publishes the trail; then `npm run authority -- publish <id> --record` puts the texts and salts of the legal bases of warrants 1 and 2 and of the extension order in the instance file, and `npm run verify` checks that each opens its commitment (0 failed); a copy with a forged text fails with exit 1 | trail [1ae1bf01...](https://stellar.expert/explorer/testnet/tx/1ae1bf01afd60b8c97347df2be63a8b7bcebd54a94e51ea927a3bef2eb3c05b8) |
 | Warrant 3, opened at the end with a notice date 30 days away: nobody reviews it, the instance file holds only its commitment (`134c3f9b...`) and sealed copies, and `npm run verify` reports it sealed. Its text is a placeholder in the log and was deleted with the run's folder, so it stays sealed for good | [2bd936dd...](https://stellar.expert/explorer/testnet/tx/2bd936dda6f235caa3ca855f973d472473a207918d1918b6986a0e8cc60154ca) |
+
+Warrant 2's text was published in this run because the authority then
+published the texts of every warrant at its notice date. A rule adopted
+after this run keeps the text of a warrant never approved (refused, or
+expired without a quorum) sealed, also after its notice date: its commitment
+and the votes already show that it was asked for and who refused it
+([PROTOCOL.md](PROTOCOL.md), section 7). Today `publish 2 --record` keeps it
+sealed, and this publication would need
+`npm run authority -- publish 2 --record --unapproved`. A published text that
+opens its commitment is accepted for any warrant, so `npm run verify` still
+checks warrant 2's. The script in the repository was added after the run and
+checks that step the new way (first sealed, then `--unapproved`); it has not
+run on testnet since.
 
 Every phrase the guides quote appeared as quoted, among them "Aprovar esta
 ordem? (s/n)", "Registrar a RECUSA desta ordem na rede? (s/n)", "entrega

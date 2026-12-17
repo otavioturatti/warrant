@@ -76,7 +76,7 @@ What Warrant defends against and what it does not. The cryptography is in
 | A guardian delivers an envelope nobody can open, to block publication | A guardian publishes its own bundle first; a bundle that does not open, or does not match its commitment, is reported and skipped by guardians and by the authority's tools, and the rest of the trail is published | Built, tested | That bundle is never published, so a violation inside it is never recorded; if its guardian is one of the two approvers, the authority cannot open the warrant (availability, not secrecy) |
 | An instance runs code that is not this repository's | `operator deploy` uploads the pinned build by default and refuses another local build unless asked; the guardian command and `npm run verify` read the wasm hash of the instance from the chain and refuse one that is not pinned in `deployments/warrant-wasm.json` | Built, tested | A pin says which commit built the wasm, not that the commit is correct |
 | Abusive extensions of the notice date | The authority files a request with the salted commitment of a new order and seals its text to each guardian; two guardians must open their copy, check it and vote the same date and commitment; capped by the profile; stored on chain; the text is published at the notice date and checked by `npm run verify` | Built, run on testnet | Only the commitment is on chain; the text depends on the authority publishing it |
-| The text of a court order tips off the target before the notice date (it names the case and often the person) | The text is sealed to each guardian (X25519 boxes bound to the instance, the authority, the commitment and the recipient); on chain and in the public instance file there are only a salted commitment and the sealed copies; it becomes public with its salt at the notice date (`npm run authority -- publish <id> --record`), and `npm run verify`, the report and the page check it against the commitment. A guardian's `review` refuses to approve when its copy is missing, does not open or does not match, and flags a text found in the clear before the notice date | Built, run on testnet (`testnet-guide-cycle-tipoff.json`) | Section "Tipping off" below: a guardian must read the order, so a dishonest guardian can still warn the target |
+| The text of a court order tips off the target before the notice date (it names the case and often the person) | The text is sealed to each guardian (X25519 boxes bound to the instance, the authority, the commitment and the recipient); on chain and in the public instance file there are only a salted commitment and the sealed copies; for an approved warrant it becomes public with its salt at the notice date (`npm run authority -- publish <id> --record`; still sealed by then is a warning), and `npm run verify`, the report and the page check it against the commitment. The text of a warrant never approved stays sealed after the notice date too, a normal state (`--unapproved` publishes it on purpose). A guardian's `review` refuses to approve when its copy is missing, does not open or does not match, and flags a text found in the clear before the notice date | Built, run on testnet (`testnet-guide-cycle-tipoff.json`) | Section "Tipping off" below: a guardian must read the order, so a dishonest guardian can still warn the target |
 | A guardian warns the target of a warrant it reviewed | Nothing cryptographic: the guardian must read the order and the scope to review them | Inherent | Section "Tipping off" below |
 | Two guardians collude outside the contract | Nothing on chain can see it | Inherent | Section "Collusion" below |
 | The registry admin re-grants `manager` and rotates the key | `npm run verify` fails on a registry key that is not the group key, and `npm run verify -- --watch` reports the change when it happens | v0.8.0 registry limit | Section "Registry admin" below |
@@ -134,6 +134,17 @@ commitment; the size of the envelopes and boxes (the scope is padded to 8
 items and an order text to 256-byte buckets); and that each guardian has a
 sealed copy. A target that watches the instance learns that some warrant was
 opened by some authority, not which transfers or which case.
+
+After the notice date the text of an approved warrant, and of each applied
+extension, is published and checked against its commitment. The text of a
+warrant never approved (refused, or expired without a quorum) stays sealed:
+its commitment and the votes already show that it was asked for and who
+refused it, and publishing its text would expose a person with no authorized
+basis. Whoever must check it (a court, an auditor) gets a copy from the
+authority, which keeps its own sealed copy, and compares it with the
+commitment. The authority can still publish it on purpose
+(`npm run authority -- publish <id> --record --unapproved`), and a published
+text that opens its commitment is accepted for any warrant.
 
 What the cryptography cannot stop: a guardian must read the order and the
 scope to review them, so a dishonest guardian can still warn the target, and

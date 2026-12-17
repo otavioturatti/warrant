@@ -1350,9 +1350,17 @@ open or does not match its commitment is reported and skipped. Anyone MAY call
 authority asks for an extension with `request_extension` and seals the new
 order to each guardian as above; guardians that opened their box and checked
 the text against `order_hash` vote with `extend`. From the notice date the
-authority SHOULD publish the text and the salt of each order behind the
-warrant; anyone recomputes the order commitment and compares it with
-`legal_basis_hash` or `order_hash` on chain.
+authority SHOULD publish the text and the salt of each order behind an
+approved warrant (its legal basis and each applied extension); anyone
+recomputes the order commitment and compares it with `legal_basis_hash` or
+`order_hash` on chain, and a verifier SHOULD warn when such a text is still
+sealed after the notice date. The text of a warrant never approved (refused,
+or expired without a quorum) SHOULD stay sealed after the notice date: its
+commitment and the votes already show that it was requested and who refused
+it, and its text would expose a person with no authorized basis. The
+authority keeps its own box to show the text to whoever must check it; it MAY
+publish it, and a verifier accepts any published text that opens its
+commitment.
 
 #### Verifying a trail
 
@@ -1556,6 +1564,8 @@ proof binds `R_e = r_e*H` to an `r_e` its sender knows.
   notice date and any extension), the votes and deliveries, `scope_hash`,
   `legal_basis_hash` and `order_hash`, the sizes of the envelopes and boxes
   (the order payload is padded to 256-byte buckets), and that the boxes exist.
+  After the notice date the text of a warrant never approved stays sealed; its
+  commitment and votes still show that it was requested and who refused it.
 - **Storage expiry.** Working entries expire after their TTL; publication
   after a long notice date may need `stellar contract restore` first.
 - **Shares at rest.** A share is only as safe as its guardian's machine.
@@ -1666,6 +1676,7 @@ R of the proof of possession
   `WARRANT_ORDER_TEXT_V1` with a fresh salt, no longer the plain SHA-256 of
   the text; the texts reach the guardians in boxes under
   `WARRANT_ORDER_TEXT_BOX_V1`, one per guardian and one for the authority,
-  and become public with their salts at the notice date. A guardian approves
+  and those of an approved warrant become public with their salts at the
+  notice date; the text of a warrant never approved stays sealed. A guardian approves
   only after its own box opens and matches. The contract is unchanged: both
   values were always opaque 32 bytes.
