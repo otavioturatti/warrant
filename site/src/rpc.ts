@@ -29,7 +29,7 @@ export interface RpcOptions {
   sleep?: (ms: number) => Promise<void>;
 }
 
-const BUSY = /queue is full|busy|try again|timed? ?out|rate limit|too many/i;
+const BUSY = /queue (is )?full|busy|try again|retry later|timed? ?out|rate limit|too many/i;
 
 export function makeRpc(o: RpcOptions = {}): Rpc {
   const url = o.url ?? TESTNET_RPC;

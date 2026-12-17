@@ -148,11 +148,13 @@ test("the RPC client tries a busy or failing RPC again, and stops at once on a r
   const answers = [
     () => new Response("", { status: 503 }),
     () => Response.json({ jsonrpc: "2.0", id: 2, error: { code: -32603, message: "the preflight queue is full" } }),
-    () => Response.json({ jsonrpc: "2.0", id: 3, result: { sequence: 42 } }),
+    // The testnet RPC's own words on Dec 17, 2026.
+    () => Response.json({ jsonrpc: "2.0", id: 3, error: { code: -32004, message: "preflight queue full; retry later" } }),
+    () => Response.json({ jsonrpc: "2.0", id: 4, result: { sequence: 42 } }),
   ];
   const rpc = makeRpc({ fetch: (async () => answers[calls++]!()) as typeof fetch, sleep: async () => {} });
   assert.deepEqual(await rpc("getLatestLedger"), { sequence: 42 });
-  assert.equal(calls, 3);
+  assert.equal(calls, 4);
 
   let tries = 0;
   const strict = makeRpc({ fetch: (async () => (tries++, Response.json({ jsonrpc: "2.0", id: 1, error: { code: -32602, message: "startLedger must be within the ledger range: 1 - 2" } }))) as typeof fetch, sleep: async () => {} });

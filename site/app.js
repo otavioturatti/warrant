@@ -3478,7 +3478,7 @@
     code;
     transient;
   };
-  var BUSY = /queue is full|busy|try again|timed? ?out|rate limit|too many/i;
+  var BUSY = /queue (is )?full|busy|try again|retry later|timed? ?out|rate limit|too many/i;
   function makeRpc(o = {}) {
     const url = o.url ?? TESTNET_RPC;
     const doFetch = o.fetch ?? ((...a) => fetch(...a));
