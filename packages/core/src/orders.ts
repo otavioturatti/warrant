@@ -77,7 +77,7 @@ export function decodeOrderText(payload: Uint8Array): { salt: Uint8Array; text: 
   if (payload.length < 36 || payload.length % PAD !== 0) throw new Error("malformed order text");
   const n = new DataView(payload.buffer, payload.byteOffset + 32, 4).getUint32(0, false);
   if (n === 0 || n > MAX_ORDER_TEXT || 36 + n > payload.length || payload.subarray(36 + n).some((x) => x !== 0)) throw new Error("malformed order text");
-  return { salt: payload.slice(0, 32), text: new TextDecoder("utf-8", { fatal: true }).decode(payload.subarray(36, 36 + n)) };
+  return { salt: payload.slice(0, 32), text: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(payload.subarray(36, 36 + n)) };
 }
 
 export interface OrderRecipient {

@@ -84,6 +84,16 @@ test("each guardian opens only its own box, and the authority its own copy", () 
   assert.deepEqual(openOrderText(g[0]!, 1, undefined, INSTANCE, AUTHORITY, s.commitment), { ok: false, reason: "missing" });
 });
 
+test("a text that starts with a byte order mark (U+FEFF) keeps it: it opens and matches its commitment", () => {
+  const { g, recipients } = parties();
+  const text = `\uFEFF${TEXT}`;
+  const s = sealOrderText(text, INSTANCE, AUTHORITY, recipients);
+  const own = openOrderText(g[0]!, 1, s.boxes.get(1), INSTANCE, AUTHORITY, s.commitment);
+  assert.ok(own.ok, JSON.stringify(own));
+  assert.equal(own.ok && own.text, text);
+  assert.ok(publishedOrderMatches(s.commitment, text, s.salt));
+});
+
 test("a box tampered with, moved to another authority, or holding a text that does not match the commitment does not pass", () => {
   const { g, recipients } = parties();
   const s = sealOrderText(TEXT, INSTANCE, AUTHORITY, recipients);
