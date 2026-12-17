@@ -479,10 +479,10 @@ async function finishRun(run: Run, s: SetupState, dir: string): Promise<void> {
     },
     true,
   );
-  say("\nRows for docs/EVIDENCE.md, section 11:");
+  say("\nRows for docs/EVIDENCE.md, section 13:");
   for (const { setup: c, result } of results) say(evidenceRows(c, result));
   say(
-    "\nThe texts that still say dkg_timeout or resolve_complaint did not run on testnet: docs/EVIDENCE.md (end of section 7, section 11), docs/PROTOCOL.md (Blame and Deadline paragraphs), docs/THREAT_MODEL.md (the rows of a bad and of a silent DKG guardian), docs/INTERNAL_REVIEW.md (dkg_timeout ran in tests only), README.md (the DKG row of the table, limit 6), packages/guardian/README.md (the pop-silent.e2e.ts item).",
+    "\nThe texts that still say dkg_timeout or resolve_complaint did not run on testnet: docs/EVIDENCE.md (end of section 7, section 13), docs/PROTOCOL.md (Blame and Deadline paragraphs), docs/THREAT_MODEL.md (the rows of a bad and of a silent DKG guardian), docs/INTERNAL_REVIEW.md (dkg_timeout ran in tests only), README.md (the DKG row of the table, limit 6), packages/guardian/README.md (the pop-silent.e2e.ts item).",
   );
 }
 
