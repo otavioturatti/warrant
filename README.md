@@ -28,9 +28,11 @@ and every testnet run, oldest first, is in [docs/EVIDENCE.md](docs/EVIDENCE.md).
 
 ## What is new
 
-- [CipherProtocol](https://github.com/CiipherProtocol/CipherProtocol) already runs a Joint-Feldman DKG with threshold decryption on Stellar, for an order book. Warrant applies it to OpenZeppelin's Grumpkin auditor format, with openings identical to the SDK's `auditTransfer`, adopted on a live deployment without changing the token.
-- The [IPTF pattern](https://ethsystems.org/patterns/pattern-regulatory-disclosure-keys-proofs/) describes viewing-key shares held by independent operators under a mandate and a policy engine, but its example reconstitutes a time-limited viewing key. Warrant opens only the transfers a warrant names (up to 8), never the key, and a guardian's deviation inside its official delivery becomes a violation recorded on chain.
-- [Zama KMS](https://docs.zama.org/protocol/protocol/overview/kms), [Fairblock](https://communityfund.stellar.org/submissions/recJbAw5nnUU1ZUmb) and [Lit Protocol](https://developer.litprotocol.com/) decrypt under on-chain policy with their own node network, chain or enclaves ([Prior art](#prior-art)). Warrant needs none of them: three guardian accounts and one Soroban contract, in OpenZeppelin's own format, with the trail on the token's ledger.
+What is new in Warrant is the deployment, not the cryptography. Known techniques, each cited to its origin, are put to work on a confidential token that is already live: a 2-of-3 quorum becomes the auditor key of OpenZeppelin's Confidential Tokens on Stellar through one role grant, opens only the transfers a warrant names, and leaves every request, vote, delivery and refusal on the token's own ledger. Close relatives run elsewhere (Concordium's privacy guardians, Silent Protocol's compliance committee, Zama's KMS, Sui's Seal; see [Prior art](#prior-art)); we found none on Stellar or on OpenZeppelin's Stellar contracts (searched December 2026).
+
+- **The techniques, by origin.** Threshold decryption ([Desmedt and Frankel, CRYPTO 1989](https://link.springer.com/chapter/10.1007/0-387-34805-0_28)); a Joint-Feldman key generation with complaints (Gennaro, Jarecki, Krawczyk and Rabin); a non-interactive proof that each partial comes from the guardian's public share; a threshold Schnorr proof of possession as RFC 9591 (FROST) specifies it; keys released by court order (Micali, 1992); warrants that must leave a public record ([ARLEAS](https://eprint.iacr.org/2021/321), Green, Kaptchuk and Van Laer, 2021).
+- **On Stellar, in OpenZeppelin's format.** [CipherProtocol](https://github.com/CiipherProtocol/CipherProtocol) already runs a Joint-Feldman DKG with threshold decryption on Stellar, for an order book. Warrant applies it to OpenZeppelin's Grumpkin auditor format, with openings identical to the SDK's `auditTransfer`, adopted on a live deployment without changing the token; a guardian's deviation inside its official delivery becomes a violation recorded on chain.
+- **No network of its own.** [Zama KMS](https://docs.zama.org/protocol/protocol/overview/kms), [Fairblock](https://communityfund.stellar.org/submissions/recJbAw5nnUU1ZUmb) and [Lit Protocol](https://developer.litprotocol.com/) decrypt under on-chain policy with their own node network, chain or enclaves. Warrant needs three guardian accounts and one Soroban contract.
 - A draft [Stellar Ecosystem Proposal](docs/sep/sep-draft-quorum-auditor-key.md) specifies the formats, the contract interface (every function, event and error code), the flows and the security limits, so another team can build a compatible quorum from the document alone; `npm run test:repo` checks it against the contract and its deterministic vectors.
 - **Not only for money.** [examples/sealed-records](examples/sealed-records/README.md) runs the same contract, unchanged, as the key of a sealed register of aid beneficiaries (all fictitious): a warrant opens one record with two of three guardians, with the same trail on testnet ([opening](https://stellar.expert/explorer/testnet/tx/35e52693c853fb642da5d8f7fe9caae5fcdaba75d8504469b44e030e40d419ee), [refusal](https://stellar.expert/explorer/testnet/tx/2dcd5d56b61791f47607cf2e66d1b17f7882eb4e99ab1d6beba1ed6c6a3ac492)).
 
@@ -136,17 +138,15 @@ channel is undetectable; traceable secret sharing and threshold traitor
 tracing, which identify parties whose shares end up in a decryption box, are
 related work not built here ([Prior art](#prior-art)).
 
-**Who is blamed in the key ceremony.** A guardian whose share does not verify
-complains on chain, and the accused dealer must reveal that share. A dealer
-whose revealed share does not match its commitments, or that does not answer
-within a day, is disqualified and the other two make the key; a revealed
-share that matches is used and blames nobody.
+**Who is blamed in the key ceremony.** A guardian whose share does not verify complains
+on chain, and the accused dealer must reveal that share. A dealer whose revealed share does
+not match its commitments, or that does not answer within a day, is disqualified and the
+other two make the key; a revealed share that matches is used and blames nobody.
 
-With the registry of our fix for OpenZeppelin #983 (`Bound` mode), the
-guardians also prove possession of the key with a two-round threshold Schnorr
-signature, FROST as RFC 9591 specifies it, run by `npm run guardian` after the
-key ceremony. What is proven and what is not: [docs/PROTOCOL.md](docs/PROTOCOL.md),
-[docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
+With the registry of our fix for OpenZeppelin #983 (`Bound` mode), the guardians also
+prove possession of the key with a two-round threshold Schnorr signature, FROST as RFC 9591
+specifies it, run by `npm run guardian` after the key ceremony. What is proven and what is
+not: [docs/PROTOCOL.md](docs/PROTOCOL.md), [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
 ## The problem, in the sources' own words
 
