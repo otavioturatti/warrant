@@ -1,131 +1,154 @@
 {
-  "run": "2026-12-17T1712",
-  "what": "The guardian guides in Portuguese, steps 1 to 4, on the testnet in bound mode with the #983 registry, with the court order texts sealed to each guardian: each guardian with its own WARRANT_HOME, each command its own process, typed as in the guides (npm run guardian ...) in a pseudoterminal; LANG=pt_BR.UTF-8 without WARRANT_LANG; WARRANT_KEYSTORE=off; NO_COLOR=1. The authority seals each legal basis (and the extension order) to the three guardians and itself and files only the salted commitment and the sealed copies in the instance file; at the notice date it publishes texts and salts, and npm run verify checks them. Three changed copies of the instance file (a copy sealed for another guardian, the text in the clear before the notice date, a forged published text) are refused. Warrant 3 is opened at the end with a notice date 30 days away and nobody reviews it: its text is replaced by a placeholder in this log and was destroyed with the run's folder, so only its commitment and sealed copies remain. No secret is recorded.",
-  "code": "dc8aa2c823880921001f174d6f821711fd1a8b2a",
+  "run": "2026-12-17T1845",
+  "what": "The guardian guides in Portuguese, steps 1 to 4, on the testnet in bound mode with the #983 registry, with the court order texts sealed to each guardian: each guardian with its own WARRANT_HOME, each command its own process, typed as in the guides (npm run guardian ...) in a pseudoterminal; LANG=pt_BR.UTF-8 without WARRANT_LANG; WARRANT_KEYSTORE=off; NO_COLOR=1. The authority seals each legal basis (and the extension order) to the three guardians and itself and files only the salted commitment and the sealed copies in the instance file; the authority passes each text in a file (--legal-file, --order-file); at the notice date it publishes the texts and salts of warrant 1, and the text of warrant 2 (refused) stays sealed (--unapproved publishes it only on a copy of the instance file); npm run verify checks them. The TTL of the warrant and registry instances and wasm is extended past 2027-01-31. Changed copies of the instance file are refused (a copy sealed for another guardian, the text with its real salt in the clear before the notice date, a forged published text), and an entry that does not open its commitment is set aside with a note. Warrant 3 is opened at the end with a notice date 30 days away and nobody reviews it: its text, testnet fiction written in this script, is replaced by a placeholder in this log, and its salt was deleted with the run's folder, so nobody can confirm its commitment. No secret is recorded.",
+  "code": "9315fd902dfcafaf6f5d5b3568ab13e511d659f3",
+  "scriptSha256": "8b2d669cfd5c3763cbde8d13ef681be94df373a141735ab33706173c6f10a596",
   "pin": {
     "name": "warrant-rfc9591",
     "sha256": "088fd0054f916a82dfc1528abd29fbfae8daa8d65dc0b5fea411791745c4e208",
     "commit": "9bf33ffe1c6a897959fa6ee918e4abb05924e71d"
   },
-  "contract": "CCCM55IDLPA7WAWUBNM2GWFHEYT5XIE7WDXEORFVXJ4SYDRN5OLJJUHH",
-  "deployTx": "c3ab4993e8248c6f80a144d2fd43bce0dbd1914680a0e183fdfe36809bace66e",
-  "registry983": "CBETYWOGN3OOSO4F5XHQAMHK3BFYE4JMDOUFTKS7SQ4FBOK2RPMTEHSX",
-  "token": "CDE6US5VWV7V7XLL245CIUY3DDCNQIWLCZYVAFJ7KHCLMCTXZ4MJAC4H",
+  "contract": "CBTVBT2POW5IV336XCRMRYRUPDJI5MJKUZ6FO45AKUJ4YEJCOI65GOC2",
+  "deployTx": "240298c1cce1d38e2fb1f5e6e9af592878013f6014dce8bf7e73283b529c5a31",
+  "registry983": "CB4OXLAUANUPHBSMG2RJBQK4E6IC6RXSFDC4ILGHXXPZB57UZD6HPCGM",
+  "token": "CAJLRWHX4RVEHITRZZ6KEUF7DEPQ2J4MDKH3DMOD4K5JTLWE5CNSBUAF",
   "verifier": "CAEYQ5TWWCWHX74KDVMBLUVQY3ZHT7SYXKYVGXWKUQ6VI2FDDAS5HZXS",
   "auditorId": 0,
   "guardians": [
     {
       "index": 1,
-      "address": "GAQMSGYOZ57DZDM4FMEQHWUKK6U2JOBAW4A5ITGIKU2BY7U266LEDYPM"
+      "address": "GD3RONAB7EIYWRA37NTVXYKPJBEW7JXHAVD4WYX6WOOZJJB5SF3CMVXX"
     },
     {
       "index": 2,
-      "address": "GDFQAEMYCY73DJ6VIBF5J62RFNTU23LDNZR6LFYGYR23JNHNZGB72QK6"
+      "address": "GDQFRVJLPJM4P7EQZYQTCW2GRSQCC6TPU4JGTYQ2GFNPDF3K4KFZBHTO"
     },
     {
       "index": 3,
-      "address": "GDR66KD2TVI2UTT7IE5Q3PZ7LP5A63D2GYYJYHUDKPPNVFAIKCXWNZZF"
+      "address": "GC263ALTSYLJ4FLTRUREACSE66TG2BMJRMDRG2QJKUB5SYHR3PZHZ4RX"
     }
   ],
-  "groupKey": "01c356e9d40a790070801a7ad2fa4e40e45a4392f908e69f540801649fd38c8a06c6d91c0c458e910de405862bc8865a45da78abe82c35b37b4e860c68efc9dc",
+  "groupKey": "2de639fad818de294fdf1c45b20ea1d0172051a38b5ffb2d1711898ee26786462b9f073529735be0b8279aee261daf4bef29ba912169d8ec4f61c230bd3606ed",
   "transfer": {
-    "tx": "14cb2e33d1ba1be6926dfbccac35ab9fe6350a9b79f679505ddfddcfa97b11b6",
+    "tx": "ec0b566870a1dd0961289bcc2fa22a804520f94e3b8608ddc52de4b75984862f",
     "amount": "55000000"
   },
   "warrants": {
     "1": "Published, 0 violations, notice date extended once",
     "2": "Rejected",
-    "3": "Open, notice date 2027-01-16T17:28:39.000Z"
+    "3": "Open, notice date 2027-01-16T19:01:54.000Z"
   },
   "orders": [
     {
       "warrant": 1,
       "kind": "legal-basis",
-      "commitment": "744c6376377e7f00d588ab76662aa902fbd22f0c8ec712c83a72cd36f409cf53",
+      "commitment": "4a24c20506a2a6a427ab937ffa5f8d125ac980bc19db4502053623143c388842",
       "plainSha256OfText": "098f958e75c537651df0c592740c906f36581a2d7d98a99a5577b1a7bdc30f81",
       "published": true
     },
     {
       "warrant": 1,
       "kind": "extension-order",
-      "commitment": "a3ff1ecf9460a51b35a022797ae2273d8ec9f7866ad8bde75b2671936019569e",
+      "commitment": "9096f3188a40612c01dd7efbf740794e32ac4ca0e7cf4be501d5bf9746a72257",
       "plainSha256OfText": "3aaace1588412d1c91eaf4f7e19aedfb365e93cf40fbf2b60584e24fab56089f",
       "published": true
     },
     {
       "warrant": 2,
       "kind": "legal-basis",
-      "commitment": "cf1e95017120f240480ee03147338ff4a771bacc2b713171e78618fc9deb8e5f",
+      "commitment": "531bac4831eb9c0a5e60594e339fcc13222b0b4f0c87039a7df7d3b932f69f2d",
       "plainSha256OfText": "805633958acf1f3668936506aa4af87adf51e25b1aaf7e37bd61e631f117e669",
-      "published": true
+      "published": false,
+      "note": "refused: stays sealed; --unapproved published it only on a copy of the instance file"
     },
     {
       "warrant": 3,
       "kind": "legal-basis",
-      "commitment": "134c3f9bc3bd3787ada63dcda1095d8ea62be09f86205739b2139c27c34f26f3",
+      "commitment": "330f4a59cc362c6d97d6100618b975c91af6f710e17a1cff25c0b8dd5b524702",
       "published": false
     }
   ],
   "instanceFile": {
     "sealedDocuments": {
-      "744c6376377e7f00d588ab76662aa902fbd22f0c8ec712c83a72cd36f409cf53": {
+      "4a24c20506a2a6a427ab937ffa5f8d125ac980bc19db4502053623143c388842": {
         "kind": "legal-basis",
-        "authority": "GAEK3T7V5WGKAOT2IBH3WGNVE7YRUWY64MBI7DHQFVRYD65IUDBUCQNE",
+        "authority": "GCEH5NIDX77ZT7CTLBJVQB7KYWLUOBIH2PTQONTIEHMM5KQHOSAZUBKK",
         "boxes": {
-          "0": "a7f4ab4234d7b21b624ac8fed99f2f3aae3b6918f2ebf3dcb3e8bd557572c3484757ff4db0a8adc266863d58b099569c1f02db20522e4f0d3d2f291b607fb873d22f3eefe9027c01d33fe21e7338a1bb70b3cde17285d77d19a67d5c2aa5e5082eca39bc123de3683354f046e3066f85f1efa7c201fee76d4c66d6e8f766c6fb2a3dff7983f35451997e3aa1d95beaf8a10bdc929be26b8bb4a162a62209d5a479a8934a200bef0f7e663a7badab1a811beb0f56a330830c242944e2c79c9e4c2a17f7dc462d36e49c82cef7b9a31ac30fc72eb685dd942b41a4bc79ea9f51ac732c7050196e204360452de1a0ac376ad7670f1a7e0068a8c1935992a5dd0bef5f0c05d5429200268acd05ca505c206734c5bdf17c7dfcfed60222541d8e8ac181a42c76c5ec6551b691de6bb507a6ed67ac4075a7c8c8763791672d",
-          "1": "4d19ac1e9f159ebd0f60d71782432897f119e04e0aa9c28d2df7270a30b0ba2396a27a3498cd0dff5bba4c834d1c1854e371d722550285e14bb7794171192f3b81d6801ce4e22562678daee50fba565d50f97346a3fa19470eb283e58ac60350517acaf6bac6ae1d7f5edead7d477a6d3275918edec80b177d54322d9505d209232b5cd049a04173350f2ffb3ebb0772b5c9c6d9243a376bacf8f1da97a3bcbe49c34fc18b2db43ecafac7c08e9670d5ce18a8af2bdd2468740370a931bcdfd22cdf25426594303b7935af3e2f315c4ca513560c7b7174af546770ead855d5dc87c71827edcc750363f0757a3e28fc6f550076d2008cd4ea163bd6f9714f963c5bd22984341f1ac2617cd2623cc8fb3cf59f9d55a474be14f98dde85611bc055162f8b785da54ce7f357eeebbd15d8ce97ce7d2c577ed8e13e8c113c",
-          "2": "86837e4a8bdba3e85f7f3fa3804449e055c0d7a98a0baf9b3fb1fac1a19e223bfc7c3bcdd021bed0b68dd4be184e646a67c0016e68409cc1366b86fe895be6376194cbb3671908c3c10e67954055d7d9eaa97944337f9f10728a1defb9237e1a557863bf412a8e28ae1312b552032c6ab33680514713e07073210e4fec7673fe7e107654b320ef3928721582fd5c944789911c4c94556b792ab1305fad987f44c9b56fcea4b4da9933911d318baa22d48a89cacf41cc516846ef3bac26447811a378c67124dd61eedbdf627e25bb3eaadfcb1e9e0eb76a21a9163f339419910acc2826529a1d114e46d905fa08f2a95d5deadc0a03a3320446aff0c14107bcad316971c4c1cae4736ae988a22483a041673b06e9c64a8a6776995475dd07a1194f18a184e85fb1b9f61c1c91698820aee5602c7c13f7ea5fac6b2b23",
-          "3": "961fbb65f4241ac006312138baaff03b11692e5f7a7c2dfc06e96c1c97ac8a46ce0991f27a5c6c68ae11d1b8f4d088b863cff6d01251f247ce0c11d904cdbe3f34ce252126a994e88433fdbca626110d548c36b643e4a1c1f2d6529edb2813a883f5ec5e8ee3a80157e64923056e1a45e5f6427e163c82bdb727133f7aa9e492f5d8d54f8003830ac7d398848b0ee42415d19116916cdb6d2eee40c5da3e17b2f7eb6b0da43234ee8a2c8a5d5d95befe9568f40067c1de3a200405efda753f9401e56db130a358779f85f4336d4bc41582ce426d85e1088926406933be0db05ee2905161a9f3f172a250c935ed989e86880e4eb710e48578709e88d9c0e4f2b287f4b64890daed8257429527404cd29f7c7a28b8a805ca173efeb90a0928917539d67c6ef41585c70a1fc00fca69374f286acbc1ae3c8d9d419f8c8a"
+          "0": "1fda54e29712a06dc9fda9f148949a82350f2251570517f7cbd58176aa0d9a54bf7fbc5a8ce5cb9f229f5d3eefa01a91bd13f159ebcb73233197dcdbf83e749d8df435fa489547d1f6e9165a84f862181c84f4975db264a33c3ae0adf9b41752eed47d88d3584439c57f04859b58b5194a9b62914249fd4e1a853ad707b71c48987c763a681e610ae6d322067e30973ec6eb008d9df0aa3594a80acf8d33c1ca06583bf7ebc84f5b7851ce1dd006bd6d63399119c032bed24b62eaaee822ff2a8a06357f1000b17bbe3c4ea615fad9d9b12eab65a0004108c728bfb955aafedebfa78f70a184c5e6e9699be3a9ed026d6e64eabc5d2e7090308eb4bffdc8c658ad4ae43f15a39e0b3639d02252653f3316d090747c9d336d47006296a89f9a1549b92d2b8c6797c7cb63e00333a6449d200e462c4a7a352211ea7f80",
+          "1": "634e77d1f1fab7dd3d9197843e209802095ccc3d09247fada8f6d9621245cb40ac7df5a106c9e92e4240cd6edbbb3aa3c6824f0c1ab1add2c521b036c74dffee072ce508f26dbbdd03bda117345a08514453d8431659795fc64299f16ae3d10f99b62b14b9969064bd328d3dc614fb25669921c7db01befa00804735236bdba15d8b09230c872ac4dad589873c86b261f98ab3fef1dae23b28156250badfe1822e3e0544e5eb80874ab4bf49036a17905b3d31b849b2dc38dcc991ce65bdde1233a0ad393e6b407b3e2231fea79d490e40b1b97b9138a4da78516960a8bd15a76b820be8241c6f0a5a47df78fe78c746a8abe622b25353581a11550fcd5000e72170f4cfeb0e96a33a88b6774c64c424d363f08bf47fe356b4a22071c0a2834a106cb378c995f3368a427486d279d89bc543279c69aa7a9b31289a61",
+          "2": "2a58f7fde349140f8cb63f8be536b99d633b652b47d370342e200d406e078722142ad8048155d282cb728494783d13ecf6ba047018281e8bb42d66a072ef3f4b2fc609d706f2b33efb56a1541119b5782ae8fb729901b96e41caee4463583aa1ccca5e1e2c4363ea0ed9818339227710ce399c941f92203b02a0d2d7b7b3791a4f8545e81458280292dcf34aa843d176c7cb3d6d448b7b7fd0c4ea71d812b2daf888eaeed558b8475fe1c0bd22278a3dec68ea9e9fa9a35f389667cdfcd267c542c6e104c693dbdaed683adc3a73bf20124e80ae3979d115509c8ab721a8ad538266e4c5311b38100e46e88e6f71512be5a8a6149b41e0b145febab5a1c04ba4d3f0946773f7b0ce0e79b0a1fa012e5ea837bef8ed95b436dce703d01de5d5ed376f3eab8150de0683ffaf1815301722c6d607134e2bf992d36980ac",
+          "3": "782ee75ebe3b36374a56b8ae42068147a50db4b66f1104300f25b6bde46dea25cf84825ab5dece5898e322aae3c05f01c400e831134e431009ddbd0a11457f94ad976f18fa6225adabfe5060cb071566723a6c3ba187fc1de9ecb9a3d5b84ee3d918a664ed8037b071a56c1db22c564b1e152d7fafadc2054f6b75b39fa2710b1944d84cce307565e18fc40686c861245410296c14fd2157471f71ff0f1e582603ae4d4e2edce4280c4ea7a9ab502e6141f9bf130da83db2a1f65f9ae2297254187dd7b0fb319146cfb24981814db791d15face2fae988040ef055c4395f50d82366450816e17e4ca0ec41ddf7097932d550ce495aabdf027b27f73cd68b0b1cc7f49c0cb17fa7687595cc6c928acd73990e0874ac5130e4aff36f99cf82f739f350bcd103c145190efb04782dbd2a8500946b4ce983f556a3a30e86"
         }
       },
-      "cf1e95017120f240480ee03147338ff4a771bacc2b713171e78618fc9deb8e5f": {
+      "531bac4831eb9c0a5e60594e339fcc13222b0b4f0c87039a7df7d3b932f69f2d": {
         "kind": "legal-basis",
-        "authority": "GAEK3T7V5WGKAOT2IBH3WGNVE7YRUWY64MBI7DHQFVRYD65IUDBUCQNE",
+        "authority": "GCEH5NIDX77ZT7CTLBJVQB7KYWLUOBIH2PTQONTIEHMM5KQHOSAZUBKK",
         "boxes": {
-          "0": "f7d7c2fe1bf006e89022ae6f23ffcb7382e132740d43c029c55a1b2cccc123029c438e992b46cbf6d5466cf6f73e3ca002a01bdb9c55a850103b0cdaaa1f4082efae25f6eaf3fd59b99b83e9be2424080820af09645b3e23855aa63b9c97dd61bf1d89380373bda8e2ec230ae86ec33a7a25bc903e24e990a5ef3df6d9e1a7cec37aeebd2fd7f00d70ce310d4fce986286e7a172ee3f09f18b079ac11b1f37a11ffa1f9cea425bbfb2883a359cd22723655588a15f1139a7393e3212b09f9524024a53eb5ff51807eb21b377606153b0e0885aeebca674596237bb620f08c46883cb8c640f5678aae8ad26e168ea9347e7964cbca10490be79691456d1ece81430d6ba5047691b97870c0a7085dac1465798db53df02ffed5f72fb830bc8ff08c14a228d3b0e29bb894f736ce37ea726bafd92e0ec6eb32ab83acef3",
-          "1": "b0f96cc1e77a2cb2b75928bf28e4cad94893767b245f1e625ab330f895dd830456028a4cc66ec2ddb28f15174299846db6e53f9bf5aa225ba1bf3f440d7d93205f92b0a847edacf21f0791b87addca82f914806117751a4829590a58db092d37d1b7dc95022428368e8cc846c5707f75842698da6dc10e87077e821d86ffbb99dde04ffbfcf598f149dc351fbe287ebfe23867c6e0080ac2ef2b47d9ad5c999dff435b1c249419fece950df0914ada8b8fe984a5eeca64870699d76933ed7cb5c1fd688d75ea9f7cab94f4b587865411795a0a3139edd864ee3a724d6df0709c641c18c406fc5e90f38e41176bd51279365ac444d0b00ac9176722fe0231164ca6090a002769cc0a2d6c8de3b66f8dfe88c277ef8b17d157eaba9863d08270205a01776e246106a1b894f714e232a7fbfeb5f0224a00e6848969bc87",
-          "2": "58055ee3d04f8ef069cf553e567d98b4bd184f6ab0ce5950a23d75558ae7be0cbf792985e08cef57253ab6242c6a869b1a8238bf58905f81c3ce66ccc7fb5cb4f53959e2ff07a1b8b6fec9d636977a31056968af8ac03b1f3da4c21cc7f85b8720d33f47516c0b50acd84424cb824769f829be7ba45dfd165d3d5ece6b0cc6a6c154330adc5f9d4e3d463bf29244e3246e8a700ce7517c515d73001869dc21ce526fa5ce336774ce2b095dbbb90b1241387a1495fc41b479239a72388264eb26715df6003295d3686624a63f2429d45a8ac6829839819eee530de377f85c80502d27c6fc6a24f9b8f04080f6d9b9589bfdbf7c5ff8cef51867e5c8eeb99ffa1b7bd38ef546d15421ae3a881af7e77f6de783c8f9c5cd262852a5301ee1ffe484c3c8a3690c429ca72b1248d3fafaefc6edcee85e080c7122b334a630",
-          "3": "6ae28ba7dc7f3b382befdb6051941f3d688199d3cf05a247660008e713022900c3359963f78be73d5befaea221a6079cec53e27566b3f4d8e6793a9489f8ec008398f718497625b10b04fa0e6485d2c6dbd03184bf09891d0d80d4d535506808b10ca0e8bc010ae79eb31d5c32115691e5e165ac01413aff1e28383912184024b31dad2ee0dd84cf9547ea99d45e95fe26a12f02d67baf9e6fdc2ed4c8a36b1e86b599e7bfd15b87cb26528589c6fc8f33bc73dd3138d476c3659d6707ff95a97e23de5fd26e1e1edbdd7298344a84eecf93ce020e42a6024cade1ddede32fa7611995856766739aee8d58d8f8296000730c413d112d52014ea4962bffd55f6d5bbcfaa0e0d701d83e2dc5534237bdc98d1aeae6ca675a5d590369751ff028a464e8d24fe46cd208171773ec1f4ded1f7c8ff2e1558bb64b2a8453e0"
+          "0": "71331faa5066754ab0cf6156ae2ca1ad992635bef0c0af247c85fcfa68bf816fd584ef5dfbf67db0621ed0b1667ba1a00822acf9d36b73a1cf1d87756b1ddb22fa5d96e8d5d08dbdac16e19e57bd1c340da9311a4005c8d93826610bcd181912dd1be0a3d3ed6f77fc796bdf1f1f0e37bb69521cfaeaa2c82bcc79fbed05739b077c2dd2cda02444ee44b631bb071aed836d2944466bf7063a43d174c46e5532edca57224c871375566dc8b6878fdc18d802aeaa27a88385c8166b44d921eca8fc1c097c6ce1e309ddb57ea6c0dabb5a89d9b1f2c030255373ee28af7204effed4b0e5057da84d38bed972619938bc834e524e30bcc189df59dc4934a0872b5c7235f2e020f2f1e1fe369dd97fb9a6695ff30ee8b27f1b82a1a5d60e1ccfe4c6930e44fe462425c645174cdd59f1a24ef01ab4d8a500bb898682cc22",
+          "1": "c6ab8c875c8418c5d67c714b8e0bdfbf5137f505027ebc911f1d1b6a2f7f795dd9b6aaf215def1913a10f92792457fc8202f5557d7fa1bb127dbaf5c7204c680a32210e15cc1a55aaca1f5e97444d53b2794f3c772d71271fa3805643ddd41d74073c212b71c92854bfc5df512f5081f6ad4625ca9064d8ac44c592b28831708d94fdea67276135b6eb3c8c1cafda1cfa88a996766f9154b48a2433377d06d1c070c9d8408ff9c6c45feb9cb1c365d8a009c586425f550aa82a573d6f52a3da5ee38dbbc9f9cd2be600f122e727ff4cb759bf02dc0d94662fb48ce5661196014eda0f7839426c996135d11031954a4896941c8f7bea973a62c8a4e9f80dd40b02ea9c2fd729a265d85fbd5ff5bd5182e990ea01b2a2d5efd4389f0055b458fb12de54a2a14acf9c6d447047a8fc960d900b01734c599614432049aec",
+          "2": "5b2d5e18fddeb679c03a3f487f6ebb7d4cf09fe1e8003dcbd99b1c8c4029c0161093372dbf970099a6362a99e05fe449593526f6fc74d2a915b480b7b779eccf5b4777bcb8875e65b88d73956ff00d704fee211fa9913311982c506d13fa94397d34f984ac04c6f33f02b95afd07be2be691b431168de7c6048a71cd275d3261c2913f81f43de6677b959434b590e30274de50c7dca663d9c77afc735fc6c9ef80d9f504fa7953f8a5b8078dfe2fd04d4b47b0edc34e4d57628bdd3e760de6f75f5faac1c4f88c4422d5ff845f50ecd3c2e4ede70ab84f1ff46a048522097e70de3f6303d5b35c4f5405a4e3f0cd74c909d40144e6c69ef20b8847e89d05ef0fe5520c957f055048cb0cd787e782450d59aa0604aeeaeb0c9b0620196b65f95c4d43477791dbae873309c20b3a9f66e80cb7deddf490715af3b80c00",
+          "3": "dc2c530a037bfe7764ffe9239d1398bc09e254de19851cf6bdb301f99f99de2993bc5ad59a6f9c1f9d560aef798f8f2950bb9c1a26be105e491e04927b6865d734e8ca0cc708914abd6c3e70fa0773ef356cdc82be41e0633c38d0164800afa6964dede6992ee4191711d41808c4e9f1dae0c69ee06628e575270b10727f4b270f7ca1318ef2885e8ebde24913d9dc80e07bb8671c1a976453b2739c0737226cb3614a347b2f8eddf18452bf8a413b0a2649740aa08c78988637dd4c05843999a1947842ece50d1e036efb06c1d612d9cbdc21d71764d76a6a031eccd4b69c54b3fbf37153d82bf10029ca238acf59883811ec432085f95c1953ddb14459fa7b032d01dd511765c7297c1f6b9bd284a34d11bb1e16355583f5314279a7862d1490024dd37f5a945a75fd1a8a3b3a2c7a82ce356144e4ea7d00e6d3ea"
         }
       },
-      "a3ff1ecf9460a51b35a022797ae2273d8ec9f7866ad8bde75b2671936019569e": {
+      "9096f3188a40612c01dd7efbf740794e32ac4ca0e7cf4be501d5bf9746a72257": {
         "kind": "extension-order",
-        "authority": "GAEK3T7V5WGKAOT2IBH3WGNVE7YRUWY64MBI7DHQFVRYD65IUDBUCQNE",
+        "authority": "GCEH5NIDX77ZT7CTLBJVQB7KYWLUOBIH2PTQONTIEHMM5KQHOSAZUBKK",
         "boxes": {
-          "0": "f30109683fccbe71c8a07a59761648e6694a3d6dba32e5dc77056bfffdaf5a067b315c61b7bdacad04df40a414a1a82ffb6cfbdab4f1d7f8e17896efa3face804d9e6c6a50a75c4bfb6488f88b133357e9121950c34e7ab56ec03085ce1bf2610665de521cc85fe5f50e89fc9c7a1a94de616befbc8ad206dca27a6bfec6b2bf9ac20a015a6c4a2b42dfca4a8f1af59daaab7e928681da47b1ea45669caf8ad6827fc0cb8cac1bdf09c5ea0bd04ec69a5dbefd5de14315f679b8b109fe1fc04aa791e58fc0d01a9967b4c16d34cc52b86590e1b39a501eb8dbe125b55f9e2a39cee8243e5f3c932944a5b5d83c224447c28d23ce3d963e722215fc4efaf967e08ee1e106a6b99efe85b01e9f5cb2bc330d653a137935031a729dd643413e6c4cc260abcfb6f4c111aaa243c28d3c4716b8c43bce605c7452908a72b8",
-          "1": "e5af521e28257418ead175c5084eaa3c92946755ccb9eafd840dfba2f237bf0c445abc7933270be183c7012b1e7f342eca47aad8aaf62feecd12d9469b40c85310ee379a67825d7be0876bd398ecdc785a52d103942ac6fca1fb35ec9a5e4b953ba4479a937633ee5d55864c751f1163daf6e14a3d53a7ebb840b4fc7fecdfb81bbd6d3e36cf7964331847bf46f92a0c91cdd40d72b2c68d3b97ad2f7177317e19fabb2dd904e3ac68b1887b6b6f23097c72bebe17df9d6569c65489bef9333e9bbf707fd0a4eefae37a2be712e2b5e79b64376c587627241e5ef65b130502a2cfa23bfe08cbf91ff5783f703df2d62c51aa10f6d595e5a0929c09d1d050cd3d3a10e21328d97b5476dffcd0695fd4d63a2a19538e783bd9c4b66dee531e2f17ebf1157e82b9f34522e163abe2f936a245f6dfc1feb9485e37f60e6d",
-          "2": "964f0eff505eddc09f97b83716700c59f70e7557e80102e43d299545e9c37352eb9bc1db0137b2ae3ad6297ab37cac1ddbc9a42013b108a4e21e1e4cb739b0adc8a0ddc8db7e33cd55079052b3f61d59822c34572bcf99fcf9f09e95c9d4cd13a991ddb7ab71e9175071a133877e0c52e5588fd877b6c79727fab78c548ca044408fb51d476732ddc66ebd3afc5508bbf1237886942cda6a0082365eaab5b394a1bf6fa13c251d98c584c9a541382807982272ba2cbaf7839b415b7684b84f1364634f5a1e51a15c638164a6843884ff8d84f9e24901b24361158a03e94d35af326fa467433c9fd5f620f31349c47cebfb6bd4e812b9be8719f5c7053903771779f042c82976c13f4a7681de0360b297998d40fd924db4de8d8e7c46aeedfe7129e6c26cfb2db6b535d2a31dee732e3d242ca820371af1c652381b61",
-          "3": "c973f36f7e3e7f6cadda2a0f2afaf8ebccb0851dbd16eea42958b9fb8fbf1e3a4ab6ed35d053ba612b0ec0a4480faaba9bbbddcd88af76d03d5c06a5fa3a60d35d0a2920cca2a7bdd38b1f8308844ee6310201e5e3956eb9a1dfef7923164803ceabe960aa19405900df6cbe25f270e90505696a4ccf56524d62384f196efa255f258eb4f58a3608ccf10e709b05ce1e2c93821b4757a359c7f7c7a03f9f0519f54f2e197cb4cf9d7c0eb0188a4a54e17e90d9b0a3695066a648964c35807f01ae76f2af96f75543f21aa9f61471d70fb84e30ab6f933bfd0f9b877ab7b5aca62a8f47f1dbfb1a0b2634a8bcdb9fbf4768fd7b763479274ea67ed7fecaec3808e091396710dda0a0efb499ec0904c1f8e2d8ccf9d7f6c9a049df83bd4e60e0fc4f1bb2a2b77a03c466e005ba9e40ef7dfbd7eee3a461ee7151686f65"
+          "0": "63d937cf27898f3a85651cf27033c56a20f26d4e07c8ff354623f17126c24f5d36a07ce045566d31af362c03adf00b43967fcabbf34ad4bfc174e6c4c0107b2bb1406faa02f349abe4cdd6347eedcfa294d048a9e376564beb0e938d1fd18c94096bef6c96807cdcdc08e90ece0cbe38e9823546faa80cef1e96eac5f503d6fae918885d8481f2682b9c3fae06b930cea0d72842dfc664986e5ec84ad3d9e4478fd4c6d3932811e20ba077463ef6cb6ca671b3620d4389e2b706c812eb15f308a7b09cf0d50ddb29a908cbfaefc8c91725e21d2be5f6f55d668697ba805879da11d5432e4f2d6c70640be9c9d1b9bdeba1bf3b6fa24066e8376f99e8e34ad54351471262d385001dbcf79ee914bb6757eb9f7f70dab6f1fe97fc331eb2d4768956e567cb604627ea964f580fee6e3c8487daed88cd0cdc2269286215",
+          "1": "86fb15da4d865ede85c56b0d975590674c4c58cb88de94d2eb0d5a298be34a6eddc029db6546d776d0a613904068678ed7a3420346b565b6cf358ab731ccfabcf3a1359e311d13efe82c4fe341ab664c06437517f9bb018fc93ccac3a539d4ebb505afc8d4478063c73e4d6236e18722dc0d9ab6349796e09134673e54df329df9150c57495b58aa5b531581a8d4d816adf340eda73c1abd08265c6bbebd755173f9ec81b5774f07c4460d3dc41d1c34a00d887ea91992e02d661cc5062a07650ba9875497d9c61b0ae3d7bf0bc652cc8bb83deb25a302b5385ab9dea1fbc777e15afab233888e8d3cb14d40329493186f6b80899eaf6ec6a17993c331220bb7772962afd7f4583e9b3328fbf842c4988602bfc3778da3d61a7ce1d460f33d4bf8660419b31a457a05483c83ee6dac2cb0fb905f79c4eb1a25ec1244",
+          "2": "bf6921db1569057c9cab952420408bc5551fc5d2b9738c61dae1b5738d5cc81f6bf1464bf53346a432a7d563e6c795b1508e1616251c0e3faf91a322fbbcd6c39d8de250c6d2b6907c0253085b736425de3d68b27f464b1a4638c7e083ee7e91814369508a4e6c0347a68a7e83daa403bbf8bc94ae6d8caae01f3d6f38a45256c442b2407d555c6d7fb7c099da3ece5db589e33c664de53adca951bebec31769eac0fb9780cf9b3f873224fa3e59778a54511881b69e0b3b18b66af4bc49a24a11524a7bda222b040a7a06e90628b290d1b7587d2f106d75606522eff0cde6b8951a9ab605b99ccaff33d2b41041b4622491dc6e57c4c9c249c0bf79a5ae23579c30f38f912fabe35d5dcbcaf0349828515b6bc78b3b30311c4ceb9cf49157d8a57d291135b283a05dd461731c42c568ff8298ac12fd024355b0e9fa",
+          "3": "4180de2c973c53050b5efbdcc7530d1276cefc073c689098e2d6fecc0ff5af35e2790262e77dfe9c3de2b77a873f65fa8a8a09f3ed70a4e22f853bea655bad2e96dede2b4fa168f2bca7a4acc14e77578ac5af2706567665f2b56842a7778021c19845f51d42614507d88260d479585828f943d1eab51ab3dd0173011b6413709e0bd264d93d59b77c1fd5f592f3a9ba9648f9711b6a0b09ba953111c22e3e9c901b6eee87dd19e5e46445b2806c5720265dfeff50f4262dc2346714fed568673a27754e71f0a074afaa73d6b16a6263909f08e32da0e8d0f7b3f064b684a43bcbe9a5694b83e309141dc477f7986659220051880fb76f0929e06e76dfec5a4461061c20f105caf7886b5115a32435d79707bb6bc9fb51b90c3238f8bec84ebbd4da0657d50ede8ae8418d72cf901b5410e3de961e957272a07e3f47"
         }
       },
-      "134c3f9bc3bd3787ada63dcda1095d8ea62be09f86205739b2139c27c34f26f3": {
+      "330f4a59cc362c6d97d6100618b975c91af6f710e17a1cff25c0b8dd5b524702": {
         "kind": "legal-basis",
-        "authority": "GAEK3T7V5WGKAOT2IBH3WGNVE7YRUWY64MBI7DHQFVRYD65IUDBUCQNE",
+        "authority": "GCEH5NIDX77ZT7CTLBJVQB7KYWLUOBIH2PTQONTIEHMM5KQHOSAZUBKK",
         "boxes": {
-          "0": "f66b35d2af8d619d8bf5d532d14f4247e7739829ab545b707b2b601559df47463d3f29acf28a096d4fe8173fb2fbd168976fc16e0984b5e04b57f2dc67b903043b981831954cc6d0c00f56f51e23fd3106a7d5f3084eef45e6bb5a11a997b8e14ac06be3dd45cf101738a9e906ddf56d50571ba5a4403b4221a4865d1703d31e3593fc666d6cb7eea17949104c5bf9be1b29a444fb6d36780c10e7e17b6acbb7e63b8119731102beb19a2b6a8ccc00cf3e053e4d60e5ea299be25649a286c5da9672f2dab57013a843fe25cd83895d05ff6af7ff3a7602888a68cb00bd23ceb5f5ae523c3d0eca53e8051830c09f09c279ec592faabb2ceedec747edb4817afd0516b81081e1e65b5ef5bf3e3fbb83071ff1db6c776f4bc57f0d098f054c90a881383e2c1f1a81a6d8acd185d233338169033f41ab167601c48eef3d",
-          "1": "1ec4d01179ca0764877a5a5edfcea7ad5710864d94e1ddd32e31f5a1b7f74314e4489cf5b17fa47f37b4d46ea5cd9c9260a2beb37572f36d3185a32fa98e344a5bb654043a3e324b8fbafb0204f008720edc4f6048c3a0ee5563ea6776ba144fb00c612aa01707088ca026ff9f32f6660c6ac7d3715b24b3bcf7a9e2bb5b8334e8b325fa353ca71596ea75f6cb8de9f1f1a9ab493d4a0f8fc803cf596defa91cdc487e9cbe02aa5d23d2096d63766d8f219020184d23ba47bf5c6854a6015e1f9df6745afaf4504aff3f75cc1009f11793a7375cb3c559662a57c6b36e0e3d85331e07a97f5e5126604b8deab23991d361c09a65cceb41ac97ffea596104bf260d941b424a9b498dc07482480668e2044f932ba3ced41666eb1f3ec40c0d9162b30658a4283383aa340d6f2e752209679162593cb4e2d1eac1d3861f",
-          "2": "b1224446166a555af223c423456642ca498ecf48f30728bad7abb6b537cf2f479c5f8b35309ae08fd4837a20f442ad17b090db0d856f396fec37aa926e045d64dc1127fd1c1a9dcf58a9e0934221f15205aa907cb7efaabf7875cb06240c3db7c49ef45a10cc7ea57c0e26fa657b2785842cdf9d9201d339634a323071d14fb0aa3988edd1696ba985b6323782b8cca8b663afa411024da0b06cb6c602c2651f4ee5ecd4d80117cd6977521d2911db72d5fb8c70aacf9acfd1b971712f8fe6eda1e2d2b677c3aacf1e09540db4187c3a8b82758013a680a295776137acaaee2f5f6bb8434e211e3793758e0c0e05967d276f5d00e22a0fc7cbf50ca0961a25d57fcc918c2b4c2f3a2ed8c15696ee1906856b2b8836b3f3ee012be4467ab9d53672df6d44d08b3cc237a39adf414b0ada511e4274b3197f9dd7d0174b",
-          "3": "71e8e06aa4d837d93b616a6adf8171b6f43328ade9e9a85293a2dfbc8f166b793894d2c65d2e73ce086e6e048e480539621c7831e6fb722b7b859170e3cc8e2fe9b98f9592958d76296343669a1f044e746193b87d5090198359ea2d93b3f160be6b13f7882eba209aeec0305659df8cd4e96eb5b29b6ed4a9aa1479cd5e0354a4b7f52d988e7fdf2278313b00d5042e8505357c61c940a33af33e0ae5efbe3d5c4f011e91a0bc8de6f28f9ca2da5208830fa1bf356363d31fb7aaa877ff768bdf212830bcaf55e6f77cbcbf213135417db2419d21871ccc6c0f0b26ea9fde24f2da569759f63c13df7b5c8c5af34d4df611206619dc3b03c3db092437b16b596fcfa5fe92494a12fbb17472b3a5f5069f7e5f460dd7a0cbc70b375cbe194878db0a80fdb5fab8ea88fd24f5023c18e45d51797be27f84b24d688871"
+          "0": "bca9ab941accf6e8011b3635e5c9fc5a941a67e2b8c4846ac6069d4f1544131a8d0ec18f22d253a815b7a3b8f1f1c1839659d393d449495646ed87505c7cb38d3ecfac24139484d4c11ba4a90440efb9e14e8a4cbe9bdccb85aaad42b24ae386fd3015781f9bb5aa18d823b024d0e1b2c7d07d32bb0783e998f066380bb142a254e092c10d9fb5fcbd789c4c4699aeb5e3dbfc840f8ac9f0d70fe1878e4d86bff5aa8867091687de21e16330330ac079f21412483bcc81aae3928baab582a9fa82b1722142e7a3f1f3a9a5c51fcebccfd9257a22d1276ed792b975ce2ad281156b28859634cc44823451956831d06cc4567282e489b44789d242195805c92da8ef8e20cb24be99a3849d082bb001e037a8d819d281d4f63eaad3bf39ae708c1f7800929afefef9023b6e35154dfa1382eb1782b551d049a3f5ecf01c",
+          "1": "5a7aa973c2b238d429ddf36eed582e48530999a212ecf27fdb797f3736d3700c0279ac24b3006f5bc26d521459d55550342504af0979b575f999a5877a312b1c8cb9f99eb8d6903fdabeb330073db54178104db27adb455904e74ea5e7bb744bc7c2c94832a968588f5c8a5fe4ae7a14c7181e010178ed53e871d64fc3661e66d7cdd9f3c44613bf8b552aa028130f93da0bf60ed32275b7d14dac5ac5fac137cb0643b3c652516de9114005fe4b2f0b2de3def59359446955efbd478a43afd28c08151ff14d90be1500ca9a00ef2fb7e9c7a55a06de862e3135a8bcfbcea75ddc4c48affbecfa3ff3d7288563bfbb8b16b2854462e2bbe1f7ac2829f7a999dbe7abeca6d8bce5c17582ebd8b09743d54b9f405f79d7ddd6170e005178990f1e2c7d5cd4f1236104a8a0d4a734a3227864394b9d48d94e2e0b42c595",
+          "2": "2063ebf46cc4bf7c6788875174fb596aced52e5b57a5e39a0b94651344f8805334dd279971676b442b5409fa462d8d3d418aca162a67113e4838cdb5399524934b25e648d83015d5b4b3bb2933eb06d142af23cc21bc45183ed80b54552c0e5956a0bafc23e4a7c4edfb768a256a3f76c5386b56026f5b4927db9b49a1f23dbbb2354bc4c58b616f0b0291c3fc5dc19be78ce5c6b73b1ad80fb668b5a7d2bedfc80c6617325e59595af907d5c628f20b7920ae056f3c93073110cff1f3cadb50f50a3aaa87ec13a7969ce3fb3954d94eaf6fd0e4697bb6398df0d54841e751d1f463fd8300e228cfef60f6b1a0a2562b8a34bcd7f3beb3a3e5c2a4d80c674db30b7a49c6b21ed93f7da367fdeaad80c84fbcd6d9506a6a1dcb6d6d89261248d89426ed192bc2b6c24302640909e7e6d6c61903124bbf89007e0f7e32",
+          "3": "518643eb607dc300ca251ec4ede3b4a94a1aa2df42439503f132b4b94cf8a63697ed10b84ddf7173d9fd3ff3e193d9ca267f49c1efbb89bdf98a82c5c5ee37c40f8ef3352f201e05f864d88dee7c7d68109ac52cbc5bdfa7f78d5dcf657aeddf340e1db9711ef7d912ebc95982af639ff08c851d20ccb27ed4bbdf26ce157907da928bfd0dc26dac4767919b2c8f37e638a3980903fdadf63101fc6f0163f583663870c1a1137dada09d836ad61de1b4980a6162435df79dd2b30322063c53020d1c4b808ce08ead5631a5393aff9b02334ef9a227fff4b77848c34b8ac85bd4bb41eb65b27cf1a7dbd6821a62a861de224d0455cd036abfed9073cb9df5d4218e461d0aaf1cbdaff94b389006446bb37843963e71822edf44e7cb30fb56188550a7d802ee609187cbbbc0ab05f9bfcb7964155e094bb2c4d3114102"
         }
       }
     },
     "publishedDocuments": {
-      "744c6376377e7f00d588ab76662aa902fbd22f0c8ec712c83a72cd36f409cf53": {
+      "4a24c20506a2a6a427ab937ffa5f8d125ac980bc19db4502053623143c388842": {
         "text": "Example Court, testnet fiction: order 2026-12-17/tipoff-1",
-        "salt": "5e8ed74183db94fcbc22f34928366e8d7af52ac61f33d75c8b59021f2525a50e"
+        "salt": "ca899fbec955ad40f92add581864ed724a58e8c28a3230e879adf332f7d785dd"
       },
-      "a3ff1ecf9460a51b35a022797ae2273d8ec9f7866ad8bde75b2671936019569e": {
+      "9096f3188a40612c01dd7efbf740794e32ac4ca0e7cf4be501d5bf9746a72257": {
         "text": "Example Court, testnet fiction: order 2026-12-17/tipoff-1, extension of the notice date",
-        "salt": "cfac2d392e190fc050a0f7d4da39bb4f928e9929a5bae89ccf941da35b9deaca"
-      },
-      "cf1e95017120f240480ee03147338ff4a771bacc2b713171e78618fc9deb8e5f": {
-        "text": "Example Court, testnet fiction: order 2026-12-17/tipoff-2",
-        "salt": "7ccf1e61810cf91ef003a325d04a4002245e5db14a9b8cef3c268fb99aecbd0d"
+        "salt": "cd5b1fb7272afa393c967c04a80c79c6f8a1f43f137113edb31cfefcada5bd72"
       }
     },
     "labels": {
-      "GAEK3T7V5WGKAOT2IBH3WGNVE7YRUWY64MBI7DHQFVRYD65IUDBUCQNE": "Example Court, testnet fiction"
+      "GCEH5NIDX77ZT7CTLBJVQB7KYWLUOBIH2PTQONTIEHMM5KQHOSAZUBKK": "Example Court, testnet fiction"
     }
+  },
+  "ttl": {
+    "tx": "e44d56945e67485fb766bb2d02a2bb420dce41123b71364a35f8dca01b83b456",
+    "extendToLedgers": 841174,
+    "ledgerAtExtension": 6302095,
+    "keepUntil": "2027-01-31T23:59:59Z",
+    "estimatedLedgerOfKeepUntil": 7083269,
+    "entries": [
+      {
+        "entry": "warrant instance",
+        "liveUntilLedger": 7143271
+      },
+      {
+        "entry": "warrant wasm",
+        "liveUntilLedger": 7143271
+      },
+      {
+        "entry": "registry instance",
+        "liveUntilLedger": 7143271
+      },
+      {
+        "entry": "registry wasm",
+        "liveUntilLedger": 7143271
+      }
+    ]
   },
   "checks": [
     {
@@ -162,6 +185,10 @@
     },
     {
       "name": "registry get_key(0) == K",
+      "ok": true
+    },
+    {
+      "name": "--legal-file: the order texts are not on the authority's command line",
       "ok": true
     },
     {
@@ -225,7 +252,15 @@
       "ok": true
     },
     {
-      "name": "a text in the clear before the notice date fails the review (it would tip off the target; exit 2)",
+      "name": "a text in the clear that opens the commitment before the notice date fails the review (it would tip off the target; exit 2)",
+      "ok": true
+    },
+    {
+      "name": "approve refuses with the leaked text too, and no vote reaches the chain",
+      "ok": true
+    },
+    {
+      "name": "an entry that does not open the commitment is set aside with a note; the review reads the own box (exit 0)",
       "ok": true
     },
     {
@@ -250,6 +285,10 @@
     },
     {
       "name": "the authority opens warrant 1: amount and C_transfer check OK",
+      "ok": true
+    },
+    {
+      "name": "--order-file: the extension order is not on the command line",
       "ok": true
     },
     {
@@ -281,7 +320,19 @@
       "ok": true
     },
     {
-      "name": "warrant 2 (rejected): no trail, but its legal basis is published at its notice date",
+      "name": "warrant 2 (rejected): no trail, and its legal basis stays sealed after its notice date",
+      "ok": true
+    },
+    {
+      "name": "npm run verify: warrant 2's legal basis stays sealed, a normal state (no warning)",
+      "ok": true
+    },
+    {
+      "name": "with --unapproved (on a copy of the instance file) the authority publishes warrant 2's legal basis on purpose, and it opens the commitment",
+      "ok": true
+    },
+    {
+      "name": "the run's own instance file keeps warrant 2's text sealed",
       "ok": true
     },
     {
@@ -293,11 +344,11 @@
       "ok": true
     },
     {
-      "name": "warrant 2, legal basis: the published text and salt open the commitment on chain",
+      "name": "npm run verify, after the notice date: warrant 1's published legal basis opens its commitment",
       "ok": true
     },
     {
-      "name": "npm run verify, after the notice date: each published legal basis opens its commitment",
+      "name": "npm run verify, after the notice date: warrant 2's legal basis stays sealed, as it should",
       "ok": true
     },
     {
@@ -322,6 +373,10 @@
     },
     {
       "name": "npm run verify: warrant 3's legal basis is sealed until its notice date",
+      "ok": true
+    },
+    {
+      "name": "the warrant contract and the registry live past 2027-01-31 (instance and wasm, at 5 s a ledger)",
       "ok": true
     },
     {
@@ -440,14 +495,14 @@
     }
   ],
   "outputsWithASecretKey": 0,
-  "seconds": 1009,
+  "seconds": 1019,
   "processes": [
     {
       "who": "g1",
       "command": "npm run guardian -- init --label \"Guardião 1 (teste)\"",
       "lang": "pt",
-      "started": "2026-12-17T17:12:21.840Z",
-      "seconds": 3.8,
+      "started": "2026-12-17T18:45:30.325Z",
+      "seconds": 6.5,
       "exit": 0,
       "killed": false
     },
@@ -455,8 +510,8 @@
       "who": "g2",
       "command": "npm run guardian -- init",
       "lang": "pt",
-      "started": "2026-12-17T17:12:21.847Z",
-      "seconds": 10.9,
+      "started": "2026-12-17T18:45:30.331Z",
+      "seconds": 6.6,
       "exit": 0,
       "killed": false
     },
@@ -464,8 +519,8 @@
       "who": "g3",
       "command": "npm run guardian -- init",
       "lang": "pt",
-      "started": "2026-12-17T17:12:21.852Z",
-      "seconds": 3.9,
+      "started": "2026-12-17T18:45:30.336Z",
+      "seconds": 7,
       "exit": 0,
       "killed": false
     },
@@ -473,17 +528,17 @@
       "who": "operator",
       "command": "npm run operator -- init",
       "lang": "en",
-      "started": "2026-12-17T17:12:32.772Z",
-      "seconds": 9.4,
+      "started": "2026-12-17T18:45:37.303Z",
+      "seconds": 3.4,
       "exit": 0,
       "killed": false
     },
     {
       "who": "operator",
-      "command": "npm run operator -- deploy --cards <run>/g1/card.txt --cards <run>/g2/card.txt --cards <run>/g3/card.txt --registry CBETYWOGN3OOSO4F5XHQAMHK3BFYE4JMDOUFTKS7SQ4FBOK2RPMTEHSX --auditor-id 0 --token CDE6US5VWV7V7XLL245CIUY3DDCNQIWLCZYVAFJ7KHCLMCTXZ4MJAC4H --mode bound --out <run>/instance.json --min-notice 60 --grace 60",
+      "command": "npm run operator -- deploy --cards <run>/g1/card.txt --cards <run>/g2/card.txt --cards <run>/g3/card.txt --registry CB4OXLAUANUPHBSMG2RJBQK4E6IC6RXSFDC4ILGHXXPZB57UZD6HPCGM --auditor-id 0 --token CAJLRWHX4RVEHITRZZ6KEUF7DEPQ2J4MDKH3DMOD4K5JTLWE5CNSBUAF --mode bound --out <run>/instance.json --min-notice 60 --grace 60",
       "lang": "en",
-      "started": "2026-12-17T17:12:50.606Z",
-      "seconds": 9.6,
+      "started": "2026-12-17T18:45:50.819Z",
+      "seconds": 9.8,
       "exit": 0,
       "killed": false
     },
@@ -491,8 +546,8 @@
       "who": "g1",
       "command": "npm run guardian -- status",
       "lang": "pt",
-      "started": "2026-12-17T17:13:00.340Z",
-      "seconds": 2.5,
+      "started": "2026-12-17T18:46:00.777Z",
+      "seconds": 2.8,
       "exit": 0,
       "killed": false
     },
@@ -500,8 +555,8 @@
       "who": "g1",
       "command": "npm run guardian -- next --wait 15m",
       "lang": "pt",
-      "started": "2026-12-17T17:13:02.834Z",
-      "seconds": 82,
+      "started": "2026-12-17T18:46:03.562Z",
+      "seconds": 70.7,
       "exit": 0,
       "killed": false
     },
@@ -509,8 +564,8 @@
       "who": "g2",
       "command": "npm run guardian",
       "lang": "pt",
-      "started": "2026-12-17T17:13:02.842Z",
-      "seconds": 89.3,
+      "started": "2026-12-17T18:46:03.569Z",
+      "seconds": 76.9,
       "exit": 0,
       "killed": false
     },
@@ -518,8 +573,8 @@
       "who": "g3",
       "command": "npm run guardian",
       "lang": "pt",
-      "started": "2026-12-17T17:13:02.851Z",
-      "seconds": 83.7,
+      "started": "2026-12-17T18:46:03.575Z",
+      "seconds": 76.4,
       "exit": 0,
       "killed": false
     },
@@ -527,8 +582,8 @@
       "who": "authority",
       "command": "npm run authority -- init --label \"Example Court, testnet fiction\"",
       "lang": "en",
-      "started": "2026-12-17T17:15:12.315Z",
-      "seconds": 4,
+      "started": "2026-12-17T18:48:12.791Z",
+      "seconds": 2.7,
       "exit": 0,
       "killed": false
     },
@@ -536,26 +591,26 @@
       "who": "authority",
       "command": "npm run authority -- register --record",
       "lang": "en",
-      "started": "2026-12-17T17:15:16.331Z",
-      "seconds": 5.1,
+      "started": "2026-12-17T18:48:15.499Z",
+      "seconds": 5.2,
       "exit": 0,
       "killed": false
     },
     {
       "who": "authority",
-      "command": "npm run authority -- open --tx 14cb2e33d1ba1be6926dfbccac35ab9fe6350a9b79f679505ddfddcfa97b11b6 --legal \"Example Court, testnet fiction: order 2026-12-17/tipoff-1\" --notice 600s --expires 570s --record",
+      "command": "npm run authority -- open --tx ec0b566870a1dd0961289bcc2fa22a804520f94e3b8608ddc52de4b75984862f --legal-file <run>/legal-1.txt --notice 600s --expires 570s --record",
       "lang": "en",
-      "started": "2026-12-17T17:15:21.433Z",
-      "seconds": 8.9,
+      "started": "2026-12-17T18:48:20.736Z",
+      "seconds": 5,
       "exit": 0,
       "killed": false
     },
     {
       "who": "authority",
-      "command": "npm run authority -- open --tx 14cb2e33d1ba1be6926dfbccac35ab9fe6350a9b79f679505ddfddcfa97b11b6 --legal \"Example Court, testnet fiction: order 2026-12-17/tipoff-2\" --notice 660s --expires 630s --record",
+      "command": "npm run authority -- open --tx ec0b566870a1dd0961289bcc2fa22a804520f94e3b8608ddc52de4b75984862f --legal-file <run>/legal-2.txt --notice 660s --expires 630s --record",
       "lang": "en",
-      "started": "2026-12-17T17:15:30.290Z",
-      "seconds": 5.5,
+      "started": "2026-12-17T18:48:25.709Z",
+      "seconds": 10.7,
       "exit": 0,
       "killed": false
     },
@@ -563,8 +618,8 @@
       "who": "verifier",
       "command": "npm run verify -- --instance <run>/instance.json",
       "lang": "en",
-      "started": "2026-12-17T17:15:36.132Z",
-      "seconds": 7.9,
+      "started": "2026-12-17T18:48:36.782Z",
+      "seconds": 8.5,
       "exit": 0,
       "killed": false
     },
@@ -572,7 +627,16 @@
       "who": "g1",
       "command": "npm run guardian -- status",
       "lang": "pt",
-      "started": "2026-12-17T17:15:44.032Z",
+      "started": "2026-12-17T18:48:45.284Z",
+      "seconds": 5.2,
+      "exit": 0,
+      "killed": false
+    },
+    {
+      "who": "g1",
+      "command": "npm run guardian -- review 1",
+      "lang": "pt",
+      "started": "2026-12-17T18:48:50.461Z",
       "seconds": 5,
       "exit": 0,
       "killed": false
@@ -581,17 +645,8 @@
       "who": "g1",
       "command": "npm run guardian -- review 1",
       "lang": "pt",
-      "started": "2026-12-17T17:15:49.034Z",
-      "seconds": 4.1,
-      "exit": 0,
-      "killed": false
-    },
-    {
-      "who": "g1",
-      "command": "npm run guardian -- review 1",
-      "lang": "pt",
-      "started": "2026-12-17T17:15:53.158Z",
-      "seconds": 4.2,
+      "started": "2026-12-17T18:48:55.482Z",
+      "seconds": 4.5,
       "exit": 2,
       "killed": false
     },
@@ -599,8 +654,8 @@
       "who": "g1",
       "command": "npm run guardian -- approve 1",
       "lang": "pt",
-      "started": "2026-12-17T17:15:57.319Z",
-      "seconds": 4.2,
+      "started": "2026-12-17T18:48:59.968Z",
+      "seconds": 4.4,
       "exit": 1,
       "killed": false
     },
@@ -608,8 +663,8 @@
       "who": "g1",
       "command": "npm run guardian -- review 1",
       "lang": "pt",
-      "started": "2026-12-17T17:16:01.670Z",
-      "seconds": 4.1,
+      "started": "2026-12-17T18:49:04.557Z",
+      "seconds": 4.3,
       "exit": 2,
       "killed": false
     },
@@ -617,8 +672,26 @@
       "who": "g1",
       "command": "npm run guardian -- approve 1",
       "lang": "pt",
-      "started": "2026-12-17T17:16:05.769Z",
-      "seconds": 39.6,
+      "started": "2026-12-17T18:49:08.851Z",
+      "seconds": 4,
+      "exit": 1,
+      "killed": false
+    },
+    {
+      "who": "g1",
+      "command": "npm run guardian -- review 1",
+      "lang": "pt",
+      "started": "2026-12-17T18:49:13.066Z",
+      "seconds": 4.3,
+      "exit": 0,
+      "killed": false
+    },
+    {
+      "who": "g1",
+      "command": "npm run guardian -- approve 1",
+      "lang": "pt",
+      "started": "2026-12-17T18:49:17.320Z",
+      "seconds": 39.3,
       "exit": 0,
       "killed": false
     },
@@ -626,8 +699,8 @@
       "who": "g2",
       "command": "npm run guardian",
       "lang": "pt",
-      "started": "2026-12-17T17:16:17.794Z",
-      "seconds": 39.7,
+      "started": "2026-12-17T18:49:29.358Z",
+      "seconds": 38.4,
       "exit": 0,
       "killed": false
     },
@@ -635,8 +708,8 @@
       "who": "g3",
       "command": "npm run guardian",
       "lang": "pt",
-      "started": "2026-12-17T17:16:57.526Z",
-      "seconds": 14.6,
+      "started": "2026-12-17T18:50:07.768Z",
+      "seconds": 14.2,
       "exit": 0,
       "killed": false
     },
@@ -644,17 +717,17 @@
       "who": "authority",
       "command": "npm run authority -- result 1",
       "lang": "en",
-      "started": "2026-12-17T17:17:12.484Z",
-      "seconds": 2.7,
+      "started": "2026-12-17T18:50:22.342Z",
+      "seconds": 3.1,
       "exit": 0,
       "killed": false
     },
     {
       "who": "authority",
-      "command": "npm run authority -- extend 1 --notice 2026-12-17T17:27:19Z --order \"Example Court, testnet fiction: order 2026-12-17/tipoff-1, extension of the notice date\" --record",
+      "command": "npm run authority -- extend 1 --notice 2026-12-17T19:00:19Z --order-file <run>/order-1x.txt --record",
       "lang": "en",
-      "started": "2026-12-17T17:17:15.183Z",
-      "seconds": 5.2,
+      "started": "2026-12-17T18:50:25.439Z",
+      "seconds": 5.6,
       "exit": 0,
       "killed": false
     },
@@ -662,8 +735,8 @@
       "who": "g1",
       "command": "npm run guardian -- extend 1",
       "lang": "pt",
-      "started": "2026-12-17T17:17:20.411Z",
-      "seconds": 10.2,
+      "started": "2026-12-17T18:50:31.058Z",
+      "seconds": 9.6,
       "exit": 0,
       "killed": false
     },
@@ -671,8 +744,8 @@
       "who": "g2",
       "command": "npm run guardian",
       "lang": "pt",
-      "started": "2026-12-17T17:17:30.644Z",
-      "seconds": 17.1,
+      "started": "2026-12-17T18:50:40.643Z",
+      "seconds": 16.8,
       "exit": 0,
       "killed": false
     },
@@ -680,8 +753,8 @@
       "who": "authority",
       "command": "npm run authority -- publish 1",
       "lang": "en",
-      "started": "2026-12-17T17:17:48.141Z",
-      "seconds": 2,
+      "started": "2026-12-17T18:50:57.766Z",
+      "seconds": 2.2,
       "exit": 1,
       "killed": false
     },
@@ -689,8 +762,8 @@
       "who": "g1",
       "command": "npm run guardian -- next",
       "lang": "pt",
-      "started": "2026-12-17T17:27:28.177Z",
-      "seconds": 19.2,
+      "started": "2026-12-17T19:00:27.768Z",
+      "seconds": 20.8,
       "exit": 0,
       "killed": false
     },
@@ -698,8 +771,8 @@
       "who": "g2",
       "command": "npm run guardian",
       "lang": "pt",
-      "started": "2026-12-17T17:27:47.401Z",
-      "seconds": 9.8,
+      "started": "2026-12-17T19:00:48.563Z",
+      "seconds": 8.5,
       "exit": 0,
       "killed": false
     },
@@ -707,8 +780,8 @@
       "who": "g3",
       "command": "npm run guardian",
       "lang": "pt",
-      "started": "2026-12-17T17:27:57.235Z",
-      "seconds": 9.2,
+      "started": "2026-12-17T19:00:57.013Z",
+      "seconds": 8.3,
       "exit": 0,
       "killed": false
     },
@@ -716,8 +789,8 @@
       "who": "authority",
       "command": "npm run authority -- publish 1 --record",
       "lang": "en",
-      "started": "2026-12-17T17:28:07.277Z",
-      "seconds": 3,
+      "started": "2026-12-17T19:01:05.799Z",
+      "seconds": 3.2,
       "exit": 0,
       "killed": false
     },
@@ -725,7 +798,25 @@
       "who": "authority",
       "command": "npm run authority -- publish 2 --record",
       "lang": "en",
-      "started": "2026-12-17T17:28:10.243Z",
+      "started": "2026-12-17T19:01:08.975Z",
+      "seconds": 2.6,
+      "exit": 0,
+      "killed": false
+    },
+    {
+      "who": "verifier",
+      "command": "npm run verify -- --instance <run>/instance.json --warrant 2",
+      "lang": "en",
+      "started": "2026-12-17T19:01:11.567Z",
+      "seconds": 13.1,
+      "exit": 0,
+      "killed": false
+    },
+    {
+      "who": "authority",
+      "command": "npm run authority -- publish 2 --record --unapproved",
+      "lang": "en",
+      "started": "2026-12-17T19:01:24.621Z",
       "seconds": 2.5,
       "exit": 0,
       "killed": false
@@ -734,8 +825,8 @@
       "who": "verifier",
       "command": "npm run verify -- --instance <run>/instance.json",
       "lang": "en",
-      "started": "2026-12-17T17:28:12.699Z",
-      "seconds": 13,
+      "started": "2026-12-17T19:01:27.123Z",
+      "seconds": 12.2,
       "exit": 0,
       "killed": false
     },
@@ -743,8 +834,8 @@
       "who": "verifier",
       "command": "npm run verify -- --instance <run>/instance-forged-text.json --warrant 1",
       "lang": "en",
-      "started": "2026-12-17T17:28:25.681Z",
-      "seconds": 11.1,
+      "started": "2026-12-17T19:01:39.290Z",
+      "seconds": 12.1,
       "exit": 1,
       "killed": false
     },
@@ -752,17 +843,17 @@
       "who": "g1",
       "command": "npm run guardian -- review 1",
       "lang": "pt",
-      "started": "2026-12-17T17:28:36.796Z",
-      "seconds": 5.5,
+      "started": "2026-12-17T19:01:51.380Z",
+      "seconds": 4.2,
       "exit": 0,
       "killed": false
     },
     {
       "who": "authority",
-      "command": "npm run authority -- open --tx 14cb2e33d1ba1be6926dfbccac35ab9fe6350a9b79f679505ddfddcfa97b11b6 --legal \"<text of warrant 3: sealed, never published; destroyed with the run's folder>\" --notice 30d --expires 29d --record",
+      "command": "npm run authority -- open --tx ec0b566870a1dd0961289bcc2fa22a804520f94e3b8608ddc52de4b75984862f --legal-file <run>/legal-3.txt --notice 30d --expires 29d --record",
       "lang": "en",
-      "started": "2026-12-17T17:28:42.269Z",
-      "seconds": 9.3,
+      "started": "2026-12-17T19:01:55.569Z",
+      "seconds": 5.3,
       "exit": 0,
       "killed": false
     },
@@ -770,8 +861,8 @@
       "who": "verifier",
       "command": "npm run verify -- --instance <run>/instance.json --warrant 3",
       "lang": "en",
-      "started": "2026-12-17T17:28:51.613Z",
-      "seconds": 12.3,
+      "started": "2026-12-17T19:02:00.863Z",
+      "seconds": 12.6,
       "exit": 0,
       "killed": false
     }
@@ -779,327 +870,336 @@
   "transactions": [
     {
       "who": "operator",
-      "what": "#983 auditor registry deployed: CBETYWOGN3OOSO4F5XHQAMHK3BFYE4JMDOUFTKS7SQ4FBOK2RPMTEHSX (admin and manager: the operator)",
-      "hash": "8ee62e6dfa6108a7c47d858894b5ffe5b1fbd58fb4dff5a9baba4f2db8bac166",
-      "ledger": 6300782,
-      "feeCharged": "440111",
-      "rentFee": "429266",
+      "what": "#983 auditor registry deployed: CB4OXLAUANUPHBSMG2RJBQK4E6IC6RXSFDC4ILGHXXPZB57UZD6HPCGM (admin and manager: the operator)",
+      "hash": "82864896b0e24a033d28d57554858056f1483e60f648d8de6c62cee9e6cf84d8",
+      "ledger": 6301898,
+      "feeCharged": "448251",
+      "rentFee": "437406",
       "instructions": 1461917
     },
     {
       "who": "operator",
-      "what": "v0.8.0 confidential token deployed: CDE6US5VWV7V7XLL245CIUY3DDCNQIWLCZYVAFJ7KHCLMCTXZ4MJAC4H (registry CBETYWOGN3OOSO4F5XHQAMHK3BFYE4JMDOUFTKS7SQ4FBOK2RPMTEHSX)",
-      "hash": "047dad90297cb534e8e61fb914a541f6038621c8188abea2795599f039ecb50d",
-      "ledger": 6300783,
-      "feeCharged": "317023",
-      "rentFee": "309645",
+      "what": "v0.8.0 confidential token deployed: CAJLRWHX4RVEHITRZZ6KEUF7DEPQ2J4MDKH3DMOD4K5JTLWE5CNSBUAF (registry CB4OXLAUANUPHBSMG2RJBQK4E6IC6RXSFDC4ILGHXXPZB57UZD6HPCGM)",
+      "hash": "1f9a729bfa0e0db50cd6e1db9d6777865e23b0ad631cbc9cb749a6ca57959e1d",
+      "ledger": 6301899,
+      "feeCharged": "322957",
+      "rentFee": "315579",
       "instructions": 3881304
     },
     {
       "who": "operator",
-      "what": "deployed CCCM55IDLPA7WAWUBNM2GWFHEYT5XIE7WDXEORFVXJ4SYDRN5OLJJUHH (mode Bound)",
-      "hash": "c3ab4993e8248c6f80a144d2fd43bce0dbd1914680a0e183fdfe36809bace66e",
-      "ledger": 6300784,
-      "feeCharged": "7922533",
-      "rentFee": "7913267",
+      "what": "deployed CBTVBT2POW5IV336XCRMRYRUPDJI5MJKUZ6FO45AKUJ4YEJCOI65GOC2 (mode Bound)",
+      "hash": "240298c1cce1d38e2fb1f5e6e9af592878013f6014dce8bf7e73283b529c5a31",
+      "ledger": 6301900,
+      "feeCharged": "8074770",
+      "rentFee": "8065504",
       "instructions": 2063449
     },
     {
       "who": "operator",
-      "what": "registry bind_auditor(0, CCCM55IDLPA7WAWUBNM2GWFHEYT5XIE7WDXEORFVXJ4SYDRN5OLJJUHH, GBBXU3WUMMLM3SFI6DOX3QHNAXNML5XZCYOLZYN4AWO6N2N3SMCEGXUC): only this contract can now register or rotate the key of id 0, and only with a proof of possession",
-      "hash": "051aeb11eaf833c568b9d361bb56e3890fafb65aa20c8af5893c76c3d65a7968",
-      "ledger": 6300785,
-      "feeCharged": "1072076",
-      "rentFee": "1067691",
+      "what": "registry bind_auditor(0, CBTVBT2POW5IV336XCRMRYRUPDJI5MJKUZ6FO45AKUJ4YEJCOI65GOC2, GB2PUPXPNZZTYDATU3UJP6SCYLT5WJAI6TRD3EYXZ2HXS6C7E6XMCLII): only this contract can now register or rotate the key of id 0, and only with a proof of possession",
+      "hash": "8559db2a67ba5167866c415f9f9914d037608580a97678e1babe73ef63f19f6b",
+      "ledger": 6301901,
+      "feeCharged": "1092574",
+      "rentFee": "1088189",
       "instructions": 772727
     },
     {
       "who": "g2",
       "what": "Rodada 1 da chave dividida enviada (compromissos e prova de conhecimento).",
-      "hash": "3528cd8935fda6fd697b695ba9eb22ecdb7003515642f1f83f62dfc574ca365c",
-      "ledger": 6300787,
-      "feeCharged": "1049382",
-      "rentFee": "1003188",
-      "instructions": 131686074
+      "hash": "e914d8b25cac694198f8bceda22a537b4cdf54407f68200adfcbd407f48bc3c5",
+      "ledger": 6301903,
+      "feeCharged": "1069391",
+      "rentFee": "1022446",
+      "instructions": 134188301
+    },
+    {
+      "who": "g1",
+      "what": "Rodada 1 da chave dividida enviada (compromissos e prova de conhecimento).",
+      "hash": "68b36d5254e86a26194ebb036fc3447f9f580a21a18ee79d9d05a7aea4fc7f68",
+      "ledger": 6301904,
+      "feeCharged": "1067716",
+      "rentFee": "1022442",
+      "instructions": 128605732
     },
     {
       "who": "g3",
       "what": "Rodada 1 da chave dividida enviada (compromissos e prova de conhecimento).",
-      "hash": "cf1172b8b42ec4f68644cfc917ae9b3497b2c99a93740b06e0209c8bc73067b0",
-      "ledger": 6300788,
-      "feeCharged": "1050983",
-      "rentFee": "1003185",
-      "instructions": 137017639
+      "hash": "401dabcad32405b70535a3e560608283b693462a79543e1e92bb0a0ad294ab0b",
+      "ledger": 6301905,
+      "feeCharged": "1069310",
+      "rentFee": "1022442",
+      "instructions": 133908979
     },
     {
-      "who": "g1",
-      "what": "Rodada 1 da chave dividida enviada (compromissos e prova de conhecimento).",
-      "hash": "afc938ca5b1c3e99b5b71502dc375f4044b5a6db051ea981287b55aa9fa19f1f",
-      "ledger": 6300790,
-      "feeCharged": "1049398",
-      "rentFee": "1003187",
-      "instructions": 131718530
-    },
-    {
-      "who": "g1",
+      "who": "g3",
       "what": "Rodada 2 enviada: parcelas cifradas para os outros dois guardiões.",
-      "hash": "c0180751e793df64fb35a7f9bb2349f40509ca99394837677926b6b7fccfca6b",
-      "ledger": 6300791,
-      "feeCharged": "841329",
-      "rentFee": "833267",
-      "instructions": 1530481
+      "hash": "d679a224d60619e144726f947a7266a5ce951313e435844f60a214079e4d0f71",
+      "ledger": 6301906,
+      "feeCharged": "857321",
+      "rentFee": "849254",
+      "instructions": 1548348
     },
     {
       "who": "g2",
       "what": "Rodada 2 enviada: parcelas cifradas para os outros dois guardiões.",
-      "hash": "ed898a06c75024c139628e5d4e09dac9810246889080b4d0f8d400a02c5234dd",
-      "ledger": 6300792,
-      "feeCharged": "841343",
-      "rentFee": "833274",
+      "hash": "b7ab29c1e09ce07ee1bd6b16c906e6bae0317ee8a1a5acd6d3de0acdeb62d7db",
+      "ledger": 6301907,
+      "feeCharged": "857328",
+      "rentFee": "849259",
       "instructions": 1541790
     },
     {
-      "who": "g3",
+      "who": "g1",
       "what": "Rodada 2 enviada: parcelas cifradas para os outros dois guardiões.",
-      "hash": "a8c2f40e69e04735f1dcf7b03a06a6099965801022a0c2a5fe380c64066b7680",
-      "ledger": 6300793,
-      "feeCharged": "841349",
-      "rentFee": "833274",
-      "instructions": 1551524
+      "hash": "3513daf2862f61f5b2aefe4731fea375184ad5ddc540ff76f622b3353a345927",
+      "ledger": 6301908,
+      "feeCharged": "857329",
+      "rentFee": "849259",
+      "instructions": 1533656
+    },
+    {
+      "who": "g2",
+      "what": "Parcelas recebidas conferidas contra os compromissos e confirmadas.",
+      "hash": "e63e424ba8d242f6a4b186481e12af5e006b683fc200da8bb2cc7177894f4ab5",
+      "ledger": 6301909,
+      "feeCharged": "120801",
+      "rentFee": "116733",
+      "instructions": 1276130
+    },
+    {
+      "who": "g1",
+      "what": "Parcelas recebidas conferidas contra os compromissos e confirmadas.",
+      "hash": "69df6c53d2723b8f1798652fb184fedf577a95225669ecbbb22750137868d008",
+      "ledger": 6301910,
+      "feeCharged": "120802",
+      "rentFee": "116733",
+      "instructions": 1266436
     },
     {
       "who": "g3",
       "what": "Parcelas recebidas conferidas contra os compromissos e confirmadas.",
-      "hash": "5529deb82984ebd06a5ed365a36e7ac6e9dfde7f78757e84dce91b693b434d1f",
-      "ledger": 6300794,
-      "feeCharged": "118624",
-      "rentFee": "114553",
-      "instructions": 1284720
+      "hash": "bbe3f73b7579a737e8ee80c9c6be645284378b3564a1c9f3b3d5b7c1630c8842",
+      "ledger": 6301911,
+      "feeCharged": "8453514",
+      "rentFee": "8442017",
+      "instructions": 5828975
     },
     {
-      "who": "g2",
-      "what": "Parcelas recebidas conferidas contra os compromissos e confirmadas.",
-      "hash": "581ad73914335edc9effb8d4db568b15d8ceda1afbbba7c331e42173ab43ae67",
-      "ledger": 6300795,
-      "feeCharged": "118625",
-      "rentFee": "114553",
-      "instructions": 1275026
-    },
-    {
-      "who": "g1",
-      "what": "Parcelas recebidas conferidas contra os compromissos e confirmadas.",
-      "hash": "7dbea435d8c9990858f5ac592f05986103ca4ddff45dde273fc59136041dd3c6",
-      "ledger": 6300796,
-      "feeCharged": "8294187",
-      "rentFee": "8282695",
-      "instructions": 5811216
+      "who": "g3",
+      "what": "Prova de posse da chave, rodada 1 (sessão 1): compromissos de nonce enviados.",
+      "hash": "2927e6bee3ec601df7b4c72781aeaa13512835fff155a30cdd16b035141e783e",
+      "ledger": 6301912,
+      "feeCharged": "1138080",
+      "rentFee": "1129552",
+      "instructions": 1851419
     },
     {
       "who": "g1",
       "what": "Prova de posse da chave, rodada 1 (sessão 1): compromissos de nonce enviados.",
-      "hash": "509b3e358c82d6a3cc7550ba0077a70538b65fef284ebfbfabb5c6c12fd3a105",
-      "ledger": 6300797,
-      "feeCharged": "1116821",
-      "rentFee": "1108297",
-      "instructions": 1838347
+      "hash": "e9c96d606747531a3cf777e62b3dc4ad0c2b7ad99af947df2fa1135d8b6a52b5",
+      "ledger": 6301913,
+      "feeCharged": "1453877",
+      "rentFee": "1418204",
+      "instructions": 88843520
     },
     {
-      "who": "g2",
-      "what": "Prova de posse da chave, rodada 1 (sessão 1): compromissos de nonce enviados.",
-      "hash": "f5bfeeefb84bc05368c5a6f3daec77ae77c3cc6fd27bcaf721117254df8c587b",
-      "ledger": 6300798,
-      "feeCharged": "1427299",
-      "rentFee": "1391499",
-      "instructions": 89267945
-    },
-    {
-      "who": "g2",
+      "who": "g3",
       "what": "Prova de posse da chave, rodada 2 (sessão 1): resposta parcial enviada; o contrato a conferiu com a sua parte pública K_i.",
-      "hash": "2ff5bfde7c652413355698a290d2172998b0866f856e761ada4c4bde5c4cca55",
-      "ledger": 6300799,
-      "feeCharged": "247163",
-      "rentFee": "208956",
-      "instructions": 112368289
+      "hash": "a5369237b0ba7bcf756c6a21c41c131ee836bc4673486d1b8a7baad3febfbd29",
+      "ledger": 6301914,
+      "feeCharged": "251304",
+      "rentFee": "212953",
+      "instructions": 112847884
     },
     {
-      "who": "g3",
-      "what": "chave do grupo criada (group key created): 01c356e9...68efc9dc",
-      "hash": "41ff57f96f622ca2a65dd27a649b10b7341482e0f71ae0332558f9e93624a6fc",
-      "ledger": 6300801,
-      "feeCharged": "4775105",
-      "rentFee": "4680671",
-      "instructions": 278323813
+      "who": "g1",
+      "what": "Prova de posse da chave, rodada 2 (sessão 1): resposta parcial enviada; o contrato a conferiu com a sua parte pública K_i.",
+      "hash": "0764c310823f4a3fbf1af09f8fc495735437f768dcf9e20e5332dd53a9db39d2",
+      "ledger": 6301915,
+      "feeCharged": "4861418",
+      "rentFee": "4765576",
+      "instructions": 283018701
     },
     {
       "who": "frank",
       "what": "confidential transfer 55000000 stroops under auditor id 0",
-      "hash": "14cb2e33d1ba1be6926dfbccac35ab9fe6350a9b79f679505ddfddcfa97b11b6",
-      "ledger": 6300811,
-      "feeCharged": "1132647",
-      "rentFee": "1030074",
-      "instructions": 89710996
+      "hash": "ec0b566870a1dd0961289bcc2fa22a804520f94e3b8608ddc52de4b75984862f",
+      "ledger": 6301927,
+      "feeCharged": "1151314",
+      "rentFee": "1048763",
+      "instructions": 89638588
     },
     {
       "who": "authority",
       "what": "propose_authority: proof of possession checked on chain",
-      "hash": "3831fb75f67b9faa248fbda933dc3b95ddcd0290d5383463cfac0e34ec39501e",
-      "ledger": 6300813,
-      "feeCharged": "5999993",
-      "rentFee": "5954771",
-      "instructions": 133210290
+      "hash": "ab815e84dc9e83ae57361630ff508553680d32eb9dcda8f0e845b175dda7f5a4",
+      "ledger": 6301929,
+      "feeCharged": "6107172",
+      "rentFee": "6062921",
+      "instructions": 129974336
     },
     {
       "who": "authority",
-      "what": "notice at 2026-12-17T17:25:19.000Z, request expires 2026-12-17T17:24:49.000Z",
-      "hash": "f3e606beec1749a83152bdd174a9efa984b8bd9ee06bcd57bdc56f508b4ab401",
-      "ledger": 6300815,
-      "feeCharged": "12756153",
-      "rentFee": "12741148",
+      "what": "notice at 2026-12-17T18:58:19.000Z, request expires 2026-12-17T18:57:49.000Z",
+      "hash": "854e2a5ec05880031513ff3035e1cb0da4b261c00b406f66e40ae1cbbf9f3a8e",
+      "ledger": 6301930,
+      "feeCharged": "12987559",
+      "rentFee": "12972554",
       "instructions": 1787084
     },
     {
       "who": "authority",
-      "what": "notice at 2026-12-17T17:26:29.000Z, request expires 2026-12-17T17:25:59.000Z",
-      "hash": "3ffe85d4bbe922f67a331872d0e48947f39dac49f13021f920fc135bdfc33bd7",
-      "ledger": 6300816,
-      "feeCharged": "12756153",
-      "rentFee": "12741148",
+      "what": "notice at 2026-12-17T18:59:24.000Z, request expires 2026-12-17T18:58:54.000Z",
+      "hash": "232492ae8fa8367fafec92d41b3e385f380f6c02dc6ac96ec0acde0f3f66bb6b",
+      "ledger": 6301932,
+      "feeCharged": "12987559",
+      "rentFee": "12972554",
       "instructions": 1787084
     },
     {
       "who": "g1",
       "what": "Autoridade da ordem 1 endossada (primeira ordem dela).",
-      "hash": "ec48865b78fc7b40353fa5b6b00dd4ed29cb2a456f7f6b87aa5d7f79c551be57",
-      "ledger": 6300824,
-      "feeCharged": "119185",
-      "rentFee": "114693",
+      "hash": "4fdc414b2b69df126549c5b9481ddfe5fbf2185e64d452de996ca79a3c91146e",
+      "ledger": 6301942,
+      "feeCharged": "121249",
+      "rentFee": "116757",
       "instructions": 1251557
     },
     {
       "who": "g1",
       "what": "Voto de aprovação da ordem 1 gravado.",
-      "hash": "563a3cdb8fea5fe9374086c462df4525c119063927ddf4c01a56659d3af5e27b",
-      "ledger": 6300825,
-      "feeCharged": "120809",
-      "rentFee": "116034",
+      "hash": "cf31cccf8c45194ed431af735863991a43636535c2c7ebca19300afd787d79e3",
+      "ledger": 6301943,
+      "feeCharged": "122899",
+      "rentFee": "118124",
       "instructions": 1527738
     },
     {
       "who": "g2",
       "what": "Autoridade da ordem 1 endossada (primeira ordem dela).",
-      "hash": "7201480327b9cda27504427ccd3bad5e237d4e0d026823fa1a93541a70e62f1d",
-      "ledger": 6300828,
-      "feeCharged": "119626",
-      "rentFee": "114679",
+      "hash": "26e92f2669162571b171ea5fed21132e5ec77c0d6b08726cefef492db52d12d2",
+      "ledger": 6301946,
+      "feeCharged": "121687",
+      "rentFee": "116740",
       "instructions": 1291268
     },
     {
       "who": "g2",
       "what": "Voto de aprovação da ordem 1 gravado.",
-      "hash": "1bbe5a2e0e0f6dcd554f22137ab658fed1573abc7d482268a9460d90ffca97c6",
-      "ledger": 6300829,
-      "feeCharged": "121122",
-      "rentFee": "115979",
+      "hash": "60c7633b216d71e2fb35d7ec39690cafc1fa3e2650a72a82b343d9021626f1ba",
+      "ledger": 6301947,
+      "feeCharged": "123182",
+      "rentFee": "118039",
       "instructions": 1567991
     },
     {
       "who": "g1",
       "what": "entrega gravada (delivery recorded): ordem 1",
-      "hash": "a0509295bfc310bede97440b9dff9b4cbf4fa2d7600a7fb8a8ea7bf068afc62b",
-      "ledger": 6300830,
-      "feeCharged": "7451710",
-      "rentFee": "7431538",
+      "hash": "ace9741f20b9375f55eb851a39c2b64df45e6b7019d58343b75f7dbca07c50da",
+      "ledger": 6301948,
+      "feeCharged": "7586640",
+      "rentFee": "7566468",
       "instructions": 1761914
     },
     {
       "who": "g2",
       "what": "entrega gravada (delivery recorded): ordem 1",
-      "hash": "a369f886d136e153b14e0e0a4d3eac8a599f9c8c734eee84ff89c0ed0f6df67a",
-      "ledger": 6300831,
-      "feeCharged": "7451717",
-      "rentFee": "7431538",
+      "hash": "674b6dfb109018dedb1c58e75bc499cb8c278138fe19b8281eec20a0ba06e07b",
+      "ledger": 6301949,
+      "feeCharged": "7586647",
+      "rentFee": "7566468",
       "instructions": 1771649
     },
     {
       "who": "g2",
       "what": "Recusa da ordem 2 gravada.",
-      "hash": "daa3e24616c3a497c54d4d38311ac1e51d5c0113afda6285ad7aa2239d91fb23",
-      "ledger": 6300832,
-      "feeCharged": "118995",
-      "rentFee": "114721",
+      "hash": "2dea43a600b6eed831ce145e7651e0cfa59401d6a575e4e80497d15849fae305",
+      "ledger": 6301950,
+      "feeCharged": "121063",
+      "rentFee": "116789",
       "instructions": 1311664
     },
     {
       "who": "g3",
       "what": "Recusa da ordem 2 gravada.",
-      "hash": "6d616388cb2c5040307c8a371d38c0f575d1eee45fa2122c590343af8cfd5811",
-      "ledger": 6300835,
-      "feeCharged": "119323",
-      "rentFee": "114681",
+      "hash": "172de329ebdb8f7390da4f5a7c4d4be0ec62a206392cd626c2c3873440b94f59",
+      "ledger": 6301953,
+      "feeCharged": "121483",
+      "rentFee": "116841",
       "instructions": 1352388
     },
     {
       "who": "authority",
-      "what": "extension of warrant 1 requested: new notice date 2026-12-17T17:27:19.000Z, order commitment a3ff1ecf9460a51b35a022797ae2273d8ec9f7866ad8bde75b2671936019569e",
-      "hash": "a405a2fa510e16c6aca3f49c901fd03ff2a4030ef21eefab735d69ee7c16a64e",
-      "ledger": 6300837,
-      "feeCharged": "844877",
-      "rentFee": "838177",
+      "what": "extension of warrant 1 requested: new notice date 2026-12-17T19:00:19.000Z, order commitment 9096f3188a40612c01dd7efbf740794e32ac4ca0e7cf4be501d5bf9746a72257",
+      "hash": "13541aefa10ae585fe5e76a3c0ceeb8c72c191c9fd2913043c78344074abda76",
+      "ledger": 6301955,
+      "feeCharged": "860722",
+      "rentFee": "854022",
       "instructions": 1817145
     },
     {
       "who": "g1",
       "what": "Voto na prorrogação da ordem 1 gravado; aguardando o voto de outro guardião.",
-      "hash": "45d54fc27a1aea58b855f9fa595cea31d8ff1d67fdebb62508de45488aa7c74d",
-      "ledger": 6300839,
-      "feeCharged": "318049",
-      "rentFee": "313124",
+      "hash": "19b05bc55addd3b8fdc36445497b644ceb22920d0a901288b0abd96f55978128",
+      "ledger": 6301957,
+      "feeCharged": "323989",
+      "rentFee": "319064",
       "instructions": 1450042
     },
     {
       "who": "g2",
-      "what": "Prorrogação aplicada: a data de aviso da ordem 1 passou para 2026-12-17 17:27:19 UTC.",
-      "hash": "f1b098c7b4a5c5c42c82400dd6ffe9213ee9abc1a98982de36d212a193ccac7d",
-      "ledger": 6300842,
-      "feeCharged": "4780852",
-      "rentFee": "4770634",
+      "what": "Prorrogação aplicada: a data de aviso da ordem 1 passou para 2026-12-17 19:00:19 UTC.",
+      "hash": "cfc97bbf18cdc71ebb56ee2fdc8400e96be5563819f33f5e089487c19c9f35ef",
+      "ledger": 6301960,
+      "feeCharged": "4871576",
+      "rentFee": "4861358",
       "instructions": 2308606
     },
     {
       "who": "g1",
       "what": "Escopo da ordem 1 revelado na rede.",
-      "hash": "c538bfb725ece9a34c0ae1b28f4a368199240d94a283c9e675a51a51f9833acc",
-      "ledger": 6300960,
-      "feeCharged": "6148850",
-      "rentFee": "6142724",
+      "hash": "93b9be06986f4b0a74d85b8f5790b9d67824e1374563bb3e1b5ad9ada4ac5692",
+      "ledger": 6302076,
+      "feeCharged": "6255770",
+      "rentFee": "6249644",
       "instructions": 1496185
     },
     {
       "who": "g1",
       "what": "Pacote do guardião 1 publicado (ordem 1).",
-      "hash": "aaa3c8592605513eac07f40a122cc01bff56165d73acb81cf78449ca3d493765",
-      "ledger": 6300961,
-      "feeCharged": "11297630",
-      "rentFee": "11288664",
+      "hash": "0e10f13dd671ceed29291084b54fa3cef3529b9deabe53a7448074edd9476807",
+      "ledger": 6302077,
+      "feeCharged": "11494145",
+      "rentFee": "11485179",
       "instructions": 2066945
     },
     {
       "who": "g1",
       "what": "Pacote do guardião 2 publicado (ordem 1).",
-      "hash": "1ae1bf01afd60b8c97347df2be63a8b7bcebd54a94e51ea927a3bef2eb3c05b8",
-      "ledger": 6300962,
-      "feeCharged": "11297635",
-      "rentFee": "11288665",
+      "hash": "56f8f245c49c4ac0edf0b786e4aef759b43b435523d9323fac37c4c2435f1480",
+      "ledger": 6302078,
+      "feeCharged": "11494151",
+      "rentFee": "11485181",
       "instructions": 2067746
     },
     {
       "who": "authority",
-      "what": "notice at 2027-01-16T17:28:39.000Z, request expires 2027-01-15T17:28:39.000Z",
-      "hash": "2bd936dda6f235caa3ca855f973d472473a207918d1918b6986a0e8cc60154ca",
-      "ledger": 6300975,
-      "feeCharged": "12789853",
-      "rentFee": "12774848",
+      "what": "notice at 2027-01-16T19:01:54.000Z, request expires 2027-01-15T19:01:54.000Z",
+      "hash": "e75f045b0eae965b8b83371b0727a6936e08ee504d42d9729ce90a07d51e5c42",
+      "ledger": 6302093,
+      "feeCharged": "13023506",
+      "rentFee": "13008501",
       "instructions": 1787339
+    },
+    {
+      "who": "operator",
+      "what": "extend the TTL of the warrant and registry instances and wasm to 841174 ledgers (until about ledger 7143269)",
+      "hash": "e44d56945e67485fb766bb2d02a2bb420dce41123b71364a35f8dca01b83b456",
+      "ledger": 6302097,
+      "feeCharged": "1047321679",
+      "rentFee": "1047320164",
+      "instructions": 0
     }
   ]
 }
