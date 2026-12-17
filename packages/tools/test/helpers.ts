@@ -26,7 +26,7 @@ import {
 } from "@warrant/core";
 
 import { MemoryTransfers, MemoryWarrant, syntheticTransfer, type SyntheticTransfer } from "../../chain/testing/memory.js";
-import { createAuthority, openResult, openWarrant, publishTrail, registerAuthority, scopeFromTransfers, type AuthorityIdentity } from "../../cli/src/authority-core.js";
+import { createAuthority, openResult, openWarrant, publishTrail, publishableOrders, registerAuthority, scopeFromTransfers, type AuthorityIdentity } from "../../cli/src/authority-core.js";
 import { approveAndDeliver, dkgStep, guardianContext, type GuardianContext } from "../../guardian/src/guardian.js";
 import { initIdentity } from "../../guardian/src/identity.js";
 import { loadShare } from "../../guardian/src/secrets.js";
@@ -115,9 +115,9 @@ export async function scenario(): Promise<Scenario> {
   await registerAuthority(chain, auth);
   const items = await scopeFromTransfers(transfers, [{ txHash: t1.event.txHash }]);
   const opened = await openWarrant(chain, auth, { items, legalText: LEGAL, noticeIn: 120, expiresIn: 100 });
-  // The operator names the authority and records the legal text in the instance file the guardians read.
+  // The operator names the authority and files the sealed legal basis (never its text) in the instance file the guardians read.
   instance.labels[auth.address] = auth.label;
-  instance.documents[toHex(opened.legalHash)] = LEGAL;
+  instance.sealedDocuments[toHex(opened.legalHash)] = opened.legalDocument;
   const tjson = [transferJson(t1, "transfer 1 (Alice to Bob, 25 XLM)"), transferJson(t2, "transfer 2 (Alice to Bob, 17.5 XLM)")];
   const reader: InstanceReader = {
     chain,
@@ -140,7 +140,7 @@ export async function scenario(): Promise<Scenario> {
     t2,
     id: opened.id,
     published,
-    info: { ...info, labels: { [auth.address]: auth.label }, documents: { [toHex(opened.legalHash)]: LEGAL } },
+    info: { ...info, labels: { [auth.address]: auth.label }, sealedDocuments: { [toHex(opened.legalHash)]: opened.legalDocument } },
     reader,
     snapshot: () => collect(reader, sc.info, { transfers: tjson.map((t) => ({ event: t.event, label: t.label! })), readTxs: false }),
   };
@@ -185,6 +185,12 @@ export function passNotice(sc: Scenario): void {
 
 export async function publish(sc: Scenario): Promise<void> {
   await publishTrail(sc.chain, sc.auth, sc.id);
+}
+
+/** At the notice date the authority publishes the order texts with their salts (npm run authority -- publish <id> --record). */
+export async function publishTexts(sc: Scenario): Promise<void> {
+  const out = await publishableOrders(sc.chain, sc.auth, { sealedDocuments: sc.info.sealedDocuments ?? {} }, sc.id);
+  sc.info.publishedDocuments = { ...(sc.info.publishedDocuments ?? {}), ...Object.fromEntries(out.documents.map((d) => [d.hash, d.document])) };
 }
 
 export async function evidence(sc: Scenario) {

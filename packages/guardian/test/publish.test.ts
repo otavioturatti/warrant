@@ -53,7 +53,7 @@ async function setup(t: { after: (fn: () => void) => void }) {
     const tr = syntheticTransfer(pointFromBytes((await chain.groupKey())!.key), 7_000_000n);
     transfers.add(tr);
     const w = await openWarrant(chain, auth, { items: await scopeFromTransfers(transfers, [{ txHash: tr.event.txHash }]), legalText: legal, noticeIn: 240, expiresIn: 200 });
-    instance.documents[toHex(w.legalHash)] = legal;
+    instance.sealedDocuments[toHex(w.legalHash)] = w.legalDocument;
     for (const c of ctxs.slice(0, 2)) await chain.approve(c.identity.keypair, w.id);
     return w.id;
   };

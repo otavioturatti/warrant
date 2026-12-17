@@ -74,7 +74,7 @@ async function setup() {
   const open = async (items: Parameters<typeof openWarrant>[2]["items"], order: string) => {
     const legal = `Example Court, testnet fiction: ${order}`;
     const w = await openWarrant(chain, auth, { items, legalText: legal, noticeIn: 90, expiresIn: 80 });
-    instance.documents[toHex(w.legalHash)] = legal;
+    instance.sealedDocuments[toHex(w.legalHash)] = w.legalDocument;
     return w.id;
   };
   return { chain, ctxs, register, organization, anchors, anchorTx, view, auth, open };

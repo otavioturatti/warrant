@@ -347,7 +347,7 @@ async function run(tmp: string): Promise<void> {
   const items = await scopeFromTransfers(transfers, [{ txHash: t.event.txHash }]);
   const legal = "Example Court, testnet fiction: order demo-pop/1";
   const w = await openWarrant(chain, auth, { items, legalText: legal, noticeIn: 90, expiresIn: 80 });
-  instance.documents[toHex(w.legalHash)] = legal;
+  instance.sealedDocuments[toHex(w.legalHash)] = w.legalDocument;
   await record("authority", `open_warrant ${w.id}`, w.tx);
   const events: { who: string; kind: string; link?: string }[] = [];
   const emitFor = (who: string) => (e: GuardianEvent) => events.push({ who, kind: e.kind, link: "link" in e ? e.link : undefined });

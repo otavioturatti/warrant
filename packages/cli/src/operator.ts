@@ -170,7 +170,6 @@ async function main(): Promise<void> {
         token,
         guardians: cards.map((c, i) => ({ index: i + 1, address: c.address, x25519: x25519ToText(c.x25519), label: c.label })),
         labels: {},
-        documents: {},
       };
       saveInstance(out, file);
       say(`instance file written: ${out}`);

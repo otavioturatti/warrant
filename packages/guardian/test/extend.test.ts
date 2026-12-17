@@ -13,7 +13,7 @@ import { after, test } from "node:test";
 
 import { sha256 } from "@noble/hashes/sha2";
 import { parseInstance, type DeployedInstance } from "@warrant/chain";
-import { H, bundleHash, deliverPartial, deliveryCtx, deliveryProofToBytes, encodeBundle, mul, pointFromBytes, pointToBytes, sealEnvelope, concat, be32, toHex, type DeliveryItem } from "@warrant/core";
+import { H, bundleHash, deliverPartial, deliveryCtx, deliveryProofToBytes, encodeBundle, mul, pointFromBytes, pointToBytes, publishedOrderMatches, sealEnvelope, concat, be32, toHex, type DeliveryItem } from "@warrant/core";
 
 import { MemoryTransfers, MemoryWarrant, syntheticTransfer } from "../../chain/testing/memory.js";
 import { createAuthority, openWarrant, publishTrail, registerAuthority, requestExtension, scopeFromTransfers } from "../../cli/src/authority-core.js";
@@ -78,7 +78,7 @@ async function setup() {
 test("offline: the authority asks for an extension, the review shows it, two guardians approve the same parameters", async () => {
   const { chain, instance, ctxs, auth, items } = await setup();
   const w = await openWarrant(chain, auth, { items, legalText: "order 1", noticeIn: 240, expiresIn: 200 });
-  instance.documents[toHex(w.legalHash)] = "order 1";
+  instance.sealedDocuments[toHex(w.legalHash)] = w.legalDocument;
   await approveAndDeliver(ctxs[0]!, w.id, { waitSeconds: 0, emit: () => {} });
   await approveAndDeliver(ctxs[1]!, w.id, { waitSeconds: 0, emit: () => {} });
   await runNext(ctxs[0]!, { waitSeconds: 0, emit: () => {} });
@@ -90,8 +90,9 @@ test("offline: the authority asks for an extension, the review shows it, two gua
   const orderText = "Example Court, testnet fiction: order 2026-12-22/1, notice extended by one hour";
   const req = await requestExtension(chain, auth, w.id, { noticeIn: 3600, orderText });
   assert.equal(req.newNoticeAt, (await chain.now()) + 3600);
-  assert.equal(toHex(req.orderHash), toHex(sha256(utf8(orderText))));
-  instance.documents[toHex(req.orderHash)] = orderText;
+  assert.notEqual(toHex(req.orderHash), toHex(sha256(utf8(orderText))), "a salted commitment, not the plain hash of the order");
+  assert.ok(publishedOrderMatches(req.orderHash, orderText, req.orderSalt));
+  instance.sealedDocuments[toHex(req.orderHash)] = req.orderDocument;
 
   const rv = await reviewWarrant(ctxs[2]!, w.id);
   assert.ok(rv.extension, "the review shows the pending extension");
@@ -155,21 +156,22 @@ test("offline: the authority asks for an extension, the review shows it, two gua
 test("offline: an extension whose order text is missing or does not match its hash is not approved", async () => {
   const { chain, instance, ctxs, auth, items } = await setup();
   const w = await openWarrant(chain, auth, { items, legalText: "order 1", noticeIn: 600, expiresIn: 500 });
-  instance.documents[toHex(w.legalHash)] = "order 1";
+  instance.sealedDocuments[toHex(w.legalHash)] = w.legalDocument;
   const req = await requestExtension(chain, auth, w.id, { noticeIn: 7200, orderText: "the real order" });
   const missing = (await reviewWarrant(ctxs[0]!, w.id)).extension!;
   assert.equal(missing.orderText, null);
   assert.equal(missing.allOk, false);
   await assert.rejects(approveExtension(ctxs[0]!, w.id, () => {}), /refusing to approve the extension/);
-  instance.documents[toHex(req.orderHash)] = "a different text";
+  // Sealed copies made for another order (here the legal basis), filed under this order's commitment, do not open for it.
+  instance.sealedDocuments[toHex(req.orderHash)] = w.legalDocument;
   const forged = (await reviewWarrant(ctxs[0]!, w.id)).extension!;
   assert.equal(forged.allOk, false);
-  assert.ok(forged.checks.some((c) => !c.ok && /does NOT match/.test(c.en)));
+  assert.ok(forged.checks.some((c) => !c.ok && /does not open with your key/.test(c.en)));
   await assert.rejects(approveExtension(ctxs[0]!, w.id, () => {}), /refusing/);
   assert.deepEqual(await chain.extensionVotes(w.id), []);
   // The authority changes its request: the new one replaces the old.
   const again = await requestExtension(chain, auth, w.id, { noticeAt: w.noticeAt + 3600, orderText: "a different text" });
-  instance.documents[toHex(again.orderHash)] = "a different text";
+  instance.sealedDocuments[toHex(again.orderHash)] = again.orderDocument;
   assert.equal((await chain.extensionRequest(w.id))!.newNoticeAt, again.newNoticeAt);
   assert.ok((await reviewWarrant(ctxs[0]!, w.id)).extension!.allOk);
   // Bounds are the contract's: past the profile's maximum is refused there.
@@ -179,7 +181,7 @@ test("offline: an extension whose order text is missing or does not match its ha
 test("offline: a published proof that does not verify is challenged on chain and suspends its guardian", async () => {
   const { homes, chain, instance, ctxs, auth, items, t } = await setup();
   const w = await openWarrant(chain, auth, { items, legalText: "order 1", noticeIn: 240, expiresIn: 200 });
-  instance.documents[toHex(w.legalHash)] = "order 1";
+  instance.sealedDocuments[toHex(w.legalHash)] = w.legalDocument;
   await approveAndDeliver(ctxs[0]!, w.id, { waitSeconds: 0, emit: () => {} });
   const g2 = ctxs[1]!;
   await chain.approveAuthority(g2.identity.keypair, auth.address);
@@ -230,7 +232,7 @@ test("offline: a published proof that does not verify is challenged on chain and
 test("offline: a warrant with a sunset fails review with a clear reason, and new instances forbid sunsets", async () => {
   const { chain, instance, ctxs, auth, items } = await setup();
   const w = await openWarrant(chain, auth, { items, legalText: "order 1", noticeIn: 240, expiresIn: 200 });
-  instance.documents[toHex(w.legalHash)] = "order 1";
+  instance.sealedDocuments[toHex(w.legalHash)] = w.legalDocument;
   // An authority calling the contract directly with a sunset (the in-memory profile allows it).
   const now = await chain.now();
   const env = await chain.envelope(w.id);

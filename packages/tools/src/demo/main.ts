@@ -40,16 +40,31 @@ import {
   parseCard,
   registryKey,
   rpcServer,
+  parseInstance,
   saveInstance,
   submitClassic,
   u32Val,
   waitForTx,
+  withPublishedDocuments,
+  type DeployedInstance,
   type InstanceFile,
 } from "@warrant/chain";
 import { fromHex, lagrangeAtZero, mul, openDelivery, openTransfer, opensCommitment, pointFromBytes, pointHex, pointToBytes as corePointToBytes, deliveryProofFromBytes, toHex } from "@warrant/core";
 import { H, auditTransfer, auditTransferRecipientChannel, auditTransferSenderChannel, fetchEvents, pointToBytes, scalarMul } from "@warrant/confidential-token-sdk";
 
-import { createAuthority, deliveredItems, openResult, openWarrant, publishTrail, registerAuthority, requestExtension, scopeFromTransfers } from "../../../cli/src/authority-core.js";
+import {
+  createAuthority,
+  deliveredItems,
+  openResult,
+  openWarrant,
+  publishTrail,
+  publishableOrders,
+  recordOpened,
+  recordSealed,
+  registerAuthority,
+  requestExtension,
+  scopeFromTransfers,
+} from "../../../cli/src/authority-core.js";
 import { checkPublishedProofs } from "../../../cli/src/challenge.js";
 import { evidenceChecks } from "../checks.js";
 import { collect } from "../collect.js";
@@ -392,7 +407,6 @@ async function stepAdoption(d: Demo): Promise<void> {
       token: d.s.token!,
       guardians: cards.map((c, i) => ({ index: i + 1, address: c.address, x25519: `x25519:${toHex(c.x25519)}`, label: c.label ?? `demo guardian ${i + 1}` })),
       labels: { [d.s.accounts!.authority]: AUTHORITY_LABEL },
-      documents: {},
     };
     saveInstance(d.home.instance, file);
     d.link(`Warrant contract deployed: ${r.contractId} (no admin; 3 guardians, 2 needed; profile transparency)`, r.tx.hash);
@@ -495,12 +509,11 @@ async function stepWarrant(d: Demo): Promise<void> {
     d.s.warrantId = o.id;
     d.s.noticeAt = o.noticeAt;
     d.s.expiresAt = o.expiresAt;
-    const inst = JSON.parse(readFileSync(d.home.instance, "utf8")) as InstanceFile;
-    inst.documents = { ...(inst.documents ?? {}), [toHex(o.legalHash)]: LEGAL_TEXT };
-    saveInstance(d.home.instance, inst);
+    // Only the commitment and one sealed copy per guardian (and the authority's) go into the instance file.
+    saveInstance(d.home.instance, recordOpened(JSON.parse(readFileSync(d.home.instance, "utf8")) as InstanceFile, auth, o));
     d.link(`warrant ${o.id} opened: scope = transfer 1, sealed to the guardians; approvals until ${new Date(o.expiresAt * 1000).toISOString().slice(11, 19)} UTC, notice date ${new Date(o.noticeAt * 1000).toISOString().slice(11, 19)} UTC`, o.tx.hash);
   } else d.say(`  warrant ${d.s.warrantId} is open (notice date ${new Date(d.s.noticeAt! * 1000).toISOString().slice(11, 19)} UTC)`);
-  d.say(`  legal basis (only its SHA-256 is on chain): "${LEGAL_TEXT}"`);
+  d.say(`  legal basis, sealed to each guardian until the notice date (only its salted commitment is on chain and in the instance file): "${LEGAL_TEXT}"`);
 }
 
 async function stepGuardians(d: Demo): Promise<void> {
@@ -633,6 +646,16 @@ async function stepNotice(d: Demo): Promise<void> {
     d.s.published = true;
     d.save();
   }
+  if (!d.s.textsPublished) {
+    // The order texts become public now, with the salts that open their commitments on chain.
+    const auth = createAuthority(d.home.authority, AUTHORITY_LABEL);
+    const inst = parseInstance(JSON.parse(readFileSync(d.home.instance, "utf8")), d.home.instance) as DeployedInstance;
+    const texts = await publishableOrders(chain, auth, inst, id);
+    saveInstance(d.home.instance, withPublishedDocuments(inst.file, texts.documents));
+    d.say(`  the authority publishes ${texts.documents.length} order text(s) with their salts in the instance file; anyone checks them against the commitments on chain`);
+    d.s.textsPublished = true;
+    d.save();
+  }
   const v = await chain.violations(id);
   for (const x of v) d.say(red(`  violation recorded by the contract: ${x.kind} by guardian ${x.guardian} (item ${x.slot})`));
   const gs = await chain.guardians();
@@ -649,11 +672,9 @@ async function stepExtension(d: Demo): Promise<void> {
   const auth = createAuthority(d.home.authority, AUTHORITY_LABEL);
   if (!d.s.extension) {
     const r = await requestExtension(chain, auth, id, { orderText: EXTENSION_TEXT, noticeAt: d.s.noticeAt! + d.timing.extendBy });
-    const inst = JSON.parse(readFileSync(d.home.instance, "utf8")) as InstanceFile;
-    inst.documents = { ...(inst.documents ?? {}), [toHex(r.orderHash)]: EXTENSION_TEXT };
-    saveInstance(d.home.instance, inst);
+    saveInstance(d.home.instance, recordSealed(JSON.parse(readFileSync(d.home.instance, "utf8")) as InstanceFile, auth, r.orderHash, r.orderDocument));
     d.s.extension = { newNoticeAt: r.newNoticeAt, previousNoticeAt: d.s.noticeAt!, applied: false };
-    d.link(`request_extension: the authority asks to move the notice date from ${new Date(d.s.noticeAt! * 1000).toISOString().slice(11, 19)} to ${new Date(r.newNoticeAt * 1000).toISOString().slice(11, 19)} UTC under a new order (only its SHA-256 on chain)`, r.tx.hash);
+    d.link(`request_extension: the authority asks to move the notice date from ${new Date(d.s.noticeAt! * 1000).toISOString().slice(11, 19)} to ${new Date(r.newNoticeAt * 1000).toISOString().slice(11, 19)} UTC under a new order (sealed to each guardian; only its salted commitment on chain)`, r.tx.hash);
   }
   d.say(`  new order: "${EXTENSION_TEXT}"`);
   if (!d.s.extension.applied) {
@@ -706,6 +727,8 @@ async function stepVerify(d: Demo): Promise<void> {
     guardianLabels: Object.fromEntries((inst.guardians ?? []).map((g) => [g.index, g.label ?? `guardian ${g.index}`])),
     labels: { ...(inst.labels ?? {}), [d.s.accounts!.issuer]: "issuer", [d.s.accounts!.alice]: "Alice", [d.s.accounts!.bob]: "Bob", ...(d.s.accounts!.carol ? { [d.s.accounts!.carol]: "Carol" } : {}) },
     documents: inst.documents ?? {},
+    sealedDocuments: inst.sealedDocuments ?? {},
+    publishedDocuments: inst.publishedDocuments ?? {},
   };
   const snap = await collect(new LiveReader(info), info, {
     transfers: d.s.transfers.map((t, i) => ({ event: { txHash: t.hash!, eventIndex: 0 }, label: `transfer ${i + 1} (${t.label.split(": ")[1]})` })),

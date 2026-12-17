@@ -179,7 +179,7 @@ async function run(tmp: string): Promise<void> {
   if (reg1) record("authority", "propose_authority (its key with a proof of possession, checked on chain)", reg1);
   const legal1 = `${AUTHORITY}: order records/1, suspected duplicate payment to record 1 of the register anchored in transaction ${anchor.hash}`;
   const w1 = await openWarrant(chain, auth, { items: [scopeItemFor(register, anchorTx, 1)], legalText: legal1, noticeIn: 90, expiresIn: 80 });
-  instance.documents[toHex(w1.legalHash)] = legal1;
+  instance.sealedDocuments[toHex(w1.legalHash)] = w1.legalDocument;
   record("authority", `open_warrant ${w1.id}: scope = (anchor transaction, index 1, R of record 1), sealed to the 3 guardians and the authority`, w1.tx);
   for (const g of [ctxs[1]!, ctxs[2]!]) {
     showReview(`guardian ${g.index} (${LABELS[g.index - 1]})`, await reviewRecordWarrant(g, w1.id, view));
@@ -231,7 +231,7 @@ async function run(tmp: string): Promise<void> {
   const forged = [{ event: { txHash: anchorTx, eventIndex: 0 }, rE: pointToBytes(mul(secureScalar(), H)) }];
   const legal2 = `${AUTHORITY}: order records/0, with a point that is not the R of record 0, on purpose`;
   const w2 = await openWarrant(chain, auth, { items: forged, legalText: legal2, noticeIn: 90, expiresIn: 80 });
-  instance.documents[toHex(w2.legalHash)] = legal2;
+  instance.sealedDocuments[toHex(w2.legalHash)] = w2.legalDocument;
   record("authority", `open_warrant ${w2.id}: accepted by the contract, which never reads the register`, w2.tx);
   let refusal = "";
   for (const g of [ctxs[1]!, ctxs[2]!]) {

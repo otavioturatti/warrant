@@ -275,7 +275,15 @@ function printReview(rv: Review, lang: Lang): void {
   const pad = " ".repeat(17);
   say(bold(pt ? `Ordem ${rv.id} (estado ${rv.status.state})` : `Warrant ${rv.id} (state ${rv.status.state})`));
   row(pt ? "quem pediu" : "authority", `${rv.authority.label ?? (pt ? "(nome não informado no arquivo da instância)" : "(label not in the instance file)")} ${dim(rv.authority.address)}`);
-  row(pt ? "base legal" : "legal basis", `sha256 ${rv.legalBasis.hash}${rv.legalBasis.text ? `\n${pad}"${rv.legalBasis.text}"` : ""}`);
+  const legalNote =
+    rv.legalBasis.state === "sealed"
+      ? pt
+        ? "(lacrado: aberto com a sua chave; só fica público na data de aviso)"
+        : "(sealed: opened with your key; public only at the notice date)"
+      : pt
+        ? "(publicado na data de aviso)"
+        : "(published at the notice date)";
+  row(pt ? "base legal" : "legal basis", `sha256 ${rv.legalBasis.hash}${rv.legalBasis.text ? `\n${pad}"${rv.legalBasis.text}"\n${pad}${dim(legalNote)}` : ""}`);
   row(pt ? "escopo" : "scope", rv.items === null ? red(pt ? "não abriu" : "did not open") : pt ? `${rv.items.length} transferência(s)` : `${rv.items.length} transfer(s)`);
   row(pt ? "pedido vence" : "expires", `${when(w.expiresAt, lang)} (${formatDuration(w.expiresAt - rv.now)})`);
   row(pt ? "data de aviso" : "notice date", `${when(w.noticeAt, lang)} (${formatDuration(w.noticeAt - rv.now)})`);

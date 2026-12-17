@@ -8,7 +8,9 @@
  *             possession of the key, in two rounds with nonces kept in
  *             ~/.warrant; a session stalled by a silent signer is restarted
  *   review    open the sealed scope, check every R_e against the transfer on
- *             chain, the authority's registration and the dates
+ *             chain, the authority's registration and the dates, and open
+ *             this guardian's sealed copy of the legal basis and check it
+ *             against the commitment on chain
  *   approve   endorse a new authority if needed, vote, and once the warrant is
  *             approved deliver the encrypted partials with their proofs
  *   extend    vote for the authority's request to move the notice date, with
@@ -67,12 +69,14 @@ import {
   mul,
   networkId,
   openEnvelope,
+  openOrderText,
   openSealed,
   pointFromBytes,
   pointToBytes,
   proofFromBytes,
   popRespond,
   proofToBytes,
+  publishedOrderMatches,
   scalarToBytes,
   scopeEnvelopeInfo,
   scopeHash,
@@ -557,7 +561,12 @@ export interface Review {
   status: WarrantStatus;
   now: number;
   authority: { address: string; record: Authority | null; label: string | null };
-  legalBasis: { hash: string; text: string | null };
+  /**
+   * `text` only when it checks against the commitment on chain. `state`:
+   * "sealed" (opened from this guardian's own box; secret until the notice
+   * date), "published" (published at the notice date), null (not readable).
+   */
+  legalBasis: { hash: string; text: string | null; state: "sealed" | "published" | null };
   items: ScopeItem[] | null;
   transfers: (FoundTransfer | null)[];
   checks: Check[];
@@ -657,20 +666,8 @@ export async function reviewWarrant(ctx: GuardianContext, id: number): Promise<R
   }
 
   const legalHash = toHex(w.legalBasisHash);
-  const legalText = ctx.instance.documents[legalHash] ?? null;
-  const legalOk = legalText !== null && same(sha256(utf8(legalText)), w.legalBasisHash);
-  checks.push(
-    legalOk
-      ? { id: "legal-basis", ok: true, en: "the text of the legal basis is in the instance file and matches its hash on chain", pt: "o texto da base legal está no arquivo da instância e confere com o hash na rede" }
-      : legalText === null
-        ? {
-            id: "legal-basis",
-            ok: false,
-            en: `the text of the legal basis (sha256 ${shortHex(legalHash)}) is not in the instance file: run git pull, or ask the authority to record it`,
-            pt: `o texto da base legal (sha256 ${shortHex(legalHash)}) não está no arquivo da instância: rode git pull, ou peça à autoridade que o registre`,
-          }
-        : { id: "legal-basis", ok: false, en: "the text recorded for the legal basis does NOT match its hash on chain", pt: "o texto registrado para a base legal NÃO confere com o hash na rede" },
-  );
+  const legal = readOrder(ctx, w, w.legalBasisHash, now, "legal-basis");
+  checks.push(legal.check);
 
   const open = w.decision === "Pending";
   const datesOk = !open || (now <= w.expiresAt && w.expiresAt <= w.noticeAt);
@@ -695,7 +692,7 @@ export async function reviewWarrant(ctx: GuardianContext, id: number): Promise<R
     previousNoticeAt: x.previousNoticeAt,
     newNoticeAt: x.newNoticeAt,
     orderHash: toHex(x.orderHash),
-    orderText: ctx.instance.documents[toHex(x.orderHash)] ?? null,
+    orderText: readOrder(ctx, w, x.orderHash, now, "extension-order").text,
     approvers: x.approvers,
     recordedAt: x.recordedAt,
   }));
@@ -705,7 +702,7 @@ export async function reviewWarrant(ctx: GuardianContext, id: number): Promise<R
     status,
     now,
     authority: { address: w.authority, record: auth, label },
-    legalBasis: { hash: legalHash, text: legalOk ? legalText : null },
+    legalBasis: { hash: legalHash, text: legal.text, state: legal.state },
     items: scope?.items ?? null,
     transfers: found,
     checks,
@@ -716,27 +713,96 @@ export async function reviewWarrant(ctx: GuardianContext, id: number): Promise<R
   };
 }
 
+/** The text of one court order of warrant `w` and the check of it, as `readOrder` finds it. */
+interface OrderRead {
+  text: string | null;
+  state: "sealed" | "published" | null;
+  check: Check;
+}
+
+const ORDER_NAMES = {
+  "legal-basis": { en: "the text of the legal basis", pt: "o texto da base legal", ptOf: "do texto da base legal" },
+  "extension-order": { en: "the text of the new order", pt: "o texto da nova ordem", ptOf: "do texto da nova ordem" },
+} as const;
+
+const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/**
+ * A court order of warrant `w` (its legal basis, or an extension order) under
+ * its commitment on chain. Before the notice date only this guardian's sealed
+ * box counts: it must open with this guardian's key and match the commitment,
+ * and the text must not be public yet (that would tip off the target). After
+ * the notice date the text the authority published, with its salt, comes first.
+ */
+function readOrder(ctx: GuardianContext, w: Warrant, commitment: Uint8Array, now: number, id: keyof typeof ORDER_NAMES): OrderRead {
+  const n = ORDER_NAMES[id];
+  const hash = toHex(commitment);
+  const short = shortHex(hash);
+  const fail = (en: string, pt: string): OrderRead => ({ text: null, state: null, check: { id, ok: false, en, pt } });
+  const published = ctx.instance.publishedDocuments[hash];
+  const legacy = ctx.instance.documents[hash];
+  if ((published !== undefined || legacy !== undefined) && now < w.noticeAt) {
+    return fail(
+      `${upper(n.en)} is public before the notice date: the instance file has it in the clear (commitment ${short}). That tips off the target; reject, and tell the operator`,
+      `${upper(n.pt)} já está em claro no arquivo público da instância antes da data de aviso (compromisso ${short}): isso avisa o alvo antes da hora. Recuse e avise o operador`,
+    );
+  }
+  if (published !== undefined) {
+    let ok = false;
+    try {
+      ok = publishedOrderMatches(commitment, published.text, fromHex(published.salt));
+    } catch {
+      ok = false;
+    }
+    return ok
+      ? { text: published.text, state: "published", check: { id, ok: true, en: `${n.en}, published at the notice date, matches its commitment on chain ${short}`, pt: `${n.pt}, publicado na data de aviso, confere com o compromisso na rede ${short}` } }
+      : fail(`${n.en} published in the instance file does NOT match its commitment on chain ${short}`, `${n.pt} publicado no arquivo da instância NÃO confere com o compromisso na rede ${short}`);
+  }
+  const doc = ctx.instance.sealedDocuments[hash];
+  if (doc) {
+    const hex = doc.boxes[String(ctx.index)];
+    let box: Uint8Array | undefined;
+    try {
+      box = hex === undefined ? undefined : fromHex(hex);
+    } catch {
+      box = new Uint8Array(1);
+    }
+    const r = openOrderText(ctx.identity.box, ctx.index, box, ctx.instanceBytes, w.authority, commitment);
+    if (r.ok) {
+      return {
+        text: r.text,
+        state: "sealed",
+        check: {
+          id,
+          ok: true,
+          en: `${n.en} opens with your key and matches its commitment on chain ${short}; it stays sealed until the notice date`,
+          pt: `${n.pt} abre com a sua chave e confere com o compromisso na rede ${short}; fica lacrado até a data de aviso`,
+        },
+      };
+    }
+    if (r.reason === "missing") {
+      return fail(`the instance file has no sealed copy of ${n.en} for you (commitment ${short}): run git pull, or tell the operator`, `o arquivo da instância não tem cópia lacrada ${n.ptOf} para você (compromisso ${short}): rode git pull, ou avise o operador`);
+    }
+    if (r.reason === "unopenable") {
+      return fail(`${n.en} sealed for you does not open with your key (commitment ${short}): do not approve; tell the operator`, `${n.pt} lacrado para você não abre com a sua chave (compromisso ${short}): não aprove; avise o operador`);
+    }
+    return fail(`${n.en} sealed for you opens, but does NOT match its commitment on chain ${short}: do not approve; tell the operator`, `${n.pt} lacrado para você abre, mas NÃO confere com o compromisso na rede ${short}: não aprove; avise o operador`);
+  }
+  if (legacy !== undefined) {
+    // Runs before the order texts were sealed kept them in the clear, under their plain SHA-256.
+    return same(sha256(utf8(legacy)), commitment)
+      ? { text: legacy, state: "published", check: { id, ok: true, en: `${n.en} is in the instance file in the clear (an older run) and matches its hash on chain`, pt: `${n.pt} está em claro no arquivo da instância (execução antiga) e confere com o hash na rede` } }
+      : fail(`${n.en} recorded in the instance file does NOT match its hash on chain`, `${n.pt} registrado no arquivo da instância NÃO confere com o hash na rede`);
+  }
+  return fail(`${n.en} (commitment ${short}) is not in the instance file: run git pull, or ask the authority to record it`, `${n.pt} (compromisso ${short}) não está no arquivo da instância: rode git pull, ou peça à autoridade que o registre`);
+}
+
 async function extensionReview(ctx: GuardianContext, id: number, w: Warrant, req: ExtensionRequest, now: number): Promise<ExtensionReview> {
   const hash = toHex(req.orderHash);
-  const text = ctx.instance.documents[hash] ?? null;
+  const order = readOrder(ctx, w, req.orderHash, now, "extension-order");
+  const text = order.text;
   const votes = (await ctx.chain.extensionVotes(id)).filter((v) => v.newNoticeAt === req.newNoticeAt && same(v.orderHash, req.orderHash)).map((v) => v.guardian);
-  const checks: Check[] = [];
-  if (text === null) {
-    checks.push({
-      id: "extension-order",
-      ok: false,
-      en: `the text of the new order (sha256 ${shortHex(hash)}) is not in the instance file: run git pull, or ask the authority to record it`,
-      pt: `o texto da nova ordem (sha256 ${shortHex(hash)}) não está no arquivo da instância: rode git pull, ou peça à autoridade que o registre`,
-    });
-  } else {
-    const ok = same(sha256(utf8(text)), req.orderHash);
-    checks.push({
-      id: "extension-order",
-      ok,
-      en: ok ? `the text of the new order matches its hash on chain` : `the text recorded for the new order does NOT match its hash on chain`,
-      pt: ok ? `o texto da nova ordem confere com o hash na rede` : `o texto registrado para a nova ordem NÃO confere com o hash na rede`,
-    });
-  }
+  const checks: Check[] = [order.check];
   const dateOk = w.decision !== "Rejected" && now < w.noticeAt && req.newNoticeAt > w.noticeAt;
   checks.push({
     id: "extension-date",

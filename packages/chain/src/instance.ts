@@ -37,9 +37,35 @@ export interface InstanceFile {
   guardians?: InstanceGuardian[];
   /** Authority address to its human label (the contract stores only the label's SHA-256). */
   labels?: Record<string, string>;
-  /** SHA-256 (hex) of a legal basis document to its text, for review. */
+  /**
+   * Older runs only: the SHA-256 (hex) of a legal basis to its text, in the
+   * clear. The text of a court order is now sealed (sealedDocuments) until the
+   * notice date, then published with its salt (publishedDocuments).
+   */
   documents?: Record<string, string>;
+  /** Commitment (hex) of a court order on chain to its sealed copies: the text stays secret until the notice date. */
+  sealedDocuments?: Record<string, SealedDocument>;
+  /** Commitment (hex) of a court order to its text and salt, published at the notice date. */
+  publishedDocuments?: Record<string, PublishedDocument>;
   [k: string]: unknown;
+}
+
+/**
+ * A court order text sealed to each guardian and to the authority
+ * (packages/core/src/orders.ts). The chain holds only its salted commitment.
+ */
+export interface SealedDocument {
+  kind: "legal-basis" | "extension-order";
+  /** The authority that sealed it: every box is bound to it. */
+  authority: string;
+  /** Hex boxes by recipient: "1", "2", "3" for the guardians, "0" for the authority's own copy. */
+  boxes: Record<string, string>;
+}
+
+/** A court order text published at the notice date, with the salt of its commitment (hex). */
+export interface PublishedDocument {
+  text: string;
+  salt: string;
 }
 
 export interface DeployedInstance {
@@ -53,6 +79,8 @@ export interface DeployedInstance {
   guardians: InstanceGuardian[];
   labels: Record<string, string>;
   documents: Record<string, string>;
+  sealedDocuments: Record<string, SealedDocument>;
+  publishedDocuments: Record<string, PublishedDocument>;
   file: InstanceFile;
 }
 
@@ -95,6 +123,8 @@ export function parseInstance(json: unknown, source: string): Instance {
     guardians: gs,
     labels: { ...(f.labels ?? {}) },
     documents: { ...(f.documents ?? {}) },
+    sealedDocuments: Object.fromEntries(Object.entries(f.sealedDocuments ?? {}).map(([k, d]) => [k, { ...d, boxes: { ...d.boxes } }])),
+    publishedDocuments: { ...(f.publishedDocuments ?? {}) },
     file: f,
   };
 }
@@ -120,4 +150,14 @@ export function saveInstance(path: string, f: InstanceFile): void {
   const tmp = `${path}.tmp`;
   writeFileSync(tmp, `${JSON.stringify(f, null, 2)}\n`);
   renameSync(tmp, path);
+}
+
+/** The instance file with the sealed copies of one court order added, under its commitment (hex). */
+export function withSealedDocument(f: InstanceFile, commitment: string, doc: SealedDocument): InstanceFile {
+  return { ...f, sealedDocuments: { ...(f.sealedDocuments ?? {}), [commitment]: doc } };
+}
+
+/** The instance file with court order texts published at the notice date, each under its commitment (hex). */
+export function withPublishedDocuments(f: InstanceFile, docs: readonly { hash: string; document: PublishedDocument }[]): InstanceFile {
+  return { ...f, publishedDocuments: { ...(f.publishedDocuments ?? {}), ...Object.fromEntries(docs.map((d) => [d.hash, d.document])) } };
 }

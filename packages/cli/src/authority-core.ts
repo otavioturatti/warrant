@@ -7,10 +7,12 @@
  *   register   propose_authority with a proof of possession of a
  *   open       a warrant whose scope is built from real transfer events read
  *              from the chain (R_e of each event), sealed for the 3 guardians
- *              and the authority
+ *              and the authority; the text of the legal basis is sealed to
+ *              each guardian too, and only its salted commitment goes on chain
  *   result     open each delivery, check its proof against K_i and R_e,
  *              combine two, open the transfer and check it against C_transfer
- *   publish    at the notice date, reveal the scope and publish the bundles
+ *   publish    at the notice date, reveal the scope, publish the bundles and
+ *              the order texts with their salts
  */
 
 import { randomBytes } from "node:crypto";
@@ -18,9 +20,22 @@ import { join } from "node:path";
 
 import { sha256 } from "@noble/hashes/sha2";
 import { Keypair } from "@stellar/stellar-sdk";
-import { ContractError, TESTNET, type FoundTransfer, type TransferLookup, type TxResult, type WarrantApi } from "@warrant/chain";
+import {
+  ContractError,
+  TESTNET,
+  withSealedDocument,
+  type DeployedInstance,
+  type FoundTransfer,
+  type InstanceFile,
+  type PublishedDocument,
+  type SealedDocument,
+  type TransferLookup,
+  type TxResult,
+  type WarrantApi,
+} from "@warrant/chain";
 import {
   AUTHORITY_POP_DOMAIN,
+  AUTHORITY_RECIPIENT,
   H,
   authorityCtx,
   be32,
@@ -39,6 +54,7 @@ import {
   networkId,
   openDelivery,
   openEnvelope,
+  openOrderText,
   openTransfer,
   opensCommitment,
   pointFromBytes,
@@ -49,6 +65,7 @@ import {
   scopeEnvelopeInfo,
   scopeHash,
   sealEnvelope,
+  sealOrderText,
   secureScalar,
   toHex,
   verifyDelivery,
@@ -145,26 +162,56 @@ export interface OpenedWarrant {
   id: number;
   tx: TxResult;
   scopeHash: Uint8Array;
+  /** The salted commitment to the legal basis text (legal_basis_hash on chain). */
   legalHash: Uint8Array;
+  /** The salt of that commitment: secret until the notice date (it is also inside the authority's own box). */
+  legalSalt: Uint8Array;
+  /** The text sealed to each guardian and to the authority, for the instance file (recordOpened). */
+  legalDocument: SealedDocument;
   noticeAt: number;
   expiresAt: number;
+}
+
+/** Who receives a sealed court order: the three guardians, and the authority itself (recipient 0) to publish it at the notice date. */
+async function orderRecipients(chain: WarrantApi, auth: AuthorityIdentity) {
+  const guardians = await chain.guardians();
+  return [...guardians.map((g) => ({ index: g.index, x25519: g.x25519 })), { index: AUTHORITY_RECIPIENT, x25519: auth.box.publicKey }];
+}
+
+function sealedDocument(kind: SealedDocument["kind"], auth: AuthorityIdentity, boxes: Map<number, Uint8Array>): SealedDocument {
+  return { kind, authority: auth.address, boxes: Object.fromEntries([...boxes].sort(([a], [b]) => a - b).map(([r, b]) => [String(r), toHex(b)])) };
 }
 
 export async function openWarrant(chain: WarrantApi, auth: AuthorityIdentity, o: OpenOptions): Promise<OpenedWarrant> {
   const salt = new Uint8Array(randomBytes(32));
   const sh = scopeHash(o.items, salt);
   const guardians = await chain.guardians();
-  const legalHash = sha256(utf8(o.legalText));
+  const legal = sealOrderText(o.legalText, instanceOf(chain), auth.address, await orderRecipients(chain, auth));
+  const legalHash = legal.commitment;
   const envelope = sealEnvelope([...guardians.map((g) => g.x25519), auth.box.publicKey], encodeScope(o.items, salt), scopeEnvelopeInfo(instanceOf(chain), auth.address, legalHash, sh));
   const now = await chain.now();
   const noticeAt = now + o.noticeIn;
   const expiresAt = now + o.expiresIn;
   const tx = await chain.openWarrant(auth.keypair, { scopeHash: sh, legalBasisHash: legalHash, envelope, noticeAt, sunsetAt: null, expiresAt });
-  return { id: tx.id, tx, scopeHash: sh, legalHash, noticeAt, expiresAt };
+  return { id: tx.id, tx, scopeHash: sh, legalHash, legalSalt: legal.salt, legalDocument: sealedDocument("legal-basis", auth, legal.boxes), noticeAt, expiresAt };
+}
+
+/**
+ * The instance file with the sealed copies of a court order filed under its
+ * commitment, and the authority's name (public: it is how the guardians know
+ * the operator vouched for it). The text itself is never written.
+ */
+export function recordSealed(file: InstanceFile, auth: AuthorityIdentity, commitment: Uint8Array, doc: SealedDocument): InstanceFile {
+  return withSealedDocument({ ...file, labels: { ...(file.labels ?? {}), [auth.address]: auth.label } }, toHex(commitment), doc);
+}
+
+/** What `npm run authority -- open --record` writes: the sealed legal basis of the warrant just opened. */
+export function recordOpened(file: InstanceFile, auth: AuthorityIdentity, w: Pick<OpenedWarrant, "legalHash" | "legalDocument">): InstanceFile {
+  return recordSealed(file, auth, w.legalHash, w.legalDocument);
 }
 
 export interface ExtensionOptions {
-  /** The text of the new court order; only its SHA-256 goes on chain. */
+  /** The text of the new court order: sealed to each guardian; only its salted commitment goes on chain. */
   orderText: string;
   /** The new notice date, as seconds from now or as a unix time. */
   noticeIn?: number;
@@ -174,7 +221,11 @@ export interface ExtensionOptions {
 export interface RequestedExtension {
   tx: TxResult;
   newNoticeAt: number;
+  /** The salted commitment to the order text (order_hash on chain). */
   orderHash: Uint8Array;
+  orderSalt: Uint8Array;
+  /** The order text sealed to each guardian and to the authority, for the instance file (recordSealed). */
+  orderDocument: SealedDocument;
 }
 
 /** The authority asks to move the notice date of its warrant `id` under a new order (request_extension). Two guardians then approve it. */
@@ -184,9 +235,44 @@ export async function requestExtension(chain: WarrantApi, auth: AuthorityIdentit
   if (w.authority !== auth.address) throw new Error(`warrant ${id} belongs to another authority (${w.authority})`);
   if ((o.noticeIn === undefined) === (o.noticeAt === undefined)) throw new Error("give the new notice date either as a duration from now or as a date");
   const newNoticeAt = o.noticeAt ?? (await chain.now()) + o.noticeIn!;
-  const orderHash = sha256(utf8(o.orderText));
-  const tx = await chain.requestExtension(auth.keypair, id, newNoticeAt, orderHash);
-  return { tx, newNoticeAt, orderHash };
+  const order = sealOrderText(o.orderText, instanceOf(chain), auth.address, await orderRecipients(chain, auth));
+  const tx = await chain.requestExtension(auth.keypair, id, newNoticeAt, order.commitment);
+  return { tx, newNoticeAt, orderHash: order.commitment, orderSalt: order.salt, orderDocument: sealedDocument("extension-order", auth, order.boxes) };
+}
+
+export interface PublishableOrders {
+  /** Each court order of the warrant, opened from the authority's own box and checked against its commitment. */
+  documents: { hash: string; kind: SealedDocument["kind"]; document: PublishedDocument }[];
+  /** Commitments whose sealed copy is not in the instance file, or does not open for the authority. */
+  missing: string[];
+}
+
+/**
+ * At the notice date (the current one, after any extension): the texts of the
+ * warrant's legal basis and of every applied extension order, with their
+ * salts, ready for the instance file (withPublishedDocuments). Before it, an
+ * error: publishing earlier would tip off the target.
+ */
+export async function publishableOrders(chain: WarrantApi, auth: AuthorityIdentity, inst: Pick<DeployedInstance, "sealedDocuments">, id: number): Promise<PublishableOrders> {
+  const w = await chain.warrant(id);
+  if (!w) throw new Error(`warrant ${id} does not exist`);
+  if (w.authority !== auth.address) throw new Error(`warrant ${id} belongs to another authority (${w.authority})`);
+  const now = await chain.now();
+  if (now < w.noticeAt) throw new Error(`the notice date of warrant ${id} has not passed (${new Date(w.noticeAt * 1000).toISOString()}): its order texts stay sealed until then`);
+  const hashes = [w.legalBasisHash, ...(await chain.extensions(id)).map((x) => x.orderHash)];
+  const out: PublishableOrders = { documents: [], missing: [] };
+  for (const h of hashes) {
+    const hash = toHex(h);
+    const doc = inst.sealedDocuments[hash];
+    const box = doc?.boxes[String(AUTHORITY_RECIPIENT)];
+    const opened = doc && box ? openOrderText(auth.box, AUTHORITY_RECIPIENT, fromHex(box), instanceOf(chain), w.authority, h) : null;
+    if (!doc || !opened?.ok) {
+      out.missing.push(hash);
+      continue;
+    }
+    out.documents.push({ hash, kind: doc.kind, document: { text: opened.text, salt: toHex(opened.salt) } });
+  }
+  return out;
 }
 
 export interface OpenedEvent {

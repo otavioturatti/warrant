@@ -139,7 +139,7 @@ test("offline: DKG through the contract, then two warrants opened, delivered, pu
   const items = await scopeFromTransfers(transfers, [{ txHash: t.event.txHash }]);
   assert.equal(items.length, 1);
   const w1 = await openWarrant(chain, auth, { items, legalText: "Example Court, testnet fiction: order 2026-12-22/1", noticeIn: 240, expiresIn: 200 });
-  instance.documents[toHex(w1.legalHash)] = "Example Court, testnet fiction: order 2026-12-22/1";
+  instance.sealedDocuments[toHex(w1.legalHash)] = w1.legalDocument;
 
   // Review: every automatic check passes.
   const rv = await reviewWarrant(ctxs[0]!, w1.id);
@@ -214,7 +214,7 @@ test("offline: DKG through the contract, then two warrants opened, delivered, pu
 
   // Warrant 2: approved by guardians 1 and 3, delivered, then nobody publishes: LATE.
   const w2 = await openWarrant(chain, auth, { items, legalText: "order 2", noticeIn: 120, expiresIn: 100 });
-  instance.documents[toHex(w2.legalHash)] = "order 2";
+  instance.sealedDocuments[toHex(w2.legalHash)] = w2.legalDocument;
   await approveAndDeliver(ctxs[0]!, w2.id, { waitSeconds: 0, emit: () => {} });
   await approveAndDeliver(ctxs[2]!, w2.id, { waitSeconds: 0, emit: () => {} });
   await runNext(ctxs[0]!, { waitSeconds: 0, emit: () => {} });
@@ -265,7 +265,7 @@ test("offline: another account copies a warrant's scope_hash, legal basis and se
   instance.labels[a.address] = a.label;
   await registerAuthority(chain, a);
   const w1 = await openWarrant(chain, a, { items: await scopeFromTransfers(transfers, [{ txHash: t.event.txHash }]), legalText: legal, noticeIn: 240, expiresIn: 200 });
-  instance.documents[toHex(w1.legalHash)] = legal;
+  instance.sealedDocuments[toHex(w1.legalHash)] = w1.legalDocument;
   // Any account registers itself (no name in the instance file) and replays warrant 1 under its own key.
   const b = createAuthority(fresh(), "someone");
   await registerAuthority(chain, b);
@@ -294,9 +294,10 @@ test("offline: a warrant whose legal basis text is not in the instance file is n
   const rv = await reviewWarrant(ctxs[0]!, w.id);
   assert.equal(rv.allOk, false);
   assert.equal(rv.checks.find((c) => c.id === "legal-basis")?.ok, false);
-  instance.documents[toHex(w.legalHash)] = "not the order";
-  assert.equal((await reviewWarrant(ctxs[0]!, w.id)).checks.find((c) => c.id === "legal-basis")?.ok, false, "a text that does not hash to legal_basis_hash");
   instance.documents[toHex(w.legalHash)] = "order m1";
+  assert.equal((await reviewWarrant(ctxs[0]!, w.id)).checks.find((c) => c.id === "legal-basis")?.ok, false, "the text in the clear before the notice date tips off the target");
+  delete instance.documents[toHex(w.legalHash)];
+  instance.sealedDocuments[toHex(w.legalHash)] = w.legalDocument;
   assert.ok((await reviewWarrant(ctxs[0]!, w.id)).allOk);
 });
 

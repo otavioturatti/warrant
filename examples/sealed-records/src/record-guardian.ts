@@ -57,6 +57,8 @@ export function registerInstance(o: { contract: string; registry: string; guardi
     guardians: o.guardians,
     labels: {},
     documents: {},
+    sealedDocuments: {},
+    publishedDocuments: {},
     file: { network: "testnet", contract: o.contract, registry: o.registry, auditorId: 0, guardians: o.guardians },
   };
 }

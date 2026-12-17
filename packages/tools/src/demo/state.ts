@@ -72,6 +72,8 @@ export interface DemoState {
   challenge?: { guardian: number; slot: number; valid: boolean; hash: string; instructions: number };
   lateFlagged?: boolean;
   published?: boolean;
+  /** The order texts were published with their salts at the notice date. */
+  textsPublished?: boolean;
   done?: boolean;
   txs: DemoTx[];
 }
