@@ -200,15 +200,17 @@ function keySection(s: Snapshot, lines: CheckLine[]): string {
 }
 
 /** The legal basis: its commitment, and the text only once it is public and checked against that commitment. */
-function legalBasisCell(commitment: string, noticeAt: number, now: number, w: WarrantJson): string {
+function legalBasisCell(commitment: string, noticeAt: number, now: number, w: WarrantJson, sealedFormat: boolean): string {
   const head = `commitment ${mono(shortHex(commitment, 24))}`;
   if (w.legalText === undefined) {
     const r = w.warrant;
+    const sealed = (w.legalSealedFor?.length ?? 0) > 0;
     const unapproved = r.decision === "Rejected" ? "rejected" : r.decision === "Pending" && now > r.expiresAt ? "never approved (it expired)" : null;
     // The text of a warrant never approved stays sealed: a normal state, not a delay.
-    if (unapproved !== null && w.legalSealedFor) return `${head} <span class="muted">(the warrant was ${unapproved}: its text stays sealed; only this salted commitment is public)</span>`;
+    if (unapproved !== null && sealed) return `${head} <span class="muted">(the warrant was ${unapproved}: its text stays sealed; only this salted commitment is public)</span>`;
     if (now < noticeAt) return `${head} <span class="muted">(the text is sealed to the guardians until the notice date; only this salted commitment is public)</span>`;
-    if (r.decision === "Approved" && w.legalSealedFor) return `${head} <span class="bad">the warrant was approved and the notice date passed, but the authority has not published the text</span>`;
+    if (r.decision === "Approved" && sealed) return `${head} <span class="bad">the warrant was approved and the notice date passed, but the authority has not published the text</span>`;
+    if (r.decision === "Approved" && sealedFormat) return `${head} <span class="bad">the warrant was approved and the notice date passed, but the instance file has neither a sealed copy nor the published text</span>`;
     return `${head} <span class="muted">(only its hash is on chain; the text was not made public)</span>`;
   }
   let matches = false;
@@ -219,10 +221,10 @@ function legalBasisCell(commitment: string, noticeAt: number, now: number, w: Wa
   }
   const status = !matches
     ? `<span class="bad">the published text does NOT match its commitment</span>`
-    : w.legalSalt === undefined
-      ? `<span class="muted">(kept in the clear by an older run; it matches its plain SHA-256)</span>`
-      : now < noticeAt
-        ? `<span class="bad">public before the notice date: it tips off the target</span>`
+    : now < noticeAt
+      ? `<span class="bad">public before the notice date: it tips off the target</span>`
+      : w.legalSalt === undefined
+        ? `<span class="muted">(kept in the clear by an older run; it matches its plain SHA-256)</span>`
         : `<span class="muted">(published at the notice date; with its salt it opens the commitment)</span>`;
   return `${head} ${status}<blockquote>${esc(w.legalText)}</blockquote>`;
 }
@@ -233,7 +235,7 @@ function warrantArticle(s: Snapshot, w: WarrantJson): string {
   const state = w.status.state;
   const facts: [string, string][] = [
     ["Authority", `${esc(auth?.label ?? "unnamed")} ${acctLink(r.authority)}`],
-    ["Legal basis", legalBasisCell(r.legalBasisHash, r.noticeAt, s.ledgerTime, w)],
+    ["Legal basis", legalBasisCell(r.legalBasisHash, r.noticeAt, s.ledgerTime, w, s.sealedOrders === true)],
     ["Opened", time(r.openedAt)],
     ["Deliveries due by", time(r.expiresAt)],
     ["Notice date", `${time(r.noticeAt)}${r.noticeAt !== r.originalNoticeAt ? ` (originally ${time(r.originalNoticeAt)})` : ""}`],

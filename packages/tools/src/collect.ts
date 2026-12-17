@@ -209,6 +209,7 @@ export async function collect(reader: InstanceReader, info: InstanceInfo, opts: 
     ...(info.deployedLedger !== undefined ? { deployedLedger: info.deployedLedger } : {}),
     ...(info.deployTx ? { deployTx: info.deployTx } : {}),
     ...(wasm ? { wasmSha256: wasm } : {}),
+    ...(info.sealedDocuments !== undefined ? { sealedOrders: true } : {}),
     registry: info.registry,
     auditorId: info.auditorId,
     token: info.token,

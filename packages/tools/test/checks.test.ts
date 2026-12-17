@@ -9,10 +9,12 @@ import { test } from "node:test";
 import { groupKey, pointFromBytes, pointToBytes, proofFromBytes, toHex, verificationKey } from "@warrant/core";
 
 import { FAST_PROFILE } from "../../chain/testing/memory.js";
-import { openWarrant, scopeFromTransfers } from "../../cli/src/authority-core.js";
+import { openWarrant, requestExtension, scopeFromTransfers } from "../../cli/src/authority-core.js";
 import { classifyItem, computeState, evidenceChecks, setupChecks, warrantChecks, type CheckLine } from "../src/checks.js";
 import { unhex, type Snapshot, type WarrantRecordJson } from "../src/snapshot.js";
-import { rejectWarrant } from "../../guardian/src/guardian.js";
+import { sha256 } from "@noble/hashes/sha2";
+
+import { approveExtension, rejectWarrant } from "../../guardian/src/guardian.js";
 import { LEGAL, approveWith, evidence, passNotice, publish, publishTexts, scenario } from "./helpers.js";
 
 const fails = (lines: CheckLine[]) => lines.filter((l) => l.verdict === "fail");
@@ -294,6 +296,7 @@ test("warrant: an applied extension whose order is sealed and not published afte
   assert.ok(has(lines, "warn", /extension order abababab\.\.\.ababab: the extension was applied and the notice date passed, but the authority has not published the text/));
   assert.ok(has(lines, "ok", /legal basis: the text published at the notice date/));
   // Runs from before the texts were sealed have no sealed copy to publish: no new warning for them.
+  delete s.sealedOrders;
   delete w.extensions[0]!.orderSealedFor;
   delete w.legalSealedFor;
   delete w.legalText;
@@ -321,6 +324,55 @@ test("warrant: the text of a warrant never approved stays sealed after the notic
     const pub = warrantChecks(await sc.snapshot(), sc.id);
     assert.ok(has(pub, "ok", /legal basis: the text published at the notice date, with its salt, opens the commitment/), how);
   }
+});
+
+test("warrant: an extension applied while the warrant was pending follows the warrant: never approved, its order stays sealed, a normal state, and publish leaves it sealed", async () => {
+  const sc = await scenario();
+  const req = await requestExtension(sc.chain, sc.auth, sc.id, { noticeIn: 600, orderText: `${LEGAL}, extension` });
+  const hash = toHex(req.orderHash);
+  sc.instance.sealedDocuments[hash] = req.orderDocument;
+  sc.info.sealedDocuments = { ...(sc.info.sealedDocuments ?? {}), [hash]: req.orderDocument };
+  await approveExtension(sc.ctxs[0]!, sc.id, () => {});
+  await approveExtension(sc.ctxs[1]!, sc.id, () => {});
+  assert.equal((await sc.chain.extensions(sc.id)).length, 1, "the contract applies an extension to a pending warrant");
+  sc.reader.extensions = async (id) => (await sc.chain.extensions(id)).map((e) => ({ orderHash: toHex(e.orderHash), previousNoticeAt: e.previousNoticeAt, newNoticeAt: e.newNoticeAt, approvers: e.approvers, recordedAt: e.recordedAt }));
+  sc.chain.clock += 800;
+  await publishTexts(sc);
+  const snap = await sc.snapshot();
+  assert.equal(snap.warrants[0]!.status.state, "Expired");
+  assert.equal(snap.warrants[0]!.extensions[0]!.orderText, undefined, "publish without --unapproved leaves the extension order sealed");
+  const lines = warrantChecks(snap, sc.id);
+  assert.deepEqual(lines.filter((l) => l.verdict === "warn").map((l) => l.text), []);
+  assert.ok(has(lines, "ok", /extension order [0-9a-f.]+: stays sealed, as it should: warrant 1 was never approved \(it expired\)/));
+});
+
+test("warrant: a text in the clear that matches the plain SHA-256 reads as an older run only after the notice date; before it, it is public too early", async () => {
+  const sc = await scenario();
+  const s = clone(await sc.snapshot());
+  const w = s.warrants[0]!;
+  w.warrant.legalBasisHash = toHex(sha256(new TextEncoder().encode(LEGAL)));
+  w.legalText = LEGAL;
+  delete w.legalSalt;
+  delete w.legalSealedFor;
+  s.ledgerTime = w.warrant.noticeAt - 10;
+  assert.ok(has(warrantChecks(s, sc.id), "warn", /legal basis is public before the notice date/));
+  s.ledgerTime = w.warrant.noticeAt + 10;
+  assert.ok(has(warrantChecks(s, sc.id), "info", /legal basis: kept in the clear by an older run/));
+});
+
+test("warrant: in an instance that seals its order texts, an approved warrant with neither a sealed copy nor a published text after the notice date is a warning too; an empty list of copies is no copy", async () => {
+  const sc = await scenario();
+  await approveWith(sc, null);
+  passNotice(sc);
+  await publish(sc);
+  const s = clone(await sc.snapshot());
+  assert.equal(s.sealedOrders, true, "the instance file has the sealedDocuments map");
+  delete s.warrants[0]!.legalSealedFor;
+  assert.ok(has(warrantChecks(s, sc.id), "warn", /legal basis: warrant 1 was approved and its notice date passed, but the instance file has neither a sealed copy nor the published text/));
+  s.warrants[0]!.legalSealedFor = [];
+  assert.ok(has(warrantChecks(s, sc.id), "warn", /neither a sealed copy nor the published text/));
+  delete s.sealedOrders;
+  assert.ok(!warrantChecks(s, sc.id).some((l) => l.verdict === "warn" && /legal basis/.test(l.text)), "an older instance file, without the map, expects nothing");
 });
 
 test("warrant: a published legal basis that does not match its commitment fails, and one public before the notice date is a warning", async () => {

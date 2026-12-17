@@ -9,6 +9,10 @@ import { test } from "node:test";
 
 import { renderReport } from "../src/report.js";
 import type { EventJson, Snapshot, TxJson } from "../src/snapshot.js";
+import { sha256 } from "@noble/hashes/sha2";
+
+import { toHex } from "@warrant/core";
+
 import { rejectWarrant } from "../../guardian/src/guardian.js";
 import { LEGAL, approveWith, passNotice, publish, publishTexts, scenario } from "./helpers.js";
 
@@ -119,6 +123,27 @@ test("after the notice date: an approved warrant's unpublished text is flagged; 
   assert.match(kept, /<span class="muted">\(the warrant was rejected: its text stays sealed; only this salted commitment is public\)<\/span>/);
   assert.doesNotMatch(kept, /has not published/);
   assert.ok(!kept.includes(LEGAL));
+});
+
+test("the report: a plain SHA-256 text before the notice date is public too early, and an empty list of sealed copies is no copy", async () => {
+  const sc = await scenario();
+  const s = await sc.snapshot();
+  const w = s.warrants[0]!;
+  w.warrant.legalBasisHash = toHex(sha256(new TextEncoder().encode(LEGAL)));
+  w.legalText = LEGAL;
+  delete w.legalSalt;
+  s.ledgerTime = w.warrant.noticeAt - 10;
+  assert.match(renderReport(s), /<span class="bad">public before the notice date: it tips off the target<\/span>/);
+  const ap = await scenario();
+  await approveWith(ap, null);
+  passNotice(ap);
+  await publish(ap);
+  const t = await ap.snapshot();
+  t.warrants[0]!.legalSealedFor = [];
+  delete t.sealedOrders;
+  assert.doesNotMatch(renderReport(t), /has not published|neither a sealed copy/);
+  t.sealedOrders = true;
+  assert.match(renderReport(t), /<span class="bad">the warrant was approved and the notice date passed, but the instance file has neither a sealed copy nor the published text<\/span>/);
 });
 
 test("text from the chain or the instance file is escaped", async () => {

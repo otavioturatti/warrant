@@ -171,6 +171,8 @@ export interface TxJson {
 }
 
 export interface Snapshot {
+  /** The instance file seals its order texts (it has the sealedDocuments map): an authorized order with no sealed copy and no published text is then a warning. */
+  sealedOrders?: boolean;
   version: number;
   network: "testnet";
   takenAt: string;

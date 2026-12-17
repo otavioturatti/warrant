@@ -197,15 +197,19 @@ function pointOwner(s: Snapshot, rE: string): TransferJson | undefined {
 }
 
 /**
- * Whether an order was authorized: an approved warrant, or an applied
- * extension. `unapproved` names why not (rejected, expired), once that is
- * final; null while a pending warrant can still be approved.
+ * Whether an order was authorized: an approved warrant, or an extension of an
+ * approved warrant (an extension follows its warrant: one applied while the
+ * warrant was pending is authorized only if the warrant is approved).
+ * `unapproved` names why not (rejected, expired), once that is final; null
+ * while a pending warrant can still be approved.
  */
 interface OrderApproval {
   approved: boolean;
   unapproved: string | null;
   /** How the authority publishes it: npm run authority -- publish <id> --record. */
   warrant: number;
+  /** The instance file seals its order texts (it has the sealedDocuments map). */
+  sealedFormat: boolean;
 }
 
 /**
@@ -213,14 +217,16 @@ interface OrderApproval {
  * its commitment on chain. Before the notice date it must stay sealed: only
  * the commitment, and sealed copies for the guardians, are public; a text in
  * the clear by then tips off the target (a warning: misbehaviour the records
- * show). After it, the text of an authorized order (an approved warrant, an
- * applied extension) is published, and its text and salt must open the
- * commitment: still sealed by then is a warning. The text of a warrant never
- * approved stays sealed, a normal state: its commitment and the votes are
- * public, its text would expose a person with no authorized basis. A text
- * published anyway is still checked. Runs from before the texts were sealed
- * kept them in the clear under their plain SHA-256: compared, but only as
- * context; with no sealed copy, nothing is expected of them.
+ * show), salted or under the plain SHA-256 of older runs. After it, the text
+ * of an authorized order is published, and its text and salt must open the
+ * commitment: still sealed by then is a warning, and so is an order with
+ * neither a sealed copy nor a published text in an instance that seals its
+ * texts. The text of a warrant never approved stays sealed, a normal state:
+ * its commitment and the votes are public, its text would expose a person
+ * with no authorized basis. A text published anyway is still checked. Runs
+ * from before the texts were sealed kept them in the clear under their plain
+ * SHA-256: once the notice date passed, compared, but only as context; with
+ * no sealed copy, nothing is expected of them.
  */
 function orderTextLine(what: string, commitment: string, o: { text?: string; salt?: string; sealedFor?: number[] }, noticeAt: number, now: number, a: OrderApproval): CheckLine | null {
   if (o.text !== undefined) {
@@ -231,20 +237,24 @@ function orderTextLine(what: string, commitment: string, o: { text?: string; sal
       matches = false;
     }
     if (!matches) return fail(`${what}: the published text does NOT match the commitment on chain ${short(commitment)}`);
-    if (o.salt === undefined) return info(`${what}: kept in the clear by an older run (before order texts were sealed); it matches its plain SHA-256 ${short(commitment)} on chain`);
     if (now < noticeAt) return warn(`${what} is public before the notice date ${isoTime(noticeAt)}: the text tips off the target (it opens the commitment ${short(commitment)})`);
+    if (o.salt === undefined) return info(`${what}: kept in the clear by an older run (before order texts were sealed); it matches its plain SHA-256 ${short(commitment)} on chain`);
     return ok(`${what}: the text published at the notice date, with its salt, opens the commitment made when the warrant was opened (${short(commitment)})`);
   }
-  if (!a.approved && a.unapproved !== null && o.sealedFor?.length) {
+  const sealed = (o.sealedFor?.length ?? 0) > 0;
+  if (!a.approved && a.unapproved !== null && sealed) {
     return ok(`${what}: stays sealed, as it should: warrant ${a.warrant} was ${a.unapproved}; only its salted commitment ${short(commitment)} is public, and the authority keeps its own sealed copy to show it to whoever must check it`);
   }
   if (now < noticeAt) {
-    return o.sealedFor?.length
-      ? info(`${what}: sealed until the notice date ${isoTime(noticeAt)}; only its salted commitment ${short(commitment)} is public, with one sealed copy for each of guardians ${o.sealedFor.join(", ")}`)
+    return sealed
+      ? info(`${what}: sealed until the notice date ${isoTime(noticeAt)}; only its salted commitment ${short(commitment)} is public, with one sealed copy for each of guardians ${o.sealedFor!.join(", ")}`)
       : info(`${what}: not public before the notice date ${isoTime(noticeAt)}; only its commitment ${short(commitment)} is on chain`);
   }
-  if (o.sealedFor === undefined || !a.approved) return null;
-  return warn(`${what}: ${what === "legal basis" ? `warrant ${a.warrant} was approved and its notice date passed` : "the extension was applied and the notice date passed"}, but the authority has not published the text (npm run authority -- publish ${a.warrant} --record); only its commitment ${short(commitment)} is public`);
+  if (!a.approved || (!sealed && !a.sealedFormat)) return null;
+  const why = what === "legal basis" ? `warrant ${a.warrant} was approved and its notice date passed` : "the extension was applied and the notice date passed";
+  return sealed
+    ? warn(`${what}: ${why}, but the authority has not published the text (npm run authority -- publish ${a.warrant} --record); only its commitment ${short(commitment)} is public`)
+    : warn(`${what}: ${why}, but the instance file has neither a sealed copy nor the published text (only its commitment ${short(commitment)} is public); the authority files and publishes it with npm run authority -- publish ${a.warrant} --record`);
 }
 
 export function warrantChecks(s: Snapshot, id: number): CheckLine[] {
@@ -259,6 +269,7 @@ export function warrantChecks(s: Snapshot, id: number): CheckLine[] {
     approved: w.decision === "Approved",
     unapproved: w.decision === "Rejected" ? "rejected" : w.decision === "Pending" && s.ledgerTime > w.expiresAt ? "never approved (it expired)" : null,
     warrant: id,
+    sealedFormat: s.sealedOrders === true,
   };
   const legal = orderTextLine("legal basis", w.legalBasisHash, { ...(wj.legalText !== undefined ? { text: wj.legalText } : {}), ...(wj.legalSalt ? { salt: wj.legalSalt } : {}), ...(wj.legalSealedFor ? { sealedFor: wj.legalSealedFor } : {}) }, w.noticeAt, s.ledgerTime, approval);
   if (legal) out.push(legal);
@@ -290,8 +301,8 @@ export function warrantChecks(s: Snapshot, id: number): CheckLine[] {
   for (const e of wj.extensions) {
     const inLimit = e.newNoticeAt <= w.originalNoticeAt + s.profile.maxExtension && (w.sunsetAt === null || e.newNoticeAt <= w.sunsetAt);
     out.push(inLimit ? ok(`notice extended from ${isoTime(e.previousNoticeAt)} to ${isoTime(e.newNoticeAt)} under order ${short(e.orderHash)}, approved by [${e.approvers.join(",")}], within the profile`) : fail(`extension to ${isoTime(e.newNoticeAt)} is beyond the profile's limit`));
-    // An applied extension: approved by two guardians, so its order is published at the notice date.
-    const order = orderTextLine(`extension order ${short(e.orderHash)}`, e.orderHash, { ...(e.orderText !== undefined ? { text: e.orderText } : {}), ...(e.orderSalt ? { salt: e.orderSalt } : {}), ...(e.orderSealedFor ? { sealedFor: e.orderSealedFor } : {}) }, w.noticeAt, s.ledgerTime, { approved: true, unapproved: null, warrant: id });
+    // An applied extension follows its warrant: published at the notice date if the warrant was approved, sealed for good if never.
+    const order = orderTextLine(`extension order ${short(e.orderHash)}`, e.orderHash, { ...(e.orderText !== undefined ? { text: e.orderText } : {}), ...(e.orderSalt ? { salt: e.orderSalt } : {}), ...(e.orderSealedFor ? { sealedFor: e.orderSealedFor } : {}) }, w.noticeAt, s.ledgerTime, approval);
     if (order) out.push(order);
   }
 

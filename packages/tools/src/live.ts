@@ -237,7 +237,8 @@ export function infoOf(inst: DeployedInstance): InstanceInfo {
     guardianLabels: Object.fromEntries(inst.guardians.filter((g) => g.label).map((g) => [g.index, g.label!])),
     labels: inst.labels,
     documents: inst.documents,
-    sealedDocuments: inst.sealedDocuments,
+    // Only an instance file that has the map seals its order texts (older ones kept them in the clear).
+    ...(inst.file.sealedDocuments ? { sealedDocuments: inst.sealedDocuments } : {}),
     publishedDocuments: inst.publishedDocuments,
   };
 }
