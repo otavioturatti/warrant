@@ -340,7 +340,9 @@ that the trail can show refused requests too.
   possession and the delivery proofs rest on arguments in
   [PROTOCOL.md](PROTOCOL.md), tests, shared vectors and differential tests
   against arkworks, not on proofs.
-- `dkg_timeout` ran in tests only, not on testnet: its window is a day. The
+- `dkg_timeout` ran in tests only for this review: its window is a day. It
+  ran on testnet later, on Dec 17, together with `resolve_complaint`
+  (`contracts/warrant/evidence/testnet-dkg-deadlines.json`). The
   `pop_silent` blame ran in tests for this review, and later the same day on
   testnet (`contracts/warrant/evidence/testnet-pop-silent.json`).
 - The machines, key storage and operational security of the people who will

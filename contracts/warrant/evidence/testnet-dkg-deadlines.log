@@ -1,0 +1,73 @@
+2026-12-17T20:35:02Z  # the two one-day DKG deadlines on testnet, finish, run 2026-12-17T2035 (setup run 2026-12-16T2025)
+2026-12-17T20:35:02Z  instance T CBHKM7L4MVU7PMNPVSKV24IEI4YE7SUHVD7NH2UJN3RWPLHRAXRJFJN6: dkg_timeout(1)
+2026-12-17T20:35:03Z  dkg_timeout(1): the window closed at 2026-12-17T20:26:54Z; guardian 1's command makes the call, guardian 2's starts once it is on chain
+2026-12-17T20:35:03Z  [t-g1] npm run guardian -- next --wait 15m
+    [t-g1] The DKG stood still for more than a day: the guardians that did not take their step left the key, and the others go on.
+    [t-g1]   https://stellar.expert/explorer/testnet/tx/f8d6bdf2a52117764b92b41f85ddb30ca985e99e3c4856494b2fb0ca26d83e79
+2026-12-17T20:35:11Z  [t-g2] npm run guardian -- next --wait 15m
+    [t-g2] Shares received, checked against the commitments, and confirmed.
+    [t-g2]   https://stellar.expert/explorer/testnet/tx/a670017a4a4a7a69093b2a65358d1e0226c7f0062c0eee5854a7cb4c3e790e44
+    [t-g2] waiting for other guardians (DKG confirmations)
+    [t-g1] Shares received, checked against the commitments, and confirmed.
+    [t-g1]   https://stellar.expert/explorer/testnet/tx/5fa31d8dfed9f9787a4478b8072b556ed75f0b1331ef44d9de217bc0eb684535
+    [t-g1] Proof of possession of the key, round 1 (session 1): nonce commitments posted.
+    [t-g1]   https://stellar.expert/explorer/testnet/tx/1caf1348b34405dffa7b5b2679a5d17e845049b672170694b5f38c2e4fe8ef41
+    [t-g1] waiting for other guardians (proof of possession, round 1)
+    [t-g2] Proof of possession of the key, round 1 (session 1): nonce commitments posted.
+    [t-g2]   https://stellar.expert/explorer/testnet/tx/8fce51f3bb1fd7cc6d7b2413c188004e09e22509d7a3646316f33388979b9404
+    [t-g1] Proof of possession of the key, round 2 (session 1): partial response posted; the contract checked it against your public share K_i.
+    [t-g1]   https://stellar.expert/explorer/testnet/tx/1d2e6c12cda57b44a2251d6fdc9bd13b3503c1388b2b87956223c8e39d058913
+    [t-g1] waiting for other guardians (proof of possession, round 2)
+    [t-g2] Proof of possession of the key, round 2 (session 1): partial response posted; the contract checked it against your public share K_i.
+    [t-g2]   https://stellar.expert/explorer/testnet/tx/b19a0ee569065e6f39b8a41197bc9ab4cc15fac64eb4cf639470134d1a9dd807
+    [t-g2] group key created: 26f10634...09369e8f
+    [t-g2]   https://stellar.expert/explorer/testnet/contract/CBHKM7L4MVU7PMNPVSKV24IEI4YE7SUHVD7NH2UJN3RWPLHRAXRJFJN6
+    [t-g2] nothing to do now. Run the same command when the operator says so.
+2026-12-17T20:35:42Z  [t-g2] npm run guardian -- next --wait 15m: exit 0 after 31.5 s
+    [t-g1] group key created: 26f10634...09369e8f
+    [t-g1]   https://stellar.expert/explorer/testnet/contract/CBHKM7L4MVU7PMNPVSKV24IEI4YE7SUHVD7NH2UJN3RWPLHRAXRJFJN6
+    [t-g1] nothing to do now. Run the same command when the operator says so.
+2026-12-17T20:35:44Z  [t-g1] npm run guardian -- next --wait 15m: exit 0 after 41.5 s
+2026-12-17T20:35:45Z  [t-g3] npm run guardian -- next
+    [t-g3] group key created: 26f10634...09369e8f
+    [t-g3]   https://stellar.expert/explorer/testnet/contract/CBHKM7L4MVU7PMNPVSKV24IEI4YE7SUHVD7NH2UJN3RWPLHRAXRJFJN6
+    [t-g3] nothing to do now. Run the same command when the operator says so.
+2026-12-17T20:35:50Z  [t-g3] npm run guardian -- next: exit 0 after 4.3 s
+2026-12-17T20:35:50Z  instance T: dkg_timeout(1) https://stellar.expert/explorer/testnet/tx/f8d6bdf2a52117764b92b41f85ddb30ca985e99e3c4856494b2fb0ca26d83e79, 495 s after the window closed; guardian 3 disqualified; K = 26f106349f400944a2b7f0cb8e622255a5e205942bd11ca669ee16accd95c31700ab1c92966d69050c584e85d51b9b6f665168b62d004b575f6b1b1909369e8f over dealers [1,2], in the registry
+2026-12-17T20:35:50Z  instance R CCU75XJQVRRO2PZWGAQ25JQO5TFIOIR7HXMGBF264EO2N5M77X3BVALZ: resolve_complaint(1, 1, 3)
+2026-12-17T20:35:50Z  resolve_complaint(1, 1, 3): the window closed at 2026-12-17T20:30:59Z; guardian 1's command makes the call, guardian 2's starts once it is on chain
+2026-12-17T20:35:50Z  [r-g1] npm run guardian -- next --wait 15m
+    [r-g1] The accused guardian did not answer within a day: the contract left it out of the key.
+    [r-g1]   https://stellar.expert/explorer/testnet/tx/68243afa23c87ec99cefcf7a1fd9fa2ea38a5fdec2c0d558199398d9b6c5c8a7
+2026-12-17T20:35:55Z  [r-g2] npm run guardian -- next --wait 15m
+    [r-g1] Shares received, checked against the commitments, and confirmed.
+    [r-g1]   https://stellar.expert/explorer/testnet/tx/9ca0e380f2d87870c2867a9f620e66fe0de0c95e498a271b8ce2382bb45012c6
+    [r-g1] waiting for other guardians (DKG confirmations)
+    [r-g2] Shares received, checked against the commitments, and confirmed.
+    [r-g2]   https://stellar.expert/explorer/testnet/tx/d4ad0867ded9f49b5f219a715ea3b763d959d06ec4b4e156a0107f077770a454
+    [r-g1] Proof of possession of the key, round 1 (session 1): nonce commitments posted.
+    [r-g1]   https://stellar.expert/explorer/testnet/tx/6633afb6d16180dde851d7b1f3157aa6a0ca92ef672d65544325c477ed97c977
+    [r-g1] waiting for other guardians (proof of possession, round 1)
+    [r-g2] Proof of possession of the key, round 1 (session 1): nonce commitments posted.
+    [r-g2]   https://stellar.expert/explorer/testnet/tx/6597723f11b7c0f1588932e623b1bf4401218c559c8924fc259d102c583a8c90
+    [r-g1] Proof of possession of the key, round 2 (session 1): partial response posted; the contract checked it against your public share K_i.
+    [r-g1]   https://stellar.expert/explorer/testnet/tx/777a7aebeca7225339846a490fd62515743191727b583b896599d68bf2fbd001
+    [r-g1] waiting for other guardians (proof of possession, round 2)
+    [r-g2] Proof of possession of the key, round 2 (session 1): partial response posted; the contract checked it against your public share K_i.
+    [r-g2]   https://stellar.expert/explorer/testnet/tx/5c4ea20c6ce1962fe2a3f189e3605881b237e12e17647a7bf9725f66cd7b48fa
+    [r-g2] group key created: 2a9eca37...48fdba93
+    [r-g2]   https://stellar.expert/explorer/testnet/contract/CCU75XJQVRRO2PZWGAQ25JQO5TFIOIR7HXMGBF264EO2N5M77X3BVALZ
+    [r-g2] nothing to do now. Run the same command when the operator says so.
+2026-12-17T20:36:27Z  [r-g2] npm run guardian -- next --wait 15m: exit 0 after 32.7 s
+    [r-g1] group key created: 2a9eca37...48fdba93
+    [r-g1]   https://stellar.expert/explorer/testnet/contract/CCU75XJQVRRO2PZWGAQ25JQO5TFIOIR7HXMGBF264EO2N5M77X3BVALZ
+    [r-g1] nothing to do now. Run the same command when the operator says so.
+2026-12-17T20:36:30Z  [r-g1] npm run guardian -- next --wait 15m: exit 0 after 40.2 s
+2026-12-17T20:36:32Z  [r-g3] npm run guardian -- next
+    [r-g3] group key created: 2a9eca37...48fdba93
+    [r-g3]   https://stellar.expert/explorer/testnet/contract/CCU75XJQVRRO2PZWGAQ25JQO5TFIOIR7HXMGBF264EO2N5M77X3BVALZ
+    [r-g3] nothing to do now. Run the same command when the operator says so.
+2026-12-17T20:36:36Z  [r-g3] npm run guardian -- next: exit 0 after 4.9 s
+2026-12-17T20:36:37Z  instance R: resolve_complaint(1, 1, 3) https://stellar.expert/explorer/testnet/tx/68243afa23c87ec99cefcf7a1fd9fa2ea38a5fdec2c0d558199398d9b6c5c8a7, 295 s after the window closed; guardian 3 disqualified; K = 2a9eca37fefc122c2c618b20f5e6a2714afe768951ffef970cca00d53c9c4a06001236997974d263ae576f0aab9fc669a5f05ded5974be4635c6973d48fdba93 over dealers [1,2], in the registry
+2026-12-17T20:36:45Z    [operator] extend the TTL of 2 contract entries (the registry's among them) to 518400 ledgers, about 30 days: https://stellar.expert/explorer/testnet/tx/ca2bc62a5163b66db320aab0aad24c6d6b69b3b39bda9f6e61b599e986f1a497
+2026-12-17T20:36:46Z  TTL: 29 contract entries touched by the run, 0 not live; the earliest lives until ledger 6804224, about 2027-01-15T20:26:14Z or later

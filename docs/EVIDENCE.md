@@ -193,9 +193,9 @@ its own folder; the proof of possession ran as separate guardian processes:
 | Guardian 2 comes back: `npm run guardian -- next` tells it that the contract left it out of this proof, and that its share still counts for warrants | no transaction |
 
 The other deadline, `dkg_timeout` for a DKG stalled for a day
-(`DKG_STEP_WINDOW`, 86,400 s, also a constant), needs no other build, only a
-day of waiting: section 13 sets it up on testnet. Until its day ends it is
-covered by `contracts/warrant/src/test/review.rs` and
+(`DKG_STEP_WINDOW`, 86,400 s, also a constant), needed no other build, only a
+day of waiting: it ran on testnet on Dec 17, section 13. It is also covered by
+`contracts/warrant/src/test/review.rs` and
 `packages/guardian/test/dkg-timeout.test.ts`.
 
 ## 8. Dec 16: the build with the binding factors of RFC 9591
@@ -361,17 +361,26 @@ set up two instances on Dec 16, on one fresh #983 registry (auditor ids 0 and
 hashes, the state of each DKG and the second at which each window closes are
 in
 [contracts/warrant/evidence/testnet-dkg-deadlines-setup.json](../contracts/warrant/evidence/testnet-dkg-deadlines-setup.json),
-which `npm run dkg-failures -- finish` reads. The guardians' keys wait outside
-the repository.
+which `npm run dkg-failures -- finish` reads. The guardians' keys waited outside
+the repository for the day, and the finish deleted them.
 
 | What | Evidence |
 |---|---|
 | Instance T, `CBHKM7L4MVU7PMNPVSKV24IEI4YE7SUHVD7NH2UJN3RWPLHRAXRJFJN6`: guardian 3's process posts round 1 and is killed for good; guardians 1 and 2 post both rounds and wait. The contract accepts `dkg_timeout(1)` once the ledger time is past 2026-12-17 20:26:54 UTC | deploy [fa00b47f...](https://stellar.expert/explorer/testnet/tx/fa00b47fb3c83a36d3681afedcd2db6b508903c2f3afff466f37fc798f97961e); guardian 3's round 1 [036806f1...](https://stellar.expert/explorer/testnet/tx/036806f1e24694d389c8e00de5f80a3813ed8b7640f0b902b31053ce87a0a0ed); the last round 2 [bf5c8f88...](https://stellar.expert/explorer/testnet/tx/bf5c8f888877f2e55f596fe1f1119b3884b9f56937bb760a10fe384d557068c2) |
 | Instance R, `CCU75XJQVRRO2PZWGAQ25JQO5TFIOIR7HXMGBF264EO2N5M77X3BVALZ`: as in section 12, guardian 3's round 2 seals a wrong share to guardian 1 and guardian 1's command complains, but guardian 3 never answers. The contract accepts `resolve_complaint(1, 1, 3)` once the ledger time is past 2026-12-17 20:30:59 UTC | deploy [ac03fccc...](https://stellar.expert/explorer/testnet/tx/ac03fccc4dbf4b125db515f2aec0819e569703e9fc05ea467ccf768e2d898614); wrong share [6403a1d4...](https://stellar.expert/explorer/testnet/tx/6403a1d4f477c75353e9370e84a2028f036f62477a2f980d89be40d68d030764); complaint [a63b81ae...](https://stellar.expert/explorer/testnet/tx/a63b81ae1b3d341756aa355db340b93d26d43d0a0a5a03d9d3c263f8417497fa) |
 
-The finish runs from 2026-12-17 20:31:00 UTC; before that it says when and
-sends nothing. In it, guardian 1's `npm run guardian -- next` makes each call,
-guardians 1 and 2 make each key without guardian 3 and prove possession of it
-to the registry, and guardian 3, back, gets its share of K from the boxes of
-dealers 1 and 2. The same steps run offline against the in-memory contract in
-`packages/guardian/test/dkg-deadlines.test.ts`.
+`npm run dkg-failures -- finish` ran on Dec 17 at 20:35 UTC, a few minutes
+after both windows closed (before 20:31:00 UTC it says when and sends
+nothing). The hashes, both group keys and the checks are in
+[contracts/warrant/evidence/testnet-dkg-deadlines.json](../contracts/warrant/evidence/testnet-dkg-deadlines.json),
+with its log next to it:
+
+| What | Evidence |
+|---|---|
+| Instance T: guardian 3 posted round 1 and went silent. A day after the last step (`DKG_STEP_WINDOW`, 86,400 s, a constant of the contract), guardian 1's `npm run guardian -- next` calls `dkg_timeout`: the contract disqualifies guardian 3, and guardians 1 and 2 make the key over their two dealings and prove possession of it to the registry; guardian 3, back, gets its share of K from the boxes of dealers 1 and 2 | [f8d6bdf2...](https://stellar.expert/explorer/testnet/tx/f8d6bdf2a52117764b92b41f85ddb30ca985e99e3c4856494b2fb0ca26d83e79), 495 s after the window closed; key and proof in the registry [b19a0ee5...](https://stellar.expert/explorer/testnet/tx/b19a0ee569065e6f39b8a41197bc9ab4cc15fac64eb4cf639470134d1a9dd807) |
+| Instance R: guardian 1 complained against guardian 3, which never answered. A day after the complaint (`DKG_ANSWER_WINDOW`, 86,400 s), guardian 1's `npm run guardian -- next` calls `resolve_complaint`: the contract decides `DealerFault`, disqualifies guardian 3, and guardians 1 and 2 make the key; guardian 3, back, gets its share of K from the boxes of dealers 1 and 2 | [68243afa...](https://stellar.expert/explorer/testnet/tx/68243afa23c87ec99cefcf7a1fd9fa2ea38a5fdec2c0d558199398d9b6c5c8a7), 295 s after the window closed; key and proof in the registry [5c4ea20c...](https://stellar.expert/explorer/testnet/tx/5c4ea20c6ce1962fe2a3f189e3605881b237e12e17647a7bf9725f66cd7b48fa) |
+
+In both instances the key in the registry equals `K` over dealers 1 and 2, the
+proof of possession also checks off chain, and every guardian's share matches
+its `K_i`, guardian 3's included. The same steps run offline against the
+in-memory contract in `packages/guardian/test/dkg-deadlines.test.ts`.
