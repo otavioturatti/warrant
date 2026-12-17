@@ -1496,6 +1496,46 @@ provide tracing. Escrowed keys released by court order go back to Micali
 (1992), and accountable warrant execution to Kroll, Felten and Boneh (2014)
 and Frankle et al. (2018).
 
+**Close relatives elsewhere** (each source read on Dec 17, 2026). Concordium's
+identity disclosure process
+([mainnet documentation](https://web.archive.org/web/20260313175822/https://docs.concordium.com/en/mainnet/docs/protocol/identity-disclosure-processes.html),
+as archived on Mar 13, 2026) has the same social design: Privacy Guardians,
+which Concordium describes as "independent law firms"
+([article](https://www.concordium.com/article/identity-without-surveillance-by-design)),
+each decrypt a share of an account's identity reference after a court order
+from their jurisdiction, and at the threshold ("currently 2 out of 3") the
+Authority reconstructs it and the identity provider names the account holder.
+It reveals who holds an account, not the amounts of chosen transfers, and the
+documented process has no on-chain record of a request. ARLEAS (Green,
+Kaptchuk and Van Laer, Eurocrypt 2021, [eprint 2021/321](https://eprint.iacr.org/2021/321))
+formalizes lawful access in which activating a judge's warrant publishes
+transparency data on a public ledger, "even in cases where all escrow
+authorities collude"; it gets there with new encryption, which this SEP does
+not change, and this SEP does not detect two colluding guardians. Silent
+Protocol's [Compliance VM](https://silent-protocol.gitbook.io/silent-protocol-1/the-silent-compliance-stack/silent-compliance-vm)
+decrypts "a target user's account state upon a verified third-party request,
+contingent on consensus from an external jury", with a Joint-Feldman DKG
+checked by smart contracts. SeDe (Chaudhary and Ivey-Law,
+[arXiv 2311.08167](https://arxiv.org/abs/2311.08167)) spreads selective
+de-anonymization across several entities "while holding them accountable".
+Sui's [Seal](https://docs.sui.io/sui-stack/seal/key-server-committee-ops)
+gates threshold key servers with on-chain policies, and its committee keeps
+"the same public key and object ID" across rotations (on testnet since March
+2026). OpenZeppelin's own
+[`ERC7984ObserverAccess`](https://docs.openzeppelin.com/confidential-contracts/api/token),
+on Zama's fhEVM, lets each account "add an observer who is given access to
+their transfer and balance amounts". StarkWare's privacy protocol for
+Starknet ([eprint 2026/474](https://eprint.iacr.org/2026/474)) lets an
+auditing entity decrypt a user's viewing key "upon legitimate regulatory
+request", and its auditing entity "can be implemented as a threshold
+encryption scheme with multiple parties". Li, Feng, Ding and Ma
+([arXiv 2608.15276](https://arxiv.org/abs/2608.15276)) describe "a threshold
+view-key mechanism based on distributed key generation (DKG)" under legal
+triggers, with a prototype on Ethereum Sepolia. What this SEP adds is a
+deployment, not a primitive: these known techniques applied to OpenZeppelin's
+auditor format on Stellar, adoptable on a live token without changing it,
+with the trail on the token's own ledger.
+
 ## Security Concerns
 
 The assumptions are: at most one malicious guardian; the discrete logarithm

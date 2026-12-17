@@ -79,13 +79,11 @@ testnet from your browser and an archive kept in `site/data/` (the RPC forgets
 events after about 7 days), and rechecks the proofs `npm run verify` checks.
 
 `npm run demo` tells the story in numbered steps, each transaction linked to
-stellar.expert: the issuer adopts the quorum key with one role grant while
-three guardians run the DKG with the real `npm run guardian`; a warrant for
-transfer 1, where guardian 2 adds a partial of transfer 2 on purpose; the
-opening; `LATE`; publication, where the contract records guardian 2's
-`WrongPoint` violation and suspends it; then the verifier and the report. The
-recorded `--full` run: [fixtures/demo](fixtures/demo/README.md),
-[docs/report/index.html](docs/report/index.html), [docs/COSTS.md](docs/COSTS.md).
+stellar.expert: adoption with one role grant while three guardians run the DKG
+with the real `npm run guardian`; a warrant for transfer 1, where guardian 2
+adds a partial of transfer 2 on purpose; the opening; `LATE`; publication,
+where the contract records guardian 2's `WrongPoint` violation and suspends
+it; the verifier and the report. The recorded `--full` run: [fixtures/demo](fixtures/demo/README.md), [docs/report/index.html](docs/report/index.html), [docs/COSTS.md](docs/COSTS.md).
 
 ## How it works
 
@@ -200,18 +198,14 @@ The same build ran `npm run demo:pop` on the registry of our #983 fix
 | The registry's manager tries `rotate_key` on id 0 with a proof for a key of its own: fails on chain (simulated first, the registry asks for the bound contract's authorization, which the manager cannot give) | [f13099c0...](https://stellar.expert/explorer/testnet/tx/f13099c0a51324b7d28ae2eca0493d876cc12ca1232e2ebf9147be6de4d57b73) |
 | The current build, `warrant-rfc9591` (binding factors of RFC 9591), repeats the run on contract `CANLSU7QNENSVI3XRHEHPQOCLBGB4FWZXYX2WMZ2XOTRQHDZ2QLXZMPQ`: the wrong partial is refused, then the registry accepts the proof (282.9M instructions) | [da7a05fa...](https://stellar.expert/explorer/testnet/tx/da7a05fa157f2126396ed81ae6ae389377906d8e77acb3e25926f862fe9627ae), [3c43f56c...](https://stellar.expert/explorer/testnet/tx/3c43f56cdb5f95983ec3fb962a9950b93fadfc67c9fa113a7fe850928450580b) |
 
-The guardian command itself ran the proof of possession as three processes
-with separate state folders, then again with a guardian killed after its
-commitment and blamed by `pop_restart`: [docs/EVIDENCE.md](docs/EVIDENCE.md), sections 6 and 7.
-On `warrant-rfc9591` it ran both guardian guides from `init` to a published trail (section 8).
+The guardian command ran the proof of possession as three processes, then with
+a guardian killed after its commitment and blamed by `pop_restart`, and on
+`warrant-rfc9591` both guardian guides from `init` to a published trail ([docs/EVIDENCE.md](docs/EVIDENCE.md), sections 6 to 8).
 
 In every run the three guardians were three accounts on one machine: that
 shows the protocol, not separate operators. Earlier runs, including
-`OutOfScope` and `BadProof`, are in [docs/EVIDENCE.md](docs/EVIDENCE.md). A
-fresh `npm run demo` ends with `npm run verify` counting 28 facts (26 ok, the 2
-expected warnings: guardian 2 suspended and its `WrongPoint` violation, 0
-failed) and `--full` with 29 (27 ok); the recorded `--full` log printed 28,
-from before the pinned-build check, and its replay counts 29 today.
+`OutOfScope` and `BadProof`, are in [docs/EVIDENCE.md](docs/EVIDENCE.md). A fresh `npm run demo` ends with `npm run verify` counting 28 facts (26 ok, the 2
+expected warnings: guardian 2 suspended and its `WrongPoint` violation, 0 failed) and `--full` with 29 (27 ok); the recorded `--full` log printed 28, from before the pinned-build check, and its replay counts 29 today.
 
 **Under construction:** the reference instance of three guardians who are
 different people ([Guardians](#guardians); until it exists,
@@ -343,16 +337,25 @@ what PowerShell does to `--`. Testnet only: nothing asks for money or a wallet.
 
 Most submissions to the event are not public. Of those we could see (Vire and
 NeonZK, below), none does threshold opening; others may exist that we cannot see.
+The first eight rows were read on Dec 17, 2026; quotes are from the linked page.
 
-| Work | What it does | Runs today? | What Warrant does that it does not |
+| Work | What it does | Runs today? | What is the same, and what differs |
 |---|---|---|---|
+| Concordium's Privacy Guardians ([identity disclosure](https://web.archive.org/web/20260313175822/https://docs.concordium.com/en/mainnet/docs/protocol/identity-disclosure-processes.html), mainnet docs as archived Mar 13, 2026; [article](https://www.concordium.com/article/identity-without-surveillance-by-design), Apr 24, 2026) | Guardians that Concordium calls "independent law firms" each decrypt a share of an account's identity reference after a court order from their jurisdiction; at the threshold ("currently 2 out of 3") the Authority reconstructs it and the identity provider names the holder | Described as Concordium's current mainnet process | **The same social design:** independent guardians, 2 of 3, a court order, even the name. Concordium reveals who holds an account (and finds that person's other accounts); the documented process runs between the Authority, the guardians and the identity providers, with no on-chain record of a request that we found. Warrant opens the amounts of named transfers on OpenZeppelin's Stellar token, with each request, vote and delivery on chain and deviations recorded as violations |
+| [ARLEAS](https://eprint.iacr.org/2021/321) (Green, Kaptchuk and Van Laer, Eurocrypt 2021) | Lawful access to encrypted messages, formalized in UC: a judge authorizes a warrant, and activating it publishes transparency data on a public ledger, "even in cases where all escrow authorities collude" | Paper | **Warrant-gated access with a public record is this paper's idea.** ARLEAS detects abuse even under full collusion, at the price of new encryption (lossy encryption; extractable witness encryption for past messages). Warrant changes no encryption and opens past transfers, but two colluding guardians open without a trace |
+| [Silent Protocol](https://silent-protocol.gitbook.io/silent-protocol-1/the-silent-compliance-stack/silent-compliance-vm), Silent Compliance VM | MPC threshold decryption of "a target user's account state upon a verified third-party request, contingent on consensus from an external jury"; Joint-Feldman DKG with proofs checked by smart contracts | Documented; deployment not checked | **The same mechanism on Ethereum**, in Silent's own encryption, opening a target's account. Warrant opens transfers an order names, on a token already deployed, in OpenZeppelin's format |
+| [SeDe](https://arxiv.org/abs/2311.08167) (Chaudhary and Ivey-Law, 2023, revised 2025) | Selective de-anonymization of illicit transactions by traversing linked transactions, decided by several entities "while holding them accountable", with threshold encryption and ZKPs | Paper (abstract read) | Same goal of a shared, accountable opening; SeDe traces linked transactions in a privacy application, Warrant opens the transfers an order names on a confidential token |
+| Sui's [Seal](https://docs.sui.io/sui-stack/seal/key-server-committee-ops) (Mysten Labs), decentralized key server | On-chain Move policies decide who may decrypt; a DKG committee of key servers answers, and rotation keeps "the same public key and object ID" | [Testnet](https://www.sui.io/blog/introducing-decentralized-seal-key-server-testnet) since Mar 12, 2026 (3 of 5) | Policy-gated threshold decryption, the family of Zama and Lit, with its own key servers and encryption. Warrant adds no network and opens OpenZeppelin's token in its own format |
+| OpenZeppelin's [`ERC7984ObserverAccess`](https://docs.openzeppelin.com/confidential-contracts/api/token) (Confidential Contracts 0.3.0, Zama's fhEVM) | "allows each account to add an observer who is given access to their transfer and balance amounts"; decryption goes through Zama's KMS | Released; OpenZeppelin's [release audit](https://www.openzeppelin.com/news/zama-confidential-contracts-0.3.0-release-audit), Mar 18, 2026 | OpenZeppelin's own answer on another chain: one observer per account, chosen by the holder, that sees all of that account. Warrant: a quorum per auditor id that opens only named transfers under an order |
+| StarkWare, [Scalable Compliant Privacy on Starknet](https://eprint.iacr.org/2026/474) (eprint 2026/474); Starknet's [compliance docs](https://docs.starknet.io/build/starknet-privacy/compliance) | Its compliance framework "enables an auditing entity to selectively unshield transactions upon legitimate regulatory request", by decrypting a user's viewing key; the auditing entity "can be implemented as a threshold encryption scheme with multiple parties" | Paper and docs | Same problem on another chain, with a threshold as the suggested path. That auditor opens a user's whole history through the viewing key; Warrant opens named transfers |
+| Li, Feng, Ding and Ma, [arXiv 2608.15276](https://arxiv.org/abs/2608.15276) (Aug 2026) | "a threshold view-key mechanism based on distributed key generation (DKG) restricts that audit access to authorized entities under legal triggers", for cross-chain DeFi | Prototype on Ethereum Sepolia (abstract read) | The same building block, a DKG-held view key under legal triggers, in a cross-chain design of its own; we did not read whether it opens per transfer |
 | [IPTF pattern](https://ethsystems.org/patterns/pattern-regulatory-disclosure-keys-proofs/) "Selective Disclosure (Viewing Keys + Zero-Knowledge Proofs)", revised Oct 21, 2026 | Viewing-key shares across independent operators, a mandate and a policy engine, access log | Document; no open implementation found | **The concept is this.** But its example reconstitutes "a time-limited viewing key" from threshold shares, and the regulator keeps access after the review. Warrant is designed never to reconstitute the key: each opening covers one event |
 | [CipherProtocol](https://github.com/CiipherProtocol/CipherProtocol) (Stellar, MIT) | Encrypted-order DEX: Joint-Feldman DKG with complaints, Chaum-Pedersen proofs per share (ristretto255), batch seal on Soroban, decryption off chain | Testnet | **The same cryptographic core already runs on Stellar**, so Warrant does not claim to be first. The difference: OpenZeppelin's Grumpkin auditor format, warrants and the trail |
 | Fairblock, [SCF #40](https://communityfund.stellar.org/submissions/recJbAw5nnUU1ZUmb) (awarded) | Threshold identity-based encryption with policy-gated decryption: audit request on chain, shares aggregated off chain; its SCF MVP performs one selective disclosure for a single transaction | Its own chain (FairyRing, through FairyPort); nothing deployed on Stellar that we found | Works on the OpenZeppelin contracts already on Stellar, in their auditor format, with no other chain; every request, vote and delivery is a Soroban event, and a deviation in a delivery is recorded as a violation |
 | [Sealmarket](https://github.com/sealmarket-co/sealmarket) (Stellar, MIT) | Sealed bids with drand tlock and BLS beacon checks on chain | Testnet | A time lock was planned only for an optional trail sunset, which is not in this version |
 | [Obiba Confidential](https://github.com/Obibalabs/obiba-stellar-confidential) (Stellar testnet, Dec 3, 2026, on OpenZeppelin Confidential Tokens) | "Auditor keys are held under shared custody, and compliance actions go through a public timelock"; one auditor key per pool, with key history; explicitly no "off-chain key committee" or "decryption committee" | Testnet | Not threshold decryption: each Obiba auditor key opens its whole pool. Warrant opens one event at a time from a key designed never to be assembled |
 | Arcane, [SCF #42](https://communityfund.stellar.org/submissions/reccH830ZyGpt6aR1) | Disclosure scoped by role, application and time window, with an internal access log | Nothing public on Stellar | Threshold and a public trail |
-| [Zama KMS](https://docs.zama.org/protocol/protocol/overview/kms) | Threshold MPC decryption by 13 nodes (the docs' example threshold: 9 of 13); a gateway checks permissions set on chain | Documented as running; the page names no network | Three guardians and one contract instead of a node network; per-event openings in OpenZeppelin's Grumpkin format, with warrants and a public trail |
+| [Zama KMS](https://docs.zama.org/protocol/protocol/overview/kms) | Threshold MPC decryption by 13 nodes (the docs' example threshold: 9 of 13); a gateway checks permissions set on chain | Documented as running; the page names no network | Its operations are recorded as events through its gateway. Warrant: three guardians and one contract instead of a node network; per-event openings in OpenZeppelin's Grumpkin format, under warrants, with the trail on the token's ledger |
 | [Lit Protocol](https://developer.litprotocol.com/) (v3) | Keys kept inside attested TEEs; code governed on chain decides who may use them | In production | No enclave or chip vendor to trust: the key is split among three guardians and designed never to be assembled |
 | Aptos ACE | Contract decides who decrypts; threshold workers | Prototype | Output identical to OpenZeppelin's `auditTransfer`; adoption on a live deployment without changing a contract |
 | Traceable secret sharing ([Goyal, Song and Srinivasan, 2021](https://eprint.iacr.org/2021/871); [Boneh, Partap and Rotem, 2024](https://eprint.iacr.org/2024/405)); threshold traitor tracing ([Boneh, Partap and Rotem, 2024](https://eprint.iacr.org/2023/1724)) | Identify the parties whose shares end up in a decryption box | Papers | Not built here: a share or partial leaked by a Warrant guardian is undetectable; this is the related work for that gap |
@@ -366,14 +369,12 @@ NeonZK, below), none does threshold opening; others may exist that we cannot see
 ## Limits, stated plainly
 
 1. **Testnet only**, with a fictional authority; the legal profiles are
-   illustrative, not legal advice. In every recorded run the guardians were
-   three accounts on one machine.
+   illustrative, not legal advice. Recorded runs used three accounts on one machine.
 2. **An opening reveals more than the amount** (the sender's balance after the
    transfer and its blinding), and transfers made before adoption stay
    readable by the old key.
-3. **In this scheme a side channel is undetectable**, and two colluding
-   guardians can open anything. The violations see only what a guardian
-   commits in its delivery; tracing schemes (above) are future work.
+3. **In this scheme a side channel is undetectable**, and two colluding guardians can open
+   anything. Violations see only what a guardian commits in its delivery; tracing is future work.
 4. **A share is as safe as the guardian's account.** `share.json` and
    `identity.json` are encrypted at rest by default, the data key held by
    Windows DPAPI, the macOS keychain, the Linux Secret Service or a
@@ -433,8 +434,7 @@ packages/chain/            client of the Warrant contract, transactions, host al
 packages/guardian/         npm run guardian, the command each guardian runs on their own computer
 packages/cli/              npm run authority and npm run operator
 packages/tools/            npm run demo, verify, doctor, check-mainnet, report, archive and costs
-examples/gate/, gate/      the gate runs of Dec 15, with their logs and deployment records
-examples/pop/              npm run demo:pop
+examples/gate/, gate/      the gate runs of Dec 15, with their logs and deployment records; examples/pop/: npm run demo:pop
 examples/sealed-records/   npm run example:records: a sealed register opened one record per warrant
 site/, scripts/            the transparency page and its testnet archive; the build check, npm run prior-work-check and prior-work-prize
 upstream/openzeppelin-983/ our patches for OpenZeppelin issue #983; wasm/oz-983/ the registry built from them
