@@ -142,6 +142,54 @@ starts from round 1. One case is not caught: a dealer that sealed an unreadable
 or wrong share but reveals the right one is not disqualified. The key still
 comes out right, and the outcome blames nobody. A share of 0 is a valid share.
 
+**Revealed shares and the key (found in the review of Dec 17).** A share
+revealed by `answer_complaint` is public. Guardian `m` holds its own
+polynomial and `f_j(m)` from every dealer `j`; since `f_j` has degree 1, a
+revealed `f_j(i)` with `i ≠ m` gives `m` the line `f_j`, hence `a_j0`. If that
+holds for every qualified dealer `j ≠ m`, then `m` alone holds
+`k = Σ_{j in QUAL} a_j0`. With three guardians, two patterns lead there:
+
+- a disqualified guardian `d` complained and a qualified dealer `j` revealed
+  `f_j(d)`. The other qualified dealer knows its own `f_m(d)`, so it holds
+  `k_d = Σ_{j in QUAL} f_j(d)` and, with its own `k_m`, `k`. When every
+  qualified dealer revealed, `k_d` is public and either of them can. This is
+  the case the review found: guardian 3 complains against dealers 1 and 2,
+  both reveal, guardian 3 is then disqualified (a wrong answer to a
+  complaint against it, or a day of silence), and
+  `k = λ_1·k_1 + λ_3·k_3` with Lagrange coefficients on `{1, 3}`;
+- two guardians complained against each other and both revealed the right
+  share: the third one holds `k`, whether or not it is disqualified.
+
+So before computing `K`, `confirm_dkg` and `dkg_timeout` check
+(`one_guardian_holds_k` in `dkg.rs`):
+
+```
+for some m in {1, 2, 3}: every j in QUAL with j ≠ m has a ShareRevealed complaint (i, j) with i ≠ m
+```
+
+If it holds, no key is made: the phase becomes `Failed`, `dkg_failed` is
+emitted and the next epoch starts from round 1, as with fewer than two
+dealers. `answer_complaint` and `resolve_complaint` never make the key. One
+answered complaint, or several by one complainer that stays a dealer and is
+not complained against, never triggers it: the complainer's own `f_i(i)` is
+never revealed. In the usual argument for Joint-Feldman a revealed share
+teaches the adversary nothing new, since either the complainer is the
+adversary (it already holds the share) or the accused dealer is (it wrote the
+share). What the reveal gives away goes to honest guardians: one of them
+would hold `k` alone, so one later compromise of that guardian, or a
+disqualification without fault (a day offline) followed by one compromise,
+would be enough, against the two this scheme states.
+
+**Liveness cost of that check.** A malicious guardian can bring the pattern
+about on purpose: it files complaints, seals a box that does not open so that
+it is complained against, and answers wrongly or not at all. It can repeat
+this every epoch and so delay the key one epoch at a time. Every step is a
+public complaint and every refused epoch a `dkg_failed` event, so the delay
+is visible on chain; in the pattern of two guardians that complained against
+each other, the chain shows the pair but not which one lied. The guardian
+command moves to the next epoch by itself. `npm run verify` fails on a key
+that an earlier build made under either pattern.
+
 **Deadline, `dkg_timeout` (implemented and run on testnet: set up on Dec 16,
 called by guardian 1's command on Dec 17, [EVIDENCE.md](EVIDENCE.md), section 13).** A
 guardian that stops answering must not hold the key back. When the epoch has
@@ -154,7 +202,8 @@ guardian command calls it by itself when the DKG has been stalled for a day,
 and it recomputes its share over the final dealer set when the key comes out.
 
 **Group key.** Once every guardian that is not a disqualified dealer has
-confirmed, the contract computes, from public data only,
+confirmed (and the check on revealed shares above passes), the contract
+computes, from public data only,
 
 ```
 K   = Σ_{j in QUAL} A_j0                    (= k·H, with k = Σ a_j0 never computed)
@@ -176,7 +225,8 @@ cryptographic guarantee: nothing public can show that no one assembled `k`
 
 **Known bias.** Joint-Feldman lets a participant bias the distribution of `K`
 (Gennaro, Jarecki, Krawczyk and Rabin), here by forcing restarts until `K` has
-some property. It does not reveal `k`. We accept it and state it.
+some property; the check on revealed shares gives a malicious guardian one
+more way to force a restart. It does not reveal `k`. We accept it and state it.
 
 **After the key.** The guardian set and the key are fixed for the life of an instance; replacing a guardian, a lost share and a suspension are in [KEY_LIFECYCLE.md](KEY_LIFECYCLE.md).
 
