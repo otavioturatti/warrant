@@ -11,7 +11,9 @@
 //!   the complaint without blame (the contract cannot see inside the box).
 //!   A guardian silent for DKG_STEP_WINDOW leaves the set of dealers, and two
 //!   confirmations then suffice (dkg_timeout). The last confirmation computes
-//!   K = sum A_j0 and K_i over the dealers not disqualified, on chain.
+//!   K = sum A_j0 and K_i over the dealers not disqualified, on chain, unless
+//!   the shares revealed in answer to complaints would let one guardian
+//!   compute k alone: then the epoch fails and the next one starts.
 //! - Registry, v080 mode: this contract holds `manager` in OpenZeppelin's
 //!   unmodified registry and writes K. Bound mode (registry with the fix for
 //!   OpenZeppelin issue #983): the id is bound to this contract and K needs a

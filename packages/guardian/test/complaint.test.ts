@@ -115,6 +115,29 @@ test("a dealer that never answers is decided against after a day: it leaves the 
   for (const i of [0, 1]) assert.equal(toHex(pointToBytes(mul(loadShare(homes[i]!, chain.contractId)!.share, H))), toHex(gk.verification[i]!));
 });
 
+test("guardians 2 and 3 cannot open each other's box: both complaints are answered with the right share, guardian 1 could then compute k alone, so epoch 1 fails and the key is made in epoch 2", async (t) => {
+  const { homes, chain, ctxs } = await setup(t);
+  for (let r = 0; r < 2; r += 1) for (const c of ctxs) await dkgStep(c);
+  for (const [dealer, to] of [
+    [2, 3],
+    [3, 2],
+  ]) {
+    const box = (await chain.dealing(1, dealer!))!.shares.find((s) => s.to === to)!;
+    box.ciphertext = new Uint8Array(box.ciphertext.length).fill(7);
+  }
+  for (let r = 0; r < 12 && !(await chain.groupKey()); r += 1) for (const c of ctxs) await dkgStep(c);
+  const st = await chain.dkgStatus(1);
+  assert.deepEqual(st.complaints.map((c) => `${c.by}/${c.against}/${c.outcome}`).sort(), ["2/3/ShareRevealed", "3/2/ShareRevealed"]);
+  assert.deepEqual(st.disqualified, [], "nobody is at fault");
+  assert.equal(st.phase, "Failed", "f_2(3) and f_3(2) are public: with f_2(1) and f_3(1), guardian 1 would hold k");
+  const gk = await chain.groupKey();
+  assert.ok(gk, "the guardians made the key in the next epoch");
+  assert.equal(gk.epoch, 2);
+  const K = (await Promise.all([1, 2, 3].map(async (j) => pointFromBytes((await chain.dealing(2, j))!.a0)))).reduce((a, b) => a.add(b));
+  assert.equal(toHex(gk.key), toHex(pointToBytes(K)));
+  for (const [i, h] of homes.entries()) assert.equal(toHex(pointToBytes(mul(loadShare(h, chain.contractId)!.share, H))), toHex(gk.verification[i]!));
+});
+
 test("a dealer whose share to guardian 1 is zero (a0 = -a1): the zero share is accepted, and the key is made with all three dealers (review C2)", async (t) => {
   const { homes, chain, ctxs } = await setup(t);
   // Guardian 3's polynomial, written where its software keeps it before round 1: f_3(1) = 0.

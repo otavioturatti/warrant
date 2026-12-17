@@ -90,11 +90,34 @@ fn disqualify(e: &Env, st: &mut DkgStatus, j: u32) {
     st.disqualified.push_back(j);
     st.confirmed = Vec::new(e);
     if GUARDIANS - st.disqualified.len() < THRESHOLD {
-        st.phase = DkgPhase::Failed;
-        let next = st.epoch + 1;
-        DkgFailed { epoch: st.epoch, disqualified: st.disqualified.clone(), next_epoch: next }.publish(e);
-        start_epoch(e, next);
+        fail_epoch(e, st);
     }
+}
+
+/// The epoch fails without a key and the next one starts from round 1.
+fn fail_epoch(e: &Env, st: &mut DkgStatus) {
+    st.phase = DkgPhase::Failed;
+    let next = st.epoch + 1;
+    DkgFailed { epoch: st.epoch, disqualified: st.disqualified.clone(), next_epoch: next }.publish(e);
+    start_epoch(e, next);
+}
+
+/// Whether one guardian could compute k alone. A share revealed by
+/// `answer_complaint` is public, and guardian m holds its own polynomial and
+/// the share f_j(m) of every dealer j: a revealed f_j(i) with i != m is a
+/// second point of the line f_j, so m learns a_j0. If that holds for every
+/// qualified dealer j != m, m holds k = sum a_j0 and one compromised guardian
+/// opens everything. Two shapes reach it: a disqualified guardian d whose
+/// complaints made a qualified dealer reveal f_j(d) (the other dealer then
+/// holds k_d; with every f_j(d) revealed, k_d is public), and two guardians
+/// that complained against each other and were both answered (the third one
+/// holds k).
+fn one_guardian_holds_k(st: &DkgStatus) -> bool {
+    (1..=GUARDIANS).any(|m| {
+        (1..=GUARDIANS)
+            .filter(|&j| j != m && !st.disqualified.contains(j))
+            .all(|j| st.complaints.iter().any(|c| c.against == j && c.by != m && c.outcome == ComplaintOutcome::ShareRevealed))
+    })
 }
 
 /// Saves the status of a DKG epoch and records the time of this change.
@@ -116,8 +139,19 @@ fn missing(e: &Env, st: &DkgStatus, done: &Vec<u32>) -> Vec<u32> {
 
 /// K and K_i over the dealers not disqualified; in v080 mode K goes to the
 /// registry (if the registry refuses, `finalize_key` retries); in bound mode
-/// the first proof-of-possession session opens.
+/// the first proof-of-possession session opens. `confirm_dkg` and
+/// `dkg_timeout` are the only callers (answering or resolving a complaint
+/// never makes the key). A key that one guardian could compute alone
+/// (`one_guardian_holds_k`) is not made: the epoch fails and the next one
+/// starts. Liveness cost: a malicious guardian can bring this about on
+/// purpose (complaints it files, a box it seals unreadable, an answer it
+/// withholds) and so delay the key one epoch at a time; every step is a
+/// public complaint, so the delay is visible on chain.
 fn complete_dkg(e: &Env, st: &mut DkgStatus) {
+    if one_guardian_holds_k(st) {
+        fail_epoch(e, st);
+        return;
+    }
     let epoch = st.epoch;
     st.phase = DkgPhase::Confirmed;
     let gk = compute_group_key(e, epoch, &st.disqualified);
@@ -214,6 +248,8 @@ impl WarrantContract {
     /// because the `manager` role is not granted yet, `finalize_key` retries);
     /// in bound mode it opens the first proof-of-possession session. A dealer
     /// disqualified by `dkg_timeout` before posting both rounds is not waited for.
+    /// If the shares revealed in answer to complaints would let one guardian
+    /// compute k alone, no key is made: the epoch fails and the next starts.
     pub fn confirm_dkg(e: Env, epoch: u32, guardian: Address) {
         let i = signing_guardian(&e, &guardian);
         let mut st = collecting(&e, epoch);
@@ -312,8 +348,9 @@ impl WarrantContract {
     /// confirmations are enough: the key is made over the dealers still
     /// qualified, without waiting for the silent one; with fewer than two
     /// confirmations the guardians that did not confirm leave (and with fewer
-    /// than two dealers left the epoch fails and the next starts). Returns the
-    /// guardians this call disqualified.
+    /// than two dealers left the epoch fails and the next starts). A key that
+    /// one guardian could compute alone from the revealed shares is refused
+    /// here too, as in `confirm_dkg`. Returns the guardians this call disqualified.
     pub fn dkg_timeout(e: Env, epoch: u32) -> Vec<u32> {
         let mut st = collecting(&e, epoch);
         if now(&e) <= st.updated_at.saturating_add(DKG_STEP_WINDOW) {

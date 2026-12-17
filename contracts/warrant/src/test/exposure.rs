@@ -298,6 +298,20 @@ fn an_answered_complaint_whose_complainer_stays_qualified_still_makes_the_key() 
     assert_eq!(k.c.dkg_status(&1).phase, DkgPhase::Confirmed);
     assert_eq!(k.c.group_key().key, mul_h(&k.e, &k.group_secret()));
 
+    // Guardian 3 complains against both dealers and both reveal, but guardian 3 stays a dealer (the first test
+    // without the disqualification): k_3 also holds f_3(3), which nobody revealed.
+    let k = Kit::new();
+    k.post_round1(1);
+    k.post_round2(1);
+    reveal_to_3(&k);
+    for m in 1..=3 {
+        assert_eq!(alone(&k, 1, m), None, "guardian {m}");
+    }
+    for j in 0..3 {
+        k.c.confirm_dkg(&1, &k.g[j]);
+    }
+    assert_eq!(k.c.group_key().key, mul_h(&k.e, &k.group_secret()));
+
     // A disqualified dealer whose own share nobody revealed: the key over the two others is made.
     let k = Kit::new();
     k.post_round1(1);
