@@ -1,6 +1,6 @@
 {
   "run": "2026-12-16T2134",
-  "what": "The guardian guides in Portuguese (GUARDIAO-instrucoes-para-o-claude.md for guardian 1, passo-a-passo-guardiao.txt for guardians 2 and 3), steps 1 to 4, on the testnet in bound mode with the #983 registry: each guardian with its own WARRANT_HOME, each command its own process, typed as in the guides (npm run guardian ...) in a pseudoterminal; LANG=pt_BR.UTF-8 without WARRANT_LANG; WARRANT_KEYSTORE=off (this Linux machine has no Secret Service); NO_COLOR=1. No secret is recorded.",
+  "what": "The guardian guides in Portuguese (the step-by-step guide for guardian 1, passo-a-passo-guardiao.txt for guardians 2 and 3), steps 1 to 4, on the testnet in bound mode with the #983 registry: each guardian with its own WARRANT_HOME, each command its own process, typed as in the guides (npm run guardian ...) in a pseudoterminal; LANG=pt_BR.UTF-8 without WARRANT_LANG; WARRANT_KEYSTORE=off (this Linux machine has no Secret Service); NO_COLOR=1. No secret is recorded.",
   "pin": {
     "name": "warrant-rfc9591",
     "sha256": "088fd0054f916a82dfc1528abd29fbfae8daa8d65dc0b5fea411791745c4e208",
