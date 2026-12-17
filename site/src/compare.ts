@@ -130,7 +130,8 @@ export function permanentFacts(r: InstanceRecord): Map<string, string> {
       if (wj.scope) put(`${p} revealed scope`, wj.scope);
       if (w.lateFlaggedAt !== null) put(`${p} LATE recorded at`, w.lateFlaggedAt);
       wj.violations.forEach((v, i) => put(`${p} violation ${i + 1}`, v));
-      wj.extensions.forEach((e, i) => put(`${p} extension ${i + 1}`, e));
+      // The chain's record of each extension; its order text, salt and sealed copies come from the instance file.
+      wj.extensions.forEach((e, i) => put(`${p} extension ${i + 1}`, { orderHash: e.orderHash, previousNoticeAt: e.previousNoticeAt, newNoticeAt: e.newNoticeAt, approvers: e.approvers, recordedAt: e.recordedAt }));
     }
   } else if (r.older) {
     const o = r.older;

@@ -154,6 +154,21 @@ test("a legal basis reads as sealed before the notice date, then as published an
   assert.equal(view("CBIVJ4Q4").warrants[0]!.legalState, "legacy", "the recorded demo kept its text in the clear under the plain SHA-256");
 });
 
+test("after the notice date a legal basis still sealed reads as unpublished (a warning) for an approved warrant, and as sealed for good, a normal state, for a rejected one", () => {
+  const c = Object.keys(archive.records).find((k) => k.startsWith("CCCM55ID"))!;
+  const r = JSON.parse(JSON.stringify(archive.records[c]!)) as InstanceRecord;
+  for (const w of r.snapshot!.warrants) {
+    delete w.legalText;
+    delete w.legalSalt;
+  }
+  const v = instanceView(r, { pins: archive.pins });
+  assert.deepEqual(v.warrants.map((w) => [w.id, w.state, w.legalState, w.legalText]), [
+    [1, "Published", "unpublished", null],
+    [2, "Rejected", "unapproved", null],
+    [3, "Open", "sealed", null],
+  ]);
+});
+
 test("the sealed-orders run: the legal bases published at their notice dates open their commitments, and warrant 3's stays sealed", () => {
   const v = view("CCCM55ID");
   assert.deepEqual(v.warrants.map((w) => [w.id, w.state, w.legalState]), [

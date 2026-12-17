@@ -334,7 +334,9 @@ function legalBasis(w: WarrantView): Child[] {
     case "legacy":
       return [commitment, quote, h("span", { class: "muted" }, " (an older run kept the text in the clear; it matches the SHA-256 on chain)")];
     case "unpublished":
-      return [commitment, h("span", { class: "muted" }, " (the notice date passed; the authority has not published the text yet)")];
+      return [commitment, h("span", { class: "o-warn" }, " (the warrant was approved and the notice date passed, but the authority has not published the text)")];
+    case "unapproved":
+      return [commitment, h("span", { class: "muted" }, " (the warrant was not approved: its text stays sealed; only this salted commitment is public)")];
     default:
       return [commitment, h("span", { class: "muted" }, " (only its hash is on chain; the text stays off chain)")];
   }

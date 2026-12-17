@@ -70,7 +70,8 @@ export interface WarrantView {
    * mismatch: a published text that does NOT open the commitment;
    * early: a text that opens the commitment but is public before the notice date (it tips off the target);
    * legacy: an older run kept the text in the clear under its plain SHA-256;
-   * unpublished: the notice date passed and the text is not published.
+   * unpublished: the warrant was approved, the notice date passed and the text is not published (a warning);
+   * unapproved: the warrant was rejected or expired: its text stays sealed, a normal state.
    */
   legalState: LegalState | null;
   scopeHash: string | null;
@@ -355,10 +356,10 @@ export interface ViewOptions {
   publishedDocuments?: Record<string, PublishedDocument>;
 }
 
-export type LegalState = "sealed" | "published" | "mismatch" | "early" | "legacy" | "unpublished";
+export type LegalState = "sealed" | "published" | "mismatch" | "early" | "legacy" | "unpublished" | "unapproved";
 
 /** What the page may say about a legal basis at `now`: its text only once public, and whether it opens the commitment on chain. */
-export function legalBasisState(commitment: string | null, text: string | null, salt: string | null, sealedFor: number[] | null, noticeAt: number | null, now: number): { state: LegalState | null; text: string | null } {
+export function legalBasisState(commitment: string | null, text: string | null, salt: string | null, sealedFor: number[] | null, noticeAt: number | null, now: number, unapproved = false): { state: LegalState | null; text: string | null } {
   if (!commitment) return { state: null, text: null };
   if (text !== null) {
     let matches = false;
@@ -371,18 +372,20 @@ export function legalBasisState(commitment: string | null, text: string | null, 
     if (salt === null) return { state: "legacy", text };
     return { state: noticeAt !== null && now < noticeAt ? "early" : "published", text };
   }
+  // A warrant never approved (rejected, expired): its text stays sealed, also after the notice date.
+  if (unapproved && sealedFor) return { state: "unapproved", text: null };
   if (noticeAt !== null && now < noticeAt) return { state: "sealed", text: null };
   return { state: sealedFor ? "unpublished" : null, text: null };
 }
 
-function legalOf(w: NormWarrant | undefined, commitment: string | null, noticeAt: number | null, now: number, o: ViewOptions): { legalText: string | null; legalState: LegalState | null } {
+function legalOf(w: NormWarrant | undefined, commitment: string | null, noticeAt: number | null, now: number, o: ViewOptions, unapproved: boolean): { legalText: string | null; legalState: LegalState | null } {
   const pub = commitment ? o.publishedDocuments?.[commitment] : undefined;
   const legacy = commitment ? o.documents?.[commitment] : undefined;
   const text = w?.legalText ?? pub?.text ?? legacy ?? null;
   const salt = w?.legalText != null ? w.legalSalt : (pub?.salt ?? null);
   const sealed = commitment ? o.sealedDocuments?.[commitment] : undefined;
   const sealedFor = w?.legalSealedFor ?? (sealed ? Object.keys(sealed.boxes).map(Number).filter((x) => x >= 1) : null);
-  const r = legalBasisState(commitment, text, salt, sealedFor, noticeAt, now);
+  const r = legalBasisState(commitment, text, salt, sealedFor, noticeAt, now, unapproved);
   return { legalText: r.text, legalState: r.state };
 }
 
@@ -445,7 +448,7 @@ export function instanceView(r: InstanceRecord, o: ViewOptions): InstanceView {
         authority,
         authorityLabel: authority ? (labels[authority] ?? null) : null,
         legalBasisHash,
-        ...legalOf(w, legalBasisHash, w?.noticeAt ?? n(od.notice_at), r.readAt.ledgerTime, o),
+        ...legalOf(w, legalBasisHash, w?.noticeAt ?? n(od.notice_at), r.readAt.ledgerTime, o, state === "Rejected" || state === "Expired"),
         scopeHash: w?.scopeHash ?? (typeof od.scope_hash === "string" ? od.scope_hash : null),
         openedAt: w?.openedAt ?? (opened ? Math.floor(Date.parse(opened.closedAt) / 1000) : null),
         expiresAt: w?.expiresAt ?? n(od.expires_at),

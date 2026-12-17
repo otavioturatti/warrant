@@ -67,7 +67,7 @@ npm run test:site         # the page's tests, and its archive compared with the 
 `npm run doctor -- --fix` extends what is about to expire. Times on Linux and
 Windows 11: [docs/EVIDENCE.md](docs/EVIDENCE.md), section 10; macOS was not tried.
 
-On Dec 17, 2026, `npm test` runs 410 tests and `npm run test:repo` runs 61
+On Dec 17, 2026, `npm test` runs 416 tests and `npm run test:repo` runs 61
 repository checks, all passing on Linux and on Windows 11; 4 skip where they need another system's keystore or Unix file modes;
 `cargo test --release` runs 78 contract tests and ignores 4 (the three cost runs in wasm and the vector writer).
 
@@ -262,7 +262,7 @@ the contract then refuses scope reveals, published deliveries, challenges and
   mainnet. Warrant has no relationship with either; it reads their contracts.
 - **Guardian card.** The public part of a guardian: its testnet `G...` address
   and X25519 public key, printed by `npm run guardian -- init`.
-- **Notice date.** When a warrant's scope, deliveries and court order texts become public.
+- **Notice date.** When an approved warrant's scope, deliveries and court order texts become public; a warrant never approved keeps its order text sealed.
 - **`LATE`.** What anyone can record when a trail is not published by its
   notice date plus a grace period. It names the guardians whose deliveries are
   unpublished, not the authority, which also holds the scope.

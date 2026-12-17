@@ -127,7 +127,7 @@
         if (wj.scope) put(`${p} revealed scope`, wj.scope);
         if (w.lateFlaggedAt !== null) put(`${p} LATE recorded at`, w.lateFlaggedAt);
         wj.violations.forEach((v, i) => put(`${p} violation ${i + 1}`, v));
-        wj.extensions.forEach((e, i) => put(`${p} extension ${i + 1}`, e));
+        wj.extensions.forEach((e, i) => put(`${p} extension ${i + 1}`, { orderHash: e.orderHash, previousNoticeAt: e.previousNoticeAt, newNoticeAt: e.newNoticeAt, approvers: e.approvers, recordedAt: e.recordedAt }));
       }
     } else if (r.older) {
       const o = r.older;
@@ -2984,7 +2984,7 @@
     };
   }
   var TONE_OF_STATE = { Open: "neutral", Approved: "neutral", Delivered: "neutral", Rejected: "neutral", Expired: "neutral", Late: "warn", Revealed: "ok", Published: "ok" };
-  function legalBasisState(commitment, text, salt, sealedFor, noticeAt, now) {
+  function legalBasisState(commitment, text, salt, sealedFor, noticeAt, now, unapproved = false) {
     if (!commitment) return { state: null, text: null };
     if (text !== null) {
       let matches = false;
@@ -2997,17 +2997,18 @@
       if (salt === null) return { state: "legacy", text };
       return { state: noticeAt !== null && now < noticeAt ? "early" : "published", text };
     }
+    if (unapproved && sealedFor) return { state: "unapproved", text: null };
     if (noticeAt !== null && now < noticeAt) return { state: "sealed", text: null };
     return { state: sealedFor ? "unpublished" : null, text: null };
   }
-  function legalOf(w, commitment, noticeAt, now, o) {
+  function legalOf(w, commitment, noticeAt, now, o, unapproved) {
     const pub = commitment ? o.publishedDocuments?.[commitment] : void 0;
     const legacy = commitment ? o.documents?.[commitment] : void 0;
     const text = w?.legalText ?? pub?.text ?? legacy ?? null;
     const salt = w?.legalText != null ? w.legalSalt : pub?.salt ?? null;
     const sealed = commitment ? o.sealedDocuments?.[commitment] : void 0;
     const sealedFor = w?.legalSealedFor ?? (sealed ? Object.keys(sealed.boxes).map(Number).filter((x) => x >= 1) : null);
-    const r = legalBasisState(commitment, text, salt, sealedFor, noticeAt, now);
+    const r = legalBasisState(commitment, text, salt, sealedFor, noticeAt, now, unapproved);
     return { legalText: r.text, legalState: r.state };
   }
   function instanceView(r, o) {
@@ -3065,7 +3066,7 @@
         authority,
         authorityLabel: authority ? labels[authority] ?? null : null,
         legalBasisHash,
-        ...legalOf(w, legalBasisHash, w?.noticeAt ?? n(od.notice_at), r.readAt.ledgerTime, o),
+        ...legalOf(w, legalBasisHash, w?.noticeAt ?? n(od.notice_at), r.readAt.ledgerTime, o, state === "Rejected" || state === "Expired"),
         scopeHash: w?.scopeHash ?? (typeof od.scope_hash === "string" ? od.scope_hash : null),
         openedAt: w?.openedAt ?? (opened ? Math.floor(Date.parse(opened.closedAt) / 1e3) : null),
         expiresAt: w?.expiresAt ?? n(od.expires_at),
@@ -3403,7 +3404,7 @@
         violations: (await chain.violations(id)).map(violationJson),
         extensions: (await reader.extensions(id)).map((x) => {
           const o = orderTextOf(info2, x.orderHash);
-          return { ...x, ...o.text !== void 0 ? { orderText: o.text } : {}, ...o.salt ? { orderSalt: o.salt } : {} };
+          return { ...x, ...o.text !== void 0 ? { orderText: o.text } : {}, ...o.salt ? { orderSalt: o.salt } : {}, ...o.sealedFor ? { orderSealedFor: o.sealedFor } : {} };
         }),
         ...legalFields(orderTextOf(info2, legalHash))
       });
@@ -4435,7 +4436,7 @@
   function pointOwner(s, rE) {
     return s.transfers.find((t) => t.transfer.rE === rE);
   }
-  function orderTextLine(what, commitment, o, noticeAt, now) {
+  function orderTextLine(what, commitment, o, noticeAt, now, a) {
     if (o.text !== void 0) {
       let matches = false;
       try {
@@ -4448,11 +4449,14 @@
       if (now < noticeAt) return warn(`${what} is public before the notice date ${isoTime(noticeAt)}: the text tips off the target (it opens the commitment ${short(commitment)})`);
       return ok(`${what}: the text published at the notice date, with its salt, opens the commitment made when the warrant was opened (${short(commitment)})`);
     }
+    if (!a.approved && a.unapproved !== null && o.sealedFor?.length) {
+      return ok(`${what}: stays sealed, as it should: warrant ${a.warrant} was ${a.unapproved}; only its salted commitment ${short(commitment)} is public, and the authority keeps its own sealed copy to show it to whoever must check it`);
+    }
     if (now < noticeAt) {
       return o.sealedFor?.length ? info(`${what}: sealed until the notice date ${isoTime(noticeAt)}; only its salted commitment ${short(commitment)} is public, with one sealed copy for each of guardians ${o.sealedFor.join(", ")}`) : info(`${what}: not public before the notice date ${isoTime(noticeAt)}; only its commitment ${short(commitment)} is on chain`);
     }
-    if (o.sealedFor === void 0) return null;
-    return info(`${what}: the notice date passed and the text is not published yet (the authority publishes it with npm run authority -- publish <id> --record); its commitment ${short(commitment)} stays on chain`);
+    if (o.sealedFor === void 0 || !a.approved) return null;
+    return warn(`${what}: ${what === "legal basis" ? `warrant ${a.warrant} was approved and its notice date passed` : "the extension was applied and the notice date passed"}, but the authority has not published the text (npm run authority -- publish ${a.warrant} --record); only its commitment ${short(commitment)} is public`);
   }
   function warrantChecks(s, id) {
     const wj = s.warrants.find((x) => x.id === id);
@@ -4462,7 +4466,12 @@
     const auth = s.authorities.find((a) => a.address === w.authority);
     out.push(info(`warrant ${id}: authority ${auth?.label ?? short(w.authority)}, legal basis commitment ${short(w.legalBasisHash)}, opened ${isoTime(w.openedAt)}, expires ${isoTime(w.expiresAt)}, notice ${isoTime(w.noticeAt)}`, eventTx(s, "warrant_opened", id)));
     out.push(auth ? ok(`authority registered with a proof of possession of its key ${short(auth.key)} (checked on chain at registration), state ${auth.state}`) : fail("the warrant's authority is not registered"));
-    const legal = orderTextLine("legal basis", w.legalBasisHash, { ...wj.legalText !== void 0 ? { text: wj.legalText } : {}, ...wj.legalSalt ? { salt: wj.legalSalt } : {}, ...wj.legalSealedFor ? { sealedFor: wj.legalSealedFor } : {} }, w.noticeAt, s.ledgerTime);
+    const approval = {
+      approved: w.decision === "Approved",
+      unapproved: w.decision === "Rejected" ? "rejected" : w.decision === "Pending" && s.ledgerTime > w.expiresAt ? "never approved (it expired)" : null,
+      warrant: id
+    };
+    const legal = orderTextLine("legal basis", w.legalBasisHash, { ...wj.legalText !== void 0 ? { text: wj.legalText } : {}, ...wj.legalSalt ? { salt: wj.legalSalt } : {}, ...wj.legalSealedFor ? { sealedFor: wj.legalSealedFor } : {} }, w.noticeAt, s.ledgerTime, approval);
     if (legal) out.push(legal);
     const st = computeState(w, s.profile, s.ledgerTime);
     const near = [-15, 15].some((d2) => computeState(w, s.profile, s.ledgerTime + d2) === wj.status.state);
@@ -4482,7 +4491,8 @@
     for (const e of wj.extensions) {
       const inLimit = e.newNoticeAt <= w.originalNoticeAt + s.profile.maxExtension && (w.sunsetAt === null || e.newNoticeAt <= w.sunsetAt);
       out.push(inLimit ? ok(`notice extended from ${isoTime(e.previousNoticeAt)} to ${isoTime(e.newNoticeAt)} under order ${short(e.orderHash)}, approved by [${e.approvers.join(",")}], within the profile`) : fail(`extension to ${isoTime(e.newNoticeAt)} is beyond the profile's limit`));
-      if (e.orderText !== void 0) out.push(orderTextLine(`extension order ${short(e.orderHash)}`, e.orderHash, { text: e.orderText, ...e.orderSalt ? { salt: e.orderSalt } : {} }, w.noticeAt, s.ledgerTime));
+      const order = orderTextLine(`extension order ${short(e.orderHash)}`, e.orderHash, { ...e.orderText !== void 0 ? { text: e.orderText } : {}, ...e.orderSalt ? { salt: e.orderSalt } : {}, ...e.orderSealedFor ? { sealedFor: e.orderSealedFor } : {} }, w.noticeAt, s.ledgerTime, { approved: true, unapproved: null, warrant: id });
+      if (order) out.push(order);
     }
     if (w.decision !== "Approved") return out;
     if (!s.profile.publicTrail) {
@@ -4638,7 +4648,7 @@
       contract: "CCCM55IDLPA7WAWUBNM2GWFHEYT5XIE7WDXEORFVXJ4SYDRN5OLJJUHH",
       name: "Sealed orders",
       title: "The guardian guides with each court order sealed to the guardians until its notice date",
-      summary: "The build warrant-rfc9591, with the text of each court order sealed to each guardian: on chain and in the instance file only a salted commitment and the sealed copies. Three guardian processes run the commands of both guardian guides in Portuguese. Warrant 1 is approved, delivered and extended under a new sealed order; at the notice date its trail is published, and the authority publishes the texts with their salts, checked against the commitments. Warrant 2 is refused, and its text is published at its notice date. Warrant 3 is opened with a notice date 30 days away: its text stays sealed.",
+      summary: "The build warrant-rfc9591, with the text of each court order sealed to each guardian: on chain and in the instance file only a salted commitment and the sealed copies. Three guardian processes run the commands of both guardian guides in Portuguese. Warrant 1 is approved, delivered and extended under a new sealed order; at the notice date its trail is published, and the authority publishes the texts with their salts, checked against the commitments. Warrant 2 is refused; this run published its text at its notice date, before the rule that keeps the text of a warrant never approved sealed (today that takes --unapproved). Warrant 3 is opened with a notice date 30 days away: its text stays sealed.",
       date: "2026-12-17",
       guardians: `${ONE_COMPUTER}, three separate guardian processes`,
       evidence: [
@@ -5036,7 +5046,9 @@
       case "legacy":
         return [commitment, quote, h("span", { class: "muted" }, " (an older run kept the text in the clear; it matches the SHA-256 on chain)")];
       case "unpublished":
-        return [commitment, h("span", { class: "muted" }, " (the notice date passed; the authority has not published the text yet)")];
+        return [commitment, h("span", { class: "o-warn" }, " (the warrant was approved and the notice date passed, but the authority has not published the text)")];
+      case "unapproved":
+        return [commitment, h("span", { class: "muted" }, " (the warrant was not approved: its text stays sealed; only this salted commitment is public)")];
       default:
         return [commitment, h("span", { class: "muted" }, " (only its hash is on chain; the text stays off chain)")];
     }

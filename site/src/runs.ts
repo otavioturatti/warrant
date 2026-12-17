@@ -116,7 +116,7 @@ export const RUNS: Run[] = [
     name: "Sealed orders",
     title: "The guardian guides with each court order sealed to the guardians until its notice date",
     summary:
-      "The build warrant-rfc9591, with the text of each court order sealed to each guardian: on chain and in the instance file only a salted commitment and the sealed copies. Three guardian processes run the commands of both guardian guides in Portuguese. Warrant 1 is approved, delivered and extended under a new sealed order; at the notice date its trail is published, and the authority publishes the texts with their salts, checked against the commitments. Warrant 2 is refused, and its text is published at its notice date. Warrant 3 is opened with a notice date 30 days away: its text stays sealed.",
+      "The build warrant-rfc9591, with the text of each court order sealed to each guardian: on chain and in the instance file only a salted commitment and the sealed copies. Three guardian processes run the commands of both guardian guides in Portuguese. Warrant 1 is approved, delivered and extended under a new sealed order; at the notice date its trail is published, and the authority publishes the texts with their salts, checked against the commitments. Warrant 2 is refused; this run published its text at its notice date, before the rule that keeps the text of a warrant never approved sealed (today that takes --unapproved). Warrant 3 is opened with a notice date 30 days away: its text stays sealed.",
     date: "2026-12-17",
     guardians: `${ONE_COMPUTER}, three separate guardian processes`,
     evidence: [
