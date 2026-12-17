@@ -295,7 +295,9 @@ test("offline: a warrant whose legal basis text is not in the instance file is n
   assert.equal(rv.allOk, false);
   assert.equal(rv.checks.find((c) => c.id === "legal-basis")?.ok, false);
   instance.documents[toHex(w.legalHash)] = "order m1";
-  assert.equal((await reviewWarrant(ctxs[0]!, w.id)).checks.find((c) => c.id === "legal-basis")?.ok, false, "the text in the clear before the notice date tips off the target");
+  const junk = await reviewWarrant(ctxs[0]!, w.id);
+  assert.equal(junk.checks.find((c) => c.id === "legal-basis")?.ok, false, "a text that does not open the salted commitment is set aside, and there is still no sealed copy");
+  assert.equal(junk.notes.length, 1);
   delete instance.documents[toHex(w.legalHash)];
   instance.sealedDocuments[toHex(w.legalHash)] = w.legalDocument;
   assert.ok((await reviewWarrant(ctxs[0]!, w.id)).allOk);

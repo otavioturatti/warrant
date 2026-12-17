@@ -532,6 +532,12 @@ export interface Check {
   pt: string;
 }
 
+/** A one-line note in a review: something seen and set aside, not a check. */
+export interface Note {
+  en: string;
+  pt: string;
+}
+
 /** The authority's pending request to move the notice date, as a guardian sees it. */
 export interface ExtensionReview {
   newNoticeAt: number;
@@ -544,6 +550,7 @@ export interface ExtensionReview {
   myVote: boolean;
   checks: Check[];
   allOk: boolean;
+  notes: Note[];
 }
 
 export interface AppliedExtension {
@@ -571,6 +578,8 @@ export interface Review {
   transfers: (FoundTransfer | null)[];
   checks: Check[];
   allOk: boolean;
+  /** Entries of the instance file set aside (one that does not open its commitment is not the order). */
+  notes: Note[];
   myVote: "approved" | "rejected" | null;
   /** The pending extension request, if any; its checks do not count in allOk. */
   extension: ExtensionReview | null;
@@ -707,6 +716,7 @@ export async function reviewWarrant(ctx: GuardianContext, id: number): Promise<R
     transfers: found,
     checks,
     allOk: checks.every((c) => c.ok),
+    notes: legal.notes,
     myVote: w.approvals.includes(ctx.index) ? "approved" : w.rejections.includes(ctx.index) ? "rejected" : null,
     extension: request ? await extensionReview(ctx, id, w, request, now) : null,
     extensions,
@@ -718,6 +728,7 @@ interface OrderRead {
   text: string | null;
   state: "sealed" | "published" | null;
   check: Check;
+  notes: Note[];
 }
 
 const ORDER_NAMES = {
@@ -733,14 +744,39 @@ const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
  * box counts: it must open with this guardian's key and match the commitment,
  * and the text must not be public yet (that would tip off the target). After
  * the notice date the text the authority published, with its salt, comes first.
+ * An entry of the instance file that does not open the commitment (text and
+ * salt, or an older run's text under the plain SHA-256) is not the order, so
+ * it is no leak either: it is set aside with a note.
  */
 function readOrder(ctx: GuardianContext, w: Warrant, commitment: Uint8Array, now: number, id: keyof typeof ORDER_NAMES): OrderRead {
   const n = ORDER_NAMES[id];
   const hash = toHex(commitment);
   const short = shortHex(hash);
-  const fail = (en: string, pt: string): OrderRead => ({ text: null, state: null, check: { id, ok: false, en, pt } });
-  const published = ctx.instance.publishedDocuments[hash];
-  const legacy = ctx.instance.documents[hash];
+  const notes: Note[] = [];
+  const fail = (en: string, pt: string): OrderRead => ({ text: null, state: null, check: { id, ok: false, en, pt }, notes });
+  const aside = () =>
+    notes.push({
+      en: `an entry under ${short} in the instance file does not open its commitment: set aside, it is not the order (tell the operator)`,
+      pt: `uma entrada sob ${short} no arquivo da instância não abre o compromisso: ignorada, não é a ordem (avise o operador)`,
+    });
+  let published = ctx.instance.publishedDocuments[hash];
+  if (published !== undefined) {
+    let opens = false;
+    try {
+      opens = publishedOrderMatches(commitment, published.text, fromHex(published.salt));
+    } catch {
+      opens = false;
+    }
+    if (!opens) {
+      aside();
+      published = undefined;
+    }
+  }
+  let legacy = ctx.instance.documents[hash];
+  if (legacy !== undefined && !same(sha256(utf8(legacy)), commitment)) {
+    aside();
+    legacy = undefined;
+  }
   if ((published !== undefined || legacy !== undefined) && now < w.noticeAt) {
     return fail(
       `${upper(n.en)} is public before the notice date: the instance file has it in the clear (commitment ${short}). That tips off the target; reject, and tell the operator`,
@@ -748,15 +784,7 @@ function readOrder(ctx: GuardianContext, w: Warrant, commitment: Uint8Array, now
     );
   }
   if (published !== undefined) {
-    let ok = false;
-    try {
-      ok = publishedOrderMatches(commitment, published.text, fromHex(published.salt));
-    } catch {
-      ok = false;
-    }
-    return ok
-      ? { text: published.text, state: "published", check: { id, ok: true, en: `${n.en}, published at the notice date, matches its commitment on chain ${short}`, pt: `${n.pt}, publicado na data de aviso, confere com o compromisso na rede ${short}` } }
-      : fail(`${n.en} published in the instance file does NOT match its commitment on chain ${short}`, `${n.pt} publicado no arquivo da instância NÃO confere com o compromisso na rede ${short}`);
+    return { text: published.text, state: "published", check: { id, ok: true, en: `${n.en}, published at the notice date, matches its commitment on chain ${short}`, pt: `${n.pt}, publicado na data de aviso, confere com o compromisso na rede ${short}` }, notes };
   }
   const doc = ctx.instance.sealedDocuments[hash];
   if (doc) {
@@ -778,6 +806,7 @@ function readOrder(ctx: GuardianContext, w: Warrant, commitment: Uint8Array, now
           en: `${n.en} opens with your key and matches its commitment on chain ${short}; it stays sealed until the notice date`,
           pt: `${n.pt} abre com a sua chave e confere com o compromisso na rede ${short}; fica lacrado até a data de aviso`,
         },
+        notes,
       };
     }
     if (r.reason === "missing") {
@@ -789,10 +818,8 @@ function readOrder(ctx: GuardianContext, w: Warrant, commitment: Uint8Array, now
     return fail(`${n.en} sealed for you opens, but does NOT match its commitment on chain ${short}: do not approve; tell the operator`, `${n.pt} lacrado para você abre, mas NÃO confere com o compromisso na rede ${short}: não aprove; avise o operador`);
   }
   if (legacy !== undefined) {
-    // Runs before the order texts were sealed kept them in the clear, under their plain SHA-256.
-    return same(sha256(utf8(legacy)), commitment)
-      ? { text: legacy, state: "published", check: { id, ok: true, en: `${n.en} is in the instance file in the clear (an older run) and matches its hash on chain`, pt: `${n.pt} está em claro no arquivo da instância (execução antiga) e confere com o hash na rede` } }
-      : fail(`${n.en} recorded in the instance file does NOT match its hash on chain`, `${n.pt} registrado no arquivo da instância NÃO confere com o hash na rede`);
+    // Runs before the order texts were sealed kept them in the clear, under their plain SHA-256 (checked above).
+    return { text: legacy, state: "published", check: { id, ok: true, en: `${n.en} is in the instance file in the clear (an older run) and matches its hash on chain`, pt: `${n.pt} está em claro no arquivo da instância (execução antiga) e confere com o hash na rede` }, notes };
   }
   return fail(`${n.en} (commitment ${short}) is not in the instance file: run git pull, or ask the authority to record it`, `${n.pt} (compromisso ${short}) não está no arquivo da instância: rode git pull, ou peça à autoridade que o registre`);
 }
@@ -814,7 +841,7 @@ async function extensionReview(ctx: GuardianContext, id: number, w: Warrant, req
       ? `a nova data de aviso ${when(req.newNoticeAt, "pt")} é depois da atual, ${when(w.noticeAt, "pt")}, que ainda não passou`
       : `a prorrogação não pode valer: a ordem foi recusada, a data de aviso atual já passou, ou a nova data não é depois dela`,
   });
-  return { newNoticeAt: req.newNoticeAt, orderHash: hash, orderText: text, requestedAt: req.requestedAt, votes, myVote: votes.includes(ctx.index), checks, allOk: checks.every((c) => c.ok) };
+  return { newNoticeAt: req.newNoticeAt, orderHash: hash, orderText: text, requestedAt: req.requestedAt, votes, myVote: votes.includes(ctx.index), checks, allOk: checks.every((c) => c.ok), notes: order.notes };
 }
 
 // ---------------------------------------------------------------- vote, deliver, publish

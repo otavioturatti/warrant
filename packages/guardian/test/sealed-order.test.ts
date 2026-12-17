@@ -155,6 +155,27 @@ test("offline: a tampered box, a text that does not match the commitment, or no 
   assert.match(rv4.checks.find((x) => x.id === "legal-basis")!.en, /public before the notice date/);
 });
 
+test("offline: an entry in the public file that does not open the commitment is no leak: the review ignores it with a note and reads the guardian's own box", async () => {
+  const { chain, instance, ctxs, auth, items } = await setup();
+  const w = await openWarrant(chain, auth, { items, legalText: LEGAL, noticeIn: 240, expiresIn: 200 });
+  adopt(instance, recordOpened(instance.file, auth, w));
+  const hash = toHex(w.legalHash);
+  instance.publishedDocuments[hash] = { text: LEGAL, salt: "00".repeat(32) };
+  instance.documents[hash] = "Example Court, testnet fiction: some other order";
+  const rv = await reviewWarrant(ctxs[0]!, w.id);
+  assert.ok(rv.allOk, JSON.stringify(rv.checks));
+  assert.equal(rv.legalBasis.text, LEGAL);
+  assert.equal(rv.legalBasis.state, "sealed");
+  assert.equal(rv.notes.length, 2, JSON.stringify(rv.notes));
+  assert.ok(rv.notes.every((n) => /does not open its commitment/.test(n.en) && /não abre o compromisso/.test(n.pt)));
+  await approveAndDeliver(ctxs[0]!, w.id, { waitSeconds: 0, emit: () => {} });
+  assert.deepEqual((await chain.status(w.id)).approvals, [1], "the approval goes through");
+  // One that opens the commitment (the real salt) is the leak.
+  instance.publishedDocuments[hash] = { text: LEGAL, salt: toHex(w.legalSalt) };
+  const leak = await reviewWarrant(ctxs[1]!, w.id);
+  assert.match(leak.checks.find((x) => x.id === "legal-basis")!.en, /public before the notice date/);
+});
+
 test("offline: at the notice date the authority publishes the text and its salt, which match the commitment; not before", async () => {
   const { chain, instance, ctxs, auth, items } = await setup();
   const w = await openWarrant(chain, auth, { items, legalText: LEGAL, noticeIn: 240, expiresIn: 200 });

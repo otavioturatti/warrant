@@ -297,6 +297,7 @@ function printReview(rv: Review, lang: Lang): void {
   }
   say(bold(pt ? "  Conferências automáticas:" : "  Automatic checks:"));
   for (const c of rv.checks) say(`    ${okFail(c.ok, lang).padEnd(6)} ${pt ? c.pt : c.en}`);
+  for (const n of rv.notes) say(`    ${(pt ? "aviso" : "note").padEnd(6)} ${pt ? n.pt : n.en}`);
   if (rv.extension) printExtension(rv, lang);
 }
 
@@ -323,6 +324,7 @@ function printExtension(rv: Review, lang: Lang): void {
   row(pt ? "nova ordem" : "new order", `sha256 ${x.orderHash}${x.orderText ? `\n${pad}"${x.orderText}"` : ""}`);
   row(pt ? "votos" : "votes", `[${x.votes.join(",")}]${x.myVote ? (pt ? " (você já votou)" : " (you voted)") : ""}; ${pt ? "2 votos aplicam" : "2 votes apply it"}`);
   for (const c of x.checks) say(`    ${okFail(c.ok, lang).padEnd(6)} ${pt ? c.pt : c.en}`);
+  for (const n of x.notes) say(`    ${(pt ? "aviso" : "note").padEnd(6)} ${pt ? n.pt : n.en}`);
 }
 
 async function cmdReview(id: number, lang: Lang): Promise<Review | null> {
