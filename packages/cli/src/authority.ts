@@ -3,11 +3,14 @@
  *
  *   init --label "Example Court, testnet fiction"
  *   register                       propose_authority with the proof of possession
- *   open --tx <hash>[:<index>] [--tx ...] --legal "<order text>" [--notice 5m] [--expires 4m] [--record]
- *                                  the order text is sealed to each guardian; --record files the
- *                                  sealed copies (never the text) in the instance file
- *   extend <id> --notice <5m | 2026-12-30T12:00Z> --order "<new order text>" [--record]
+ *   open --tx <hash>[:<index>] [--tx ...] --legal-file <path> [--notice 5m] [--expires 4m] [--record]
+ *                                  the order text (from the file) is sealed to each guardian;
+ *                                  --record files the sealed copies (never the text) in the
+ *                                  instance file. --legal "<text>" also works, for demos: it puts
+ *                                  the secret text in the shell history and the process list
+ *   extend <id> --notice <5m | 2026-12-30T12:00Z> --order-file <path> [--record]
  *                                  ask to move the notice date; two guardians approve it
+ *                                  (--order "<text>" for demos, as above)
  *   result <id>                    open the deliveries, combine, check against C_transfer
  *   publish <id> [--record] [--unapproved]
  *                                  at the notice date: reveal the scope, publish the bundles, and
@@ -25,7 +28,7 @@ import { fileURLToPath } from "node:url";
 import { RpcTransferLookup, WarrantClient, errorMessage, explorerTx, fundWithFriendbot, instancePath, loadInstance, saveInstance, withPublishedDocuments, type DeployedInstance } from "@warrant/chain";
 import { fromHex, pointToBytes, toHex } from "@warrant/core";
 
-import { idArg, one, parseCommandLine, required } from "./args.js";
+import { idArg, one, orderTextOption, parseCommandLine, required } from "./args.js";
 import {
   createAuthority,
   loadAuthority,
@@ -48,14 +51,18 @@ const say = (s = "") => process.stdout.write(`${s}\n`);
 const HELP = `Warrant authority (testnet only)
   npm run authority -- init --label "<name>"     identity in ~/.warrant/authority.json (WARRANT_HOME)
   npm run authority -- register                  register the key with its proof of possession
-  npm run authority -- open --tx <hash>[:<event index>] [--tx ...] --legal "<order text>"
+  npm run authority -- open --tx <hash>[:<event index>] [--tx ...] --legal-file <path>
                         [--notice 5m] [--expires 4m] [--record]
                                                  open a warrant scoped to those transfers; the order
-                                                 text is sealed to each guardian, and --record files
-                                                 the sealed copies (never the text) in the instance file
-  npm run authority -- extend <id> --notice <5m | 2026-12-30T12:00Z> --order "<new order text>" [--record]
+                                                 text, read from the file, is sealed to each guardian,
+                                                 and --record files the sealed copies (never the text)
+                                                 in the instance file. --legal "<text>" also works, for
+                                                 demos: it leaves the secret text in the shell history
+                                                 and the process list
+  npm run authority -- extend <id> --notice <5m | 2026-12-30T12:00Z> --order-file <path> [--record]
                                                  ask to move the notice date under a new order;
-                                                 two guardians approve it (npm run guardian -- extend <id>)
+                                                 two guardians approve it (npm run guardian -- extend <id>);
+                                                 --order "<text>" for demos, as above
   npm run authority -- result <id>               open what the guardians delivered, check C_transfer
   npm run authority -- publish <id> [--record] [--unapproved]
                                                  at the notice date, publish the trail; --record
@@ -128,7 +135,7 @@ async function main(): Promise<void> {
       if (refs.length === 0) throw new Error("open needs at least one --tx <hash>");
       if (one(p, "sunset") !== undefined) throw new Error("this version has no sunset (it makes no drand time-locked copy): open the warrant without --sunset");
       const items = await scopeFromTransfers(transfers, refs);
-      const legal = required(p, "legal");
+      const legal = orderTextOption(p, "legal");
       const noticeIn = seconds(one(p, "notice") ?? "5m");
       const expiresIn = seconds(one(p, "expires") ?? String(Math.max(60, noticeIn - 60)));
       const w = await openWarrant(chain, a, { items, legalText: legal, noticeIn, expiresIn });
@@ -156,7 +163,7 @@ async function main(): Promise<void> {
       const a = me();
       const id = idArg(p, "extend");
       const notice = required(p, "notice");
-      const order = required(p, "order");
+      const order = orderTextOption(p, "order");
       const chain = new WarrantClient(inst.contract, inst.deployedLedger);
       const at = /^\d+[smhd]?$/.test(notice.trim()) ? { noticeIn: seconds(notice) } : { noticeAt: dateSeconds(notice) };
       const r = await requestExtension(chain, a, id, { orderText: order, ...at });

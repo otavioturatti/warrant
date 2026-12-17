@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { orderTextOption, parseCommandLine } from "../../cli/src/args.js";
 import { parseArgs } from "../src/args.js";
 import { parseDuration } from "../src/duration.js";
 import { onceEach, render, type GuardianEvent } from "../src/messages.js";
@@ -14,6 +19,20 @@ test("duration: 15m, 30s, 2h, 1d and bare seconds", () => {
   assert.equal(parseDuration("45"), 45);
   assert.equal(parseDuration("1h30m"), 5400);
   for (const bad of ["", "m", "-5m", "15x", "abc", "1.5h"]) assert.throws(() => parseDuration(bad), /duration/, bad);
+});
+
+test("authority: --legal-file and --order-file read the order text from a file, so it stays out of the shell history and the process list", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "warrant-order-file-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "order.txt");
+  writeFileSync(file, "Example Court, testnet fiction: order 2026-12-22/9\nsecond line\r\n");
+  assert.equal(orderTextOption(parseCommandLine(["open", "--legal-file", file]), "legal"), "Example Court, testnet fiction: order 2026-12-22/9\nsecond line", "the text of the file, without its final line break");
+  assert.equal(orderTextOption(parseCommandLine(["extend", "1", "--order-file", file]), "order"), "Example Court, testnet fiction: order 2026-12-22/9\nsecond line");
+  assert.equal(orderTextOption(parseCommandLine(["open", "--legal", "demo text"]), "legal"), "demo text", "--legal stays for the demos");
+  assert.throws(() => orderTextOption(parseCommandLine(["open", "--legal", "a", "--legal-file", file]), "legal"), /either --legal or --legal-file/);
+  assert.throws(() => orderTextOption(parseCommandLine(["open"]), "legal"), /--legal-file/);
+  writeFileSync(file, "\n");
+  assert.throws(() => orderTextOption(parseCommandLine(["open", "--legal-file", file]), "legal"), /empty/);
 });
 
 test("args: no arguments is the interactive mode", () => {

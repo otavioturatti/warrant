@@ -1,5 +1,7 @@
 /** Small option parser shared by the authority and operator commands. */
 
+import { readFileSync } from "node:fs";
+
 export interface Parsed {
   command: string;
   pos: string[];
@@ -47,4 +49,23 @@ export function idArg(p: Parsed, what: string): number {
   const v = p.pos[0];
   if (v === undefined || !/^\d+$/.test(v) || Number(v) < 1) throw new Error(`${what} needs a warrant id`);
   return Number(v);
+}
+
+/**
+ * A court order's text: from `--<name>-file <path>` (the text of the file,
+ * without its final line break), or `--<name> "<text>"`. The file keeps the
+ * text, which is secret until the notice date, out of the shell history and
+ * the process list; the inline option stays for demos.
+ */
+export function orderTextOption(p: Parsed, name: "legal" | "order"): string {
+  const inline = one(p, name);
+  const file = one(p, `${name}-file`);
+  if (inline !== undefined && file !== undefined) throw new Error(`give either --${name} or --${name}-file, not both`);
+  if (file !== undefined) {
+    const text = readFileSync(file, "utf8").replace(/\r?\n$/, "");
+    if (text.trim() === "") throw new Error(`--${name}-file ${file} is empty`);
+    return text;
+  }
+  if (inline !== undefined) return inline;
+  throw new Error(`missing --${name}-file <path>: the order text in a file (--${name} "<text>" also works, but puts the secret text in the shell history and the process list)`);
 }
