@@ -2545,6 +2545,11 @@
     if (p.is0()) return IDENTITY;
     return scalarMul(modN(scalar), p);
   }
+  function bytesToBigInt(b) {
+    let x = 0n;
+    for (const byte of b) x = x << 8n | BigInt(byte);
+    return x;
+  }
   function toHex(b) {
     return HexBuffer.from(b).toString("hex");
   }
@@ -2628,6 +2633,10 @@
       if (c.is0()) return false;
     }
     return verifyPok(pub.pok, pub.commitments[0], pokCtx(params.ctx, pub.dealer));
+  }
+  function verifyShare(pub, recipient, share) {
+    if (share < 0n || share >= N) return false;
+    return mul(share, H).equals(evalCommitments(pub.commitments, BigInt(recipient)));
   }
   function groupKey(dealings) {
     return dealings.reduce((acc, d2) => acc.add(d2.commitments[0]), IDENTITY);
@@ -4367,6 +4376,45 @@
     const d2 = publicDealings(s, epoch);
     return d2 ? verificationKey(index, d2) : null;
   }
+  function revealedScalar(share) {
+    if (share === null || share === void 0) return null;
+    return bytesToBigInt(typeof share === "string" ? unhex(share) : share);
+  }
+  function loneKeyHolders(d2) {
+    const qual = [1, 2, 3].filter((j) => !(d2.disqualified ?? []).includes(j));
+    return [1, 2, 3].filter((m) => qual.filter((j) => j !== m).every((j) => d2.complaints.some((c) => c.against === j && c.by !== m && c.outcome === "ShareRevealed")));
+  }
+  function revealedShareChecks(d2, gk) {
+    const revealed = d2.complaints.filter((c) => c.outcome === "ShareRevealed");
+    if (revealed.length === 0) return [];
+    const out = [];
+    const value = /* @__PURE__ */ new Map();
+    for (const c of revealed) {
+      const x = d2.dealings.find((y) => y.dealer === c.against);
+      const s = revealedScalar(c.share);
+      const pub = x ? { dealer: x.dealer, commitments: [pointFromBytes(unhex(x.a0)), pointFromBytes(unhex(x.a1))], pok: proofFromBytes(unhex(x.pok)) } : null;
+      if (s === null || !pub || !verifyShare(pub, c.by, s)) out.push(fail(`complaint of guardian ${c.by} against dealer ${c.against}: decided ShareRevealed, but the revealed share does not match the dealer's commitments`));
+      else value.set(`${c.by}/${c.against}`, s);
+    }
+    const qual = [1, 2, 3].filter((j) => !(d2.disqualified ?? []).includes(j));
+    for (const g of d2.disqualified ?? []) {
+      const parts = qual.map((j) => value.get(`${g}/${j}`));
+      if (parts.some((p) => p === void 0)) continue;
+      const kg = parts.reduce((acc, p) => modN(acc + p), 0n);
+      const same = toHex(pointToBytes(mul(kg, H))) === gk.verification[g - 1];
+      out.push(
+        fail(
+          `the share k_${g} of disqualified guardian ${g} is public: every dealer in the key revealed f_j(${g}) on chain, and k_${g}·H ${same ? "equals" : "does NOT equal"} K_${g}; any one other guardian adds its own share and computes k`
+        )
+      );
+    }
+    const lone = loneKeyHolders(d2);
+    const list2 = revealed.map((c) => `${c.by} against ${c.against}`).join(", ");
+    out.push(
+      lone.length > 0 ? fail(`the key of epoch ${d2.epoch} is not 2-of-3: guardian(s) [${lone.join(",")}] can compute k alone from their own share and the shares revealed on chain (complaints ${list2})`) : ok(`no guardian can compute k alone from the shares revealed on chain in answer to complaints (${list2})`)
+    );
+    return out;
+  }
   function setupChecks(s, pinned) {
     const out = [];
     const addrs = new Set(s.guardians.map((g) => g.address));
@@ -4388,7 +4436,12 @@
     }
     const epoch = s.dkg.find((d2) => d2.epoch === gk.epoch);
     out.push(epoch?.phase === "Confirmed" ? ok(`DKG epoch ${gk.epoch} confirmed by guardians [${epoch.confirmed.join(",")}]`) : fail(`DKG epoch ${gk.epoch} is not confirmed`));
-    for (const d2 of s.dkg.filter((x) => x.phase === "Failed")) out.push(info(`DKG epoch ${d2.epoch} failed (complaints ${d2.complaints.map((c) => `${c.by} against ${c.against}`).join(", ")}) and was restarted`));
+    for (const d2 of s.dkg.filter((x) => x.phase === "Failed")) {
+      const qualified = [1, 2, 3].filter((j) => !(d2.disqualified ?? []).includes(j)).length;
+      const lone = qualified >= 2 ? loneKeyHolders(d2) : [];
+      const why = lone.length > 0 ? `: the shares revealed on chain would have let guardian(s) [${lone.join(",")}] compute k alone` : "";
+      out.push(info(`DKG epoch ${d2.epoch} failed (complaints ${d2.complaints.map((c) => `${c.by} against ${c.against}`).join(", ")})${why} and was restarted`));
+    }
     const dealings = publicDealings(s, gk.epoch);
     if (!dealings) {
       out.push(fail(`the dealings of epoch ${gk.epoch} (every dealer not disqualified) are not all readable`));
@@ -4410,6 +4463,7 @@
       const Ki = HexBuffer.from(pointToBytes(verificationKey(i, dealings))).toString("hex");
       out.push(Ki === gk.verification[i - 1] ? ok(`K_${i} recomputed from the commitments equals the contract's`) : fail(`K_${i} differs from the contract's`));
     }
+    if (epoch) out.push(...revealedShareChecks(epoch, gk));
     const keyTx = s.events.filter((e) => e.name === "key_set").pop()?.txHash;
     if (s.registryKey === null) out.push(fail(`registry ${short(s.registry)} has no key for auditor id ${s.auditorId}`));
     else if (s.registryKey === gk.key) out.push(ok(`registry get_key(${s.auditorId}) == K: every new transfer under auditor id ${s.auditorId} is encrypted to the quorum`, keyTx));

@@ -4,7 +4,9 @@
  * from the contract's own verdicts except to compare with them.
  *
  *   setupChecks     the DKG proofs of knowledge, K = sum of A_j0, every K_i,
- *                   and the registry key equal to the contract's group key
+ *                   the shares revealed in answer to complaints (none may
+ *                   leave k to one guardian), and the registry key equal to
+ *                   the contract's group key
  *   warrantChecks   votes, deliveries, the state by the ledger clock, the
  *                   revealed scope against scope_hash and the chain, every
  *                   published bundle against its commitment, every delivery
@@ -18,12 +20,16 @@ import { TESTNET } from "@warrant/chain";
 import type { Profile, WarrantState } from "@warrant/chain";
 import { sha256 } from "@noble/hashes/sha2";
 import {
+  H,
   bundleHash,
+  bytesToBigInt,
   deliveryCtx,
   deliveryProofFromBytes,
   dkgCtx,
   groupKey,
   instanceCtx,
+  modN,
+  mul,
   networkId,
   pointFromBytes,
   pointToBytes,
@@ -34,6 +40,7 @@ import {
   verificationKey,
   verifyDealing,
   verifyDelivery,
+  verifyShare,
   type Point,
   type PublicDealing,
 } from "@warrant/core";
@@ -45,7 +52,9 @@ import {
   scopeItemOf,
   unhex,
   type DeliveryItemJson,
+  type DkgEpochJson,
   type EventRefJson,
+  type GroupKeyJson,
   type Snapshot,
   type TransferJson,
   type WarrantJson,
@@ -100,6 +109,64 @@ export function verificationKeyOf(s: Snapshot, epoch: number, index: number): Po
 
 // ---------------------------------------------------------------- setup
 
+/** A share revealed in answer to a complaint: bytes when read from the chain, hex in a snapshot file. */
+function revealedScalar(share: Uint8Array | string | null | undefined): bigint | null {
+  if (share === null || share === undefined) return null;
+  return bytesToBigInt(typeof share === "string" ? unhex(share) : share);
+}
+
+/**
+ * The guardians that could compute k alone in a DKG epoch. A share revealed
+ * in answer to a complaint is public, and guardian m holds its own polynomial
+ * and f_j(m) from every dealer j: a revealed f_j(i) with i != m is a second
+ * point of the line f_j, so m learns a_j0. When that holds for every dealer
+ * in the key other than m, m holds k. The contract refuses such a key
+ * (`one_guardian_holds_k` in contracts/warrant/src/dkg.rs); earlier builds made it.
+ */
+export function loneKeyHolders(d: Pick<DkgEpochJson, "complaints" | "disqualified">): number[] {
+  const qual = [1, 2, 3].filter((j) => !(d.disqualified ?? []).includes(j));
+  return [1, 2, 3].filter((m) => qual.filter((j) => j !== m).every((j) => d.complaints.some((c) => c.against === j && c.by !== m && c.outcome === "ShareRevealed")));
+}
+
+/**
+ * The shares revealed in the key's epoch: each against its dealer's
+ * commitments, the share of a disqualified guardian made public by them, and
+ * whether they leave k to one guardian.
+ */
+function revealedShareChecks(d: DkgEpochJson, gk: GroupKeyJson): CheckLine[] {
+  const revealed = d.complaints.filter((c) => c.outcome === "ShareRevealed");
+  if (revealed.length === 0) return [];
+  const out: CheckLine[] = [];
+  const value = new Map<string, bigint>();
+  for (const c of revealed) {
+    const x = d.dealings.find((y) => y.dealer === c.against);
+    const s = revealedScalar(c.share as Uint8Array | string | null);
+    const pub = x ? { dealer: x.dealer, commitments: [pointFromBytes(unhex(x.a0)), pointFromBytes(unhex(x.a1))], pok: proofFromBytes(unhex(x.pok)) } : null;
+    if (s === null || !pub || !verifyShare(pub, c.by, s)) out.push(fail(`complaint of guardian ${c.by} against dealer ${c.against}: decided ShareRevealed, but the revealed share does not match the dealer's commitments`));
+    else value.set(`${c.by}/${c.against}`, s);
+  }
+  const qual = [1, 2, 3].filter((j) => !(d.disqualified ?? []).includes(j));
+  for (const g of d.disqualified ?? []) {
+    const parts = qual.map((j) => value.get(`${g}/${j}`));
+    if (parts.some((p) => p === undefined)) continue;
+    const kg = parts.reduce<bigint>((acc, p) => modN(acc + p!), 0n);
+    const same = toHex(pointToBytes(mul(kg, H))) === gk.verification[g - 1];
+    out.push(
+      fail(
+        `the share k_${g} of disqualified guardian ${g} is public: every dealer in the key revealed f_j(${g}) on chain, and k_${g}·H ${same ? "equals" : "does NOT equal"} K_${g}; any one other guardian adds its own share and computes k`,
+      ),
+    );
+  }
+  const lone = loneKeyHolders(d);
+  const list = revealed.map((c) => `${c.by} against ${c.against}`).join(", ");
+  out.push(
+    lone.length > 0
+      ? fail(`the key of epoch ${d.epoch} is not 2-of-3: guardian(s) [${lone.join(",")}] can compute k alone from their own share and the shares revealed on chain (complaints ${list})`)
+      : ok(`no guardian can compute k alone from the shares revealed on chain in answer to complaints (${list})`),
+  );
+  return out;
+}
+
 /** `pinned`: SHA-256 of the Warrant builds pinned in deployments/warrant-wasm.json; when given, the instance must run one of them. */
 export function setupChecks(s: Snapshot, pinned?: readonly string[]): CheckLine[] {
   const out: CheckLine[] = [];
@@ -129,7 +196,12 @@ export function setupChecks(s: Snapshot, pinned?: readonly string[]): CheckLine[
   }
   const epoch = s.dkg.find((d) => d.epoch === gk.epoch);
   out.push(epoch?.phase === "Confirmed" ? ok(`DKG epoch ${gk.epoch} confirmed by guardians [${epoch.confirmed.join(",")}]`) : fail(`DKG epoch ${gk.epoch} is not confirmed`));
-  for (const d of s.dkg.filter((x) => x.phase === "Failed")) out.push(info(`DKG epoch ${d.epoch} failed (complaints ${d.complaints.map((c) => `${c.by} against ${c.against}`).join(", ")}) and was restarted`));
+  for (const d of s.dkg.filter((x) => x.phase === "Failed")) {
+    const qualified = [1, 2, 3].filter((j) => !(d.disqualified ?? []).includes(j)).length;
+    const lone = qualified >= 2 ? loneKeyHolders(d) : [];
+    const why = lone.length > 0 ? `: the shares revealed on chain would have let guardian(s) [${lone.join(",")}] compute k alone` : "";
+    out.push(info(`DKG epoch ${d.epoch} failed (complaints ${d.complaints.map((c) => `${c.by} against ${c.against}`).join(", ")})${why} and was restarted`));
+  }
 
   const dealings = publicDealings(s, gk.epoch);
   if (!dealings) {
@@ -154,6 +226,7 @@ export function setupChecks(s: Snapshot, pinned?: readonly string[]): CheckLine[
     const Ki = Buffer.from(pointToBytes(verificationKey(i, dealings))).toString("hex");
     out.push(Ki === gk.verification[i - 1] ? ok(`K_${i} recomputed from the commitments equals the contract's`) : fail(`K_${i} differs from the contract's`));
   }
+  if (epoch) out.push(...revealedShareChecks(epoch, gk));
   const keyTx = s.events.filter((e) => e.name === "key_set").pop()?.txHash;
   if (s.registryKey === null) out.push(fail(`registry ${short(s.registry)} has no key for auditor id ${s.auditorId}`));
   else if (s.registryKey === gk.key) out.push(ok(`registry get_key(${s.auditorId}) == K: every new transfer under auditor id ${s.auditorId} is encrypted to the quorum`, keyTx));
