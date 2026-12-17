@@ -190,14 +190,15 @@ async function main(): Promise<void> {
       const chain = new WarrantClient(inst.contract, inst.deployedLedger);
       const w = await chain.warrant(id);
       if (!w) throw new Error(`warrant ${id} does not exist`);
+      // The order texts: from the authority's own sealed copy, checked against the commitments on chain. Before the
+      // notice date this refuses, and nothing is published (neither the texts nor the trail).
+      const texts = await publishableOrders(chain, a, inst, id);
       if (w.decision === "Approved") {
         const txs = await publishTrail(chain, a, id);
         for (const t of txs) say(`  ${explorerTx(t.hash)}`);
         say(`trail of warrant ${id}: ${txs.length} transaction(s)`);
         if (txs.unreadable.length) say(`not published: the bundle of guardian ${txs.unreadable.join(", ")} does not open, or does not match its commitment on chain`);
       } else say(`warrant ${id} is ${w.decision.toLowerCase()}: no trail to publish`);
-      // The order texts: from the authority's own sealed copy, checked against the commitments on chain; refused before the notice date.
-      const texts = await publishableOrders(chain, a, inst, id);
       for (const d of texts.documents) say(`${d.kind === "legal-basis" ? "legal basis" : "extension order"} ${d.hash.slice(0, 8)}...: "${d.document.text}" (text and salt open the commitment on chain)`);
       for (const h of texts.missing) say(`order ${h.slice(0, 8)}...: no sealed copy for the authority in ${inst.source}, nothing to publish`);
       if (texts.documents.length > 0 && one(p, "record") !== undefined) {
