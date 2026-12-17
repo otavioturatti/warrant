@@ -245,6 +245,11 @@ export interface PublishableOrders {
   documents: { hash: string; kind: SealedDocument["kind"]; document: PublishedDocument }[];
   /** Commitments whose sealed copy is not in the instance file, or does not open for the authority. */
   missing: string[];
+  /**
+   * Commitments kept sealed because the warrant was never approved (rejected,
+   * or expired without a quorum): published only with `unapproved: true`.
+   */
+  unapproved: string[];
 }
 
 /**
@@ -252,15 +257,25 @@ export interface PublishableOrders {
  * warrant's legal basis and of every applied extension order, with their
  * salts, ready for the instance file (withPublishedDocuments). Before it, an
  * error: publishing earlier would tip off the target.
+ *
+ * Only for an approved warrant, by default. The text of a warrant never
+ * approved stays sealed after its notice date too: its commitment and the
+ * votes already show that it was asked for and who refused it, and its text
+ * would expose a person with no authorized basis. `unapproved: true`
+ * (npm run authority -- publish <id> --unapproved) publishes it on purpose.
  */
-export async function publishableOrders(chain: WarrantApi, auth: AuthorityIdentity, inst: Pick<DeployedInstance, "sealedDocuments">, id: number): Promise<PublishableOrders> {
+export async function publishableOrders(chain: WarrantApi, auth: AuthorityIdentity, inst: Pick<DeployedInstance, "sealedDocuments">, id: number, opts: { unapproved?: boolean } = {}): Promise<PublishableOrders> {
   const w = await chain.warrant(id);
   if (!w) throw new Error(`warrant ${id} does not exist`);
   if (w.authority !== auth.address) throw new Error(`warrant ${id} belongs to another authority (${w.authority})`);
   const now = await chain.now();
   if (now < w.noticeAt) throw new Error(`the notice date of warrant ${id} has not passed (${new Date(w.noticeAt * 1000).toISOString()}): its order texts stay sealed until then`);
   const hashes = [w.legalBasisHash, ...(await chain.extensions(id)).map((x) => x.orderHash)];
-  const out: PublishableOrders = { documents: [], missing: [] };
+  const out: PublishableOrders = { documents: [], missing: [], unapproved: [] };
+  if (w.decision !== "Approved" && !opts.unapproved) {
+    out.unapproved = hashes.map((h) => toHex(h));
+    return out;
+  }
   for (const h of hashes) {
     const hash = toHex(h);
     const doc = inst.sealedDocuments[hash];

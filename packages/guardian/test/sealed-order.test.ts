@@ -19,7 +19,7 @@ import { encodeOrderText, fromHex, orderBoxInfo, pointFromBytes, publishedOrderM
 
 import { MemoryTransfers, MemoryWarrant, syntheticTransfer } from "../../chain/testing/memory.js";
 import { createAuthority, openWarrant, publishableOrders, recordOpened, recordSealed, registerAuthority, requestExtension, scopeFromTransfers } from "../../cli/src/authority-core.js";
-import { approveAndDeliver, approveExtension, dkgStep, guardianContext, reviewWarrant, runNext, type GuardianContext } from "../src/guardian.js";
+import { approveAndDeliver, approveExtension, dkgStep, guardianContext, rejectWarrant, reviewWarrant, runNext, type GuardianContext } from "../src/guardian.js";
 import { initIdentity } from "../src/identity.js";
 
 const made: string[] = [];
@@ -180,6 +180,34 @@ test("offline: at the notice date the authority publishes the text and its salt,
   const rv = await reviewWarrant(ctxs[2]!, w.id);
   assert.equal(rv.legalBasis.text, LEGAL);
   assert.equal(rv.legalBasis.state, "published");
+});
+
+test("offline: the text of an order never approved (rejected, or expired without a quorum) stays sealed after the notice date; only the unapproved option publishes it", async () => {
+  const { chain, instance, ctxs, auth, items } = await setup();
+  const rejected = await openWarrant(chain, auth, { items, legalText: LEGAL, noticeIn: 240, expiresIn: 200 });
+  adopt(instance, recordOpened(instance.file, auth, rejected));
+  const expired = await openWarrant(chain, auth, { items, legalText: `${LEGAL}, second order`, noticeIn: 240, expiresIn: 200 });
+  adopt(instance, recordOpened(instance.file, auth, expired));
+  await rejectWarrant(ctxs[1]!, rejected.id, () => {});
+  await rejectWarrant(ctxs[2]!, rejected.id, () => {});
+  assert.equal((await chain.warrant(rejected.id))!.decision, "Rejected");
+  // Before the notice date nothing is published, not even with the option.
+  await assert.rejects(publishableOrders(chain, auth, instance, rejected.id, { unapproved: true }), /notice date/);
+
+  chain.clock += 241;
+  assert.equal((await chain.status(expired.id)).state, "Expired");
+  for (const w of [rejected, expired]) {
+    const kept = await publishableOrders(chain, auth, instance, w.id);
+    assert.deepEqual(kept.documents, [], "nothing to publish by default");
+    assert.deepEqual(kept.missing, []);
+    assert.deepEqual(kept.unapproved, [toHex(w.legalHash)], "the text stays sealed: the warrant was never approved");
+  }
+  // On purpose, the authority publishes it anyway; the text and salt still open the commitment.
+  const forced = await publishableOrders(chain, auth, instance, rejected.id, { unapproved: true });
+  assert.deepEqual(forced.unapproved, []);
+  assert.equal(forced.documents.length, 1);
+  assert.equal(forced.documents[0]!.document.text, LEGAL);
+  assert.ok(publishedOrderMatches(rejected.legalHash, LEGAL, fromHex(forced.documents[0]!.document.salt)));
 });
 
 test("offline: the order behind an extension is sealed too; a guardian votes for it only when its box opens and matches", async () => {

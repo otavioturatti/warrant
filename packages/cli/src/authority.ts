@@ -9,8 +9,10 @@
  *   extend <id> --notice <5m | 2026-12-30T12:00Z> --order "<new order text>" [--record]
  *                                  ask to move the notice date; two guardians approve it
  *   result <id>                    open the deliveries, combine, check against C_transfer
- *   publish <id> [--record]        at the notice date: reveal the scope, publish the bundles, and
- *                                  (--record) publish the order texts with their salts
+ *   publish <id> [--record] [--unapproved]
+ *                                  at the notice date: reveal the scope, publish the bundles, and
+ *                                  (--record) publish the order texts with their salts; the text of
+ *                                  a warrant never approved stays sealed unless --unapproved
  *   status [<id>]
  *
  * Identity in WARRANT_HOME (default ~/.warrant)/authority.json, mode 600.
@@ -55,8 +57,11 @@ const HELP = `Warrant authority (testnet only)
                                                  ask to move the notice date under a new order;
                                                  two guardians approve it (npm run guardian -- extend <id>)
   npm run authority -- result <id>               open what the guardians delivered, check C_transfer
-  npm run authority -- publish <id> [--record]   at the notice date, publish the trail; --record
-                                                 publishes the order texts with their salts
+  npm run authority -- publish <id> [--record] [--unapproved]
+                                                 at the notice date, publish the trail; --record
+                                                 publishes the order texts with their salts. The text
+                                                 of a warrant never approved (rejected or expired)
+                                                 stays sealed; --unapproved publishes it anyway
   npm run authority -- status [<id>]`;
 
 function seconds(text: string): number {
@@ -85,7 +90,7 @@ function me(): AuthorityIdentity {
 }
 
 async function main(): Promise<void> {
-  const p = parseCommandLine(process.argv.slice(2), ["record"]);
+  const p = parseCommandLine(process.argv.slice(2), ["record", "unapproved"]);
   switch (p.command) {
     case "help":
       say(HELP);
@@ -192,7 +197,7 @@ async function main(): Promise<void> {
       if (!w) throw new Error(`warrant ${id} does not exist`);
       // The order texts: from the authority's own sealed copy, checked against the commitments on chain. Before the
       // notice date this refuses, and nothing is published (neither the texts nor the trail).
-      const texts = await publishableOrders(chain, a, inst, id);
+      const texts = await publishableOrders(chain, a, inst, id, { unapproved: one(p, "unapproved") !== undefined });
       if (w.decision === "Approved") {
         const txs = await publishTrail(chain, a, id);
         for (const t of txs) say(`  ${explorerTx(t.hash)}`);
@@ -201,6 +206,7 @@ async function main(): Promise<void> {
       } else say(`warrant ${id} is ${w.decision.toLowerCase()}: no trail to publish`);
       for (const d of texts.documents) say(`${d.kind === "legal-basis" ? "legal basis" : "extension order"} ${d.hash.slice(0, 8)}...: "${d.document.text}" (text and salt open the commitment on chain)`);
       for (const h of texts.missing) say(`order ${h.slice(0, 8)}...: no sealed copy for the authority in ${inst.source}, nothing to publish`);
+      for (const h of texts.unapproved) say(`order ${h.slice(0, 8)}...: stays sealed, because warrant ${id} was never approved; only its commitment is public (--unapproved publishes it anyway)`);
       if (texts.documents.length > 0 && one(p, "record") !== undefined) {
         saveInstance(inst.source, withPublishedDocuments(inst.file, texts.documents));
         say(`order text(s) published in ${inst.source}: anyone checks them against the commitments on chain (npm run verify)`);
