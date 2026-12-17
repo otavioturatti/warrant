@@ -12,7 +12,7 @@ import { after, test } from "node:test";
 
 import { parseVerifyArgs, runVerify, type VerifyDeps } from "../src/verify.js";
 import { toJsonText } from "../src/snapshot.js";
-import { approveWith, evidence, passNotice, publish, scenario, type Scenario } from "./helpers.js";
+import { LEGAL, approveWith, evidence, passNotice, publish, publishTexts, scenario, type Scenario } from "./helpers.js";
 
 // Every temporary folder a test makes is removed when the file ends.
 const made: string[] = [];
@@ -85,6 +85,23 @@ test("a tampered snapshot fails with exit 1", async () => {
   const out: string[] = [];
   assert.equal(await runVerify(parseVerifyArgs(["--snapshot", file, "--warrant", "1"]), deps(null, out)), 1);
   assert.match(out.join("\n"), /FAIL .*violations differ/);
+});
+
+test("npm run verify refuses a published order text that does not open its commitment (exit 1) and accepts the real one", async () => {
+  const sc = await publishedScenario();
+  await publishTexts(sc);
+  const good = join(tmp(), "snapshot.json");
+  writeFileSync(good, toJsonText(await sc.snapshot()));
+  const ok: string[] = [];
+  assert.equal(await runVerify(parseVerifyArgs(["--snapshot", good, "--warrant", "1"]), deps(null, ok)), 0, ok.join("\n"));
+  assert.match(ok.join("\n"), /ok +legal basis: the text published at the notice date, with its salt, opens the commitment/);
+  const s = await sc.snapshot();
+  s.warrants[0]!.legalText = LEGAL.replace("demo-1", "demo-2");
+  const bad = join(tmp(), "snapshot.json");
+  writeFileSync(bad, toJsonText(s));
+  const out: string[] = [];
+  assert.equal(await runVerify(parseVerifyArgs(["--snapshot", bad, "--warrant", "1"]), deps(null, out)), 1);
+  assert.match(out.join("\n"), /FAIL .*legal basis: the published text does NOT match the commitment on chain/);
 });
 
 test("live mode reads through the reader: --setup only prints the key checks", async () => {

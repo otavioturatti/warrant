@@ -9,7 +9,7 @@ import { test } from "node:test";
 
 import { renderReport } from "../src/report.js";
 import type { EventJson, Snapshot, TxJson } from "../src/snapshot.js";
-import { approveWith, passNotice, publish, scenario } from "./helpers.js";
+import { LEGAL, approveWith, passNotice, publish, publishTexts, scenario } from "./helpers.js";
 
 async function published(): Promise<Snapshot> {
   const sc = await scenario();
@@ -82,6 +82,24 @@ test("costs: every transaction with its fee in XLM, and the total", async () => 
   assert.match(html, /0\.01/);
   assert.match(html, /0\.0023456/);
   assert.match(html, /0\.0123456/);
+});
+
+test("the legal basis reads as sealed before the notice date, and as published with its commitment checked after", async () => {
+  const sc = await scenario();
+  await approveWith(sc, null);
+  const before = renderReport(await sc.snapshot());
+  assert.match(before, /<dt>Legal basis<\/dt><dd>commitment <span class="mono">[0-9a-f]{8}/);
+  assert.match(before, /sealed to the guardians until the notice date/);
+  assert.ok(!before.includes(LEGAL), "no order text in the report before the notice date");
+  passNotice(sc);
+  await publish(sc);
+  await publishTexts(sc);
+  const after = renderReport(await sc.snapshot());
+  assert.ok(after.includes(LEGAL));
+  assert.match(after, /published at the notice date; with its salt it opens the commitment/);
+  const s = await sc.snapshot();
+  s.warrants[0]!.legalText = "Example Court, testnet fiction: another order";
+  assert.match(renderReport(s), /does NOT match its commitment/);
 });
 
 test("text from the chain or the instance file is escaped", async () => {

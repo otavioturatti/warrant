@@ -16,6 +16,7 @@
 
 import { TESTNET } from "@warrant/chain";
 import type { Profile, WarrantState } from "@warrant/chain";
+import { sha256 } from "@noble/hashes/sha2";
 import {
   bundleHash,
   deliveryCtx,
@@ -27,7 +28,9 @@ import {
   pointFromBytes,
   pointToBytes,
   proofFromBytes,
+  publishedOrderMatches,
   scopeHash,
+  toHex,
   verificationKey,
   verifyDealing,
   verifyDelivery,
@@ -193,14 +196,47 @@ function pointOwner(s: Snapshot, rE: string): TransferJson | undefined {
   return s.transfers.find((t) => t.transfer.rE === rE);
 }
 
+/**
+ * One court order of a warrant (its legal basis, or an extension order) under
+ * its commitment on chain. Before the notice date it must stay sealed: only
+ * the commitment, and sealed copies for the guardians, are public; a text in
+ * the clear by then tips off the target (a warning: misbehaviour the records
+ * show). After it, a published text and salt must open the commitment. Runs
+ * from before the texts were sealed kept them in the clear under their plain
+ * SHA-256: compared, but only as context.
+ */
+function orderTextLine(what: string, commitment: string, o: { text?: string; salt?: string; sealedFor?: number[] }, noticeAt: number, now: number): CheckLine | null {
+  if (o.text !== undefined) {
+    let matches = false;
+    try {
+      matches = o.salt !== undefined ? publishedOrderMatches(unhex(commitment), o.text, unhex(o.salt)) : toHex(sha256(new TextEncoder().encode(o.text))) === commitment;
+    } catch {
+      matches = false;
+    }
+    if (!matches) return fail(`${what}: the published text does NOT match the commitment on chain ${short(commitment)}`);
+    if (o.salt === undefined) return info(`${what}: kept in the clear by an older run (before order texts were sealed); it matches its plain SHA-256 ${short(commitment)} on chain`);
+    if (now < noticeAt) return warn(`${what} is public before the notice date ${isoTime(noticeAt)}: the text tips off the target (it opens the commitment ${short(commitment)})`);
+    return ok(`${what}: the text published at the notice date, with its salt, opens the commitment made when the warrant was opened (${short(commitment)})`);
+  }
+  if (now < noticeAt) {
+    return o.sealedFor?.length
+      ? info(`${what}: sealed until the notice date ${isoTime(noticeAt)}; only its salted commitment ${short(commitment)} is public, with one sealed copy for each of guardians ${o.sealedFor.join(", ")}`)
+      : info(`${what}: not public before the notice date ${isoTime(noticeAt)}; only its commitment ${short(commitment)} is on chain`);
+  }
+  if (o.sealedFor === undefined) return null;
+  return info(`${what}: the notice date passed and the text is not published yet (the authority publishes it with npm run authority -- publish <id> --record); its commitment ${short(commitment)} stays on chain`);
+}
+
 export function warrantChecks(s: Snapshot, id: number): CheckLine[] {
   const wj = s.warrants.find((x) => x.id === id);
   if (!wj) return [fail(`warrant ${id} does not exist in ${short(s.contract)} (there are ${s.warrants.length})`)];
   const w = wj.warrant;
   const out: CheckLine[] = [];
   const auth = s.authorities.find((a) => a.address === w.authority);
-  out.push(info(`warrant ${id}: authority ${auth?.label ?? short(w.authority)}, legal basis sha256 ${short(w.legalBasisHash)}, opened ${isoTime(w.openedAt)}, expires ${isoTime(w.expiresAt)}, notice ${isoTime(w.noticeAt)}`, eventTx(s, "warrant_opened", id)));
+  out.push(info(`warrant ${id}: authority ${auth?.label ?? short(w.authority)}, legal basis commitment ${short(w.legalBasisHash)}, opened ${isoTime(w.openedAt)}, expires ${isoTime(w.expiresAt)}, notice ${isoTime(w.noticeAt)}`, eventTx(s, "warrant_opened", id)));
   out.push(auth ? ok(`authority registered with a proof of possession of its key ${short(auth.key)} (checked on chain at registration), state ${auth.state}`) : fail("the warrant's authority is not registered"));
+  const legal = orderTextLine("legal basis", w.legalBasisHash, { ...(wj.legalText !== undefined ? { text: wj.legalText } : {}), ...(wj.legalSalt ? { salt: wj.legalSalt } : {}), ...(wj.legalSealedFor ? { sealedFor: wj.legalSealedFor } : {}) }, w.noticeAt, s.ledgerTime);
+  if (legal) out.push(legal);
 
   // State by the ledger clock.
   const st = computeState(w, s.profile, s.ledgerTime);
@@ -229,6 +265,7 @@ export function warrantChecks(s: Snapshot, id: number): CheckLine[] {
   for (const e of wj.extensions) {
     const inLimit = e.newNoticeAt <= w.originalNoticeAt + s.profile.maxExtension && (w.sunsetAt === null || e.newNoticeAt <= w.sunsetAt);
     out.push(inLimit ? ok(`notice extended from ${isoTime(e.previousNoticeAt)} to ${isoTime(e.newNoticeAt)} under order ${short(e.orderHash)}, approved by [${e.approvers.join(",")}], within the profile`) : fail(`extension to ${isoTime(e.newNoticeAt)} is beyond the profile's limit`));
+    if (e.orderText !== undefined) out.push(orderTextLine(`extension order ${short(e.orderHash)}`, e.orderHash, { text: e.orderText, ...(e.orderSalt ? { salt: e.orderSalt } : {}) }, w.noticeAt, s.ledgerTime)!);
   }
 
   if (w.decision !== "Approved") return out;

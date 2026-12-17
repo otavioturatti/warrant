@@ -12,7 +12,7 @@ import { FAST_PROFILE } from "../../chain/testing/memory.js";
 import { openWarrant, scopeFromTransfers } from "../../cli/src/authority-core.js";
 import { classifyItem, computeState, evidenceChecks, setupChecks, warrantChecks, type CheckLine } from "../src/checks.js";
 import { unhex, type Snapshot, type WarrantRecordJson } from "../src/snapshot.js";
-import { LEGAL, approveWith, evidence, passNotice, publish, scenario } from "./helpers.js";
+import { LEGAL, approveWith, evidence, passNotice, publish, publishTexts, scenario } from "./helpers.js";
 
 const fails = (lines: CheckLine[]) => lines.filter((l) => l.verdict === "fail");
 const has = (lines: CheckLine[], verdict: CheckLine["verdict"], re: RegExp) => lines.some((l) => l.verdict === verdict && re.test(l.text));
@@ -257,4 +257,41 @@ test("setup: verify reads the instance's wasm from the chain and fails when it i
   assert.equal(s.wasmSha256, "cc".repeat(32), "the executable of the instance, read from the chain");
   assert.ok(has(setupChecks(s, ["aa".repeat(32)]), "fail", /not a pinned build/));
   assert.ok(has(setupChecks(s, ["aa".repeat(32), "cc".repeat(32)]), "ok", /pinned build/));
+});
+
+test("warrant: the legal basis is sealed until the notice date; then its published text and salt open the commitment", async () => {
+  const sc = await scenario();
+  await approveWith(sc, null);
+  const before = warrantChecks(await sc.snapshot(), sc.id);
+  assert.deepEqual(fails(before), []);
+  assert.ok(has(before, "info", /legal basis: sealed until the notice date .*only its salted commitment [0-9a-f]{8}\.\.\.[0-9a-f]{6} is public, with one sealed copy for each of guardians 1, 2, 3/));
+  const snap = await sc.snapshot();
+  assert.ok(!JSON.stringify(snap).includes(LEGAL), "the snapshot carries no order text before the notice date");
+  passNotice(sc);
+  await publish(sc);
+  const unpublished = warrantChecks(await sc.snapshot(), sc.id);
+  assert.ok(has(unpublished, "info", /legal basis: the notice date passed and the text is not published yet/));
+  await publishTexts(sc);
+  const after = await sc.snapshot();
+  assert.equal(after.warrants[0]!.legalText, LEGAL);
+  const lines = warrantChecks(after, sc.id);
+  assert.deepEqual(fails(lines), []);
+  assert.ok(has(lines, "ok", /legal basis: the text published at the notice date, with its salt, opens the commitment made when the warrant was opened/));
+});
+
+test("warrant: a published legal basis that does not match its commitment fails, and one public before the notice date is a warning", async () => {
+  const sc = await scenario();
+  await approveWith(sc, null);
+  passNotice(sc);
+  await publish(sc);
+  await publishTexts(sc);
+  const s = clone(await sc.snapshot());
+  s.warrants[0]!.legalText = `${LEGAL}, and transfer 2 too`;
+  assert.ok(has(warrantChecks(s, sc.id), "fail", /legal basis: the published text does NOT match the commitment on chain/));
+  const t = clone(await sc.snapshot());
+  t.warrants[0]!.legalSalt = "00".repeat(32);
+  assert.ok(has(warrantChecks(t, sc.id), "fail", /does NOT match the commitment/));
+  const early = clone(await sc.snapshot());
+  early.ledgerTime = early.warrants[0]!.warrant.noticeAt - 10;
+  assert.ok(has(warrantChecks(early, sc.id), "warn", /legal basis is public before the notice date/));
 });

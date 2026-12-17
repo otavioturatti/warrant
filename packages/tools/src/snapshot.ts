@@ -103,6 +103,9 @@ export interface ExtensionJson {
   newNoticeAt: number;
   approvers: number[];
   recordedAt: number;
+  /** The order text, once public (with its salt; without one, an older run that kept it in the clear). */
+  orderText?: string;
+  orderSalt?: string;
 }
 
 export interface WarrantJson {
@@ -114,8 +117,16 @@ export interface WarrantJson {
   published: PublishedJson[];
   violations: ViolationJson[];
   extensions: ExtensionJson[];
-  /** The legal basis text, when the instance file (or the demo) knows it. */
+  /**
+   * The legal basis text, once public: published at the notice date with
+   * `legalSalt`, or (older runs, no salt) kept in the clear under its plain
+   * SHA-256. Before the notice date only `legalSealedFor` is known.
+   */
   legalText?: string;
+  /** The salt (hex) that, with legalText, opens the commitment legal_basis_hash. */
+  legalSalt?: string;
+  /** The guardians with a sealed copy of the legal basis in the instance file. */
+  legalSealedFor?: number[];
 }
 
 /** A confidential transfer event with the commitments of its transaction. */

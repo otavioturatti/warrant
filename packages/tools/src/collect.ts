@@ -3,7 +3,7 @@
  * testnet (live.ts) or, in the tests, the in-memory contract. Only reads.
  */
 
-import type { DeliveryItem, EventRef, WarrantApi } from "@warrant/chain";
+import type { DeliveryItem, EventRef, PublishedDocument, SealedDocument, WarrantApi } from "@warrant/chain";
 
 import {
   SNAPSHOT_VERSION,
@@ -58,8 +58,29 @@ export interface InstanceInfo {
   guardianLabels?: Record<number, string>;
   /** Authority labels by address (the contract stores only the hash). */
   labels?: Record<string, string>;
-  /** Legal basis texts by their SHA-256 hex. */
+  /** Older runs: legal basis texts in the clear, by their plain SHA-256 hex. */
   documents?: Record<string, string>;
+  /** Court orders sealed to the guardians, by their commitment (hex): the text stays secret until the notice date. */
+  sealedDocuments?: Record<string, SealedDocument>;
+  /** Court order texts published at the notice date with their salts, by their commitment (hex). */
+  publishedDocuments?: Record<string, PublishedDocument>;
+}
+
+/** What the instance file says about the court order under `commitment`: its public text and salt, and who has a sealed copy. */
+export function orderTextOf(info: Pick<InstanceInfo, "documents" | "sealedDocuments" | "publishedDocuments">, commitment: string): { text?: string; salt?: string; sealedFor?: number[] } {
+  const pub = info.publishedDocuments?.[commitment];
+  const legacy = info.documents?.[commitment];
+  const sealed = info.sealedDocuments?.[commitment];
+  const sealedFor = sealed
+    ? Object.keys(sealed.boxes)
+        .map(Number)
+        .filter((r) => r >= 1)
+        .sort((a, b) => a - b)
+    : undefined;
+  return {
+    ...(pub ? { text: pub.text, salt: pub.salt } : legacy !== undefined ? { text: legacy } : {}),
+    ...(sealedFor ? { sealedFor } : {}),
+  };
 }
 
 /** A transaction hash the caller knows, with how to call it in the report. */
@@ -77,6 +98,12 @@ export interface CollectOptions {
   /** Read fee and function of every transaction (one RPC call each). Default true. */
   readTxs?: boolean;
 }
+
+const legalFields = (o: ReturnType<typeof orderTextOf>) => ({
+  ...(o.text !== undefined ? { legalText: o.text } : {}),
+  ...(o.salt ? { legalSalt: o.salt } : {}),
+  ...(o.sealedFor ? { legalSealedFor: o.sealedFor } : {}),
+});
 
 export async function collect(reader: InstanceReader, info: InstanceInfo, opts: CollectOptions = {}): Promise<Snapshot> {
   const chain = reader.chain;
@@ -136,8 +163,11 @@ export async function collect(reader: InstanceReader, info: InstanceInfo, opts: 
       scope: scope ? revealedScopeJson(scope) : null,
       published,
       violations: (await chain.violations(id)).map(violationJson),
-      extensions: await reader.extensions(id),
-      ...(info.documents?.[legalHash] ? { legalText: info.documents[legalHash] } : {}),
+      extensions: (await reader.extensions(id)).map((x) => {
+        const o = orderTextOf(info, x.orderHash);
+        return { ...x, ...(o.text !== undefined ? { orderText: o.text } : {}), ...(o.salt ? { orderSalt: o.salt } : {}) };
+      }),
+      ...legalFields(orderTextOf(info, legalHash)),
     });
   }
 

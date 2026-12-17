@@ -237,5 +237,7 @@ export function infoOf(inst: DeployedInstance): InstanceInfo {
     guardianLabels: Object.fromEntries(inst.guardians.filter((g) => g.label).map((g) => [g.index, g.label!])),
     labels: inst.labels,
     documents: inst.documents,
+    sealedDocuments: inst.sealedDocuments,
+    publishedDocuments: inst.publishedDocuments,
   };
 }

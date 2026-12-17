@@ -5,6 +5,9 @@
  * (checks.ts), so the report says only what anyone can recompute.
  */
 
+import { sha256 } from "@noble/hashes/sha2";
+import { fromHex, publishedOrderMatches, toHex } from "@warrant/core";
+
 import { setupChecks, warrantChecks, isoTime, type CheckLine } from "./checks.js";
 import type { EventJson, Snapshot, TxJson, WarrantJson } from "./snapshot.js";
 
@@ -196,13 +199,37 @@ function keySection(s: Snapshot, lines: CheckLine[]): string {
 <h4>What the verifier recomputed</h4>${checkList(lines)}</section>`;
 }
 
+/** The legal basis: its commitment, and the text only once it is public and checked against that commitment. */
+function legalBasisCell(commitment: string, noticeAt: number, now: number, w: WarrantJson): string {
+  const head = `commitment ${mono(shortHex(commitment, 24))}`;
+  if (w.legalText === undefined) {
+    return now < noticeAt
+      ? `${head} <span class="muted">(the text is sealed to the guardians until the notice date; only this salted commitment is public)</span>`
+      : `${head} <span class="muted">(the notice date passed; the authority has not published the text yet)</span>`;
+  }
+  let matches = false;
+  try {
+    matches = w.legalSalt !== undefined ? publishedOrderMatches(fromHex(commitment), w.legalText, fromHex(w.legalSalt)) : toHex(sha256(new TextEncoder().encode(w.legalText))) === commitment;
+  } catch {
+    matches = false;
+  }
+  const status = !matches
+    ? `<span class="bad">the published text does NOT match its commitment</span>`
+    : w.legalSalt === undefined
+      ? `<span class="muted">(kept in the clear by an older run; it matches its plain SHA-256)</span>`
+      : now < noticeAt
+        ? `<span class="bad">public before the notice date: it tips off the target</span>`
+        : `<span class="muted">(published at the notice date; with its salt it opens the commitment)</span>`;
+  return `${head} ${status}<blockquote>${esc(w.legalText)}</blockquote>`;
+}
+
 function warrantArticle(s: Snapshot, w: WarrantJson): string {
   const r = w.warrant;
   const auth = s.authorities.find((a) => a.address === r.authority);
   const state = w.status.state;
   const facts: [string, string][] = [
     ["Authority", `${esc(auth?.label ?? "unnamed")} ${acctLink(r.authority)}`],
-    ["Legal basis", `sha256 ${mono(shortHex(r.legalBasisHash, 24))}${w.legalText ? `<blockquote>${esc(w.legalText)}</blockquote>` : ""}`],
+    ["Legal basis", legalBasisCell(r.legalBasisHash, r.noticeAt, s.ledgerTime, w)],
     ["Opened", time(r.openedAt)],
     ["Deliveries due by", time(r.expiresAt)],
     ["Notice date", `${time(r.noticeAt)}${r.noticeAt !== r.originalNoticeAt ? ` (originally ${time(r.originalNoticeAt)})` : ""}`],
@@ -295,7 +322,7 @@ a:hover{border-bottom-color:var(--accent)}
 .mono{font-family:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;font-size:12.5px;word-break:break-all}
 .kicker{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--soft);margin:0}
 .meta{color:var(--soft);font-size:13.5px}
-.muted{color:var(--soft)} .small{font-size:12.5px}
+.muted{color:var(--soft)} .small{font-size:12.5px} .bad{color:var(--bad);font-weight:600}
 .verdict{margin:22px 0;border:1px solid var(--line);border-left:6px solid var(--good);background:var(--good-bg);padding:14px 18px}
 .verdict.warn{border-left-color:var(--warn);background:var(--warn-bg)} .verdict.fail{border-left-color:var(--bad);background:var(--bad-bg)}
 .verdict-head{font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;font-size:18px;font-weight:600;margin-bottom:4px}
