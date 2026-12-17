@@ -12,6 +12,7 @@ const DLEQ: &str = include_str!("../../../../packages/core/test/vectors/dleq-v1.
 const DELIVERY: &str = include_str!("../../../../packages/core/test/vectors/delivery-v1.json");
 const POP: &str = include_str!("../../../../packages/core/test/vectors/pop-v1.json");
 const POP2: &str = include_str!("../../../../packages/core/test/vectors/pop-v2.json");
+const RESHARE: &str = include_str!("../../../../packages/core/test/vectors/reshare-v1.json");
 const QUORUM: &str = include_str!("../../../../test-vectors/INSECURE/testnet-quorum-key-id0.json");
 
 fn hx<const L: usize>(e: &Env, s: &str) -> BytesN<L> {
@@ -276,4 +277,34 @@ fn contract_vectors_match_the_committed_file() {
     }
     let (w, g) = (v["bundle"]["warrant"].as_u64().unwrap() as u32, v["bundle"]["guardian"].as_u64().unwrap() as u32);
     assert_eq!(proofs::bundle_hash(&e, w, g, &bundle), hx::<32>(&e, v["bundle"]["hash"].as_str().unwrap()));
+}
+
+/// Redistributions made by packages/core/src/reshare.ts (reshare-v1.json):
+/// the contract computes the same K'_i = K + i * sum lambda_j b1_j for every
+/// dealer set of {1, 2, 3}, and refuses dealings that do not interpolate to K.
+#[test]
+fn reshare_vectors_from_typescript() {
+    let v: serde_json::Value = serde_json::from_str(RESHARE).unwrap();
+    let e = Env::default();
+    e.cost_estimate().budget().reset_unlimited();
+    let key = hx::<64>(&e, v["key"].as_str().unwrap());
+    let points = |a: &serde_json::Value| {
+        let mut out = soroban_sdk::Vec::new(&e);
+        for p in a.as_array().unwrap() {
+            out.push_back(hx::<64>(&e, p.as_str().unwrap()));
+        }
+        out
+    };
+    for case in v["cases"].as_array().unwrap() {
+        let mut dealers = soroban_sdk::Vec::new(&e);
+        for d in case["dealers"].as_array().unwrap() {
+            dealers.push_back(d.as_u64().unwrap() as u32);
+        }
+        let got = crate::reshare::reshared_verification(&e, &key, &dealers, &points(&case["b0"]), &points(&case["b1"]));
+        if case["verification"].is_null() {
+            assert!(got.is_none(), "{}", case["name"]);
+        } else {
+            assert_eq!(got.unwrap(), points(&case["verification"]), "{}", case["name"]);
+        }
+    }
 }
