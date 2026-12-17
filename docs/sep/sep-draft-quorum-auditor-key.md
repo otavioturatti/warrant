@@ -1297,8 +1297,10 @@ Before approving, each guardian MUST:
    transaction that calls the token and is signed by the transfer's sender;
 3. open its own box of the legal basis (recipient `r` = its index) and check
    the text and salt against `legal_basis_hash`; a box that is missing, does
-   not open, or does not match MUST NOT lead to an approval; and check the
-   authority's identity against its own records.
+   not open, or does not match MUST NOT lead to an approval, nor MUST a text
+   that opens the commitment and is already public before the notice date (an
+   entry that does not open it is not the order and is set aside); and check
+   the authority's identity against its own records.
 
 It then calls `approve` (after `approve_authority` when the authority is not
 yet `Active` and lacks its endorsement) or `reject`.
@@ -1351,7 +1353,9 @@ authority asks for an extension with `request_extension` and seals the new
 order to each guardian as above; guardians that opened their box and checked
 the text against `order_hash` vote with `extend`. From the notice date the
 authority SHOULD publish the text and the salt of each order behind an
-approved warrant (its legal basis and each applied extension); anyone
+approved warrant (its legal basis and each applied extension; an extension
+follows its warrant, so one applied while the warrant was pending is
+published only if the warrant is approved); anyone
 recomputes the order commitment and compares it with `legal_basis_hash` or
 `order_hash` on chain, and a verifier SHOULD warn when such a text is still
 sealed after the notice date. The text of a warrant never approved (refused,

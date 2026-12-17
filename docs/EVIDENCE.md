@@ -300,11 +300,11 @@ the end).
 |---|---|
 | `init`, the key ceremony with `next --wait 15m` and the plain `npm run guardian`, the proof of possession, and a confidential transfer of 5.5 XLM under the key | key [41ff57f9...](https://stellar.expert/explorer/testnet/tx/41ff57f96f622ca2a65dd27a649b10b7341482e0f71ae0332558f9e93624a6fc), transfer [14cb2e33...](https://stellar.expert/explorer/testnet/tx/14cb2e33d1ba1be6926dfbccac35ab9fe6350a9b79f679505ddfddcfa97b11b6) |
 | `npm run authority -- open ... --record` opens warrants 1 and 2: on chain `legal_basis_hash` is the salted commitment (warrant 1: `744c6376...`, not the plain SHA-256 of the text, `098f958e...`), and the instance file gets four sealed copies of each text (guardians 1, 2, 3 and the authority) and no text; before the notice date `npm run verify` reports each legal basis as sealed | warrant 1 [f3e606be...](https://stellar.expert/explorer/testnet/tx/f3e606beec1749a83152bdd174a9efa984b8bd9ee06bcd57bdc56f508b4ab401), warrant 2 [3ffe85d4...](https://stellar.expert/explorer/testnet/tx/3ffe85d4bbe922f67a331872d0e48947f39dac49f13021f920fc135bdfc33bd7) |
-| Guardian 1's `review 1` opens its copy with its key and shows the text under the hash of the legal basis, with "(lacrado: aberto com a sua chave; só fica público na data de aviso)". On two changed copies of the instance file it fails: a copy sealed for guardian 2 put in guardian 1's place ("não abre com a sua chave"), and the text in the clear before the notice date ("isso avisa o alvo antes da hora"); `approve 1` on the first copy refuses, and no vote reaches the chain | no transaction |
+| Guardian 1's `review 1` opens its copy with its key and shows the text under the hash of the legal basis, with "(lacrado: aberto com a sua chave; só fica público na data de aviso)". On two changed copies of the instance file it fails: a copy sealed for guardian 2 put in guardian 1's place ("não abre com a sua chave"), and the text in the clear before the notice date, with a zero salt ("isso avisa o alvo antes da hora"); `approve 1` on the first copy refuses, and no vote reaches the chain | no transaction |
 | Warrant 1 approved and delivered by guardians 1 and 2 (the plain command answers `s`), warrant 2 refused by guardians 2 and 3 (`n`, then `s` to record the refusal), each reading the legal basis from its own sealed copy; the authority opens the transfer and checks `C_transfer` | deliveries [a0509295...](https://stellar.expert/explorer/testnet/tx/a0509295bfc310bede97440b9dff9b4cbf4fa2d7600a7fb8a8ea7bf068afc62b), [a369f886...](https://stellar.expert/explorer/testnet/tx/a369f886d136e153b14e0e0a4d3eac8a599f9c8c734eee84ff89c0ed0f6df67a); refusals [daa3e246...](https://stellar.expert/explorer/testnet/tx/daa3e24616c3a497c54d4d38311ac1e51d5c0113afda6285ad7aa2239d91fb23), [6d616388...](https://stellar.expert/explorer/testnet/tx/6d616388cb2c5040307c8a371d38c0f575d1eee45fa2122c590343af8cfd5811) |
 | An extension of warrant 1 under a new order, sealed the same way (commitment `a3ff1ecf...`); guardian 1 votes with `extend 1`, guardian 2 answers `s` to "Aprovar esta prorrogação? (s/n)", and the notice date moves by 120 s. Before it, `npm run authority -- publish 1` refuses: the texts stay sealed | request [a405a2fa...](https://stellar.expert/explorer/testnet/tx/a405a2fa510e16c6aca3f49c901fd03ff2a4030ef21eefab735d69ee7c16a64e), applied [f1b098c7...](https://stellar.expert/explorer/testnet/tx/f1b098c7b4a5c5c42c82400dd6ffe9213ee9abc1a98982de36d212a193ccac7d) |
 | At the notice date guardian 1's `next` publishes the trail; then `npm run authority -- publish <id> --record` puts the texts and salts of the legal bases of warrants 1 and 2 and of the extension order in the instance file, and `npm run verify` checks that each opens its commitment (0 failed); a copy with a forged text fails with exit 1 | trail [1ae1bf01...](https://stellar.expert/explorer/testnet/tx/1ae1bf01afd60b8c97347df2be63a8b7bcebd54a94e51ea927a3bef2eb3c05b8) |
-| Warrant 3, opened at the end with a notice date 30 days away: nobody reviews it, the instance file holds only its commitment (`134c3f9b...`) and sealed copies, and `npm run verify` reports it sealed. Its text is a placeholder in the log and was deleted with the run's folder, so it stays sealed for good | [2bd936dd...](https://stellar.expert/explorer/testnet/tx/2bd936dda6f235caa3ca855f973d472473a207918d1918b6986a0e8cc60154ca) |
+| Warrant 3, opened at the end with a notice date 30 days away: nobody reviews it, the instance file holds only its commitment (`134c3f9b...`) and sealed copies, and `npm run verify` reports it sealed. Its text is testnet fiction, written in the script, and the log shows a placeholder instead; its salt was deleted with the run's folder, so nobody can confirm the commitment | [2bd936dd...](https://stellar.expert/explorer/testnet/tx/2bd936dda6f235caa3ca855f973d472473a207918d1918b6986a0e8cc60154ca) |
 
 Warrant 2's text was published in this run because the authority then
 published the texts of every warrant at its notice date. A rule adopted
@@ -315,9 +315,17 @@ and the votes already show that it was asked for and who refused it
 sealed, and this publication would need
 `npm run authority -- publish 2 --record --unapproved`. A published text that
 opens its commitment is accepted for any warrant, so `npm run verify` still
-checks warrant 2's. The script in the repository was added after the run and
-checks that step the new way (first sealed, then `--unapproved`); it has not
-run on testnet since.
+checks warrant 2's.
+
+The leak copy of this run held the text in the clear with a zero salt, which
+does not open the commitment; the review refused it because it then took any
+entry under the commitment for a leak. Since a correction made after this
+run, only an entry that opens the commitment (text and salt, or an older
+run's text under its plain SHA-256) is a leak; one that does not is set aside
+with a note, and the review reads the guardian's own box. The script in the
+repository was added after the run and checks both steps the new way
+(warrant 2 first sealed, then `--unapproved`; the leak with the real salt, and
+the zero salt set aside); it has not run on testnet since.
 
 Every phrase the guides quote appeared as quoted, among them "Aprovar esta
 ordem? (s/n)", "Registrar a RECUSA desta ordem na rede? (s/n)", "entrega

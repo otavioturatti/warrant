@@ -16,11 +16,15 @@
  * deleted at the end; no secret is printed or recorded, and the logs write the
  * home folder as ~.
  *
- * The run recorded on Dec 17, 2026 (docs/EVIDENCE.md, section 11) published
- * the text of warrant 2, which two guardians refused. Since then the text of a
- * warrant never approved stays sealed unless the authority asks for it with
- * --unapproved: this version checks both (publish 2 --record keeps it sealed,
- * then publish 2 --record --unapproved publishes it, as that run did).
+ * The run recorded on Dec 17, 2026 (docs/EVIDENCE.md, section 11) differs from
+ * this version in two steps. It published the text of warrant 2, which two
+ * guardians refused; since then the text of a warrant never approved stays
+ * sealed unless the authority asks for it with --unapproved, and this version
+ * checks both (publish 2 --record keeps it sealed, then --unapproved publishes
+ * it, as that run did). And its leak copy held the text with a zero salt; since
+ * then an entry that does not open its commitment is set aside, not taken as a
+ * leak, so this version uses the real salt for the leak and checks the zero
+ * salt as an entry set aside.
  */
 
 import { spawn } from "node:child_process";
@@ -300,11 +304,19 @@ async function main(): Promise<void> {
   const as = await guardian("g1", ["approve", "1"], { env: { WARRANT_INSTANCE: swapped }, expect: "fail" });
   check("approve refuses with that copy", /não aprovo a ordem 1/.test(as.text));
   check("and no vote reached the chain", (await chain.warrant(1))!.approvals.length === 0);
+  // A leak is a text that opens the commitment: the real text with the real salt, from the authority's own record of warrant 1.
+  const salt1 = (JSON.parse(readFileSync(join(run.home("authority"), "warrants", `${contract}-1.json`), "utf8")) as { legalSalt: string }).legalSalt;
   const clear = tamperedCopy("instance-clear-text.json", (f) => {
-    f.publishedDocuments = { [c1]: { text: LEGAL1, salt: "00".repeat(32) } };
+    f.publishedDocuments = { [c1]: { text: LEGAL1, salt: salt1 } };
   });
   const rc = await guardian("g1", ["review", "1"], { env: { WARRANT_INSTANCE: clear }, expect: "fail" });
-  check("a text in the clear before the notice date fails the review (it would tip off the target; exit 2)", rc.code === 2 && /FALHOU\s+O texto da base legal já está em claro no arquivo público da instância antes da data de aviso/.test(rc.text));
+  check("a text in the clear that opens the commitment before the notice date fails the review (it would tip off the target; exit 2)", rc.code === 2 && /FALHOU\s+O texto da base legal já está em claro no arquivo público da instância antes da data de aviso/.test(rc.text));
+  // An entry that does not open the commitment (a zero salt) is not the order: set aside with a note, and the review passes on the own box.
+  const junk = tamperedCopy("instance-junk-entry.json", (f) => {
+    f.publishedDocuments = { [c1]: { text: LEGAL1, salt: "00".repeat(32) } };
+  });
+  const rj = await guardian("g1", ["review", "1"], { env: { WARRANT_INSTANCE: junk } });
+  check("an entry that does not open the commitment is set aside with a note; the review reads the own box (exit 0)", rj.code === 0 && /aviso\s+uma entrada sob [0-9a-f.]+ no arquivo da instância não abre o compromisso/.test(rj.text) && !/FALHOU/.test(rj.text));
 
   const approver = guardian("g1", ["approve", "1"]);
   await sleep(12_000);
@@ -335,7 +347,7 @@ async function main(): Promise<void> {
   check("the extension order is filed sealed (boxes 0 to 3), not in the clear", f1.sealedDocuments?.[cx]?.kind === "extension-order" && Object.keys(f1.sealedDocuments[cx]!.boxes).length === 4 && !readFileSync(run.instance, "utf8").includes(ORDER1X));
   const e1 = await guardian("g1", ["extend", "1"]);
   const e2 = await guardian("g2", [], { policy: () => "s" });
-  check("guardians 1 and 2 read the new order from their sealed copies", e1.text.includes(`"${ORDER1X}"`) || e2.text.includes(`"${ORDER1X}"`));
+  check("guardians 1 and 2 read the new order from their sealed copies", e1.text.includes(`"${ORDER1X}"`) && e2.text.includes(`"${ORDER1X}"`));
   check("the extension applied: notice date moved by 120 s", (await chain.warrant(1))!.noticeAt === newNotice && (await chain.extensions(1)).some((e) => toHex(e.orderHash) === cx));
 
   // Before the notice date the authority cannot publish the texts.
@@ -404,7 +416,7 @@ async function main(): Promise<void> {
   const summary = {
     run: run.id,
     what:
-      "The guardian guides in Portuguese, steps 1 to 4, on the testnet in bound mode with the #983 registry, with the court order texts sealed to each guardian: each guardian with its own WARRANT_HOME, each command its own process, typed as in the guides (npm run guardian ...) in a pseudoterminal; LANG=pt_BR.UTF-8 without WARRANT_LANG; WARRANT_KEYSTORE=off; NO_COLOR=1. The authority seals each legal basis (and the extension order) to the three guardians and itself and files only the salted commitment and the sealed copies in the instance file; at the notice date it publishes the texts and salts of warrant 1, keeps the text of warrant 2 (refused) sealed until it asks for it with --unapproved, and npm run verify checks them. Three changed copies of the instance file (a copy sealed for another guardian, the text in the clear before the notice date, a forged published text) are refused. Warrant 3 is opened at the end with a notice date 30 days away and nobody reviews it: its text is replaced by a placeholder in this log and was destroyed with the run's folder, so only its commitment and sealed copies remain. No secret is recorded.",
+      "The guardian guides in Portuguese, steps 1 to 4, on the testnet in bound mode with the #983 registry, with the court order texts sealed to each guardian: each guardian with its own WARRANT_HOME, each command its own process, typed as in the guides (npm run guardian ...) in a pseudoterminal; LANG=pt_BR.UTF-8 without WARRANT_LANG; WARRANT_KEYSTORE=off; NO_COLOR=1. The authority seals each legal basis (and the extension order) to the three guardians and itself and files only the salted commitment and the sealed copies in the instance file; at the notice date it publishes the texts and salts of warrant 1, keeps the text of warrant 2 (refused) sealed until it asks for it with --unapproved, and npm run verify checks them. Changed copies of the instance file are refused (a copy sealed for another guardian, the text with its real salt in the clear before the notice date, a forged published text), and an entry that does not open its commitment is set aside with a note. Warrant 3 is opened at the end with a notice date 30 days away and nobody reviews it: its text, testnet fiction written in this script, is replaced by a placeholder in this log, and its salt was deleted with the run's folder, so nobody can confirm its commitment. No secret is recorded.",
     code: head,
     pin: { name: last.name, sha256: last.sha256, commit: last.commit },
     contract,
