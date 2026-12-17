@@ -2984,7 +2984,7 @@
     };
   }
   var TONE_OF_STATE = { Open: "neutral", Approved: "neutral", Delivered: "neutral", Rejected: "neutral", Expired: "neutral", Late: "warn", Revealed: "ok", Published: "ok" };
-  function legalBasisState(commitment, text, salt, sealedFor, noticeAt, now, unapproved = false) {
+  function legalBasisState(commitment, text, salt, sealedFor, noticeAt, now, unapproved = false, sealedFormat = false) {
     if (!commitment) return { state: null, text: null };
     if (text !== null) {
       let matches = false;
@@ -2994,21 +2994,23 @@
         matches = false;
       }
       if (!matches) return { state: "mismatch", text };
-      if (salt === null) return { state: "legacy", text };
-      return { state: noticeAt !== null && now < noticeAt ? "early" : "published", text };
+      if (noticeAt !== null && now < noticeAt) return { state: "early", text };
+      return { state: salt === null ? "legacy" : "published", text };
     }
-    if (unapproved && sealedFor) return { state: "unapproved", text: null };
+    const sealed = (sealedFor?.length ?? 0) > 0;
+    if (unapproved && sealed) return { state: "unapproved", text: null };
     if (noticeAt !== null && now < noticeAt) return { state: "sealed", text: null };
-    return { state: sealedFor ? "unpublished" : null, text: null };
+    if (unapproved) return { state: null, text: null };
+    return { state: sealed || sealedFormat ? "unpublished" : null, text: null };
   }
-  function legalOf(w, commitment, noticeAt, now, o, unapproved) {
+  function legalOf(w, commitment, noticeAt, now, o, unapproved, sealedFormat) {
     const pub = commitment ? o.publishedDocuments?.[commitment] : void 0;
     const legacy = commitment ? o.documents?.[commitment] : void 0;
     const text = w?.legalText ?? pub?.text ?? legacy ?? null;
     const salt = w?.legalText != null ? w.legalSalt : pub?.salt ?? null;
     const sealed = commitment ? o.sealedDocuments?.[commitment] : void 0;
     const sealedFor = w?.legalSealedFor ?? (sealed ? Object.keys(sealed.boxes).map(Number).filter((x) => x >= 1) : null);
-    const r = legalBasisState(commitment, text, salt, sealedFor, noticeAt, now, unapproved);
+    const r = legalBasisState(commitment, text, salt, sealedFor, noticeAt, now, unapproved, sealedFormat || o.sealedDocuments !== void 0);
     return { legalText: r.text, legalState: r.state };
   }
   function instanceView(r, o) {
@@ -3066,7 +3068,7 @@
         authority,
         authorityLabel: authority ? labels[authority] ?? null : null,
         legalBasisHash,
-        ...legalOf(w, legalBasisHash, w?.noticeAt ?? n(od.notice_at), r.readAt.ledgerTime, o, state === "Rejected" || state === "Expired"),
+        ...legalOf(w, legalBasisHash, w?.noticeAt ?? n(od.notice_at), r.readAt.ledgerTime, o, state === "Rejected" || state === "Expired", r.snapshot?.sealedOrders === true),
         scopeHash: w?.scopeHash ?? (typeof od.scope_hash === "string" ? od.scope_hash : null),
         openedAt: w?.openedAt ?? (opened ? Math.floor(Date.parse(opened.closedAt) / 1e3) : null),
         expiresAt: w?.expiresAt ?? n(od.expires_at),
@@ -3444,6 +3446,7 @@
       ...info2.deployedLedger !== void 0 ? { deployedLedger: info2.deployedLedger } : {},
       ...info2.deployTx ? { deployTx: info2.deployTx } : {},
       ...wasm ? { wasmSha256: wasm } : {},
+      ...info2.sealedDocuments !== void 0 ? { sealedOrders: true } : {},
       registry: info2.registry,
       auditorId: info2.auditorId,
       token: info2.token,
@@ -4445,18 +4448,20 @@
         matches = false;
       }
       if (!matches) return fail(`${what}: the published text does NOT match the commitment on chain ${short(commitment)}`);
-      if (o.salt === void 0) return info(`${what}: kept in the clear by an older run (before order texts were sealed); it matches its plain SHA-256 ${short(commitment)} on chain`);
       if (now < noticeAt) return warn(`${what} is public before the notice date ${isoTime(noticeAt)}: the text tips off the target (it opens the commitment ${short(commitment)})`);
+      if (o.salt === void 0) return info(`${what}: kept in the clear by an older run (before order texts were sealed); it matches its plain SHA-256 ${short(commitment)} on chain`);
       return ok(`${what}: the text published at the notice date, with its salt, opens the commitment made when the warrant was opened (${short(commitment)})`);
     }
-    if (!a.approved && a.unapproved !== null && o.sealedFor?.length) {
+    const sealed = (o.sealedFor?.length ?? 0) > 0;
+    if (!a.approved && a.unapproved !== null && sealed) {
       return ok(`${what}: stays sealed, as it should: warrant ${a.warrant} was ${a.unapproved}; only its salted commitment ${short(commitment)} is public, and the authority keeps its own sealed copy to show it to whoever must check it`);
     }
     if (now < noticeAt) {
-      return o.sealedFor?.length ? info(`${what}: sealed until the notice date ${isoTime(noticeAt)}; only its salted commitment ${short(commitment)} is public, with one sealed copy for each of guardians ${o.sealedFor.join(", ")}`) : info(`${what}: not public before the notice date ${isoTime(noticeAt)}; only its commitment ${short(commitment)} is on chain`);
+      return sealed ? info(`${what}: sealed until the notice date ${isoTime(noticeAt)}; only its salted commitment ${short(commitment)} is public, with one sealed copy for each of guardians ${o.sealedFor.join(", ")}`) : info(`${what}: not public before the notice date ${isoTime(noticeAt)}; only its commitment ${short(commitment)} is on chain`);
     }
-    if (o.sealedFor === void 0 || !a.approved) return null;
-    return warn(`${what}: ${what === "legal basis" ? `warrant ${a.warrant} was approved and its notice date passed` : "the extension was applied and the notice date passed"}, but the authority has not published the text (npm run authority -- publish ${a.warrant} --record); only its commitment ${short(commitment)} is public`);
+    if (!a.approved || !sealed && !a.sealedFormat) return null;
+    const why = what === "legal basis" ? `warrant ${a.warrant} was approved and its notice date passed` : "the extension was applied and the notice date passed";
+    return sealed ? warn(`${what}: ${why}, but the authority has not published the text (npm run authority -- publish ${a.warrant} --record); only its commitment ${short(commitment)} is public`) : warn(`${what}: ${why}, but the instance file has neither a sealed copy nor the published text (only its commitment ${short(commitment)} is public); the authority files and publishes it with npm run authority -- publish ${a.warrant} --record`);
   }
   function warrantChecks(s, id) {
     const wj = s.warrants.find((x) => x.id === id);
@@ -4469,7 +4474,8 @@
     const approval = {
       approved: w.decision === "Approved",
       unapproved: w.decision === "Rejected" ? "rejected" : w.decision === "Pending" && s.ledgerTime > w.expiresAt ? "never approved (it expired)" : null,
-      warrant: id
+      warrant: id,
+      sealedFormat: s.sealedOrders === true
     };
     const legal = orderTextLine("legal basis", w.legalBasisHash, { ...wj.legalText !== void 0 ? { text: wj.legalText } : {}, ...wj.legalSalt ? { salt: wj.legalSalt } : {}, ...wj.legalSealedFor ? { sealedFor: wj.legalSealedFor } : {} }, w.noticeAt, s.ledgerTime, approval);
     if (legal) out.push(legal);
@@ -4491,7 +4497,7 @@
     for (const e of wj.extensions) {
       const inLimit = e.newNoticeAt <= w.originalNoticeAt + s.profile.maxExtension && (w.sunsetAt === null || e.newNoticeAt <= w.sunsetAt);
       out.push(inLimit ? ok(`notice extended from ${isoTime(e.previousNoticeAt)} to ${isoTime(e.newNoticeAt)} under order ${short(e.orderHash)}, approved by [${e.approvers.join(",")}], within the profile`) : fail(`extension to ${isoTime(e.newNoticeAt)} is beyond the profile's limit`));
-      const order = orderTextLine(`extension order ${short(e.orderHash)}`, e.orderHash, { ...e.orderText !== void 0 ? { text: e.orderText } : {}, ...e.orderSalt ? { salt: e.orderSalt } : {}, ...e.orderSealedFor ? { sealedFor: e.orderSealedFor } : {} }, w.noticeAt, s.ledgerTime, { approved: true, unapproved: null, warrant: id });
+      const order = orderTextLine(`extension order ${short(e.orderHash)}`, e.orderHash, { ...e.orderText !== void 0 ? { text: e.orderText } : {}, ...e.orderSalt ? { salt: e.orderSalt } : {}, ...e.orderSealedFor ? { sealedFor: e.orderSealedFor } : {} }, w.noticeAt, s.ledgerTime, approval);
       if (order) out.push(order);
     }
     if (w.decision !== "Approved") return out;

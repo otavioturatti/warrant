@@ -169,6 +169,20 @@ test("after the notice date a legal basis still sealed reads as unpublished (a w
   ]);
 });
 
+test("a plain SHA-256 text before the notice date reads as early; an empty list of sealed copies is no copy, unless the instance seals its texts", () => {
+  const c = Object.keys(archive.records).find((k) => k.startsWith("CBIVJ4Q4"))!;
+  const r = JSON.parse(JSON.stringify(archive.records[c]!)) as InstanceRecord;
+  r.readAt.ledgerTime = r.snapshot!.warrants[0]!.warrant.noticeAt - 60;
+  assert.equal(instanceView(r, { pins: archive.pins }).warrants[0]!.legalState, "early");
+  const t = JSON.parse(JSON.stringify(archive.records[c]!)) as InstanceRecord;
+  const w = t.snapshot!.warrants[0]!;
+  delete w.legalText;
+  w.legalSealedFor = [];
+  assert.equal(instanceView(t, { pins: archive.pins }).warrants[0]!.legalState, null);
+  t.snapshot!.sealedOrders = true;
+  assert.equal(instanceView(t, { pins: archive.pins }).warrants[0]!.legalState, "unpublished");
+});
+
 test("the sealed-orders run: the legal bases published at their notice dates open their commitments, and warrant 3's stays sealed", () => {
   const v = view("CCCM55ID");
   assert.deepEqual(v.warrants.map((w) => [w.id, w.state, w.legalState]), [
