@@ -32,6 +32,14 @@
 //!   guardian, and so does a published delivery proof that does not verify
 //!   (BadProof, found by challenge_item with a GLV check that fits the
 //!   instruction limit). A trail nobody reveals shows as LATE.
+//! - Generations of shares: the key's shares can be redistributed to a new
+//!   set of three guardians (or refreshed for the same three) without changing
+//!   K or touching the registry. Two current guardians approve; two or three
+//!   of them deal their own share k_j with a degree-1 polynomial whose
+//!   constant term must be K_j (b0 == K_j, checked here); the three new
+//!   guardians confirm over the same dealer set D; the third confirmation sets
+//!   K'_i = K + i * sum_{j in D} lambda_j b1_j. Each warrant stays bound to the
+//!   generation it was opened in (reshare.rs).
 //! - Storage lifetimes are set at deployment (TtlConfig): the trail lives long,
 //!   working data (votes, sealed envelopes, DKG and proof-of-possession rounds)
 //!   lives short and is renewed on use. Sunset dates (a drand time lock) are not
@@ -43,7 +51,7 @@
 //! and the helpers the other modules share (guardians, registry writes, setup
 //! reads); dkg.rs the key generation; pop.rs the proof of possession, with
 //! its arithmetic in pop/frost.rs; warrants.rs authorities and warrants;
-//! trail.rs the public trail. Curve and proofs: grumpkin.rs, glv.rs, proofs.rs.
+//! trail.rs the public trail; reshare.rs the generations of shares. Curve and proofs: grumpkin.rs, glv.rs, proofs.rs.
 #![no_std]
 
 use soroban_sdk::{
@@ -56,6 +64,7 @@ pub mod glv;
 pub mod grumpkin;
 pub mod pop;
 pub mod proofs;
+pub mod reshare;
 mod trail;
 pub mod types;
 mod warrants;
@@ -107,6 +116,16 @@ enum DataKey {
     Pop(u32),
     PopNonce(BytesN<32>),
     PopProof(u32),
+    // generations of shares and redistribution (instance)
+    CurrentGeneration,
+    NextReshare,
+    ActiveReshare,
+    OpenWarrants,
+    // generations of shares and redistribution (persistent)
+    Generation(u32),
+    Reshare(u32),
+    ReshareDealing(u32, u32),
+    Departed(Address),
 }
 
 // ------------------------------------------------------------------ storage
@@ -257,6 +276,72 @@ fn low_order_x25519(key: &BytesN<32>) -> bool {
     LOW_ORDER_X25519.contains(&b)
 }
 
+/// Three guardian cards with distinct addresses and distinct X25519 keys of
+/// large order (BadGuardians otherwise), as stored guardians not suspended.
+fn guardians_from_cards(e: &Env, cards: &Vec<GuardianCard>) -> Vec<Guardian> {
+    if cards.len() != GUARDIANS {
+        panic_with_error!(e, Error::BadGuardians);
+    }
+    let mut stored: Vec<Guardian> = Vec::new(e);
+    for card in cards.iter() {
+        if low_order_x25519(&card.x25519) {
+            panic_with_error!(e, Error::BadGuardians);
+        }
+        for prev in stored.iter() {
+            if prev.address == card.address || prev.x25519 == card.x25519 {
+                panic_with_error!(e, Error::BadGuardians);
+            }
+        }
+        stored.push_back(Guardian { address: card.address, x25519: card.x25519, suspended: false, suspended_in: None });
+    }
+    stored
+}
+
+// ------------------------------------------------------------------ generations
+
+/// The current generation of shares: 0 before the key is made, 1 from the
+/// DKG's key on, one more after each completed redistribution.
+fn current_generation(e: &Env) -> u32 {
+    iget(e, &DataKey::CurrentGeneration).unwrap_or(0)
+}
+
+/// The guardians of generation `g`: the live set for the current one, the
+/// final state of an earlier one.
+fn generation_guardians(e: &Env, g: u32) -> Vec<Guardian> {
+    if g >= 1 && g == current_generation(e) {
+        return guardians(e);
+    }
+    let gen: Generation = or_fail(e, pget(e, &DataKey::Generation(g)), Error::UnknownGeneration);
+    gen.guardians
+}
+
+/// K_1, K_2, K_3 of generation `g`.
+fn generation_verification(e: &Env, g: u32) -> Vec<BytesN<64>> {
+    let gen: Generation = or_fail(e, pget(e, &DataKey::Generation(g)), Error::UnknownGeneration);
+    gen.verification
+}
+
+/// When `who` left the guardian set (a completed redistribution without it);
+/// None while it is a guardian, or if it never was one.
+fn departed_at(e: &Env, who: &Address) -> Option<u64> {
+    pget(e, &DataKey::Departed(who.clone()))
+}
+
+/// The generation whose guardians endorse authorities and vote: generation 0
+/// (before the key) and generation 1 have the same three guardians.
+fn voting_generation(e: &Env) -> u32 {
+    current_generation(e).max(1)
+}
+
+/// Suspends the guardian that held index `guardian` in generation `g`, if
+/// its address is still in the current set (at whatever index it has now).
+fn suspend_from(e: &Env, g: u32, guardian: u32, warrant: u32) {
+    let who = generation_guardians(e, g).get(guardian - 1).unwrap().address;
+    if let Some(pos) = guardians(e).iter().position(|x| x.address == who) {
+        suspend(e, pos as u32 + 1, warrant);
+    }
+}
+
 fn suspend(e: &Env, guardian: u32, warrant: u32) {
     let mut gs = guardians(e);
     let mut g = gs.get(guardian - 1).unwrap();
@@ -345,6 +430,36 @@ fn unpublished(e: &Env, w: &Warrant) -> Vec<u32> {
     out
 }
 
+/// A warrant that still needs its guardians: undecided before its expiry, or
+/// approved with a delivery still due (before expiry) from an approver that
+/// is not suspended. A redistribution waits for it (WarrantsPending).
+fn is_pending(e: &Env, w: &Warrant, t: u64) -> bool {
+    if t > w.expires_at {
+        return false;
+    }
+    match w.decision {
+        Decision::Pending => true,
+        Decision::Rejected => false,
+        Decision::Approved => {
+            let gs = generation_guardians(e, w.generation);
+            w.approvals.iter().any(|g| !w.delivered.contains(g) && !gs.get(g - 1).unwrap().suspended)
+        }
+    }
+}
+
+/// Warrants opened and not yet past their expiry, as (id, expires_at): the
+/// only ones that can be pending. Expired entries are dropped on the way.
+fn open_warrants(e: &Env) -> Vec<(u32, u64)> {
+    let t = now(e);
+    let mut keep: Vec<(u32, u64)> = Vec::new(e);
+    for (id, x) in iget::<Vec<(u32, u64)>>(e, &DataKey::OpenWarrants).unwrap_or_else(|| Vec::new(e)).iter() {
+        if x >= t {
+            keep.push_back((id, x));
+        }
+    }
+    keep
+}
+
 fn list<V: TryFromVal<Env, Val> + IntoVal<Env, Val>>(e: &Env, k: &DataKey) -> Vec<V> {
     pget(e, k).unwrap_or_else(|| Vec::new(e))
 }
@@ -365,21 +480,7 @@ impl WarrantContract {
         profile: Profile,
         options: InstanceOptions,
     ) {
-        if guardians.len() != GUARDIANS {
-            panic_with_error!(&e, Error::BadGuardians);
-        }
-        let mut stored: Vec<Guardian> = Vec::new(&e);
-        for card in guardians.iter() {
-            if low_order_x25519(&card.x25519) {
-                panic_with_error!(&e, Error::BadGuardians);
-            }
-            for prev in stored.iter() {
-                if prev.address == card.address || prev.x25519 == card.x25519 {
-                    panic_with_error!(&e, Error::BadGuardians);
-                }
-            }
-            stored.push_back(Guardian { address: card.address, x25519: card.x25519, suspended: false, suspended_in: None });
-        }
+        let stored = guardians_from_cards(&e, &guardians);
         if profile.min_notice > profile.max_notice {
             panic_with_error!(&e, Error::BadProfile);
         }

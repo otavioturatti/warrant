@@ -8,10 +8,12 @@ use crate::proofs;
 #[contractimpl]
 impl WarrantContract {
     /// Anyone, once a bundle is published: checks the delivery proof of item
-    /// `slot` against K_i of the warrant's key epoch, the authority's key A and
-    /// the item's own R_e and event (proofs::verify_delivery). A proof that
-    /// does not verify is a BadProof violation and suspends the guardian.
-    /// Returns whether the proof verified.
+    /// `slot` against K_i of the generation the warrant was opened in, the
+    /// authority's key A and the item's own R_e and event
+    /// (proofs::verify_delivery). A proof that does not verify is a BadProof
+    /// violation and suspends the guardian that held index `guardian` in that
+    /// generation, if it is still in the current set. Returns whether the
+    /// proof verified.
     pub fn challenge_item(e: Env, id: u32, guardian: u32, slot: u32) -> bool {
         Self::require_public_trail(&e);
         let w = load_warrant(&e, id);
@@ -21,8 +23,8 @@ impl WarrantContract {
         if violations.iter().any(|v| v.guardian == guardian && v.slot == slot && v.kind == ViolationKind::BadProof) {
             panic_with_error!(&e, Error::AlreadyChallenged);
         }
-        let gk: GroupKey = pget(&e, &DataKey::GroupKey(w.epoch)).unwrap();
-        let k_i = gk.verification.get(guardian - 1).unwrap();
+        // K_i of the generation the warrant was opened in (a later redistribution does not change it).
+        let k_i = generation_verification(&e, w.generation).get(guardian - 1).unwrap();
         let a = load_authority(&e, &w.authority).key;
         let mut ctx = proofs::delivery_ctx(&e, id, &it.event, &it.r_e);
         ctx.extend_from_array(&guardian.to_be_bytes());
@@ -32,7 +34,7 @@ impl WarrantContract {
             violations.push_back(Violation { guardian, kind, event: it.event.clone(), slot, recorded_at: now(&e) });
             pset(&e, &DataKey::Violations(id), &violations);
             ScopeViolation { id, guardian, kind, event: it.event.clone(), slot }.publish(&e);
-            suspend(&e, guardian, id);
+            suspend_from(&e, w.generation, guardian, id);
         }
         bump_instance(&e);
         ItemChecked { id, guardian, slot, valid }.publish(&e);
@@ -102,7 +104,7 @@ impl WarrantContract {
         }
         if found > 0 {
             pset(&e, &DataKey::Violations(id), &violations);
-            suspend(&e, guardian, id);
+            suspend_from(&e, w.generation, guardian, id);
         }
         let n = items.len();
         pset(&e, &DataKey::Published(id, guardian), &items);

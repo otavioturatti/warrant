@@ -36,7 +36,9 @@ pub const DKG_ANSWER_WINDOW: u64 = 86_400;
 pub const POP_SESSION_TIMEOUT: u64 = 3_600;
 /// Seconds without any change to a DKG epoch after which anyone may call
 /// `dkg_timeout`: the guardians that did not take their due step leave the
-/// set of dealers, or two confirmations are enough to make the key.
+/// set of dealers, or two confirmations are enough to make the key. A
+/// redistribution of the shares that stands still this long can be cancelled
+/// with `reshare_timeout`.
 pub const DKG_STEP_WINDOW: u64 = 86_400;
 
 #[contracterror]
@@ -150,6 +152,32 @@ pub enum Error {
     Disqualified = 57,
     /// propose_authority: the X25519 key is zero or of small order.
     BadX25519 = 58,
+    /// No such generation of shares (generations start at 1 when the key is made).
+    UnknownGeneration = 63,
+    /// A redistribution of the shares is already in progress (propose_reshare), or one
+    /// is in progress and new warrants wait until it ends (open_warrant).
+    ReshareActive = 64,
+    /// A warrant is still pending: undecided before its expiry, or approved with a
+    /// delivery still due from an approver not suspended. Redistribution waits for it.
+    WarrantsPending = 65,
+    /// No redistribution with this id.
+    UnknownReshare = 66,
+    /// The redistribution is over (completed or cancelled).
+    ReshareClosed = 67,
+    /// post_reshare_dealing: b0 is not K_j of the current generation (the dealer may
+    /// not choose the constant term), or the dealer is not a current guardian's index.
+    BadDealing = 68,
+    /// confirm_reshare: fewer than two dealers, a dealer twice or without a dealing,
+    /// or not the dealer set the first confirmation fixed.
+    BadDealerSet = 69,
+    /// The address is not one of the proposal's new guardians.
+    NotNewGuardian = 70,
+    /// reshare_timeout: the redistribution changed less than DKG_STEP_WINDOW seconds ago.
+    ReshareWindowOpen = 71,
+    /// The dealings do not interpolate to the group key K (a guard: b0 == K_j makes it hold).
+    KeyMismatch = 72,
+    /// The redistribution does not have two approvals yet: nobody deals or confirms.
+    ReshareNotApproved = 73,
 }
 
 /// A guardian as given to the constructor: its account and its X25519 public key
@@ -337,8 +365,11 @@ pub struct Authority {
     pub x25519: BytesN<32>,
     pub label_hash: BytesN<32>,
     pub state: AuthorityState,
-    /// Guardians that endorsed this authority.
+    /// Guardians that endorsed this authority, as indices of `generation`.
     pub approvals: Vec<u32>,
+    /// The generation of shares whose guardians gave `approvals` (1 before and at the
+    /// key). A pending authority's endorsements from an earlier set do not count.
+    pub generation: u32,
 }
 
 /// A contract event on the ledger: transaction hash and index of the event in it.
@@ -382,6 +413,9 @@ pub struct Warrant {
     pub authority: Address,
     /// DKG epoch whose key was in the registry at opening.
     pub epoch: u32,
+    /// Generation of shares current at opening: votes, deliveries, violations and
+    /// challenge_item use its guardian indices and its K_i.
+    pub generation: u32,
     pub scope_hash: BytesN<32>,
     pub legal_basis_hash: BytesN<32>,
     pub opened_at: u64,
@@ -453,6 +487,8 @@ pub struct ExtensionVote {
     pub guardian: u32,
     pub new_notice_at: u64,
     pub order_hash: BytesN<32>,
+    /// Generation of shares current at the vote: a vote from an earlier set does not count.
+    pub generation: u32,
 }
 
 /// The authority's pending request to move the notice date under a new court
@@ -566,4 +602,70 @@ pub struct KeyProof {
 pub struct KeyPossessionProof {
     pub c: BytesN<32>,
     pub s: BytesN<32>,
+}
+
+/// One generation of shares of the same group key K. Generation 1 is made by
+/// the DKG; each completed redistribution starts the next one, with new
+/// guardians (or the same ones) and new K_i, and K unchanged.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Generation {
+    pub generation: u32,
+    /// The three guardians: as installed while the generation is current (the
+    /// live state is `guardians()`), as they ended once it is over.
+    pub guardians: Vec<Guardian>,
+    /// K_1, K_2, K_3 of this generation.
+    pub verification: Vec<BytesN<64>>,
+    pub started_at: u64,
+    pub ended_at: Option<u64>,
+    /// The redistribution that made it (None for generation 1).
+    pub reshare: Option<u32>,
+    /// The old guardians whose dealings made it, sorted (empty for generation 1).
+    pub dealers: Vec<u32>,
+}
+
+#[contracttype]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub enum ResharePhase {
+    /// Waiting for a second current guardian to approve.
+    Voting,
+    /// Approved: the current guardians deal, the new guardians confirm.
+    Dealing,
+    Completed,
+    /// reshare_timeout: nothing changed; the generation it started from stays current.
+    Cancelled,
+}
+
+/// A redistribution of the shares of K to a new set of three guardians
+/// (or to the same three: a proactive refresh).
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Reshare {
+    pub id: u32,
+    /// The generation whose shares are redistributed.
+    pub generation: u32,
+    pub new_guardians: Vec<GuardianCard>,
+    pub phase: ResharePhase,
+    /// Current guardians that approved, the proposer first.
+    pub approvals: Vec<u32>,
+    /// Current guardians that posted a dealing.
+    pub dealt: Vec<u32>,
+    /// The dealer set D, sorted, fixed by the first confirmation.
+    pub dealers: Vec<u32>,
+    /// New guardians (indices into new_guardians) that confirmed.
+    pub confirmed: Vec<u32>,
+    pub proposed_at: u64,
+    /// Ledger time of the last change (reshare_timeout counts from it).
+    pub updated_at: u64,
+}
+
+/// What current guardian j posted: s_j(x) = k_j + c_j*x shared to the new
+/// guardians. b0 = k_j*H (equal to K_j of the current generation, checked),
+/// b1 = c_j*H, and s_j(i) sealed for new guardian i (label WARRANT_RESHARE_V1).
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ReshareDealing {
+    pub b0: BytesN<64>,
+    pub b1: BytesN<64>,
+    pub shares: Vec<EncryptedShare>,
 }

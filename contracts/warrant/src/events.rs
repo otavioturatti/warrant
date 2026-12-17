@@ -301,3 +301,61 @@ pub struct PopComplete {
     pub c: BytesN<32>,
     pub s: BytesN<32>,
 }
+
+/// A current guardian proposed to redistribute the shares of K to `new_guardians`.
+#[contractevent(topics = ["reshare_proposed"])]
+pub struct ReshareProposed {
+    #[topic]
+    pub id: u32,
+    pub generation: u32,
+    pub proposer: u32,
+    pub new_guardians: Vec<Address>,
+}
+
+/// A second current guardian approved: the current guardians deal now.
+#[contractevent(topics = ["reshare_approved"])]
+pub struct ReshareApproved {
+    #[topic]
+    pub id: u32,
+    pub approvers: Vec<u32>,
+}
+
+/// Current guardian `dealer` posted b0 (= its K_j), b1 and the sealed subshares.
+#[contractevent(topics = ["reshare_dealing"])]
+pub struct ReshareDealt {
+    #[topic]
+    pub id: u32,
+    pub dealer: u32,
+    pub b0: BytesN<64>,
+    pub b1: BytesN<64>,
+    pub shares: Vec<EncryptedShare>,
+}
+
+/// New guardian `guardian` checked its subshares and confirmed over the dealer set `dealers`.
+#[contractevent(topics = ["reshare_confirmed"])]
+pub struct ReshareConfirmed {
+    #[topic]
+    pub id: u32,
+    pub guardian: u32,
+    pub dealers: Vec<u32>,
+}
+
+/// The third confirmation: generation `generation` starts with the new
+/// guardians and K'_i = K + i*B1; K and the registry are unchanged.
+#[contractevent(topics = ["reshare_completed"])]
+pub struct ReshareCompleted {
+    #[topic]
+    pub id: u32,
+    pub generation: u32,
+    pub dealers: Vec<u32>,
+    pub verification: Vec<BytesN<64>>,
+    pub departed: Vec<Address>,
+}
+
+/// reshare_timeout: the redistribution stood still for DKG_STEP_WINDOW and ends; nothing changed.
+#[contractevent(topics = ["reshare_cancelled"])]
+pub struct ReshareCancelled {
+    #[topic]
+    pub id: u32,
+    pub generation: u32,
+}

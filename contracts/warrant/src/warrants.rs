@@ -32,6 +32,7 @@ impl WarrantContract {
             label_hash: label_hash.clone(),
             state: AuthorityState::Pending,
             approvals: Vec::new(&e),
+            generation: voting_generation(&e),
         };
         pset(&e, &k, &a);
         bump_instance(&e);
@@ -39,12 +40,18 @@ impl WarrantContract {
     }
 
     /// A guardian endorses an authority; two endorsements from guardians not
-    /// suspended make it active.
+    /// suspended make it active. Endorsements given by an earlier set of
+    /// guardians (before a redistribution) are dropped, not counted.
     pub fn approve_authority(e: Env, guardian: Address, authority: Address) {
         let i = acting_guardian(&e, &guardian);
         let mut a = load_authority(&e, &authority);
         if a.state == AuthorityState::Active {
             panic_with_error!(&e, Error::AuthorityActive);
+        }
+        let g = voting_generation(&e);
+        if a.generation != g {
+            a.approvals = Vec::new(&e);
+            a.generation = g;
         }
         if a.approvals.contains(i) {
             panic_with_error!(&e, Error::AlreadyVoted);
@@ -80,6 +87,11 @@ impl WarrantContract {
         if !gk.in_registry {
             panic_with_error!(&e, Error::KeyNotSet);
         }
+        // The guardian set may change at the end of a redistribution: new
+        // warrants wait for it to complete or be cancelled.
+        if iget::<u32>(&e, &DataKey::ActiveReshare).is_some() {
+            panic_with_error!(&e, Error::ReshareActive);
+        }
         if envelope.len() > MAX_ENVELOPE {
             panic_with_error!(&e, Error::EnvelopeTooLarge);
         }
@@ -98,6 +110,7 @@ impl WarrantContract {
         let w = Warrant {
             authority: authority.clone(),
             epoch: key_epoch,
+            generation: current_generation(&e),
             scope_hash: scope_hash.clone(),
             legal_basis_hash: legal_basis_hash.clone(),
             opened_at: t,
@@ -113,6 +126,9 @@ impl WarrantContract {
             late_flagged_at: None,
         };
         save_warrant(&e, id, &w);
+        let mut open = open_warrants(&e);
+        open.push_back((id, expires_at));
+        iset(&e, &DataKey::OpenWarrants, &open);
         wset(&e, &DataKey::Envelope(id), &envelope);
         bump_instance(&e);
         WarrantOpened { id, authority, scope_hash, legal_basis_hash, expires_at, notice_at }.publish(&e);
@@ -127,7 +143,7 @@ impl WarrantContract {
         let i = acting_guardian(&e, &guardian);
         let mut w = Self::open_for_votes(&e, id, i);
         let a = load_authority(&e, &w.authority);
-        if a.state != AuthorityState::Active && !a.approvals.contains(i) {
+        if a.state != AuthorityState::Active && !(a.generation == voting_generation(&e) && a.approvals.contains(i)) {
             panic_with_error!(&e, Error::AuthorityNotApproved);
         }
         w.approvals.push_back(i);
@@ -197,13 +213,19 @@ impl WarrantContract {
             _ => panic_with_error!(&e, Error::ExtensionNotRequested),
         }
         let gs = guardians(&e);
+        let g = current_generation(&e);
         let mut votes: Vec<ExtensionVote> = Vec::new(&e);
         let mut partner: Option<u32> = None;
         for v in list::<ExtensionVote>(&e, &DataKey::ExtensionVotes(id)).iter() {
             if v.guardian == i {
                 continue;
             }
-            if v.new_notice_at == new_notice_at && v.order_hash == order_hash && !gs.get(v.guardian - 1).unwrap().suspended {
+            // A vote from an earlier generation's guardian does not count for the current set.
+            if v.generation == g
+                && v.new_notice_at == new_notice_at
+                && v.order_hash == order_hash
+                && !gs.get(v.guardian - 1).unwrap().suspended
+            {
                 partner = Some(v.guardian);
             }
             votes.push_back(v);
@@ -230,7 +252,7 @@ impl WarrantContract {
                 NoticeExtended { id, order_hash, previous_notice_at: previous, new_notice_at, approvers }.publish(&e);
             }
             None => {
-                votes.push_back(ExtensionVote { guardian: i, new_notice_at, order_hash: order_hash.clone() });
+                votes.push_back(ExtensionVote { guardian: i, new_notice_at, order_hash: order_hash.clone(), generation: g });
                 wset(&e, &DataKey::ExtensionVotes(id), &votes);
                 ExtensionVoted { id, guardian: i, new_notice_at, order_hash }.publish(&e);
             }
