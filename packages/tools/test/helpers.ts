@@ -188,8 +188,8 @@ export async function publish(sc: Scenario): Promise<void> {
 }
 
 /** At the notice date the authority publishes the order texts with their salts (npm run authority -- publish <id> --record). */
-export async function publishTexts(sc: Scenario): Promise<void> {
-  const out = await publishableOrders(sc.chain, sc.auth, { sealedDocuments: sc.info.sealedDocuments ?? {} }, sc.id);
+export async function publishTexts(sc: Scenario, opts: { unapproved?: boolean } = {}): Promise<void> {
+  const out = await publishableOrders(sc.chain, sc.auth, { sealedDocuments: sc.info.sealedDocuments ?? {} }, sc.id, opts);
   sc.info.publishedDocuments = { ...(sc.info.publishedDocuments ?? {}), ...Object.fromEntries(out.documents.map((d) => [d.hash, d.document])) };
 }
 

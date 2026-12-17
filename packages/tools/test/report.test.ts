@@ -9,6 +9,7 @@ import { test } from "node:test";
 
 import { renderReport } from "../src/report.js";
 import type { EventJson, Snapshot, TxJson } from "../src/snapshot.js";
+import { rejectWarrant } from "../../guardian/src/guardian.js";
 import { LEGAL, approveWith, passNotice, publish, publishTexts, scenario } from "./helpers.js";
 
 async function published(): Promise<Snapshot> {
@@ -100,6 +101,24 @@ test("the legal basis reads as sealed before the notice date, and as published w
   const s = await sc.snapshot();
   s.warrants[0]!.legalText = "Example Court, testnet fiction: another order";
   assert.match(renderReport(s), /does NOT match its commitment/);
+});
+
+test("after the notice date: an approved warrant's unpublished text is flagged; a rejected warrant's stays sealed, plainly", async () => {
+  const sc = await scenario();
+  await approveWith(sc, null);
+  passNotice(sc);
+  await publish(sc);
+  const late = renderReport(await sc.snapshot());
+  assert.match(late, /<span class="bad">the warrant was approved and the notice date passed, but the authority has not published the text<\/span>/);
+  const rj = await scenario();
+  await rejectWarrant(rj.ctxs[1]!, rj.id, () => {});
+  await rejectWarrant(rj.ctxs[2]!, rj.id, () => {});
+  passNotice(rj);
+  await publishTexts(rj);
+  const kept = renderReport(await rj.snapshot());
+  assert.match(kept, /<span class="muted">\(the warrant was rejected: its text stays sealed; only this salted commitment is public\)<\/span>/);
+  assert.doesNotMatch(kept, /has not published/);
+  assert.ok(!kept.includes(LEGAL));
 });
 
 test("text from the chain or the instance file is escaped", async () => {

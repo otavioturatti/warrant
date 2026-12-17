@@ -165,7 +165,7 @@ export async function collect(reader: InstanceReader, info: InstanceInfo, opts: 
       violations: (await chain.violations(id)).map(violationJson),
       extensions: (await reader.extensions(id)).map((x) => {
         const o = orderTextOf(info, x.orderHash);
-        return { ...x, ...(o.text !== undefined ? { orderText: o.text } : {}), ...(o.salt ? { orderSalt: o.salt } : {}) };
+        return { ...x, ...(o.text !== undefined ? { orderText: o.text } : {}), ...(o.salt ? { orderSalt: o.salt } : {}), ...(o.sealedFor ? { orderSealedFor: o.sealedFor } : {}) };
       }),
       ...legalFields(orderTextOf(info, legalHash)),
     });

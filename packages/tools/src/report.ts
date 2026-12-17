@@ -203,9 +203,13 @@ function keySection(s: Snapshot, lines: CheckLine[]): string {
 function legalBasisCell(commitment: string, noticeAt: number, now: number, w: WarrantJson): string {
   const head = `commitment ${mono(shortHex(commitment, 24))}`;
   if (w.legalText === undefined) {
-    return now < noticeAt
-      ? `${head} <span class="muted">(the text is sealed to the guardians until the notice date; only this salted commitment is public)</span>`
-      : `${head} <span class="muted">(the notice date passed; the authority has not published the text yet)</span>`;
+    const r = w.warrant;
+    const unapproved = r.decision === "Rejected" ? "rejected" : r.decision === "Pending" && now > r.expiresAt ? "never approved (it expired)" : null;
+    // The text of a warrant never approved stays sealed: a normal state, not a delay.
+    if (unapproved !== null && w.legalSealedFor) return `${head} <span class="muted">(the warrant was ${unapproved}: its text stays sealed; only this salted commitment is public)</span>`;
+    if (now < noticeAt) return `${head} <span class="muted">(the text is sealed to the guardians until the notice date; only this salted commitment is public)</span>`;
+    if (r.decision === "Approved" && w.legalSealedFor) return `${head} <span class="bad">the warrant was approved and the notice date passed, but the authority has not published the text</span>`;
+    return `${head} <span class="muted">(only its hash is on chain; the text was not made public)</span>`;
   }
   let matches = false;
   try {

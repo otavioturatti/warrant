@@ -12,6 +12,7 @@ import { FAST_PROFILE } from "../../chain/testing/memory.js";
 import { openWarrant, scopeFromTransfers } from "../../cli/src/authority-core.js";
 import { classifyItem, computeState, evidenceChecks, setupChecks, warrantChecks, type CheckLine } from "../src/checks.js";
 import { unhex, type Snapshot, type WarrantRecordJson } from "../src/snapshot.js";
+import { rejectWarrant } from "../../guardian/src/guardian.js";
 import { LEGAL, approveWith, evidence, passNotice, publish, publishTexts, scenario } from "./helpers.js";
 
 const fails = (lines: CheckLine[]) => lines.filter((l) => l.verdict === "fail");
@@ -270,13 +271,56 @@ test("warrant: the legal basis is sealed until the notice date; then its publish
   passNotice(sc);
   await publish(sc);
   const unpublished = warrantChecks(await sc.snapshot(), sc.id);
-  assert.ok(has(unpublished, "info", /legal basis: the notice date passed and the text is not published yet/));
+  assert.ok(has(unpublished, "warn", /legal basis: warrant 1 was approved and its notice date passed, but the authority has not published the text/));
   await publishTexts(sc);
   const after = await sc.snapshot();
   assert.equal(after.warrants[0]!.legalText, LEGAL);
   const lines = warrantChecks(after, sc.id);
   assert.deepEqual(fails(lines), []);
   assert.ok(has(lines, "ok", /legal basis: the text published at the notice date, with its salt, opens the commitment made when the warrant was opened/));
+});
+
+test("warrant: an applied extension whose order is sealed and not published after the notice date is a warning; published, it is checked", async () => {
+  const sc = await scenario();
+  await approveWith(sc, null);
+  passNotice(sc);
+  await publish(sc);
+  await publishTexts(sc);
+  const s = clone(await sc.snapshot());
+  const w = s.warrants[0]!;
+  const order = "ab".repeat(32);
+  w.extensions.push({ orderHash: order, previousNoticeAt: w.warrant.noticeAt, newNoticeAt: w.warrant.noticeAt, approvers: [1, 2], recordedAt: w.warrant.noticeAt - 5, orderSealedFor: [1, 2, 3] });
+  const lines = warrantChecks(s, sc.id);
+  assert.ok(has(lines, "warn", /extension order abababab\.\.\.ababab: the extension was applied and the notice date passed, but the authority has not published the text/));
+  assert.ok(has(lines, "ok", /legal basis: the text published at the notice date/));
+  // Runs from before the texts were sealed have no sealed copy to publish: no new warning for them.
+  delete w.extensions[0]!.orderSealedFor;
+  delete w.legalSealedFor;
+  delete w.legalText;
+  delete w.legalSalt;
+  assert.ok(!warrantChecks(s, sc.id).some((l) => l.verdict === "warn" && /legal basis|extension order/.test(l.text)));
+});
+
+test("warrant: the text of a warrant never approved stays sealed after the notice date, a normal state (no warning, nothing late); published on purpose, it is still checked", async () => {
+  for (const how of ["rejected", "expired"] as const) {
+    const sc = await scenario();
+    if (how === "rejected") {
+      await rejectWarrant(sc.ctxs[1]!, sc.id, () => {});
+      await rejectWarrant(sc.ctxs[2]!, sc.id, () => {});
+    }
+    passNotice(sc);
+    await publishTexts(sc);
+    const snap = await sc.snapshot();
+    assert.equal(snap.warrants[0]!.legalText, undefined, "the authority publishes nothing by default");
+    const lines = warrantChecks(snap, sc.id);
+    assert.deepEqual(fails(lines), []);
+    assert.ok(has(lines, "ok", new RegExp(`legal basis: stays sealed, as it should: warrant 1 was ${how === "rejected" ? "rejected" : "never approved \\(it expired\\)"}; only its salted commitment [0-9a-f.]+ is public`)), how);
+    assert.ok(!lines.some((l) => l.verdict === "warn"), how);
+    assert.ok(!lines.some((l) => /not published yet|has not published/.test(l.text)), how);
+    await publishTexts(sc, { unapproved: true });
+    const pub = warrantChecks(await sc.snapshot(), sc.id);
+    assert.ok(has(pub, "ok", /legal basis: the text published at the notice date, with its salt, opens the commitment/), how);
+  }
 });
 
 test("warrant: a published legal basis that does not match its commitment fails, and one public before the notice date is a warning", async () => {

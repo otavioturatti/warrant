@@ -197,15 +197,32 @@ function pointOwner(s: Snapshot, rE: string): TransferJson | undefined {
 }
 
 /**
+ * Whether an order was authorized: an approved warrant, or an applied
+ * extension. `unapproved` names why not (rejected, expired), once that is
+ * final; null while a pending warrant can still be approved.
+ */
+interface OrderApproval {
+  approved: boolean;
+  unapproved: string | null;
+  /** How the authority publishes it: npm run authority -- publish <id> --record. */
+  warrant: number;
+}
+
+/**
  * One court order of a warrant (its legal basis, or an extension order) under
  * its commitment on chain. Before the notice date it must stay sealed: only
  * the commitment, and sealed copies for the guardians, are public; a text in
  * the clear by then tips off the target (a warning: misbehaviour the records
- * show). After it, a published text and salt must open the commitment. Runs
- * from before the texts were sealed kept them in the clear under their plain
- * SHA-256: compared, but only as context.
+ * show). After it, the text of an authorized order (an approved warrant, an
+ * applied extension) is published, and its text and salt must open the
+ * commitment: still sealed by then is a warning. The text of a warrant never
+ * approved stays sealed, a normal state: its commitment and the votes are
+ * public, its text would expose a person with no authorized basis. A text
+ * published anyway is still checked. Runs from before the texts were sealed
+ * kept them in the clear under their plain SHA-256: compared, but only as
+ * context; with no sealed copy, nothing is expected of them.
  */
-function orderTextLine(what: string, commitment: string, o: { text?: string; salt?: string; sealedFor?: number[] }, noticeAt: number, now: number): CheckLine | null {
+function orderTextLine(what: string, commitment: string, o: { text?: string; salt?: string; sealedFor?: number[] }, noticeAt: number, now: number, a: OrderApproval): CheckLine | null {
   if (o.text !== undefined) {
     let matches = false;
     try {
@@ -218,13 +235,16 @@ function orderTextLine(what: string, commitment: string, o: { text?: string; sal
     if (now < noticeAt) return warn(`${what} is public before the notice date ${isoTime(noticeAt)}: the text tips off the target (it opens the commitment ${short(commitment)})`);
     return ok(`${what}: the text published at the notice date, with its salt, opens the commitment made when the warrant was opened (${short(commitment)})`);
   }
+  if (!a.approved && a.unapproved !== null && o.sealedFor?.length) {
+    return ok(`${what}: stays sealed, as it should: warrant ${a.warrant} was ${a.unapproved}; only its salted commitment ${short(commitment)} is public, and the authority keeps its own sealed copy to show it to whoever must check it`);
+  }
   if (now < noticeAt) {
     return o.sealedFor?.length
       ? info(`${what}: sealed until the notice date ${isoTime(noticeAt)}; only its salted commitment ${short(commitment)} is public, with one sealed copy for each of guardians ${o.sealedFor.join(", ")}`)
       : info(`${what}: not public before the notice date ${isoTime(noticeAt)}; only its commitment ${short(commitment)} is on chain`);
   }
-  if (o.sealedFor === undefined) return null;
-  return info(`${what}: the notice date passed and the text is not published yet (the authority publishes it with npm run authority -- publish <id> --record); its commitment ${short(commitment)} stays on chain`);
+  if (o.sealedFor === undefined || !a.approved) return null;
+  return warn(`${what}: ${what === "legal basis" ? `warrant ${a.warrant} was approved and its notice date passed` : "the extension was applied and the notice date passed"}, but the authority has not published the text (npm run authority -- publish ${a.warrant} --record); only its commitment ${short(commitment)} is public`);
 }
 
 export function warrantChecks(s: Snapshot, id: number): CheckLine[] {
@@ -235,7 +255,12 @@ export function warrantChecks(s: Snapshot, id: number): CheckLine[] {
   const auth = s.authorities.find((a) => a.address === w.authority);
   out.push(info(`warrant ${id}: authority ${auth?.label ?? short(w.authority)}, legal basis commitment ${short(w.legalBasisHash)}, opened ${isoTime(w.openedAt)}, expires ${isoTime(w.expiresAt)}, notice ${isoTime(w.noticeAt)}`, eventTx(s, "warrant_opened", id)));
   out.push(auth ? ok(`authority registered with a proof of possession of its key ${short(auth.key)} (checked on chain at registration), state ${auth.state}`) : fail("the warrant's authority is not registered"));
-  const legal = orderTextLine("legal basis", w.legalBasisHash, { ...(wj.legalText !== undefined ? { text: wj.legalText } : {}), ...(wj.legalSalt ? { salt: wj.legalSalt } : {}), ...(wj.legalSealedFor ? { sealedFor: wj.legalSealedFor } : {}) }, w.noticeAt, s.ledgerTime);
+  const approval: OrderApproval = {
+    approved: w.decision === "Approved",
+    unapproved: w.decision === "Rejected" ? "rejected" : w.decision === "Pending" && s.ledgerTime > w.expiresAt ? "never approved (it expired)" : null,
+    warrant: id,
+  };
+  const legal = orderTextLine("legal basis", w.legalBasisHash, { ...(wj.legalText !== undefined ? { text: wj.legalText } : {}), ...(wj.legalSalt ? { salt: wj.legalSalt } : {}), ...(wj.legalSealedFor ? { sealedFor: wj.legalSealedFor } : {}) }, w.noticeAt, s.ledgerTime, approval);
   if (legal) out.push(legal);
 
   // State by the ledger clock.
@@ -265,7 +290,9 @@ export function warrantChecks(s: Snapshot, id: number): CheckLine[] {
   for (const e of wj.extensions) {
     const inLimit = e.newNoticeAt <= w.originalNoticeAt + s.profile.maxExtension && (w.sunsetAt === null || e.newNoticeAt <= w.sunsetAt);
     out.push(inLimit ? ok(`notice extended from ${isoTime(e.previousNoticeAt)} to ${isoTime(e.newNoticeAt)} under order ${short(e.orderHash)}, approved by [${e.approvers.join(",")}], within the profile`) : fail(`extension to ${isoTime(e.newNoticeAt)} is beyond the profile's limit`));
-    if (e.orderText !== undefined) out.push(orderTextLine(`extension order ${short(e.orderHash)}`, e.orderHash, { text: e.orderText, ...(e.orderSalt ? { salt: e.orderSalt } : {}) }, w.noticeAt, s.ledgerTime)!);
+    // An applied extension: approved by two guardians, so its order is published at the notice date.
+    const order = orderTextLine(`extension order ${short(e.orderHash)}`, e.orderHash, { ...(e.orderText !== undefined ? { text: e.orderText } : {}), ...(e.orderSalt ? { salt: e.orderSalt } : {}), ...(e.orderSealedFor ? { sealedFor: e.orderSealedFor } : {}) }, w.noticeAt, s.ledgerTime, { approved: true, unapproved: null, warrant: id });
+    if (order) out.push(order);
   }
 
   if (w.decision !== "Approved") return out;

@@ -104,6 +104,15 @@ test("npm run verify refuses a published order text that does not open its commi
   assert.match(out.join("\n"), /FAIL .*legal basis: the published text does NOT match the commitment on chain/);
 });
 
+test("npm run verify warns (exit 0) when an approved warrant's notice date passed and its text is not published", async () => {
+  const sc = await publishedScenario();
+  const file = join(tmp(), "snapshot.json");
+  writeFileSync(file, toJsonText(await sc.snapshot()));
+  const out: string[] = [];
+  assert.equal(await runVerify(parseVerifyArgs(["--snapshot", file, "--warrant", "1"]), deps(null, out)), 0, out.join("\n"));
+  assert.match(out.join("\n"), /WARN +legal basis: warrant 1 was approved and its notice date passed, but the authority has not published the text/);
+});
+
 test("live mode reads through the reader: --setup only prints the key checks", async () => {
   const sc = await scenario();
   const out: string[] = [];

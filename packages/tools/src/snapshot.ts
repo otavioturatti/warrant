@@ -106,6 +106,8 @@ export interface ExtensionJson {
   /** The order text, once public (with its salt; without one, an older run that kept it in the clear). */
   orderText?: string;
   orderSalt?: string;
+  /** The guardians with a sealed copy of the order in the instance file. */
+  orderSealedFor?: number[];
 }
 
 export interface WarrantJson {
