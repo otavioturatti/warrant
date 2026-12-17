@@ -116,8 +116,9 @@ checks `f_j(i)·H == A_j0 + i·A_j1`, keeps `k_i = Σ_j f_j(i) mod q` (over the
 qualified dealers) encrypted at rest (section 14), and confirms.
 
 **Blame, `complain`, `answer_complaint`, `resolve_complaint` (implemented and
-tested; `complain` ran on testnet with the phase 2 build, the answer and the
-decision only in tests).**
+tested; on testnet, a complaint answered and decided `ShareRevealed` on the
+current build, [EVIDENCE.md](EVIDENCE.md), section 10; an unanswered one set
+up for `resolve_complaint` on Dec 16, decided once its day ends, section 11).**
 A share that does not verify, or does not open, leads to a complaint
 `(by, against)`, filed once per pair and epoch and only before the complainer
 confirms, so a guardian cannot stall the DKG by complaining again and again.
@@ -141,7 +142,8 @@ starts from round 1. One case is not caught: a dealer that sealed an unreadable
 or wrong share but reveals the right one is not disqualified. The key still
 comes out right, and the outcome blames nobody. A share of 0 is a valid share.
 
-**Deadline, `dkg_timeout` (implemented and tested; not run on testnet).** A
+**Deadline, `dkg_timeout` (implemented and tested; set up on testnet on
+Dec 16, called once its day ends: [EVIDENCE.md](EVIDENCE.md), section 11).** A
 guardian that stops answering must not hold the key back. When the epoch has
 not changed for `DKG_STEP_WINDOW` (one day) and no complaint is open, anyone
 can call `dkg_timeout`: it disqualifies the guardians that have not posted

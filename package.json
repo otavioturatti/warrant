@@ -31,6 +31,7 @@
     "operator": "tsx packages/cli/src/operator.ts",
     "demo": "tsx packages/tools/src/demo/main.ts",
     "demo:pop": "tsx examples/pop/demo-pop.ts",
+    "dkg-failures": "tsx packages/guardian/test/e2e/dkg-failures.ts",
     "example:records": "tsx examples/sealed-records/src/demo.ts",
     "verify": "tsx packages/tools/src/verify.ts",
     "doctor": "tsx packages/tools/src/doctor.ts",

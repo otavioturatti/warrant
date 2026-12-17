@@ -324,18 +324,20 @@ export async function dkgStep(ctx: GuardianContext): Promise<DkgOutcome> {
     return { kind: "acted", step: "round2", tx };
   }
 
+  // Accused: answer by revealing f_me(by); the contract checks it against round 1. Also after this
+  // guardian's own confirmation: a complaint can land after it, and an unanswered one disqualifies the dealer.
+  const coeffs = loadCoefficients(home, contract, epoch);
+  const accused = st.complaints.find((c) => c.against === me && c.outcome === "Open");
+  if (accused && coeffs) {
+    const share = dealingOf(me, coeffs, params).shares.get(accused.by)!;
+    const tx = await chain.answerComplaint(signer(ctx), epoch, accused.by, scalarToBytes(share));
+    return { kind: "acted", step: "answer", tx };
+  }
+
   if (!st.confirmed.includes(me)) {
     if (missing(st, st.posted).length > 0) return waitOrTimeout(ctx, st, "round1");
     if (missing(st, st.shared).length > 0) return waitOrTimeout(ctx, st, "round2");
-    const coeffs = loadCoefficients(home, contract, epoch);
     if (!coeffs && !out) throw new Error(LOST);
-    // Accused: answer by revealing f_me(by); the contract checks it against round 1.
-    const accused = st.complaints.find((c) => c.against === me && c.outcome === "Open");
-    if (accused && coeffs) {
-      const share = dealingOf(me, coeffs, params).shares.get(accused.by)!;
-      const tx = await chain.answerComplaint(signer(ctx), epoch, accused.by, scalarToBytes(share));
-      return { kind: "acted", step: "answer", tx };
-    }
     // Own complaint unanswered: after the window it is decided against the silent dealer.
     const pending = st.complaints.find((c) => c.by === me && c.outcome === "Open");
     if (pending) {

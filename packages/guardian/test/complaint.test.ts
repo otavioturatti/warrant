@@ -74,6 +74,27 @@ test("a share that does not decrypt: guardian 1 complains, guardian 3's software
   for (const [i, h] of homes.entries()) assert.equal(toHex(pointToBytes(mul(loadShare(h, chain.contractId)!.share, H))), toHex(gk.verification[i]!));
 });
 
+test("a dealer that confirmed before the complaint against it still answers it: the share is revealed and the key includes all three dealers", async (t) => {
+  const { homes, chain, ctxs } = await setup(t);
+  await garbledShareFrom3(chain, ctxs);
+  // Guardian 3 opens the boxes of dealers 1 and 2 and confirms before guardian 1 looks at its box from 3.
+  const c3 = await dkgStep(ctxs[2]!);
+  assert.deepEqual([c3.kind, c3.kind === "acted" && c3.step], ["acted", "confirm"]);
+  const c1 = await dkgStep(ctxs[0]!);
+  assert.deepEqual([c1.kind, c1.kind === "complained" && c1.against], ["complained", 3]);
+  const a3 = await dkgStep(ctxs[2]!);
+  assert.deepEqual([a3.kind, a3.kind === "acted" && a3.step], ["acted", "answer"], "its own confirmation does not stop the dealer from answering");
+  const st = await chain.dkgStatus(1);
+  assert.equal(st.complaints[0]!.outcome, "ShareRevealed");
+  assert.deepEqual(st.disqualified, []);
+  for (let r = 0; r < 3; r += 1) for (const c of ctxs) await dkgStep(c);
+  const gk = await chain.groupKey();
+  assert.ok(gk, "the key is made the same day, not after the one-day answer window");
+  const K = (await Promise.all([1, 2, 3].map(async (j) => pointFromBytes((await chain.dealing(1, j))!.a0)))).reduce((a, b) => a.add(b));
+  assert.equal(toHex(gk.key), toHex(pointToBytes(K)));
+  for (const [i, h] of homes.entries()) assert.equal(toHex(pointToBytes(mul(loadShare(h, chain.contractId)!.share, H))), toHex(gk.verification[i]!));
+});
+
 test("a dealer that never answers is decided against after a day: it leaves the key and the other two finish without it", async (t) => {
   const { homes, chain, ctxs } = await setup(t);
   await garbledShareFrom3(chain, ctxs);
