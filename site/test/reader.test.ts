@@ -24,7 +24,7 @@ const archive = loadArchive()!;
 const pins = loadPins();
 const optionsOf = (contract: string) => {
   const run = RUNS.find((r) => r.contract === contract)!;
-  return { ...(run.labels ? { labels: run.labels } : {}), ...(run.documents ? { documents: run.documents } : {}) };
+  return { ...(run.labels ? { labels: run.labels } : {}), ...(run.documents ? { documents: run.documents } : {}), ...(run.sealedDocuments ? { sealedDocuments: run.sealedDocuments } : {}), ...(run.publishedDocuments ? { publishedDocuments: run.publishedDocuments } : {}) };
 };
 
 test("an instance on the current build reads as the verifier's snapshot and agrees with the archive", async () => {

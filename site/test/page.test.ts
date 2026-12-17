@@ -56,13 +56,18 @@ test("opened from disk with no network, the archive alone fills the page and the
   assert.match(text, /Archive: read from the testnet on/);
   assert.match(text, /Not yet in service/);
   const docket = doc.getElementById("docket-body")!;
-  assert.equal(docket.byClass("docket-row").length, 14);
+  assert.equal(docket.byClass("docket-row").length, 17);
   const cases = doc.getElementById("cases")!.childNodes as FakeElement[];
   assert.equal(cases.length, RUNS.length);
   for (const c of cases) assert.match(c.textContent, /Demonstration\. Three guardian accounts on one computer/);
 
   const counts = Object.fromEntries(page.entries.filter((e) => e.recheck).map((e) => [e.contract.slice(0, 8), [e.recheck!.ok, e.recheck!.warn, e.recheck!.fail]]));
-  assert.deepEqual(counts, { CBIVJ4Q4: [27, 2, 0], CAX2FGFY: [24, 0, 0], CDHOTIGS: [28, 0, 0], CBFDC27W: [11, 0, 0], CAUKTL2V: [11, 0, 0] });
+  assert.deepEqual(counts, { CBIVJ4Q4: [27, 2, 0], CAX2FGFY: [24, 0, 0], CDHOTIGS: [28, 0, 0], CCCM55ID: [35, 0, 0], CBFDC27W: [11, 0, 0], CAUKTL2V: [11, 0, 0] });
+  // The sealed-orders run: published legal bases checked against their commitments, and one still sealed.
+  assert.match(text, /published at the notice date; with its salt it opens the commitment made at opening/);
+  assert.match(text, /sealed: the text is encrypted to each guardian until the notice date; only this salted commitment is public/);
+  const sealedCase = doc.getElementById("w-CCCM55IDLPA7WAWUBNM2GWFHEYT5XIE7WDXEORFVXJ4SYDRN5OLJJUHH-3")!;
+  assert.doesNotMatch(sealedCase.textContent, /tipoff-3/);
   assert.match(text, /Rechecked here/);
   for (const a of doc.body.all().filter((e) => e.tagName === "a")) {
     const href = a.getAttribute("href")!;
@@ -78,7 +83,7 @@ test("with ?offline, or no fetch at all, the page asks the network for nothing",
     await page.done;
     assert.equal(asked, 0);
     assert.equal(page.live.state, "off");
-    assert.equal(doc.getElementById("docket-body")!.byClass("docket-row").length, 14);
+    assert.equal(doc.getElementById("docket-body")!.byClass("docket-row").length, 17);
   }
 });
 

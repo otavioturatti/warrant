@@ -88,7 +88,7 @@ test("an older build's warrants come from its picked fields and trail: violation
 
 test("the register's totals are the archive's", () => {
   const views = RUNS.map((r) => ({ role: "demo" as const, view: instanceView(archive.records[r.contract]!, { pins: archive.pins }) }));
-  assert.deepEqual(totals(views), { instances: 8, warrants: 14, violations: 4, late: 4, rejected: 3 });
+  assert.deepEqual(totals(views), { instances: 9, warrants: 17, violations: 4, late: 4, rejected: 4 });
 });
 
 test("every event of INTERFACE.md section 7 has its own sentence, and the warrant events are filed under their warrant", () => {
@@ -152,4 +152,16 @@ test("a legal basis reads as sealed before the notice date, then as published an
   });
   assert.equal(early.legalState, "early");
   assert.equal(view("CBIVJ4Q4").warrants[0]!.legalState, "legacy", "the recorded demo kept its text in the clear under the plain SHA-256");
+});
+
+test("the sealed-orders run: the legal bases published at their notice dates open their commitments, and warrant 3's stays sealed", () => {
+  const v = view("CCCM55ID");
+  assert.deepEqual(v.warrants.map((w) => [w.id, w.state, w.legalState]), [
+    [1, "Published", "published"],
+    [2, "Rejected", "published"],
+    [3, "Open", "sealed"],
+  ]);
+  assert.match(v.warrants[0]!.legalText ?? "", /order 2026-12-17\/tipoff-1$/);
+  assert.equal(v.warrants[2]!.legalText, null);
+  assert.equal(v.warrants[0]!.extensions.length, 1);
 });

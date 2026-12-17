@@ -27,7 +27,7 @@ async function main(): Promise<void> {
     const run = RUNS.find((x) => x.contract === r.contract);
     if (!run) throw new Error(`${r.contract} is not in site/src/runs.ts`);
     const calls: Record<string, unknown> = {};
-    await readInstance(recording(rpc, calls), r.contract, { ...(run.labels ? { labels: run.labels } : {}), ...(run.documents ? { documents: run.documents } : {}) });
+    await readInstance(recording(rpc, calls), r.contract, { ...(run.labels ? { labels: run.labels } : {}), ...(run.documents ? { documents: run.documents } : {}), ...(run.sealedDocuments ? { sealedDocuments: run.sealedDocuments } : {}), ...(run.publishedDocuments ? { publishedDocuments: run.publishedDocuments } : {}) });
     const rec: Recording = { note: "Soroban testnet RPC answers recorded by site/test/record.ts; replayed by the site tests.", contract: r.contract, recordedAt: new Date().toISOString(), calls };
     writeFileSync(join(FIXTURES, r.file), `${JSON.stringify(rec, null, 1)}\n`);
     process.stdout.write(`${r.file}: ${Object.keys(calls).length} calls\n`);

@@ -29,7 +29,7 @@ test("the archive agrees with the testnet when the testnet answers", { timeout: 
   }
   const { records } = await readInstances(
     rpc,
-    RUNS.map((r) => ({ contract: r.contract, options: { ...(r.labels ? { labels: r.labels } : {}), ...(r.documents ? { documents: r.documents } : {}) } })),
+    RUNS.map((r) => ({ contract: r.contract, options: { ...(r.labels ? { labels: r.labels } : {}), ...(r.documents ? { documents: r.documents } : {}), ...(r.sealedDocuments ? { sealedDocuments: r.sealedDocuments } : {}), ...(r.publishedDocuments ? { publishedDocuments: r.publishedDocuments } : {}) } })),
     null,
     2,
   );
