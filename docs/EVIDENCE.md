@@ -20,7 +20,7 @@ Two words used below:
 In every run below the three guardians were three accounts on one machine:
 driven by one script in the gate runs and in `npm run demo:pop`, and three
 separate processes with separate state folders in the guardian command runs
-(sections 2, 6, 7, 8, 11, 12 and 13) and in `npm run demo`. That shows the protocol, not
+(sections 2, 6, 7, 8, 11, 12, 13 and 14) and in `npm run demo`. That shows the protocol, not
 separate operators. The fees of these runs are in [COSTS.md](COSTS.md):
 `npm run costs` recomputes 96 of their transactions and prices them for the
 mainnet, in
@@ -384,3 +384,40 @@ In both instances the key in the registry equals `K` over dealers 1 and 2, the
 proof of possession also checks off chain, and every guardian's share matches
 its `K_i`, guardian 3's included. The same steps run offline against the
 in-memory contract in `packages/guardian/test/dkg-deadlines.test.ts`.
+
+## 14. Dec 17: guardians replaced, same key
+
+A redistribution of the shares ([PROTOCOL.md](PROTOCOL.md), section 15):
+guardian 3 leaves, a guardian 4 joins, and the key, the registry key and every
+transfer made before stay as they were. This build is not pinned yet: it is
+the local build of the redistribution branch (wasm SHA-256 `bbf42905...`,
+code of commit `91ac3c18`; the coordinator pins the build after the merge),
+so while the run lasted the pins file held one more entry for it and was put
+back at the end. Four `WARRANT_HOME` folders, each command its own process
+in a pseudoterminal, on contract
+`CA6LFS77STIFQMWH7GRHR64OTAPTTJ46KYEDXPGWN7LS24RFHHMNUCCN` (bound mode, a
+fresh #983 registry), 5 min 20 s in all. Every hash, check and phrase is in
+[contracts/warrant/evidence/testnet-reshare.json](../contracts/warrant/evidence/testnet-reshare.json),
+and every line of output in
+[testnet-reshare.log](../contracts/warrant/evidence/testnet-reshare.log).
+The script is
+[packages/guardian/test/e2e/reshare.ts](../packages/guardian/test/e2e/reshare.ts),
+run again with `node --import tsx packages/guardian/test/e2e/reshare.ts` from
+the repository root after `stellar contract build` in `contracts/warrant`
+(`WARRANT_WRITE_EVIDENCE=1` writes the evidence; it deletes its test keys at
+the end).
+
+| What | Evidence |
+|---|---|
+| Three guardians make the key with the commands of the guides and prove possession of it to the registry; a confidential transfer of 6.6 XLM goes under the key | proof of possession [de1a2864...](https://stellar.expert/explorer/testnet/tx/de1a28649cadbe3735b9b870341180848fafd976536fd2a552dd2488ad51093d), transfer [339ca74a...](https://stellar.expert/explorer/testnet/tx/339ca74ad2912c77878b79986408d2d53cc7435c7e74425076e608a01d6282e4) |
+| Guardian 1 proposes replacing guardian 3 by guardian 4 (`npm run guardian -- reshare --cards ... --cards ... --cards ...`); the operator writes the new guardians into the instance file (`npm run operator -- update-guardians`); guardian 4's `status` shows guardian 3 `LEAVES` and guardian 4 `JOINS` | [afa9688f...](https://stellar.expert/explorer/testnet/tx/afa9688f8073a79d070d71acf75d310adb6f3b3c2f79bd24ca99abd74b27e193) |
+| Guardian 2's plain `npm run guardian`, in Portuguese, asks "Aprovar a troca dos guardiões? (s/n)", answered `s`: its approval, then its dealing (the contract checks that its `b0` is its `K_2`) | approval [68dab50c...](https://stellar.expert/explorer/testnet/tx/68dab50c2eab72fc149b811eecef7d6b4bcefddec65dc7adf045150dc44732a9), dealing [d544f2c8...](https://stellar.expert/explorer/testnet/tx/d544f2c87d2c41c12b2ac0013e5e61e759a8cc134a49b03d465bbf9b30cd5f4f) |
+| Guardian 1's `next` deals; guardians 2, 4 and 1 check their subshares and confirm over dealers 1 and 2; the third confirmation starts generation 2 with `K'_i = K + i·B1` (7.1M instructions declared); each command says "guardians replaced, same key" ("guardiões trocados, mesma chave") | dealing [6bcb4db5...](https://stellar.expert/explorer/testnet/tx/6bcb4db56c17b0a3c8215832e19adcb918741f7e745897cc36c6abcd1f3d512e), confirmations [bd20a2b8...](https://stellar.expert/explorer/testnet/tx/bd20a2b8a29b415af93c5f5b547c774eddea912c473844725fe8eba4427a587f), [b3a30e53...](https://stellar.expert/explorer/testnet/tx/b3a30e532dd1ccf5a5ce0db0a2490bc32a9d4fce946640b81d4256bcf5ed76e8), [84e05c99...](https://stellar.expert/explorer/testnet/tx/84e05c99f276d141dd6716f5264f3e1feaf2cdac564cdfc61ffcab858b64f0bb) |
+| `group_key()` keeps `K` and the registry's key for auditor id 0 is unchanged; every `K_i` changed; the new guardians are 1, 2 and 4 and guardian 3 has `departed_at`; guardian 3's next run tells it it left and erases its share (exit 3); the new shares of guardians 1 and 4, put together in the test only, give the same `k` | no transaction |
+| A warrant on the transfer from before, bound to generation 2, approved and delivered by guardians 1 and 4 (indices 1 and 3 of generation 2); the authority opens the transfer (6.6 XLM, `C_transfer` check OK), exactly as the SDK's `auditTransfer` does with the whole key | deliveries [b1119d53...](https://stellar.expert/explorer/testnet/tx/b1119d53cef1f3dd76929e5a6722d8f450531b407ed507e9852b35e9de7dbf31), [620fa08c...](https://stellar.expert/explorer/testnet/tx/620fa08caec5a8e9cd1edfeb0a8ea72016b9ff1bec1bff0e6fea3642c41fbe69) |
+| `npm run verify` checks that dealers 1 and 2 dealt `b0 = K_j` of generation 1, recomputes `K'_1`, `K'_2` and `K'_3` from the dealings, and reports "guardians replaced, same key" with 0 failed | no transaction |
+
+40 checks and 11 phrases, all as expected; 24 processes, the one that exited
+with an error being guardian 3's last run (exit 3, as designed); no output
+held any of the 21 secrets checked (Stellar keys, X25519 and Grumpkin
+secrets, the old and new shares, and `k`).

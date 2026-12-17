@@ -88,6 +88,10 @@ What Warrant defends against and what it does not. The cryptography is in
 | Metadata of a warrant | Scope and number of events are sealed (padded to 8), and so are the texts of the court orders (padded to 256-byte buckets), until the notice date | Built | Existence, authority and timing of a warrant are public on purpose (section "Tipping off") |
 | A guardian's computer is lost, stolen or copied, or its folder leaks (a backup, a synced folder, a disk image) | The secret files (`share.json`, `identity.json`) are encrypted at rest by default. The data key is held by the system keystore of the guardian's account: Windows DPAPI, the macOS keychain, the Linux Secret Service, or a passphrase where none answers (`docs/PROTOCOL.md`, section 14). A copy of `~/.warrant` opens only in that account on that computer | Built, tested (DPAPI run on Windows, the Secret Service run on Linux; the keychain has a real test in the CI matrix, not run by hand) | Malware running as the guardian's account can ask the keystore for the data key, as the guardian command does, and read the share; so can whoever uses that account while it is unlocked. Two such compromises open everything (section "Collusion") |
 | A guardian loses its folder (a broken disk, a reinstalled system, a copy taken to another computer) | With 2 of 3 the two other guardians still open every warrant; an optional backup (`npm run guardian -- backup`, sealed with a passphrase) restores the folder on another computer or account | Built, tested | Without a backup that share is gone and the instance runs with two guardians and no margin |
+| A guardian must leave the set, or a share may have leaked | A redistribution of the shares: two current guardians approve, the current guardians deal their shares to three new cards, the new guardians check their subshares and confirm, and `K` stays (no registry call, so it works in `Bound` mode and after the admin renounced); `docs/PROTOCOL.md`, section 15 | Built, run on testnet (guardian 3 replaced by guardian 4, `evidence/testnet-reshare.json`) | The contract cannot erase a share: a guardian that left and kept its share, with any other share of the same generation, still gives `k`. The guardian command erases old shares, which nobody can prove. What a departed guardian saw stays known to it |
+| A dealer in a redistribution shifts the key (deals `k_j + delta`) | The contract refuses a dealing whose `b0` is not the dealer's `K_j` of the current generation, and computes every `K'_i = K + i·B1` itself from public points; it also checks `sum lambda_j·b0_j == K` | Built, tested | |
+| A dealer in a redistribution sends a bad subshare, or a `b1` it cannot open | The new guardian checks `s_j(i)·H == b0_j + i·b1_j` and does not confirm with that dealer; the old generation keeps working; anyone cancels the redistribution after a day without progress (`reshare_timeout`) | Built, tested | No complaint round: nobody is blamed for a stalled redistribution, and a dealer can stall one again and again |
+| A departed guardian, or one at an old index, delivers for a warrant of an earlier generation | `deliver` refuses a warrant of an earlier generation (`EarlierGeneration`); votes, endorsements and extension votes of an earlier set do not count; a suspension follows the guardian's address into the new set | Built, tested | A warrant approved but undelivered blocks a redistribution until it is delivered or expires (`WarrantsPending`) |
 | Test secrets in the repository | Only in `test-vectors/INSECURE/`, for a test group that protects nothing | By design | |
 
 ## Collusion
@@ -270,6 +274,15 @@ and accepted for this version:
   backup is the way to move it. On a computer where no system keystore answers
   the command asks for a passphrase at a terminal, or stops; it writes clear
   text only with `WARRANT_KEYSTORE=off`, which the demos use.
+
+- **Old shares after a redistribution.** A redistribution changes who can
+  act from then on. It does not take a share away from a guardian that left:
+  that share and any other share of the same generation, kept by a second
+  departed guardian or by a current one that did not erase it, still open
+  every transfer under `K`. The guardian command erases the old share when
+  the generation advances and a departed guardian's share on its next run;
+  nothing on chain can show that it happened. Generations do not mix: an old
+  share and a new share do not combine.
 
 ## Out of scope
 

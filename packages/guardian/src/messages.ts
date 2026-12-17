@@ -45,7 +45,7 @@ export type GuardianEvent =
   | { kind: "reshare-voted"; id: number; link: string }
   | { kind: "reshare-acted"; step: ReshareStep; id: number; link: string }
   | { kind: "reshare-waiting"; step: ReshareStep; id: number }
-  | { kind: "reshare-done"; generation: number; left: boolean; index: number }
+  | { kind: "reshare-done"; generation: number; left: boolean; index: number; joined?: boolean }
   | { kind: "nothing-to-do" };
 
 /** Wraps an emitter so that one run of the command never says the same thing twice. */
@@ -213,6 +213,10 @@ export function render(lang: Lang, ev: GuardianEvent, contact: string | null = n
         ? `aguardando os outros guardiões (waiting for other guardians): troca de guardiões ${ev.id}, ${{ vote: "segunda aprovação", deal: "parcelas dos guardiões atuais", confirm: "confirmações dos guardiões novos", timeout: "prazo" }[ev.step]}`
         : `waiting for other guardians (redistribution ${ev.id}: ${{ vote: "a second approval", deal: "dealings of the current guardians", confirm: "confirmations of the new guardians", timeout: "deadline" }[ev.step]})`;
     case "reshare-done":
+      if (ev.joined)
+        return pt
+          ? `guardiões trocados, mesma chave (guardians replaced, same key): geração ${ev.generation}; você entrou como guardião ${ev.index}, com a sua parte da mesma chave.`
+          : `guardians replaced, same key: generation ${ev.generation}; you joined as guardian ${ev.index}, with your own share of the same key.`;
       if (ev.left)
         return pt
           ? `guardiões trocados, mesma chave (guardians replaced, same key): você não está no grupo novo, e a sua parte antiga foi apagada deste computador.`

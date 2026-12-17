@@ -1,18 +1,15 @@
 # Key lifecycle
 
 What happens to the quorum's key after the key ceremony: replacing a
-guardian, backing up a share, losing one or two shares, a suspended guardian,
-and the registry admin's choice between renouncing and keeping the power to
-recover. For each event: what runs today, with the real commands, what the
-code cannot do and why, and what a later version could do. Testnet only; in
-every recorded run the three guardians were three accounts on one machine.
+guardian, refreshing the shares, backing up a share, losing one or two
+shares, a suspended guardian, and the registry admin's choice between
+renouncing and keeping the power to recover. For each event: what runs today,
+with the real commands, what the code cannot do and why, and what a later
+version could do. Testnet only; in every recorded run the guardians were
+accounts on one machine.
 
 ## What an instance fixes for life
 
-- **Three guardians, set in the constructor.** `__constructor` in
-  [contracts/warrant/src/lib.rs](../contracts/warrant/src/lib.rs) says it:
-  "Fixed for the life of the instance: no admin, no upgrade." No function
-  adds, removes or replaces a guardian.
 - **One key per instance.** The DKG epoch (`npm run operator -- status`
   prints `dkg epoch <n>`) starts at 1 and moves on only when an epoch fails
   with fewer than two qualified dealers; the same three guardians then start
@@ -22,69 +19,120 @@ every recorded run the three guardians were three accounts on one machine.
   testnet with the current build). Once a key is confirmed, nothing opens
   another epoch, and the contract never calls `rotate_key` again
   (`finalize_key` refuses a key already in the registry).
-- **A suspension has no undo** (`suspend` sets a flag that nothing clears).
+- **Three guardians and a threshold of two.** `__constructor` in
+  [contracts/warrant/src/lib.rs](../contracts/warrant/src/lib.rs) sets the
+  first three; there is no admin and no upgrade. Who the three are can change
+  only by a **redistribution of the shares**, which keeps the key (below).
+- **A suspension has no undo** (`suspend` sets a flag that nothing clears),
+  but a redistribution can leave the suspended guardian out of the next set.
 
-So every change below means a **new instance with a new key ceremony**, and
-only the registry can point the auditor id at the new key.
+So replacing guardians keeps the instance and the key; only a new key (after
+two lost shares, or by choice) means a new instance with a new key ceremony,
+and only the registry can point the auditor id at it.
 
 ## At a glance
 
 | Event | What works today | What does not |
 |---|---|---|
-| Replace a guardian | A new instance and key ceremony; the registry admin points the id at it (`V080` mode). Ran on testnet with an earlier build | Keeping the same key; doing it after the admin renounced, or in `Bound` mode |
+| Replace a guardian | A redistribution of the shares, same key and instance: proposed with `npm run guardian -- reshare --cards ...`, approved by a second guardian, in both registry modes and after the admin renounced. Ran on testnet on Dec 17, 2026 | Taking the old share away from the guardian that left |
+| Refresh the shares | The same redistribution with the same three cards: new shares of the same key | Making a leaked old share useless unless every old share is erased |
 | Back up a share | `npm run guardian -- backup <file>` and `restore <file>`, tested offline | Rebuilding a share from the chain |
-| Lose one share | The other two still open every warrant, as 2 of 2 | Getting it back without a backup |
+| Lose one share | The other two still open every warrant, as 2 of 2, and can redistribute to three again | Getting the old share back without a backup |
 | Lose two shares | Nothing opens the old key again; new transfers become readable again only if the admin can still rotate the id | Any recovery of the old key |
-| A guardian is suspended | The other two act as 2 of 2 | Lifting it; revoking the suspended guardian's share |
-| The registry admin renounces | Nobody can rotate the key away from the quorum | Undoing it; recovering the id |
+| A guardian is suspended | The other two act as 2 of 2, and can redistribute without it | Lifting it; revoking the share it holds |
+| The registry admin renounces | Nobody can rotate the key away from the quorum; guardians can still be replaced | Undoing it; recovering from two lost shares |
 
 ## Replace a guardian (or all three)
 
-Today, in `V080` mode, while the registry admin still holds its role:
+A redistribution gives the same key `K` to three new cards: the current
+guardians deal their own shares, the new guardians check what they receive
+and confirm, and the contract computes the new verification keys itself
+([docs/PROTOCOL.md](PROTOCOL.md), section 15). The registry is not called,
+so it works in `V080` and `Bound` mode, with or without the admin, and the
+new set opens every transfer made before.
 
-1. The new guardian runs `npm run guardian -- init` and sends its card.
-2. The operator deploys a new instance with the three cards:
-   `npm run operator -- deploy --cards <card> --cards <card> --cards <new card> --registry <C...> --auditor-id <id> --token <C...> --out <file>`.
-   Run by the registry admin, it also grants the instance the `manager`
-   role; otherwise it prints the `grant_role` call the admin must sign.
-3. The guardians run `npm run guardian` on the new instance file (`git pull`
-   for the reference instance, or `WARRANT_INSTANCE=<file>`). The third
-   confirmation calls `rotate_key`: from that ledger on, new transfers under
-   the id are encrypted to the new key.
-4. Each authority registers again on the new instance
-   (`npm run authority -- register`, two guardian endorsements).
-5. `npm run verify -- --setup` checks the new key; `npm run verify -- --watch`
-   reports any later change of the registry key.
+1. The new guardian runs `npm run guardian -- init --label "<name>"` and sends
+   its card.
+2. A current guardian proposes, with the cards of the three guardians it
+   wants (the two that stay and the new one):
+   `npm run guardian -- reshare --cards <card> --cards <card> --cards <new card>`.
+   Its approval counts. The contract refuses while a warrant is pending
+   (undecided before its expiry, or approved with a delivery still due), and
+   no warrant opens until the redistribution ends.
+3. The operator writes the new guardians into the instance file and publishes
+   it (`git pull` for the reference instance):
+   `npm run operator -- update-guardians --cards <new card>` (labels from the
+   cards given, else from the file).
+4. A second current guardian runs `npm run guardian`, which shows who stays,
+   leaves and joins and asks "Approve replacing the guardians? (y/n)"
+   (`npm run guardian -- reshare <id>` approves without asking). Its share is
+   dealt to the new guardians right away.
+5. The other current guardians deal on their next `npm run guardian -- next`
+   (the contract checks that each dealer redistributes its own share). Each
+   new guardian, with its identity and the instance file, runs
+   `npm run guardian -- next`: it checks its subshares, computes its share
+   and confirms. The third confirmation starts the next generation of
+   shares, and each guardian's command then replaces its old share with the
+   new one: "guardians replaced, same key".
+6. The guardian that left is told so on its next run, and its old share is
+   erased from its computer (exit code 3).
+7. `npm run verify` shows each generation, checks each dealer's `b0` against
+   its `K_j` and recomputes every new `K_i` from the dealings.
 
-**What stays behind.** Transfers made before the rotation stay under the old
-key. A warrant about one of them goes to the old instance and needs two of its
-guardians with their old shares, so they keep those shares (and the old
-instance alive) as long as such warrants can come. `npm run verify` on the old
-instance then reports the registry key as drift, which is expected after a
-rotation ([packages/tools/src/checks.ts](../packages/tools/src/checks.ts)).
-The admin can also take the old contract's `manager` role back with the
-registry's own `revoke_role`; no Warrant command does it, and the old contract
-cannot write a key again anyway.
+If the redistribution stands still for a day (a guardian does not deal, or a
+subshare does not check out), anyone cancels it (`reshare_timeout`, done by
+the guardian command) and the current shares keep working.
 
-**Evidence.** On Dec 15, 2026, with an earlier build (`npm run gate:cycle`,
+**What stays behind.** The contract cannot erase a share. A guardian that left
+and kept its share, together with any other share of the same generation
+(another guardian that left, or a current one that kept its old share), still
+opens every transfer under `K`. The guardian command erases old shares; nobody
+can prove it did. An old share and a new share do not combine. What the
+departed guardian saw while it was a guardian stays known to it.
+
+**Evidence.** On Dec 17, 2026, three guardian processes made a key in `Bound`
+mode on the testnet (instance
+`CA6LFS77STIFQMWH7GRHR64OTAPTTJ46KYEDXPGWN7LS24RFHHMNUCCN`, the local build of
+the redistribution branch, not pinned yet), a real confidential transfer went
+under it, guardian 3 was replaced by a guardian 4 with guardians 1 and 2
+dealing, and the third confirmation,
+[84e05c99...](https://stellar.expert/explorer/testnet/tx/84e05c99f276d141dd6716f5264f3e1feaf2cdac564cdfc61ffcab858b64f0bb),
+started generation 2. The registry key did not change, guardian 3's next run
+erased its share, and a warrant on the transfer from before, delivered by
+guardians 1 and 4
+([b1119d53...](https://stellar.expert/explorer/testnet/tx/b1119d53cef1f3dd76929e5a6722d8f450531b407ed507e9852b35e9de7dbf31),
+[620fa08c...](https://stellar.expert/explorer/testnet/tx/620fa08caec5a8e9cd1edfeb0a8ea72016b9ff1bec1bff0e6fea3642c41fbe69)),
+opened exactly as the SDK's `auditTransfer` does with the whole key
+([evidence/testnet-reshare.json](../contracts/warrant/evidence/testnet-reshare.json)).
+
+**A new key instead.** A new instance and key ceremony remain the way to a
+new key, in `V080` mode while the registry admin still holds its role: the
+operator deploys it with the three cards
+(`npm run operator -- deploy --cards <card> --cards <card> --cards <card> --registry <C...> --auditor-id <id> --token <C...> --out <file>`),
+the guardians run `npm run guardian` on the new instance file, and the third
+confirmation calls `rotate_key`. Transfers made before stay under the old key,
+and a warrant about one of them goes to the old instance. On Dec 15, 2026,
+with an earlier build (`npm run gate:cycle`,
 [examples/gate](../examples/gate/README.md)), a second instance,
 `CAN3VAOH5HXDZZVJRDNJLRWC3G6THOFPAULBQTFYJYUKEGF75KP36TLF`, took auditor id 3
 over from a first one, `CA6DZGWFBRY36APSBB7SYZJY2M2ZKQEC26CGB2EFY4OH7LTG3PGSDPMQ`:
 its third confirmation,
 [6e3f87f9...](https://stellar.expert/explorer/testnet/tx/6e3f87f9c117359587e18b8587a60cff57c967811a64259769f008de6a6ef766),
-carries the registry's `auditor_rotated` event, whose old point is the first
-instance's group key (read from the testnet RPC on Dec 16). For the current
-build: the contract test `an_existing_registry_key_is_rotated`
-([src/test/dkg.rs](../contracts/warrant/src/test/dkg.rs)), and the demo,
-whose key ceremony rotates id 0 away from the issuer's own key
-([5fc4f976...](https://stellar.expert/explorer/testnet/tx/5fc4f976e1c5bb43f37b819d8ceaa985cb475f0357fb54a78c9bdfa6c8fa5883)).
-**Not run anywhere:** a warrant on an old instance after a rotation.
+carries the registry's `auditor_rotated` event. In `Bound` mode, or once the
+admin renounced, the key of that id never changes.
 
-**Not possible today.** Replacing a guardian while keeping the key (the
-contract has no resharing step). Any replacement once the admin has renounced
-(nobody can grant `manager`). Any replacement in `Bound` mode: our #983
-registry binds the id once to one Warrant contract, the binding cannot change,
-and that contract never rotates after its key.
+## Refresh the shares
+
+The same redistribution with the same three cards
+(`npm run guardian -- reshare --cards <card 1> --cards <card 2> --cards <card 3>`)
+gives every guardian a new share of the same key, in the spirit of proactive
+secret sharing (Herzberg, Jarecki, Krawczyk and Yung, 1995). A share that
+leaked before the refresh is then useless only if the other old shares are
+erased, which is the guardian command's job and cannot be checked from
+outside. Tested offline (contract test
+`a_proactive_refresh_keeps_the_cards_and_changes_every_share` in
+[src/test/reshare.rs](../contracts/warrant/src/test/reshare.rs)); not run on
+testnet.
 
 ## Back up a share
 
@@ -97,11 +145,12 @@ account, where that system's keystore protects them
 Tested offline in
 [packages/guardian/test/backup.test.ts](../packages/guardian/test/backup.test.ts)
 (restore on another simulated computer, a wrong passphrase, a newer share
-never replaced); no restore on a second machine is recorded.
+never replaced); no restore on a second machine is recorded. After a
+redistribution, a backup made before it holds the old share: make a new one.
 
 - **Both files matter.** `identity.json` holds the account secret, which signs
   as the guardian's address, and the X25519 secret, which opens the sealed
-  scope. Both are fixed in the instance at deployment, so a share without them
+  scope. Both are fixed in the guardian's card, so a share without them
   cannot act.
 - **A backup is a second copy of the share.** Whoever holds the file and its
   passphrase holds the share: keep them in different places.
@@ -123,15 +172,15 @@ and all three pairs opened a real testnet transfer in `npm run gate:threshold`),
 warrant still opens, but as **2 of 2**: each remaining guardian can block
 alone, and one more loss stops openings.
 
-What to do: `restore` the backup if there is one. Otherwise replace the
-guardian (above) while two shares still exist; the two old shares stay needed
-for transfers made before the rotation. With a renounced admin or in `Bound`
-mode the instance stays at 2 of 2 for good.
+What to do: `restore` the backup if there is one. Otherwise the two guardians
+that still hold shares redistribute to three again (above), with a new card
+for the third guardian, or with its old card if its identity survived; they
+are the dealers, and the lost share is simply not used.
 
 ## Lose two shares
 
-One share alone opens nothing (`single_share_fails`, same test file), and two
-shares are needed to compute any opening. So:
+One share alone opens nothing (`single_share_fails`, same test file), and a
+redistribution needs two dealers. So:
 
 - **Every transfer already encrypted to that key is unreadable, for good**, to
   everyone: no warrant, no issuer, no guardian opens it again. The token keeps
@@ -149,35 +198,39 @@ shares are needed to compute any opening. So:
   `V080` admin nobody can. Not tested.
 
 A single auditor key has the same outcome after one loss; the quorum survives
-the loss of any one share.
+the loss of any one share, and a redistribution restores its margin.
 
 ## A suspended guardian
 
-A violation (`OutOfScope`, `WrongPoint`, `BadProof`) suspends its guardian
-for the life of the instance: on testnet, guardian 2 in the demo
+A violation (`OutOfScope`, `WrongPoint`, `BadProof`) suspends its guardian:
+on testnet, guardian 2 in the demo
 ([0eaea068...](https://stellar.expert/explorer/testnet/tx/0eaea068111e35760b6f593a8e0b49a0ffcbdb7bb2b2e17e63dd23661047bb97)).
-From then on it cannot vote, endorse, extend, deliver or commit to the proof
-of possession, and its earlier votes stop counting (contract tests
+From then on it cannot vote, endorse, extend, deliver, commit to the proof
+of possession, propose, approve or deal in a redistribution, and its earlier
+votes stop counting (contract tests
 `a_suspended_guardian_cannot_vote_extend_endorse_or_deliver` in
 [src/test/warrant.rs](../contracts/warrant/src/test/warrant.rs) and the three
 `a_suspended_guardians_earlier_...` tests in
 [src/test/review.rs](../contracts/warrant/src/test/review.rs)). The other two
-continue as 2 of 2.
+continue as 2 of 2, and can redistribute to a set without it; a suspension
+follows the guardian's address, so it stays suspended if it is named in the
+new set.
 
 - **A suspension does not revoke the share.** It is a flag in the contract.
-  The suspended guardian still holds its share, and with one other share it
-  can open, off chain and without a trace, any transfer under that key until
-  the key is replaced; after a replacement, still every transfer made before
-  it.
+  The suspended guardian still holds its share, and with one other share of
+  the same generation it can open, off chain and without a trace, any
+  transfer under that key. A redistribution leaves it out of the next set but
+  does not take that share away.
 - **Not possible:** lifting a suspension, even one caused by a bug in a
-  guardian's software. The way out is a new instance (above).
+  guardian's software.
 
 ## Renounce the registry admin, or keep it
 
 | | `V080`, admin kept | `V080`, admin renounced | `Bound` (our #983 proposal) |
 |---|---|---|---|
 | Someone can rotate the key away from the quorum | Yes, the admin: a public `auditor_rotated` event that `npm run verify -- --watch` reports | No | No: the manager's own `rotate_key` failed on testnet ([f13099c0...](https://stellar.expert/explorer/testnet/tx/f13099c0a51324b7d28ae2eca0493d876cc12ca1232e2ebf9147be6de4d57b73)) |
-| Replace guardians, or recover from two lost shares | Yes, a new instance | No | No, for that id |
+| Replace guardians, keeping the key | Yes, a redistribution | Yes, a redistribution | Yes, a redistribution |
+| Recover from two lost shares | Yes, a new instance | No | No, for that id |
 | Undo | | No: `renounce_admin` is final | No: the binding is permanent |
 
 `npm run check-mainnet` prints the renunciation as step 6 of its adoption plan
@@ -193,26 +246,24 @@ already a 2-of-3 multisig, per `npm run check-mainnet`). A rotation then needs
 that threshold and stays public. Nothing in Warrant enforces it.
 
 Decide before adoption: renouncing buys the guarantee that nobody rotates the
-key away, and pays for it with every way to recover.
+key away, and pays for it with the recovery from two lost shares; replacing
+guardians no longer depends on it.
 
 ## What a later version could do (not built)
 
+- **A complaint round in the redistribution.** Today a subshare that does
+  not check out stalls the redistribution for a day and nobody is blamed. The
+  disputed subshare could be revealed in clear and checked against `b0` and
+  `b1` on chain, as `answer_complaint` does in the key ceremony.
 - **Re-key inside the instance.** A new key ceremony after a confirmed key,
   started by two guardians, with `rotate_key` sent by the contract itself; in
   `Bound` mode with a new proof of possession, which works because the
-  contract is the bound address. The same vote could change the guardian set.
-  Past transfers would stay on the old key.
-- **Replace a guardian and keep the key.** Verifiable redistribution of
-  shares (Desmedt and Jajodia, 1997; Wong, Wang and Wing, 2002; CHURP, Maram
-  et al., 2019): two current guardians deal subshares to the new set, and the
-  contract checks the new verification keys against the same `K`. No registry
-  call, so it works with a renounced admin and in `Bound` mode, and the new
-  set opens past transfers too. It removes a guardian only if the old shares
-  are erased: a removed guardian that kept its share can still combine it with
-  another kept old share.
-- **Proactive refresh** (Herzberg, Jarecki, Krawczyk and Yung, 1995): new
-  shares of the same key at intervals, so a share that leaked is useless
-  after the next refresh, under the same erasure assumption.
+  contract is the bound address. Past transfers would stay on the old key, so
+  a share that leaked stops mattering for new transfers, without relying on
+  erasure.
+- **Another threshold or size.** The redistribution keeps 2 of 3; the same
+  step can move to another threshold or number of guardians (CHURP, Maram et
+  al., 2019), which this contract does not offer.
 - **A share rebuilt from the chain**, from a sealed copy of the guardian's own
   term, which the contract already accepts.
 

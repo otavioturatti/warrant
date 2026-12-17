@@ -124,6 +124,7 @@ test("offline: guardian 3 replaced by guardian 4, same key; the new set opens a 
 
   // Guardian 4 confirms; guardian 2 confirms third: the next generation starts.
   await runNext(g4, { waitSeconds: 0, emit: w4.emit });
+  const joinedAt = w4.events.length;
   assert.equal(await chain.generation(), 1);
   const done2 = collect();
   await runNext(g2, { waitSeconds: 0, emit: done2.emit });
@@ -142,6 +143,11 @@ test("offline: guardian 3 replaced by guardian 4, same key; the new set opens a 
   const c1 = await guardianContext({ home: homes[0]!, identity: ids[0]!, instance: updated, chain, transfers });
   const c4 = await guardianContext({ home: homes[3]!, identity: ids[3]!, instance: updated, chain, transfers });
   assert.equal(c4.index, 3);
+  // Guardian 4 had no old share: it is told it joined.
+  await runNext(c4, { waitSeconds: 0, emit: w4.emit });
+  const joined = w4.events.slice(joinedAt).find((e) => e.kind === "reshare-done")!;
+  assert.match(render("en", joined), /^guardians replaced, same key: generation 2; you joined as guardian 3, with your own share of the same key\.$/);
+  assert.match(render("pt", joined), /você entrou como guardião 3/);
   assert.equal(c4.joining, null);
   const shares = new Map<number, bigint>();
   for (const [i, h] of [[1, homes[0]!], [2, homes[1]!], [3, homes[3]!]] as const) {

@@ -1371,13 +1371,13 @@ export async function runReshare(ctx: GuardianContext, o: RunOptions): Promise<"
       continue;
     }
     if (r.kind === "done") {
-      tellGeneration(ctx, r.generation, r.left, o.emit);
+      await tellGeneration(ctx, r.generation, r.left, o.emit);
       if (r.left) return "done";
       continue;
     }
     if (r.kind === "none") {
       const cur = await ctx.chain.generation();
-      if (cur > 1 && ctx.index > 0) tellGeneration(ctx, cur, false, o.emit);
+      if (cur > 1 && ctx.index > 0) await tellGeneration(ctx, cur, false, o.emit);
       return "done";
     }
     if (r.kind === "needs-vote") {
@@ -1393,10 +1393,13 @@ export async function runReshare(ctx: GuardianContext, o: RunOptions): Promise<"
 }
 
 /** "guardians replaced, same key": in the run that saw the generation start, or else in the next one; not again. */
-function tellGeneration(ctx: GuardianContext, generation: number, left: boolean, emit: (e: GuardianEvent) => void): void {
+async function tellGeneration(ctx: GuardianContext, generation: number, left: boolean, emit: (e: GuardianEvent) => void): Promise<void> {
   const told = loadTold(ctx.home, ctx.chain.contractId);
   if (told.generation === generation) return;
-  emit({ kind: "reshare-done", generation, left, index: ctx.index });
+  // A guardian that was not in the generation before had no old share: it joined.
+  const prev = left ? null : await ctx.chain.generationInfo(generation - 1);
+  const joined = prev !== null && !prev.guardians.some((g) => g.address === ctx.identity.address);
+  emit({ kind: "reshare-done", generation, left, index: ctx.index, joined });
   saveTold(ctx.home, ctx.chain.contractId, { ...told, generation });
 }
 
