@@ -182,8 +182,8 @@ would be enough, against the two this scheme states.
 
 **Liveness cost of that check.** A malicious guardian can bring the pattern
 about on purpose: it files complaints, seals a box that does not open so that
-it is complained against, and answers wrongly or not at all. It can repeat
-this every epoch and so delay the key one epoch at a time. Every step is a
+it is complained against, and answers wrongly or not at all. One malicious
+guardian can thus force a failed epoch each time, and so delay the key. Every step is a
 public complaint and every refused epoch a `dkg_failed` event, so the delay
 is visible on chain; in the pattern of two guardians that complained against
 each other, the chain shows the pair but not which one lied. The guardian
