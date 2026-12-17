@@ -20,7 +20,7 @@ and every testnet run, oldest first, is in [docs/EVIDENCE.md](docs/EVIDENCE.md).
   anti-money-laundering requests without a key that reads every customer's
   transfers. It adopts Warrant with one role grant on its live registry.
 - **A law firm or an audit firm as a guardian.** It reviews each warrant (who
-  asks, the hash of the legal basis, how many transfers, the dates), votes on
+  asks, the legal basis sealed to it, how many transfers, the dates), votes on
   chain, and its share answers only for the transfers a warrant names.
 - **An NGO or a university as the independent guardian**, such as a
   digital-rights group or a cryptography lab: with one other guardian it can
@@ -67,7 +67,7 @@ npm run test:site         # the page's tests, and its archive compared with the 
 `npm run doctor -- --fix` extends what is about to expire. Times on Linux and
 Windows 11: [docs/EVIDENCE.md](docs/EVIDENCE.md), section 10; macOS was not tried.
 
-On Dec 16, 2026, `npm test` runs 395 tests and `npm run test:repo` runs 61
+On Dec 17, 2026, `npm test` runs 409 tests and `npm run test:repo` runs 61
 repository checks, all passing on Linux and on Windows 11; 4 skip where they need another system's keystore or Unix file modes;
 `cargo test --release` runs 78 contract tests and ignores 4 (the three cost runs in wasm and the vector writer).
 
@@ -104,7 +104,7 @@ sequenceDiagram
     Note over R: every transfer is encrypted to K, as before
     Note over A,W: One warrant
     A->>W: propose_authority, endorsed by two guardians
-    A->>W: open_warrant: scope_hash, legal basis hash, notice date
+    A->>W: open_warrant: scope_hash, legal basis commitment, notice date
     G->>W: approve (two of three)
     G->>W: deliver: bundle_hash and a box only the authority opens
     A->>A: two partials k_i·R_e open the named transfer
@@ -247,9 +247,8 @@ everyone, but the amounts and balances of confidential transfers only through
 a warrant. Continuous monitoring of retail transfers is therefore not available, by design; the options, what regulators usually ask and the mainnet costs are in [docs/ISSUERS.md](docs/ISSUERS.md).
 
 **Tipping off.** Anti-money-laundering rules in many jurisdictions forbid
-telling a customer that an investigation concerns them. The scope stays
-sealed until the **notice date**, which the authority can move under a new
-order that two guardians approve, up to a cap fixed at deployment. A regime
+telling a customer that an investigation concerns them. The scope and the court order's text stay sealed until the **notice date**: each guardian gets the order sealed to its own key, and the chain and the public instance file hold only a salted commitment, checked when the text is published at that date. The authority can move the date under a new order that two guardians approve, up to a cap fixed at deployment.
+A guardian must read the order, so a dishonest one can still warn the target: that limit is contractual, not cryptographic ([docs/THREAT_MODEL.md](docs/THREAT_MODEL.md)). A regime
 that forbids ever telling the customer needs an instance without a public
 trail (`public_trail: false`, `npm run operator -- deploy ... --profile br_judicial`):
 the contract then refuses scope reveals, published deliveries, challenges and
@@ -262,7 +261,7 @@ the contract then refuses scope reveals, published deliveries, challenges and
   mainnet. Warrant has no relationship with either; it reads their contracts.
 - **Guardian card.** The public part of a guardian: its testnet `G...` address
   and X25519 public key, printed by `npm run guardian -- init`.
-- **Notice date.** When a warrant's scope and deliveries become public.
+- **Notice date.** When a warrant's scope, deliveries and court order texts become public.
 - **`LATE`.** What anyone can record when a trail is not published by its
   notice date plus a grace period. It names the guardians whose deliveries are
   unpublished, not the authority, which also holds the scope.
@@ -322,7 +321,7 @@ The same steps, one at a time:
 ```
 npm run guardian -- status                  # the instance, the three guardians, the current stage
 npm run guardian -- next --wait 15m         # DKG rounds, then the next step that is due
-npm run guardian -- review <warrantId>      # who asked, legal basis hash, how many transfers, dates, automatic checks
+npm run guardian -- review <warrantId>      # who asked, the legal basis sealed to you, how many transfers, dates, checks
 npm run guardian -- approve <warrantId>     # vote and deliver your encrypted partial
 npm run guardian -- reject <warrantId>
 npm run guardian -- next                    # at the notice date: publish what you delivered
@@ -330,7 +329,7 @@ npm run guardian -- --help
 ```
 
 If the authority asks to move a notice date, `npm run guardian` shows the
-request, with the new order's text checked against its hash on chain, and asks
+request, with the new order (sealed to you) checked against its hash on chain, and asks
 "Approve this extension? (y/n)". One step at a time, the same is
 `npm run guardian -- review <warrantId>`, then
 `npm run guardian -- extend <warrantId>`.

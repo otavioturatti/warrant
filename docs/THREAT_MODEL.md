@@ -40,8 +40,9 @@ What Warrant defends against and what it does not. The cryptography is in
   key-committing, so an envelope with several recipients could open to
   different plaintexts for different readers. Warrant does not depend on key
   commitment: every reader compares what it opened with a hash on chain
-  (`scope_hash` for a scope, `bundle_hash` for a bundle), and a DKG share
-  with the dealer's public commitments.
+  (`scope_hash` for a scope, `bundle_hash` for a bundle, the salted
+  commitment `legal_basis_hash` or `order_hash` for a court order text), and
+  a DKG share with the dealer's public commitments.
 - **Randomness.** Secret scalars, nonces and ephemeral keys come from the
   operating system's cryptographic random number generator.
 - The Stellar ledger is the broadcast channel and the clock.
@@ -64,7 +65,7 @@ What Warrant defends against and what it does not. The cryptography is in
 | A guardian holds the proof of possession (commits in every session, never answers) | After the session hour, `pop_restart` blames a signer that did not answer while the other did (`pop_silent`); a blamed guardian cannot commit again in that epoch | Built, run on testnet (`testnet-pop-silent.json`) | When neither signer answers, nobody is blamed |
 | A guardian or authority card with a zero or low-order X25519 key (nothing can be sealed to it) | Refused by the constructor and by `propose_authority` | Built, tested | |
 | Someone registers another person's key as an authority | Proof of possession checked on chain in `propose_authority`; two guardian endorsements | Built, run on testnet | |
-| Another account copies a warrant's sealed scope into a warrant of its own | The scope envelope is sealed with an `info` that names the instance, the authority and the legal basis hash, so the copy does not open; `review` is clean only for an authority named in the instance file and a legal basis whose text is there and matches its hash on chain | Built, tested | Any account can still propose itself and open warrants that the guardians then see and refuse (section "Known limits") |
+| Another account copies a warrant's sealed scope into a warrant of its own | The scope envelope is sealed with an `info` that names the instance, the authority and the legal basis commitment, so the copy does not open; so are the sealed copies of the legal basis, whose `info` names the authority too; `review` is clean only for an authority named in the instance file and a legal basis whose copy sealed to the guardian opens and matches its commitment on chain | Built, tested | Any account can still propose itself and open warrants that the guardians then see and refuse (section "Known limits") |
 | A guardian suspended while a warrant is pending | Only votes and endorsements of guardians not suspended count, so the two guardians left still decide | Built, tested | |
 | One guardian opens an event alone | One partial is not `k·R_e`; combination needs two valid partials | Built, tested | |
 | An opening for one event is reused on another | Each event's `R_e = r_e·H` comes from the sender's wallet, which draws a fresh `r_e` per operation (the SDK does); delivery proofs are bound to the event, the warrant and the guardian | Built, tested | A fresh `r_e` is the sender's wallet's responsibility: Warrant does not check that two events carry different `R_e` (neither the contract nor `review` compares them). A wallet that reused `r_e` would make the opening of one of its events open the other |
@@ -74,7 +75,9 @@ What Warrant defends against and what it does not. The cryptography is in
 | Guardians and authority sit on the trail | `LATE` after `notice_at + grace`, recorded by anyone with `flag_late`, naming the unpublished guardians; any one guardian can publish every bundle it can open | Built, run on testnet | Section "LATE" below |
 | A guardian delivers an envelope nobody can open, to block publication | A guardian publishes its own bundle first; a bundle that does not open, or does not match its commitment, is reported and skipped by guardians and by the authority's tools, and the rest of the trail is published | Built, tested | That bundle is never published, so a violation inside it is never recorded; if its guardian is one of the two approvers, the authority cannot open the warrant (availability, not secrecy) |
 | An instance runs code that is not this repository's | `operator deploy` uploads the pinned build by default and refuses another local build unless asked; the guardian command and `npm run verify` read the wasm hash of the instance from the chain and refuse one that is not pinned in `deployments/warrant-wasm.json` | Built, tested | A pin says which commit built the wasm, not that the commit is correct |
-| Abusive extensions of the notice date | The authority files a request with the hash of a new order; two guardians must vote the same date and hash; capped by the profile; stored on chain | Built, run on testnet | The order itself stays off chain (only its hash) |
+| Abusive extensions of the notice date | The authority files a request with the salted commitment of a new order and seals its text to each guardian; two guardians must open their copy, check it and vote the same date and commitment; capped by the profile; stored on chain; the text is published at the notice date and checked by `npm run verify` | Built, run on testnet | Only the commitment is on chain; the text depends on the authority publishing it |
+| The text of a court order tips off the target before the notice date (it names the case and often the person) | The text is sealed to each guardian (X25519 boxes bound to the instance, the authority, the commitment and the recipient); on chain and in the public instance file there are only a salted commitment and the sealed copies; it becomes public with its salt at the notice date (`npm run authority -- publish <id> --record`), and `npm run verify`, the report and the page check it against the commitment. A guardian's `review` refuses to approve when its copy is missing, does not open or does not match, and flags a text found in the clear before the notice date | Built, run on testnet (`testnet-guide-cycle-tipoff.json`) | Section "Tipping off" below: a guardian must read the order, so a dishonest guardian can still warn the target |
+| A guardian warns the target of a warrant it reviewed | Nothing cryptographic: the guardian must read the order and the scope to review them | Inherent | Section "Tipping off" below |
 | Two guardians collude outside the contract | Nothing on chain can see it | Inherent | Section "Collusion" below |
 | The registry admin re-grants `manager` and rotates the key | `npm run verify` fails on a registry key that is not the group key, and `npm run verify -- --watch` reports the change when it happens | v0.8.0 registry limit | Section "Registry admin" below |
 | The registry manager swaps the auditor key (#983) | `Bound` mode: the fixed registry binds the id to the Warrant contract and accepts a key only with a proof of possession, which the quorum produces without forming `k` | Built, run on testnet (`npm run demo:pop`, and three guardian processes with `npm run guardian`) | The fix is not in an OpenZeppelin release |
@@ -82,7 +85,7 @@ What Warrant defends against and what it does not. The cryptography is in
 | A signer steers the group commitment of the proof of possession (the last to commit, or many sessions at once: Drijvers et al., ROS) | Binding factors of RFC 9591, section 4.4, full size, over `K`, the message and every commitment; one session at a time | Built, run on testnet (`warrant-rfc9591`) | The challenge is the registry's, not RFC 9591's `H2`, and no proof covers that change; instances of `warrant-phase3` and `warrant-phase4` keep 128-bit binding factors (`docs/PROTOCOL.md`, section 9) |
 | Static Diffie-Hellman oracle on a guardian's share | Answers only for `R_e` of real transfers in an approved warrant, at most 8 per warrant; every such `R_e` has a logarithm `r_e` its sender knows (the transfer proof binds it), so the sender could compute `k_i·R_e = r_e·K_i` itself | Built | Argument from the soundness of the transfer proof, not a formal proof (`docs/PROTOCOL.md`, section 13) |
 | The RPC forgets a transfer before a guardian reviews it | `npm run archive` keeps the token's events and signed envelopes; `review` and `verify -- --archive` read it | Built, tested (the archive-only path with a fake RPC) | Section "RPC window" below |
-| Metadata of a warrant | Scope and number of events are sealed (padded to 8) until the notice date | Built | Existence, authority and timing of a warrant are public on purpose |
+| Metadata of a warrant | Scope and number of events are sealed (padded to 8), and so are the texts of the court orders (padded to 256-byte buckets), until the notice date | Built | Existence, authority and timing of a warrant are public on purpose (section "Tipping off") |
 | A guardian's computer is lost, stolen or copied, or its folder leaks (a backup, a synced folder, a disk image) | The secret files (`share.json`, `identity.json`) are encrypted at rest by default. The data key is held by the system keystore of the guardian's account: Windows DPAPI, the macOS keychain, the Linux Secret Service, or a passphrase where none answers (`docs/PROTOCOL.md`, section 14). A copy of `~/.warrant` opens only in that account on that computer | Built, tested (DPAPI run on Windows, the Secret Service run on Linux; the keychain has a real test in the CI matrix, not run by hand) | Malware running as the guardian's account can ask the keystore for the data key, as the guardian command does, and read the share; so can whoever uses that account while it is unlocked. Two such compromises open everything (section "Collusion") |
 | A guardian loses its folder (a broken disk, a reinstalled system, a copy taken to another computer) | With 2 of 3 the two other guardians still open every warrant; an optional backup (`npm run guardian -- backup`, sealed with a passphrase) restores the folder on another computer or account | Built, tested | Without a backup that share is gone and the instance runs with two guardians and no margin |
 | Test secrets in the repository | Only in `test-vectors/INSECURE/`, for a test group that protects nothing | By design | |
@@ -113,6 +116,33 @@ nothing on chain can see it. The mitigation is organizational: guardians in diff
 organizations, jurisdictions and machines, with no reporting line between
 them (`docs/ADOPTION.md`). The demo and the recorded runs use three accounts on
 one machine; they show the protocol, not that separation.
+
+## Tipping off
+
+Before the notice date the target must not learn of the warrant. The scope
+(which transfers) and the court order texts (the legal basis, and the order
+behind any extension) are sealed until then: the texts reach each guardian
+in a box sealed to its X25519 key, and the chain and the public instance file
+hold only a salted commitment (`docs/PROTOCOL.md`, section 7). The salt keeps
+the commitment from being checked against guesses of a formulaic order.
+
+What stays public before the notice date, on purpose: that a warrant exists;
+its authority (address and label); when it was opened, its expiry and its
+notice date, and every extension request and vote; the guardians' votes and
+deliveries; the scope commitment, the legal basis commitment and any order
+commitment; the size of the envelopes and boxes (the scope is padded to 8
+items and an order text to 256-byte buckets); and that each guardian has a
+sealed copy. A target that watches the instance learns that some warrant was
+opened by some authority, not which transfers or which case.
+
+What the cryptography cannot stop: a guardian must read the order and the
+scope to review them, so a dishonest guardian can still warn the target, and
+so can the authority. Nothing on chain can see that. The mitigation is the
+choice of guardians and their duties: contracts and the law that binds each
+guardian to secrecy (as banks are bound not to tip off a customer), guardians
+in different organizations with no tie to the people whose transfers they
+review (`docs/ADOPTION.md`), and the trail, which shows afterwards who
+approved each warrant.
 
 ## LATE
 

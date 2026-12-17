@@ -312,10 +312,11 @@ the real event on chain, because the contract cannot read past events. The
 guardian command's `review` does this ("R_e matches the transfer on chain"),
 from the RPC or, for transfers older than the RPC keeps, from the archive that
 `npm run archive` writes (section 10). The scope envelope is sealed with an
-`info` that names the instance, the authority and the legal basis hash
+`info` that names the instance, the authority and the legal basis commitment
 (section 8), so a scope copied into another account's warrant does not open.
 The review is clean only when the instance file names the authority and holds
-the legal basis text whose SHA-256 is on chain.
+a copy of the legal basis sealed to this guardian that opens with its key and
+matches the commitment on chain (section 7).
 
 At the notice date, `reveal_scope` checks the scope against `scope_hash`, and
 `publish_delivery` checks each published bundle against its `bundle_hash`.
@@ -341,15 +342,44 @@ fails before combining, and `challenge_item` records it on chain as `BadProof`
 ## 7. Notice, extensions, LATE (implemented, run on testnet)
 
 Every warrant has a notice date, within the instance profile's
-`[min_notice, max_notice]`. Before it, nothing about the scope is revealed on
-chain: only the scope hash, the hash of the legal basis, the dates and the
-votes.
+`[min_notice, max_notice]`. Before it, nothing about the scope or the court
+order is revealed: on chain only the scope hash, the salted commitment of the
+legal basis, the dates and the votes.
+
+**Court order texts are sealed until the notice date.** The legal basis names
+the case and often the person, so publishing it early would tip off the
+target. The authority draws a fresh 32-byte salt and puts on chain only
+
+```
+legal_basis_hash = SHA-256("WARRANT_ORDER_TEXT_V1" || salt (32) || utf8(text))
+```
+
+(`packages/core/src/orders.ts`). The contract stores it as opaque bytes, as it
+always did. The text and the salt are sealed in one box per guardian and one
+for the authority (section 8), and `npm run authority -- open ... --record`
+files the boxes under the commitment in the instance file's
+`sealedDocuments`: the public file holds the commitment and the sealed copies,
+never the text. A guardian's `review` opens its own copy with its X25519 key,
+shows the text, and checks it against the commitment; a copy that is missing,
+does not open, or does not match blocks the approval, and so does a text found
+in the clear before the notice date. From the notice date the authority
+publishes text and salt (`npm run authority -- publish <id> --record` writes
+them to `publishedDocuments`), and `npm run verify`, the report and the page
+recompute the commitment: before the notice date they show the legal basis as
+sealed, after it as published and matching, or fail on a text that does not
+match. Runs from before this change kept the text in the clear under its plain
+SHA-256 (`documents`); they are still read and marked as such. What stays
+public before the notice date, and what no cryptography prevents (a guardian
+must read the order, so a dishonest one can still warn the target), is in
+`docs/THREAT_MODEL.md`, section "Tipping off".
 
 **Extension.** The authority asks to move the notice date under a new court
-order with `request_extension(id, new_notice_at, order_hash)`; only the
-SHA-256 of the order's text goes on chain. Two guardians that are not
-suspended vote `extend` with exactly the same date and hash, after checking the
-text they received against the hash; the second matching vote applies it. The
+order with `request_extension(id, new_notice_at, order_hash)`; `order_hash`
+is the same salted commitment of the order's text, which is sealed to each
+guardian like the legal basis and published at the notice date. Two guardians
+that are not suspended vote `extend` with exactly the same date and
+commitment, after opening their copy and checking it; the second matching
+vote applies it. The
 new date must be later than the current one and at most
 `original notice + max_extension`, and an extension is only possible before
 the current notice date. Each applied extension is stored with its order hash.
@@ -379,8 +409,9 @@ envelope = u8(1) || u8(count) || count x box(data key) || nonce (12) || ChaCha20
 ```
 
 `info` binds each box to its place (contract, epoch, dealer and recipient for
-DKG shares; contract, authority, legal basis hash and scope hash for a scope;
-contract, warrant and guardian for a bundle), so a box moved elsewhere does not open. Exact `info` strings and
+DKG shares; contract, authority, legal basis commitment and scope hash for a
+scope; contract, warrant and guardian for a bundle; contract, authority, order
+commitment and recipient for a court order text), so a box moved elsewhere does not open. Exact `info` strings and
 slot orders are in `contracts/warrant/INTERFACE.md`, section 6.
 
 Every bundle envelope has a slot for each guardian and one for the authority,

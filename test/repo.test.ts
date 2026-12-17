@@ -240,7 +240,7 @@ test("relative_markdown_links_resolve", () => {
 
 test("protocol_doc_matches_the_code", () => {
   const protocol = read("docs/PROTOCOL.md");
-  const code = ["packages/core/src/proofs.ts", "packages/core/src/delivery.ts", "packages/core/src/wire.ts", "contracts/warrant/src/proofs.rs"]
+  const code = ["packages/core/src/proofs.ts", "packages/core/src/delivery.ts", "packages/core/src/wire.ts", "packages/core/src/orders.ts", "contracts/warrant/src/proofs.rs"]
     .map(read)
     .join("\n");
   const inDoc = new Set(protocol.match(/WARRANT_[A-Z0-9_]+_V1/g) ?? []);

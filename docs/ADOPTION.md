@@ -80,14 +80,15 @@ desk ([ISSUERS.md](ISSUERS.md)).
 ## Judicial secrecy: notice date and extension
 
 Each warrant carries a **notice date**, within the bounds the instance fixes
-at deployment (`min_notice`, `max_notice`). Until then the scope stays sealed:
-the chain shows only that a warrant exists, the hash of its legal basis, its
-dates and the votes. If the investigation needs more time, the authority asks
-for an **extension** under a new order (`npm run authority -- extend`); only
-the order's hash goes on chain, two guardians must approve the same new date
-and hash, and the total is capped by `max_extension`. At the notice date the
-scope and the deliveries are published, and the contract records any
-violation. If nobody publishes, anyone can record the warrant as `LATE`.
+at deployment (`min_notice`, `max_notice`). Until then the scope and the
+order's text stay sealed to the guardians: the chain shows only that a
+warrant exists, a salted commitment of its legal basis, its dates and the
+votes. For more time the authority asks for an **extension** under a new
+order (`npm run authority -- extend`); two guardians must approve the same
+new date and order commitment, capped by `max_extension`. At the notice date
+the scope, the deliveries and the order texts are published, and the
+contract records any violation. A dishonest guardian can still warn the
+target ([THREAT_MODEL.md](THREAT_MODEL.md)). If nobody publishes, anyone can record the warrant as `LATE`.
 
 Regimes whose tipping-off rules forbid ever telling the customer need an
 instance without a public trail (`public_trail: false`):

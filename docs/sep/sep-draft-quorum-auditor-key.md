@@ -6,8 +6,8 @@ Title: Quorum-Held Auditor Keys for Confidential Tokens
 Author: @otavioturatti
 Status: Draft
 Created: 2026-12-16
-Updated: 2026-12-16
-Version: 0.0.2
+Updated: 2026-12-17
+Version: 0.0.3
 Discussion: TBA
 ```
 
@@ -357,6 +357,17 @@ bundle_hash = SHA-256( "WARRANT_BUNDLE_V1" || be32(warrant id) || be32(guardian 
 strings, not XDR. The contract exposes both as read functions so that a client
 can check its own encoding.
 
+```
+order_commitment = SHA-256( "WARRANT_ORDER_TEXT_V1" || salt (32) || utf8(text) )
+```
+
+`legal_basis_hash` (`open_warrant`) and `order_hash` (`request_extension`)
+are order commitments: the text of the court order (at most 4096 bytes of
+UTF-8) under a fresh 32-byte salt. The contract stores them as opaque 32
+bytes and never sees a text. A plain hash of a formulaic order could be
+checked against guesses; the salt makes the commitment hiding until the
+authority publishes text and salt.
+
 #### Sealed boxes and envelopes
 
 The contract stores sealed data as opaque bytes; guardians and authorities
@@ -378,19 +389,24 @@ recipient, in slot order.
 | DKG share from dealer `j` to guardian `i` | `"WARRANT_DKG_SHARE_V1" \|\| dkg_ctx(e) \|\| be32(j) \|\| be32(i)` | guardian `i` (one box) | `f_j(i)`, 32 bytes big-endian |
 | Scope envelope (`open_warrant`) | `"WARRANT_SCOPE_ENVELOPE_V2" \|\| instance \|\| strkey(authority) \|\| legal_basis_hash \|\| scope_hash` | guardians 1, 2, 3, then the authority | scope payload |
 | Bundle envelope (`deliver`) | `"WARRANT_BUNDLE_ENVELOPE_V1" \|\| instance \|\| be32(warrant id) \|\| be32(guardian index)` | the authority, then guardians 1, 2, 3 | bundle payload |
+| Court order text (off chain), to recipient `r` | `"WARRANT_ORDER_TEXT_BOX_V1" \|\| instance \|\| strkey(authority) \|\| order_commitment \|\| be32(r)` | guardian `r` (1, 2, 3), or the authority's own copy (`r` = 0); one box each | order payload |
 
 ```
 scope payload  = be32(n) || 8 x 100-byte slots || salt (32)           836 bytes
                  slot = tx_hash (32) || be32(event_index) || R_e (64), zeros when empty
 bundle payload = be32(n) || 8 x 308-byte slots                        2468 bytes
                  slot = tx_hash || be32(event_index) || R_e || U || V || proof, zeros when empty
+order payload  = salt (32) || be32(len) || utf8(text) || zeros to a multiple of 256 bytes
 ```
 
 Payloads are padded to `MAX_ITEMS` slots so that an envelope's size does not
 reveal how many events a warrant covers. ChaCha20-Poly1305 is not
 key-committing: a reader MUST compare what it opened with the on-chain
-commitment (`scope_hash`, `bundle_hash`, or the dealer's Feldman commitments
-for a share) before acting on it.
+commitment (`scope_hash`, `bundle_hash`, `order_commitment`, or the dealer's
+Feldman commitments for a share) before acting on it. Order boxes stay off
+chain (the reference implementation files them in its public instance file);
+the order payload is padded so that a box shows only the 256-byte bucket of
+its text.
 
 ### Contract interface
 
@@ -1081,8 +1097,9 @@ them would put the event and its `R_e` on chain before the notice date.
 - Errors, in order: `UnknownWarrant`, `AlreadyDecided`, `Expired`, `ExtensionNotAllowed`.
 - Events: `extension_requested`.
 
-`order_hash` is the SHA-256 of the new order's text, kept off chain. The
-bounds are those of `extend`. A request with other parameters replaces the
+`order_hash` is the order commitment of the new order's text, which stays
+off chain, sealed to each guardian, until the notice date. The bounds are
+those of `extend`. A request with other parameters replaces the
 pending one and clears its votes; the same request again keeps them.
 
 #### `extend`
@@ -1259,10 +1276,15 @@ The authority:
 
 1. lists up to `MAX_ITEMS` scope items `(EventRef, R_e)`, each the `R_e` of a
    real `transfer` event of the token, and draws a 32-byte salt;
-2. computes `scope_hash` and `legal_basis_hash = SHA-256(legal basis text)`;
+2. computes `scope_hash`, draws a second salt, and computes
+   `legal_basis_hash`, the order commitment of the legal basis text;
 3. seals the scope payload in a scope envelope to guardians 1, 2, 3 and
    itself, and calls `open_warrant` with a notice date and an expiry;
-4. sends the legal basis text to the guardians off chain.
+4. seals the order payload of the legal basis in one box per guardian and
+   one for itself, and hands the boxes to the guardians off chain. It MUST
+   NOT publish the text, nor give it to anyone but the guardians, before the
+   notice date: the text names the target and the case, and would tip the
+   target off.
 
 #### Guardian review
 
@@ -1273,8 +1295,10 @@ Before approving, each guardian MUST:
 2. check every `R_e` against the `transfer` event it names, from the RPC or,
    for a transfer older than the RPC keeps, from an archive whose entry is a
    transaction that calls the token and is signed by the transfer's sender;
-3. check the legal basis text it received against `legal_basis_hash`, and
-   the authority's identity against its own records.
+3. open its own box of the legal basis (recipient `r` = its index) and check
+   the text and salt against `legal_basis_hash`; a box that is missing, does
+   not open, or does not match MUST NOT lead to an approval; and check the
+   authority's identity against its own records.
 
 It then calls `approve` (after `approve_authority` when the authority is not
 yet `Active` and lacks its endorsement) or `reject`.
@@ -1323,8 +1347,12 @@ scope calls `reveal_scope`, and whoever can open a bundle calls
 own bundle first, then every other bundle it can open; a bundle that does not
 open or does not match its commitment is reported and skipped. Anyone MAY call
 `challenge_item` on any published item and `flag_late` on a late warrant. The
-authority asks for an extension with `request_extension`; guardians that have
-checked the new order's text against `order_hash` vote with `extend`.
+authority asks for an extension with `request_extension` and seals the new
+order to each guardian as above; guardians that opened their box and checked
+the text against `order_hash` vote with `extend`. From the notice date the
+authority SHOULD publish the text and the salt of each order behind the
+warrant; anyone recomputes the order commitment and compares it with
+`legal_basis_hash` or `order_hash` on chain.
 
 #### Verifying a trail
 
@@ -1519,6 +1547,15 @@ proof binds `R_e = r_e*H` to an `r_e` its sender knows.
   warrants that guardians then refuse; a flood slows guardian clients.
 - **Revealing refused warrants.** `reveal_scope` is allowed for any warrant at
   its notice date, so a refused request can be made public.
+- **Tipping off.** Before the notice date the order texts are sealed to the
+  guardians and the authority, but a guardian must read the order to review
+  it, so a dishonest guardian can still warn the target; no cryptography
+  prevents that. The mitigation is the choice of guardians and their
+  contractual and legal duties of secrecy. What stays public before the notice
+  date: that a warrant exists, its authority, its timing (opened, expiry,
+  notice date and any extension), the votes and deliveries, `scope_hash`,
+  `legal_basis_hash` and `order_hash`, the sizes of the envelopes and boxes
+  (the order payload is padded to 256-byte buckets), and that the boxes exist.
 - **Storage expiry.** Working entries expire after their TTL; publication
   after a long notice date may need `stellar contract restore` first.
 - **Shares at rest.** A share is only as safe as its guardian's machine.
@@ -1625,3 +1662,10 @@ R of the proof of possession
   (four transcripts, 32-byte `rho`), and the reference implementation is the
   build that does it. Nonces SHOULD come from `nonce_generate` of RFC 9591,
   section 4.1, as the reference signer's do.
+- `v0.0.3`: `legal_basis_hash` and `order_hash` are order commitments under
+  `WARRANT_ORDER_TEXT_V1` with a fresh salt, no longer the plain SHA-256 of
+  the text; the texts reach the guardians in boxes under
+  `WARRANT_ORDER_TEXT_BOX_V1`, one per guardian and one for the authority,
+  and become public with their salts at the notice date. A guardian approves
+  only after its own box opens and matches. The contract is unchanged: both
+  values were always opaque 32 bytes.

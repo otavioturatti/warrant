@@ -75,7 +75,7 @@ Monitoring there is case by case, by design.
    `public_trail: false`: the contract refuses scope reveals, published
    deliveries, challenges and `LATE` flags, so a guardian's deviation is seen
    only by the guardians and the authority. Still public: that a warrant
-   exists, who asked, the hash of the legal basis, the dates, the votes and
+   exists, who asked, the commitment of the legal basis, the dates, the votes and
    the delivery commitments. Tested
    (`a_profile_without_public_trail_keeps_everything_off_chain`,
    [src/test/trail.rs](../contracts/warrant/src/test/trail.rs)); not run on
