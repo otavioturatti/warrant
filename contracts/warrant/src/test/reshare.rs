@@ -435,7 +435,12 @@ fn an_approved_warrant_with_a_suspended_approver_does_not_block() {
     k.c.publish_delivery(&w1, &3, &bad);
     assert!(k.c.guardians().get(2).unwrap().suspended);
     // Guardian 3 can no longer deliver for warrant 2, so it does not block.
-    k.c.propose_reshare(&k.g[0], &re.cards);
+    let id = k.c.propose_reshare(&k.g[0], &re.cards);
+    k.c.vote_reshare(&k.g[1], &id);
+    finish(&k, &re, id, &[1, 2]);
+    // The new guardian 3 holds index 3 now, but cannot deliver in old guardian 3's place.
+    let bh = BytesN::from_array(&k.e, &[5u8; 32]);
+    assert_eq!(k.c.try_deliver(&w2, &re.new[2], &bh, &envelope(&k.e, 10)).unwrap_err(), err(Error::EarlierGeneration));
 }
 
 #[test]

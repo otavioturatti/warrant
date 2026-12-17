@@ -4,7 +4,9 @@
  * from the contract's own verdicts except to compare with them.
  *
  *   setupChecks     the DKG proofs of knowledge, K = sum of A_j0, every K_i,
- *                   and the registry key equal to the contract's group key
+ *                   every redistribution of the shares (b0_j == K_j of the
+ *                   generation before, K'_i recomputed from the dealings, K
+ *                   unchanged), and the registry key equal to the group key
  *   warrantChecks   votes, deliveries, the state by the ledger clock, the
  *                   revealed scope against scope_hash and the chain, every
  *                   published bundle against its commitment, every delivery
@@ -29,6 +31,7 @@ import {
   pointToBytes,
   proofFromBytes,
   publishedOrderMatches,
+  reshareVerification,
   scopeHash,
   toHex,
   verificationKey,
@@ -92,10 +95,97 @@ export function publicDealings(s: Snapshot, epoch: number): PublicDealing[] | nu
   return used.map((x) => ({ dealer: x.dealer, commitments: [pointFromBytes(unhex(x.a0)), pointFromBytes(unhex(x.a1))], pok: proofFromBytes(unhex(x.pok)) }));
 }
 
-/** K_i of guardian `index` for key epoch `epoch`, from the dealings on chain. */
-export function verificationKeyOf(s: Snapshot, epoch: number, index: number): Point | null {
-  const d = publicDealings(s, epoch);
-  return d ? verificationKey(index, d) : null;
+/**
+ * K_i of guardian `index` for key epoch `epoch` and generation of shares
+ * `generation`, recomputed from public data: the DKG dealings for
+ * generation 1, then each redistribution's dealings (b0_j must be K_j of the
+ * generation before) for the later ones.
+ */
+export function verificationKeyOf(s: Snapshot, epoch: number, index: number, generation = 1): Point | null {
+  if (generation <= 1) {
+    const d = publicDealings(s, epoch);
+    return d ? verificationKey(index, d) : null;
+  }
+  return recomputedGeneration(s, epoch, generation)?.[index - 1] ?? null;
+}
+
+/** K'_1..K'_3 of generation `g` (at least 2) from the dealings of the redistribution that made it, or null. */
+export function recomputedGeneration(s: Snapshot, epoch: number, g: number): Point[] | null {
+  const gen = s.generations?.find((x) => x.generation === g);
+  const r = gen?.reshare != null ? s.reshares?.find((x) => x.id === gen.reshare) : undefined;
+  const dealings = publicDealings(s, epoch);
+  if (!gen || !r || !dealings || gen.dealers.length < 2) return null;
+  const before = [1, 2, 3].map((i) => verificationKeyOf(s, epoch, i, g - 1));
+  const used = gen.dealers.map((j) => r.dealings.find((d) => d.dealer === j));
+  if (used.some((d) => d === undefined) || before.some((p) => p === null)) return null;
+  if (used.some((d) => !pointFromBytes(unhex(d!.b0)).equals(before[d!.dealer - 1]!))) return null;
+  try {
+    return reshareVerification(groupKey(dealings), used.map((d) => ({ dealer: d!.dealer, b0: pointFromBytes(unhex(d!.b0)), b1: pointFromBytes(unhex(d!.b1)) })));
+  } catch {
+    return null;
+  }
+}
+
+/** The lines on the generations of shares: every redistribution, its b0 checks and its K'_i; K the same throughout. */
+function generationChecks(s: Snapshot, epoch: number, K: Point): CheckLine[] {
+  const gens = s.generations ?? [];
+  if (gens.length <= 1) return [];
+  const out: CheckLine[] = [];
+  const hexOf = (p: Point) => Buffer.from(pointToBytes(p)).toString("hex");
+  for (const gen of gens.slice(1)) {
+    const g = gen.generation;
+    const r = s.reshares?.find((x) => x.id === gen.reshare);
+    const tx = s.events.find((e) => e.name === "reshare_completed" && e.topics[0] === gen.reshare)?.txHash;
+    if (!r || r.phase !== "Completed") {
+      out.push(fail(`generation ${g}: the redistribution that made it (${gen.reshare ?? "none"}) is not a completed one`, tx));
+      continue;
+    }
+    const prev = gens.find((x) => x.generation === g - 1);
+    const left = (prev?.guardians ?? []).filter((o) => !gen.guardians.some((n) => n.address === o.address));
+    const joined = gen.guardians.filter((n) => !(prev?.guardians ?? []).some((o) => o.address === n.address));
+    out.push(
+      info(
+        `generation ${g}: redistribution ${r.id} approved by guardians [${r.approvals.join(",")}], dealt by [${gen.dealers.join(",")}], confirmed by all three new guardians${
+          left.length === 0 ? " (the same guardians: a refresh of the shares)" : `: ${left.map((x) => short(x.address)).join(", ")} left, ${joined.map((x) => short(x.address)).join(", ")} joined`
+        }`,
+        tx,
+      ),
+    );
+    for (const j of gen.dealers) {
+      const d = r.dealings.find((x) => x.dealer === j);
+      const Kj = verificationKeyOf(s, epoch, j, g - 1);
+      const good = d !== undefined && Kj !== null && pointFromBytes(unhex(d.b0)).equals(Kj);
+      out.push(
+        good
+          ? ok(`generation ${g}: dealer ${j} dealt b0 = K_${j} of generation ${g - 1}: it redistributed its own share, not a value of its choosing`)
+          : fail(`generation ${g}: dealer ${j}'s b0 is not K_${j} of generation ${g - 1}`),
+      );
+    }
+    const Kp = recomputedGeneration(s, epoch, g);
+    for (let i = 1; i <= 3; i += 1) {
+      const mine = Kp?.[i - 1];
+      out.push(
+        mine && hexOf(mine) === gen.verification[i - 1]
+          ? ok(`generation ${g}: K'_${i} = K + ${i}·sum(lambda_j b1_j) recomputed from the dealings equals the contract's`)
+          : fail(`generation ${g}: K'_${i} recomputed from the dealings differs from the contract's`),
+      );
+    }
+  }
+  const last = gens[gens.length - 1]!;
+  const gk = s.groupKey!;
+  out.push(
+    last.verification.every((v, k) => v === gk.verification[k])
+      ? ok(`group_key() reports the K_i of generation ${last.generation}, the current one`)
+      : fail(`group_key() does not report the K_i of the current generation ${last.generation}`),
+  );
+  const firstReshare = Math.min(...s.events.filter((e) => e.name === "reshare_completed").map((e) => e.ledger));
+  const keyWrittenAfter = s.events.some((e) => e.name === "key_set" && e.ledger >= firstReshare);
+  out.push(
+    hexOf(K) === gk.key && !keyWrittenAfter
+      ? ok(`guardians replaced, same key: ${gens.length - 1} redistribution(s) kept K = ${short(gk.key)}, and the registry was not written again`)
+      : fail(`the key changed across the generations of shares`),
+  );
+  return out;
 }
 
 // ---------------------------------------------------------------- setup
@@ -150,10 +240,13 @@ export function setupChecks(s: Snapshot, pinned?: readonly string[]): CheckLine[
   const Khex = Buffer.from(pointToBytes(K)).toString("hex");
   const sum = dealings.map((d) => `A_${d.dealer}0`).join(" + ");
   out.push(Khex === gk.key ? ok(`group key K = ${sum} = ${short(gk.key)}, equal to the contract's group_key()`) : fail(`sum of A_j0 ${short(Khex)} differs from the contract's group key ${short(gk.key)}`));
+  // K_i of generation 1 (the DKG's); after a redistribution group_key() reports the current generation's.
+  const first = (s.generations?.length ?? 0) > 1 ? s.generations![0]!.verification : gk.verification;
   for (let i = 1; i <= 3; i += 1) {
     const Ki = Buffer.from(pointToBytes(verificationKey(i, dealings))).toString("hex");
-    out.push(Ki === gk.verification[i - 1] ? ok(`K_${i} recomputed from the commitments equals the contract's`) : fail(`K_${i} differs from the contract's`));
+    out.push(Ki === first[i - 1] ? ok(`K_${i} recomputed from the commitments equals the contract's`) : fail(`K_${i} differs from the contract's`));
   }
+  out.push(...generationChecks(s, gk.epoch, K));
   const keyTx = s.events.filter((e) => e.name === "key_set").pop()?.txHash;
   if (s.registryKey === null) out.push(fail(`registry ${short(s.registry)} has no key for auditor id ${s.auditorId}`));
   else if (s.registryKey === gk.key) out.push(ok(`registry get_key(${s.auditorId}) == K: every new transfer under auditor id ${s.auditorId} is encrypted to the quorum`, keyTx));
@@ -349,7 +442,7 @@ export function warrantChecks(s: Snapshot, id: number): CheckLine[] {
     }
     const bh = Buffer.from(bundleHash(id, d.guardian, pub.items.map(deliveryItemOf))).toString("hex");
     out.push(bh === d.bundleHash ? ok(`guardian ${d.guardian}: published bundle (${pub.items.length} item(s)) matches the commitment made at delivery`, eventTx(s, "delivery_published", id, (x) => Number(x.guardian) === d.guardian)) : fail(`guardian ${d.guardian}: published bundle does NOT match its commitment`));
-    const Ki = verificationKeyOf(s, w.epoch, d.guardian);
+    const Ki = verificationKeyOf(s, w.epoch, d.guardian, w.generation ?? 1);
     pub.items.forEach((it, slot) => {
       const cls = classifyItem(scope.items, it);
       if (cls !== "in-scope") recomputed.push({ guardian: d.guardian, kind: cls, event: eventKey(it.event), slot });
@@ -462,7 +555,7 @@ export function evidenceChecks(s: Snapshot, e: Evidence): EvidenceResult {
         continue;
       }
       const it = pub.items.find((x) => eventKey(x.event) === eventKey(e.event) && inScope && x.rE === inScope.rE);
-      const Ki = verificationKeyOf(s, w.epoch, g);
+      const Ki = verificationKeyOf(s, w.epoch, g, w.generation ?? 1);
       const good =
         it !== undefined &&
         Ki !== null &&

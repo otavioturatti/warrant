@@ -23,6 +23,9 @@ import {
   type EventJson,
   type EventRefJson,
   type ExtensionJson,
+  type GenerationJson,
+  type ReshareDealingJson,
+  type ReshareJson,
   type Snapshot,
   type TransferJson,
   type TxJson,
@@ -127,6 +130,7 @@ export async function collect(reader: InstanceReader, info: InstanceInfo, opts: 
   }
   const gk = await chain.groupKey();
   const registryKey = await reader.registryKey(info.registry, info.auditorId);
+  const reshareFields = await collectGenerations(chain, (i) => info.guardianLabels?.[i]);
 
   const { events, gaps: eventGaps } = await reader.events(info.deployedLedger);
   gaps.push(...eventGaps);
@@ -218,6 +222,7 @@ export async function collect(reader: InstanceReader, info: InstanceInfo, opts: 
     epoch,
     dkg,
     groupKey: gk ? groupKeyJson(gk) : null,
+    ...reshareFields,
     registryKey: registryKey ? hex(registryKey) : null,
     authorities,
     warrants,
@@ -227,4 +232,46 @@ export async function collect(reader: InstanceReader, info: InstanceInfo, opts: 
     ...(info.labels && Object.keys(info.labels).length > 0 ? { labels: { ...info.labels } } : {}),
     gaps,
   };
+}
+
+/**
+ * Generations of shares, redistributions and their dealings. Empty for a
+ * build without redistribution (generation_info answers null there).
+ */
+async function collectGenerations(chain: WarrantApi, label: (index: number) => string | undefined): Promise<Pick<Snapshot, "generations" | "reshares" | "departed">> {
+  const current = await chain.generation();
+  const generations: GenerationJson[] = [];
+  for (let g = 1; g <= current; g += 1) {
+    const r = await chain.generationInfo(g);
+    if (!r) return {};
+    generations.push({
+      generation: r.generation,
+      guardians: r.guardians.map((x) => guardianJson(x, g === current ? label(x.index) : undefined)),
+      verification: r.verification.map(hex),
+      startedAt: r.startedAt,
+      endedAt: r.endedAt,
+      reshare: r.reshare,
+      dealers: [...r.dealers],
+    });
+  }
+  if (generations.length === 0) return {};
+  const reshares: ReshareJson[] = [];
+  for (let id = 1; ; id += 1) {
+    const r = await chain.reshareState(id);
+    if (!r) break;
+    const dealings: ReshareDealingJson[] = [];
+    for (const j of r.dealt) {
+      const d = await chain.reshareDealing(id, j);
+      if (d) dealings.push({ dealer: j, b0: hex(d.b0), b1: hex(d.b1), shares: d.shares.length });
+    }
+    reshares.push({ ...r, newGuardians: r.newGuardians.map((c) => ({ address: c.address, x25519: hex(c.x25519) })), dealings });
+  }
+  const departed: Record<string, number> = {};
+  for (const g of generations.slice(0, -1)) {
+    for (const x of g.guardians) {
+      const t = await chain.departedAt(x.address);
+      if (t !== null) departed[x.address] = t;
+    }
+  }
+  return { generations, reshares, ...(Object.keys(departed).length > 0 ? { departed } : {}) };
 }

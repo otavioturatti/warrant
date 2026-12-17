@@ -65,9 +65,45 @@ export interface AuthorityJson {
   label?: string;
 }
 
-export interface WarrantRecordJson extends Omit<Warrant, "scopeHash" | "legalBasisHash"> {
+export interface WarrantRecordJson extends Omit<Warrant, "scopeHash" | "legalBasisHash" | "generation"> {
   scopeHash: string;
   legalBasisHash: string;
+  /** Generation of shares it was opened in (absent in snapshots of builds without redistribution: 1). */
+  generation?: number;
+}
+
+/** One generation of shares of K (generation_info). */
+export interface GenerationJson {
+  generation: number;
+  guardians: GuardianJson[];
+  verification: string[];
+  startedAt: number;
+  endedAt: number | null;
+  reshare: number | null;
+  dealers: number[];
+}
+
+/** A dealing of a redistribution: b0 = k_j·H (must be K_j), b1 = c_j·H, and how many sealed subshares. */
+export interface ReshareDealingJson {
+  dealer: number;
+  b0: string;
+  b1: string;
+  shares: number;
+}
+
+/** A redistribution of the shares (reshare_state) with the dealings posted for it. */
+export interface ReshareJson {
+  id: number;
+  generation: number;
+  newGuardians: { address: string; x25519: string }[];
+  phase: "Voting" | "Dealing" | "Completed" | "Cancelled";
+  approvals: number[];
+  dealt: number[];
+  dealers: number[];
+  confirmed: number[];
+  proposedAt: number;
+  updatedAt: number;
+  dealings: ReshareDealingJson[];
 }
 
 export interface DeliveryJson {
@@ -191,6 +227,12 @@ export interface Snapshot {
   epoch: number;
   dkg: DkgEpochJson[];
   groupKey: GroupKeyJson | null;
+  /** Generations of shares of K, oldest first (absent for builds without redistribution). */
+  generations?: GenerationJson[];
+  /** Redistributions proposed so far, with their dealings (absent for builds without redistribution). */
+  reshares?: ReshareJson[];
+  /** When each departed guardian left (address to Unix seconds). */
+  departed?: Record<string, number>;
   /** registry.get_key(auditor_id), or null when the id has no key. */
   registryKey: string | null;
   authorities: AuthorityJson[];

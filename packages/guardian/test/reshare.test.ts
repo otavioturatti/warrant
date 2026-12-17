@@ -1,0 +1,259 @@
+/**
+ * Offline: a redistribution of the shares with the guardian command against
+ * the in-memory contract. Guardian 1 proposes replacing guardian 3 by a new
+ * guardian 4; guardian 2 approves; guardians 1 and 2 deal; the three new
+ * guardians confirm; the key and the registry stay; a transfer made before
+ * the change is opened by guardians 1 and 4 exactly as the SDK's
+ * auditTransfer does with the whole key; guardian 3's old share is erased.
+ * Also: a stalled redistribution is cancelled and the old shares still work,
+ * the prompt, and the command line.
+ */
+
+import assert from "node:assert/strict";
+import { existsSync, mkdtempSync as mkdtempSyncFs, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
+
+import { ContractError, RESHARE_WINDOW, parseInstance, type DeployedInstance } from "@warrant/chain";
+import { H, dealReshare, mul, pointFromBytes, pointToBytes, toHex } from "@warrant/core";
+import { auditTransfer } from "@warrant/confidential-token-sdk";
+
+import { MemoryTransfers, MemoryWarrant, syntheticTransfer } from "../../chain/testing/memory.js";
+import { createAuthority, openResult, openWarrant, registerAuthority, scopeFromTransfers } from "../../cli/src/authority-core.js";
+import { reconstructSecretTestOnly } from "../../core/test/helpers.js";
+import { parseArgs } from "../src/args.js";
+import { DepartedError, approveAndDeliver, approveReshare, dkgStep, guardianContext, proposeReshare, runNext, statusReport, type GuardianContext } from "../src/guardian.js";
+import { initIdentity, type Identity } from "../src/identity.js";
+import { render, type GuardianEvent } from "../src/messages.js";
+import { loadShare } from "../src/secrets.js";
+
+const made: string[] = [];
+const mkdtempSync = (prefix: string): string => {
+  const d = mkdtempSyncFs(prefix);
+  made.push(d);
+  return d;
+};
+after(() => {
+  for (const d of made) rmSync(d, { recursive: true, force: true });
+});
+const fresh = () => join(mkdtempSync(join(tmpdir(), "warrant-reshare-")), "home");
+
+function instanceFor(chain: MemoryWarrant, ids: Identity[]): DeployedInstance {
+  return parseInstance(
+    {
+      network: "testnet",
+      contract: chain.contractId,
+      registry: "CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU",
+      auditorId: 0,
+      token: "CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO",
+      guardians: ids.map((id, i) => ({ index: i + 1, address: id.address, x25519: `x25519:${toHex(id.box.publicKey)}`, label: id.label })),
+      labels: {},
+      documents: {},
+    },
+    "memory",
+  ) as DeployedInstance;
+}
+
+async function setup() {
+  const homes = [fresh(), fresh(), fresh(), fresh()];
+  const ids = (await Promise.all(homes.map((h, i) => initIdentity(h, { label: `g${i + 1}`, fund: async () => "funded" })))).map((r) => r.identity);
+  const chain = new MemoryWarrant(ids.slice(0, 3).map((id) => ({ address: id.address, x25519: id.box.publicKey })));
+  const transfers = new MemoryTransfers();
+  const instance = instanceFor(chain, ids.slice(0, 3));
+  const ctxs: GuardianContext[] = [];
+  for (let i = 0; i < 3; i += 1) ctxs.push(await guardianContext({ home: homes[i]!, identity: ids[i]!, instance, chain, transfers }));
+  for (let round = 0; round < 12; round += 1) {
+    const outs = [];
+    for (const c of ctxs) outs.push(await dkgStep(c));
+    if (outs.every((o) => o.kind === "done")) break;
+  }
+  return { homes, ids, chain, transfers, instance, ctxs };
+}
+
+const collect = () => {
+  const events: GuardianEvent[] = [];
+  return { events, emit: (e: GuardianEvent) => events.push(e) };
+};
+
+test("offline: guardian 3 replaced by guardian 4, same key; the new set opens a transfer from before exactly as auditTransfer", async () => {
+  const { homes, ids, chain, transfers, instance, ctxs } = await setup();
+  const gk = (await chain.groupKey())!;
+  const registryBefore = toHex(chain.registry.get(0)!);
+  const oldShares = [1, 2, 3].map((i) => loadShare(homes[i - 1]!, chain.contractId)!.share);
+  const k = reconstructSecretTestOnly(new Map([[1, oldShares[0]!], [2, oldShares[1]!]]));
+
+  // A confidential transfer under K, before the change.
+  const t = syntheticTransfer(pointFromBytes(gk.key), 77_000_000n);
+  transfers.add(t);
+
+  // Guardian 1 proposes; the operator writes the new guardians into the instance file.
+  const cards = [ids[0]!, ids[1]!, ids[3]!].map((id) => ({ address: id.address, x25519: id.box.publicKey }));
+  const p = collect();
+  const id = await proposeReshare(ctxs[0]!, cards, p.emit);
+  assert.equal(id, 1);
+  assert.ok(p.events.some((e) => e.kind === "reshare-proposed" && e.id === 1));
+  const updated = instanceFor(chain, [ids[0]!, ids[1]!, ids[3]!]);
+  // Every guardian accepts either file while the redistribution is in progress.
+  const g4 = await guardianContext({ home: homes[3]!, identity: ids[3]!, instance: updated, chain, transfers });
+  assert.deepEqual(g4.joining, { id: 1, index: 3 });
+  assert.equal(g4.index, 0);
+  const g2 = await guardianContext({ home: homes[1]!, identity: ids[1]!, instance: updated, chain, transfers });
+
+  // Guardian 2's next run asks for its decision; it approves and its share is dealt at once.
+  const n2 = collect();
+  await runNext(g2, { waitSeconds: 0, emit: n2.emit });
+  assert.ok(n2.events.some((e) => e.kind === "needs-reshare-vote" && e.id === 1));
+  const v2 = collect();
+  await approveReshare(g2, 1, v2.emit);
+  await runNext(g2, { waitSeconds: 0, emit: v2.emit });
+  assert.ok(v2.events.some((e) => e.kind === "reshare-acted" && e.step === "deal"));
+  // One dealing is not enough for a new guardian: it waits.
+  const w4 = collect();
+  await runNext(g4, { waitSeconds: 0, emit: w4.emit });
+  assert.ok(w4.events.some((e) => e.kind === "reshare-waiting" && e.step === "deal"), JSON.stringify(w4.events));
+
+  // Guardian 1 deals, then (a new guardian too) confirms over D = {1, 2}.
+  const n1 = collect();
+  await runNext(ctxs[0]!, { waitSeconds: 0, emit: n1.emit });
+  assert.deepEqual(n1.events.filter((e) => e.kind === "reshare-acted").map((e) => (e as { step: string }).step), ["deal", "confirm"]);
+  assert.deepEqual((await chain.activeReshare())!.dealers, [1, 2]);
+  // The old share is kept until the redistribution completes.
+  assert.equal(loadShare(homes[0]!, chain.contractId)!.share, oldShares[0]);
+  assert.ok(existsSync(join(homes[0]!, "instances", chain.contractId, "reshare1.json")));
+
+  // Guardian 4 confirms; guardian 2 confirms third: the next generation starts.
+  await runNext(g4, { waitSeconds: 0, emit: w4.emit });
+  assert.equal(await chain.generation(), 1);
+  const done2 = collect();
+  await runNext(g2, { waitSeconds: 0, emit: done2.emit });
+  assert.equal(await chain.generation(), 2);
+  assert.ok(done2.events.some((e) => e.kind === "reshare-done" && e.generation === 2 && !e.left));
+  assert.match(render("en", done2.events.find((e) => e.kind === "reshare-done")!), /^guardians replaced, same key: generation 2; you are guardian 2/);
+  assert.match(render("pt", done2.events.find((e) => e.kind === "reshare-done")!), /^guardiões trocados, mesma chave \(guardians replaced, same key\)/);
+
+  // Same key, same registry key; new K_i.
+  const after = (await chain.groupKey())!;
+  assert.equal(toHex(after.key), toHex(gk.key));
+  assert.equal(toHex(chain.registry.get(0)!), registryBefore);
+  for (let i = 0; i < 3; i += 1) assert.notEqual(toHex(after.verification[i]!), toHex(gk.verification[i]!));
+
+  // Each remaining guardian adopts its new share on its next run; the old share is gone.
+  const c1 = await guardianContext({ home: homes[0]!, identity: ids[0]!, instance: updated, chain, transfers });
+  const c4 = await guardianContext({ home: homes[3]!, identity: ids[3]!, instance: updated, chain, transfers });
+  assert.equal(c4.index, 3);
+  assert.equal(c4.joining, null);
+  const shares = new Map<number, bigint>();
+  for (const [i, h] of [[1, homes[0]!], [2, homes[1]!], [3, homes[3]!]] as const) {
+    const s = loadShare(h, chain.contractId)!;
+    assert.equal(s.generation, 2);
+    assert.equal(s.index, i);
+    assert.equal(toHex(pointToBytes(mul(s.share, H))), toHex(after.verification[i - 1]!), `new share ${i} matches K'_${i}`);
+    assert.ok(!readdirSync(join(h, "instances", chain.contractId)).some((f) => f.startsWith("reshare")), "the pending file is gone");
+    shares.set(i, s.share);
+  }
+  assert.notEqual(shares.get(1), oldShares[0]);
+  assert.equal((await statusReport(c1)).shareMatches, true);
+  // Any two new shares still interpolate to the same k.
+  assert.equal(reconstructSecretTestOnly(new Map([[1, shares.get(1)!], [3, shares.get(3)!]])), k);
+
+  // Guardian 3 left: its next run erases its old share and says so.
+  await assert.rejects(guardianContext({ home: homes[2]!, identity: ids[2]!, instance: updated, chain, transfers }), (err: unknown) => err instanceof DepartedError && err.erased);
+  assert.equal(loadShare(homes[2]!, chain.contractId), null);
+
+  // A warrant on the transfer from before, approved and delivered by guardians 1 and 4.
+  const auth = createAuthority(fresh(), "Example Court, testnet fiction");
+  updated.labels[auth.address] = auth.label;
+  await registerAuthority(chain, auth);
+  const items = await scopeFromTransfers(transfers, [{ txHash: t.event.txHash }]);
+  const w = await openWarrant(chain, auth, { items, legalText: "order after the change", noticeIn: 240, expiresIn: 200 });
+  updated.sealedDocuments[toHex(w.legalHash)] = w.legalDocument;
+  await approveAndDeliver(c1, w.id, { waitSeconds: 0, emit: () => {} });
+  await approveAndDeliver(c4, w.id, { waitSeconds: 0, emit: () => {} });
+  await runNext(c1, { waitSeconds: 0, emit: () => {} });
+  assert.deepEqual((await chain.status(w.id)).delivered.sort(), [1, 3]);
+  const res = await openResult(chain, auth, transfers, w.id);
+  const opened = res.events[0]!;
+  assert.ok(opened.cTransferOk && opened.channelsAgree);
+  assert.deepEqual(opened.used, [1, 3]);
+  const sdk = auditTransfer(k, t.transfer);
+  assert.deepEqual({ amount: opened.amount, senderBalance: opened.senderBalance, senderBlinding: opened.senderBlinding, rTransfer: opened.rTransfer, channelsAgree: opened.channelsAgree }, sdk);
+  assert.equal(opened.amount, 77_000_000n);
+});
+
+test("offline: a redistribution nobody approves is cancelled after a day; the old shares keep working", async () => {
+  const { homes, ids, chain, transfers, instance, ctxs } = await setup();
+  const cards = [ids[0]!, ids[1]!, ids[3]!].map((id) => ({ address: id.address, x25519: id.box.publicKey }));
+  await proposeReshare(ctxs[0]!, cards, () => {});
+  const wait = collect();
+  await runNext(ctxs[0]!, { waitSeconds: 0, emit: wait.emit });
+  assert.ok(wait.events.some((e) => e.kind === "reshare-waiting" && e.step === "vote"));
+  chain.clock += RESHARE_WINDOW + 1;
+  const late = collect();
+  await runNext(ctxs[0]!, { waitSeconds: 0, emit: late.emit });
+  assert.ok(late.events.some((e) => e.kind === "reshare-acted" && e.step === "timeout"));
+  assert.equal(await chain.activeReshare(), null);
+  assert.equal(await chain.generation(), 1);
+  const gk = (await chain.groupKey())!;
+  for (let i = 0; i < 3; i += 1) assert.equal(toHex(pointToBytes(mul(loadShare(homes[i]!, chain.contractId)!.share, H))), toHex(gk.verification[i]!));
+  // A guardian 4 that never joined is not a guardian.
+  await assert.rejects(guardianContext({ home: homes[3]!, identity: ids[3]!, instance, chain, transfers }), /is not one of the 3 guardians/);
+});
+
+test("offline: the in-memory contract refuses what the contract refuses, with the same codes", async () => {
+  const { homes, ids, chain, transfers, ctxs } = await setup();
+  const code = (n: number) => (err: unknown) => err instanceof ContractError && err.code === n;
+  const kp = (i: number) => ids[i - 1]!.keypair;
+  const cards = [ids[0]!, ids[1]!, ids[3]!].map((id) => ({ address: id.address, x25519: id.box.publicKey }));
+  const boxes = [1, 2, 3].map((to) => ({ to, ciphertext: new Uint8Array(80).fill(to) }));
+
+  // A pending warrant blocks a redistribution (WarrantsPending).
+  const gk = (await chain.groupKey())!;
+  const t = syntheticTransfer(pointFromBytes(gk.key), 5_000_000n);
+  transfers.add(t);
+  const auth = createAuthority(fresh(), "Example Court, testnet fiction");
+  await registerAuthority(chain, auth);
+  const w = await openWarrant(chain, auth, { items: await scopeFromTransfers(transfers, [{ txHash: t.event.txHash }]), legalText: "pending", noticeIn: 240, expiresIn: 200 });
+  await assert.rejects(chain.proposeReshare(kp(1), cards), code(65));
+  chain.clock += 201; // undecided past its expiry: no longer pending
+  void w;
+
+  await chain.proposeReshare(kp(1), cards);
+  await assert.rejects(chain.proposeReshare(kp(2), cards), code(64)); // ReshareActive
+  await assert.rejects(chain.reshareTimeout(kp(1), 1), code(71)); // ReshareWindowOpen
+  const share = (i: number) => loadShare(homes[i - 1]!, chain.contractId)!.share;
+  const d1 = dealReshare(1, share(1));
+  await assert.rejects(chain.postReshareDealing(kp(1), 1, pointToBytes(d1.b0), pointToBytes(d1.b1), boxes), code(73)); // ReshareNotApproved
+  await chain.voteReshare(kp(2), 1);
+  // b0 must be the dealer's own K_j: guardian 1 dealing guardian 2's K_2 is refused (BadDealing).
+  await assert.rejects(chain.postReshareDealing(kp(1), 1, gk.verification[1]!, pointToBytes(d1.b1), boxes), code(68));
+  await chain.postReshareDealing(kp(1), 1, pointToBytes(d1.b0), pointToBytes(d1.b1), boxes);
+  const d2 = dealReshare(2, share(2));
+  await chain.postReshareDealing(kp(2), 1, pointToBytes(d2.b0), pointToBytes(d2.b1), boxes);
+  const d3 = dealReshare(3, share(3));
+  await chain.postReshareDealing(kp(3), 1, pointToBytes(d3.b0), pointToBytes(d3.b1), boxes);
+  await assert.rejects(chain.confirmReshare(kp(3), 1, [1, 2]), code(70)); // NotNewGuardian: guardian 3 leaves
+  await assert.rejects(chain.confirmReshare(kp(1), 1, [1]), code(69)); // one dealer is not enough
+  await chain.confirmReshare(kp(1), 1, [1, 2]);
+  await assert.rejects(chain.confirmReshare(ids[3]!.keypair, 1, [1, 2, 3]), code(69)); // BadDealerSet: D is fixed by the first confirmation
+  await chain.confirmReshare(ids[3]!.keypair, 1, [1, 2]);
+  await chain.confirmReshare(kp(2), 1, [1, 2]);
+  assert.equal(await chain.generation(), 2);
+  assert.equal(toHex((await chain.groupKey())!.key), toHex(gk.key));
+  assert.equal(await chain.departedAt(ids[2]!.address), chain.clock);
+  assert.equal(await chain.departedAt(ids[0]!.address), null);
+  await assert.rejects(chain.reshareTimeout(kp(1), 1), code(67)); // ReshareClosed
+  await assert.rejects(chain.voteReshare(kp(1), 2), code(66)); // UnknownReshare
+  assert.equal(await chain.generationInfo(3), null);
+  assert.deepEqual((await chain.generationInfo(1))!.guardians.map((g) => g.address), ids.slice(0, 3).map((id) => id.address));
+});
+
+test("the prompt and the command line of a redistribution", () => {
+  assert.equal(render("en", { kind: "ask-reshare", id: 1 }), "Approve replacing the guardians? (y/n)");
+  assert.equal(render("pt", { kind: "ask-reshare", id: 1 }), "Aprovar a troca dos guardiões? (s/n)");
+  assert.deepEqual(parseArgs(["reshare", "--cards", "a.txt", "--cards", "b.txt", "--cards=c.txt"]), { command: "reshare", cards: ["a.txt", "b.txt", "c.txt"] });
+  assert.deepEqual(parseArgs(["reshare", "2"]), { command: "reshare", id: 2 });
+  assert.throws(() => parseArgs(["reshare", "--cards", "a.txt"]), /reshare needs three guardian cards/);
+  assert.throws(() => parseArgs(["reshare"]), /reshare needs three guardian cards/);
+  assert.throws(() => parseArgs(["reshare", "--fast"]), /unknown option --fast/);
+});

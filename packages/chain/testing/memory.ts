@@ -6,6 +6,8 @@
  * With `{ mode: "Bound" }` it plays an instance bound to the #983 registry:
  * the third confirmation opens the threshold proof of possession, and K goes
  * to the registry (an in-memory map) only with the aggregated proof.
+ * Redistributions of the shares (propose_reshare to reshare_timeout) follow
+ * the contract: generations, b0 == K_j, the dealer set D and K'_i over D.
  * Nothing in src/ imports this file.
  */
 
@@ -28,6 +30,7 @@ import {
   modN,
   mul,
   networkId,
+  reshareVerification,
   pointFromBytes,
   pointToBytes,
   proofFromBytes,
@@ -69,6 +72,7 @@ import type {
   ExtensionRequest,
   ExtensionVote,
   FoundTransfer,
+  GenerationInfo,
   GroupKey,
   GuardianInfo,
   KeyProof,
@@ -76,6 +80,8 @@ import type {
   PopState,
   Profile,
   RegistryMode,
+  ReshareDealingRecord,
+  ReshareState,
   RevealedScope,
   TransferLookup,
   TxResult,
@@ -153,6 +159,12 @@ export class MemoryWarrant implements WarrantApi {
   private readonly pops = new Map<number, PopState>();
   private readonly popProofs = new Map<number, KeyProof>();
   private readonly usedNonces = new Set<string>();
+  private curGeneration = 0;
+  private readonly generations = new Map<number, GenerationInfo>();
+  private readonly reshares: ReshareState[] = [];
+  private readonly reshareDealings = new Map<string, ReshareDealingRecord>();
+  private activeId: number | null = null;
+  private readonly departed = new Map<string, number>();
   /** Optional hook run at the start of pop_commit, before the state is read (tests of races). */
   beforePopCommit: (() => Promise<void>) | null = null;
 
@@ -183,6 +195,41 @@ export class MemoryWarrant implements WarrantApi {
     const hash = hex(new Uint8Array(randomBytes(32)));
     this.txs.push({ method, by, hash });
     return { hash, ledger: this.txs.length, feeCharged: 100n, instructions: 1_000_000 };
+  }
+
+/** A current guardian, not suspended (the contract's acting_guardian). */
+  private acting(address: string, method: string): number {
+    const i = this.guardianIndex(address, method);
+    this.notSuspended(i, method);
+    return i;
+  }
+
+  /** Guardians and K_i of generation `g` (live for the current one). */
+  private genGuardians(g: number): GuardianInfo[] {
+    if (g >= 1 && g === this.curGeneration) return this.g;
+    return (this.generations.get(g) ?? fail(63, "generation_info")).guardians;
+  }
+  private genVerification(g: number): Uint8Array[] {
+    return (this.generations.get(g) ?? fail(63, "generation_info")).verification;
+  }
+  private votingGeneration(): number {
+    return Math.max(this.curGeneration, 1);
+  }
+
+  /** Suspends the guardian that held `guardian` in generation `g`, if its address is still a guardian. */
+  private suspendFrom(g: number, guardian: number, id: number): void {
+    const who = this.genGuardians(g)[guardian - 1]!.address;
+    const now = this.g.find((x) => x.address === who);
+    if (now) this.suspend(now.index, id);
+  }
+
+  /** Undecided before expiry, or approved with a delivery due from an approver not suspended. */
+  private pending(w: WarrantRec): boolean {
+    if (this.clock > w.expiresAt) return false;
+    if (w.decision === "Pending") return true;
+    if (w.decision === "Rejected") return false;
+    const gs = this.genGuardians(w.generation);
+    return w.approvals.some((g) => !w.delivered.includes(g) && !gs[g - 1]!.suspended);
   }
 
   private guardianIndex(address: string, method: string): number {
@@ -362,13 +409,21 @@ export class MemoryWarrant implements WarrantApi {
     if (this.mode === "Bound") {
       // As the contract: K is stored and session 1 of the proof of possession opens; the registry waits for the proof.
       this.gk = { epoch, key: pointToBytes(K), verification, inRegistry: false, rotated: false };
+      this.startGeneration(verification);
       this.openPopSession(epoch, 1, []);
       return;
     }
     const rotated = this.registry.has(this.auditorId);
+    this.startGeneration(verification);
     this.registry.set(this.auditorId, pointToBytes(K));
     this.gk = { epoch, key: pointToBytes(K), verification, inRegistry: true, rotated };
     this.keyTx = txHash;
+  }
+
+  /** Generation 1 starts with the key (as complete_dkg does, in both modes). */
+  private startGeneration(verification: Uint8Array[]): void {
+    this.curGeneration = 1;
+    this.generations.set(1, { generation: 1, guardians: [], verification, startedAt: this.clock, endedAt: null, reshare: null, dealers: [] });
   }
 
   // ------------------------------------------------------------ proof of possession (bound mode)
@@ -578,7 +633,7 @@ export class MemoryWarrant implements WarrantApi {
     }
     if (!verifySchnorr(AUTHORITY_POP_DOMAIN, proofFromBytes(pop), A, authorityCtx(this.instance, addr))) fail(11, m);
     if (lowOrderX25519(x25519)) fail(58, m);
-    this.authorities.set(addr, { key, x25519, labelHash, state: "Pending", approvals: [] });
+    this.authorities.set(addr, { key, x25519, labelHash, state: "Pending", approvals: [], generation: this.votingGeneration() });
     return this.tx(m, addr);
   }
 
@@ -588,6 +643,10 @@ export class MemoryWarrant implements WarrantApi {
     this.notSuspended(i, m);
     const a = this.authorities.get(authority) ?? fail(19, m);
     if (a.state === "Active") fail(39, m);
+    if (a.generation !== this.votingGeneration()) {
+      a.approvals = [];
+      a.generation = this.votingGeneration();
+    }
     if (a.approvals.includes(i)) fail(7, m);
     a.approvals.push(i);
     if (this.counted(a.approvals) >= 2) a.state = "Active";
@@ -598,7 +657,8 @@ export class MemoryWarrant implements WarrantApi {
     const m = "open_warrant";
     const addr = signer.publicKey();
     if (!this.authorities.has(addr)) fail(19, m);
-    if (!this.gk) fail(5, m);
+    if (!this.gk || !this.gk.inRegistry) fail(5, m);
+    if (this.activeId !== null) fail(64, m);
     if (a.envelope.length > 16384) fail(36, m);
     const now = this.clock;
     const notice = a.noticeAt - now;
@@ -608,6 +668,7 @@ export class MemoryWarrant implements WarrantApi {
     this.warrants.push({
       authority: addr,
       epoch: this.gk!.epoch,
+      generation: this.curGeneration,
       scopeHash: a.scopeHash,
       legalBasisHash: a.legalBasisHash,
       openedAt: now,
@@ -644,7 +705,7 @@ export class MemoryWarrant implements WarrantApi {
     if (w.approvals.includes(i) || w.rejections.includes(i)) fail(7, m);
     if (approve) {
       const a = this.authorities.get(w.authority)!;
-      if (a.state !== "Active" && !a.approvals.includes(i)) fail(21, m);
+      if (a.state !== "Active" && !(a.generation === this.votingGeneration() && a.approvals.includes(i))) fail(21, m);
       w.approvals.push(i);
       if (this.counted(w.approvals) >= 2) w.decision = "Approved";
     } else {
@@ -667,6 +728,7 @@ export class MemoryWarrant implements WarrantApi {
     this.notSuspended(i, m);
     const w = this.rec(id, m);
     if (w.decision !== "Approved") fail(8, m);
+    if (w.generation !== this.curGeneration) fail(74, m);
     if (!w.approvals.includes(i)) fail(9, m);
     if (w.delivered.includes(i)) fail(10, m);
     if (this.clock > w.expiresAt) fail(24, m);
@@ -703,7 +765,7 @@ export class MemoryWarrant implements WarrantApi {
       if (!inScope) w.violations.push({ guardian, kind: "OutOfScope", event: it.event, slot, recordedAt: this.clock });
       else if (!eq(inScope.rE, it.rE)) w.violations.push({ guardian, kind: "WrongPoint", event: it.event, slot, recordedAt: this.clock });
     });
-    if (w.violations.some((v) => v.guardian === guardian)) this.suspend(guardian, id);
+    if (w.violations.some((v) => v.guardian === guardian)) this.suspendFrom(w.generation, guardian, id);
     w.published.push(guardian);
     w.items.set(guardian, structuredClone(items));
     // As the contract does: the items are public now, so the sealed copy is dropped and the commitment stays.
@@ -747,15 +809,17 @@ export class MemoryWarrant implements WarrantApi {
     const w = this.rec(id, m);
     this.checkExtension(w, newNoticeAt, m);
     if (!w.request || w.request.newNoticeAt !== newNoticeAt || !eq(w.request.orderHash, orderHash)) fail(41, m);
+    const g = this.curGeneration;
     const others = w.votes.filter((v) => v.guardian !== i);
-    const match = others.find((v) => v.newNoticeAt === newNoticeAt && eq(v.orderHash, orderHash) && !this.g[v.guardian - 1]!.suspended);
+    // A vote from an earlier generation's guardian does not count for the current set.
+    const match = others.find((v) => v.generation === g && v.newNoticeAt === newNoticeAt && eq(v.orderHash, orderHash) && !this.g[v.guardian - 1]!.suspended);
     if (match) {
       w.extensions.push({ orderHash: new Uint8Array(orderHash), previousNoticeAt: w.noticeAt, newNoticeAt, approvers: [Math.min(i, match.guardian), Math.max(i, match.guardian)], recordedAt: this.clock });
       w.noticeAt = newNoticeAt;
       w.votes = [];
       w.request = null;
     } else {
-      w.votes = [...others, { guardian: i, newNoticeAt, orderHash: new Uint8Array(orderHash) }];
+      w.votes = [...others, { guardian: i, newNoticeAt, orderHash: new Uint8Array(orderHash), generation: g }];
     }
     return this.tx(m, signer.publicKey());
   }
@@ -771,13 +835,14 @@ export class MemoryWarrant implements WarrantApi {
     try {
       const del = { index: guardian, U: pointFromBytes(it.u), V: pointFromBytes(it.v), proof: deliveryProofFromBytes(it.proof) };
       const A = pointFromBytes(this.authorities.get(w.authority)!.key);
-      valid = verifyDelivery(del, pointFromBytes(this.gk!.verification[guardian - 1]!), pointFromBytes(it.rE), A, deliveryCtx(this.instance, id, it.event, it.rE));
+      // K_i of the generation the warrant was opened in.
+      valid = verifyDelivery(del, pointFromBytes(this.genVerification(w.generation)[guardian - 1]!), pointFromBytes(it.rE), A, deliveryCtx(this.instance, id, it.event, it.rE));
     } catch {
       valid = false;
     }
     if (!valid) {
       w.violations.push({ guardian, kind: "BadProof", event: it.event, slot, recordedAt: this.clock });
-      this.suspend(guardian, id);
+      this.suspendFrom(w.generation, guardian, id);
     }
     return { ...this.tx(m, signer.publicKey()), valid };
   }
@@ -789,6 +854,162 @@ export class MemoryWarrant implements WarrantApi {
     const st = await this.status(id);
     if (st.state !== "Late") fail(37, m);
     w.lateFlaggedAt = this.clock;
+    return this.tx(m, signer.publicKey());
+  }
+
+  // ------------------------------------------------------------ generations of shares
+
+  async generation(): Promise<number> {
+    return this.curGeneration;
+  }
+  async generationInfo(g: number): Promise<GenerationInfo | null> {
+    const rec = this.generations.get(g);
+    if (!rec) return null;
+    const guardians = g === this.curGeneration ? this.g : rec.guardians;
+    return structuredClone({ ...rec, guardians });
+  }
+  async activeReshare(): Promise<ReshareState | null> {
+    return this.activeId === null ? null : structuredClone(this.reshares[this.activeId - 1]!);
+  }
+  async reshareState(id: number): Promise<ReshareState | null> {
+    const r = this.reshares[id - 1];
+    return r ? structuredClone(r) : null;
+  }
+  async reshareDealing(id: number, dealer: number): Promise<ReshareDealingRecord | null> {
+    const d = this.reshareDealings.get(`${id}/${dealer}`);
+    return d ? structuredClone(d) : null;
+  }
+  async departedAt(address: string): Promise<number | null> {
+    return this.departed.get(address) ?? null;
+  }
+
+  private reshareRec(id: number, m: string): ReshareState {
+    return this.reshares[id - 1] ?? fail(66, m);
+  }
+  private dealingPhase(id: number, m: string): ReshareState {
+    const r = this.reshareRec(id, m);
+    if (r.phase === "Voting") fail(73, m);
+    if (r.phase !== "Dealing") fail(67, m);
+    return r;
+  }
+
+  async proposeReshare(signer: Keypair, cards: { address: string; x25519: Uint8Array }[]): Promise<TxResult & { id: number }> {
+    const m = "propose_reshare";
+    const i = this.acting(signer.publicKey(), m);
+    if (!this.gk || !this.gk.inRegistry) fail(5, m);
+    if (this.activeId !== null) fail(64, m);
+    const distinct = (xs: string[]) => new Set(xs).size === xs.length;
+    if (cards.length !== 3 || !distinct(cards.map((c) => c.address)) || !distinct(cards.map((c) => hex(c.x25519))) || cards.some((c) => lowOrderX25519(c.x25519))) fail(13, m);
+    if (this.warrants.some((w) => this.pending(w))) fail(65, m);
+    const id = this.reshares.length + 1;
+    this.reshares.push({
+      id,
+      generation: this.curGeneration,
+      newGuardians: cards.map((c) => ({ address: c.address, x25519: new Uint8Array(c.x25519) })),
+      phase: "Voting",
+      approvals: [i],
+      dealt: [],
+      dealers: [],
+      confirmed: [],
+      proposedAt: this.clock,
+      updatedAt: this.clock,
+    });
+    this.activeId = id;
+    return { ...this.tx(m, signer.publicKey()), id };
+  }
+
+  async voteReshare(signer: Keypair, id: number): Promise<TxResult> {
+    const m = "vote_reshare";
+    const i = this.acting(signer.publicKey(), m);
+    const r = this.reshareRec(id, m);
+    if (r.phase === "Dealing") fail(25, m);
+    if (r.phase !== "Voting") fail(67, m);
+    if (r.approvals.includes(i)) fail(7, m);
+    r.approvals.push(i);
+    if (this.counted(r.approvals) >= 2) r.phase = "Dealing";
+    r.updatedAt = this.clock;
+    return this.tx(m, signer.publicKey());
+  }
+
+  async postReshareDealing(signer: Keypair, id: number, b0: Uint8Array, b1: Uint8Array, shares: EncryptedShare[]): Promise<TxResult> {
+    const m = "post_reshare_dealing";
+    const j = this.acting(signer.publicKey(), m);
+    const r = this.dealingPhase(id, m);
+    if (r.dealt.includes(j)) fail(2, m);
+    try {
+      for (const b of [b0, b1]) {
+        const P = pointFromBytes(b);
+        P.assertValidity();
+        if (P.is0()) throw new Error("identity");
+      }
+    } catch {
+      return fail(4, m);
+    }
+    if (!eq(b0, this.genVerification(r.generation)[j - 1]!)) fail(68, m);
+    const tos = shares.map((s) => s.to);
+    if (shares.length !== 3 || new Set(tos).size !== 3 || tos.some((t) => t < 1 || t > 3) || shares.some((s) => s.ciphertext.length === 0 || s.ciphertext.length > 256)) fail(18, m);
+    this.reshareDealings.set(`${id}/${j}`, { b0: new Uint8Array(b0), b1: new Uint8Array(b1), shares: shares.map((s) => ({ to: s.to, ciphertext: new Uint8Array(s.ciphertext) })) });
+    r.dealt.push(j);
+    r.updatedAt = this.clock;
+    return this.tx(m, signer.publicKey());
+  }
+
+  async confirmReshare(signer: Keypair, id: number, dealers: number[]): Promise<TxResult> {
+    const m = "confirm_reshare";
+    const r = this.dealingPhase(id, m);
+    const pos = r.newGuardians.findIndex((c) => c.address === signer.publicKey());
+    if (pos < 0) fail(70, m);
+    const i = pos + 1;
+    if (r.confirmed.includes(i)) fail(17, m);
+    const set = [1, 2, 3].filter((j) => dealers.includes(j));
+    if (set.some((j) => !r.dealt.includes(j)) || set.length !== dealers.length || set.length < 2) fail(69, m);
+    if (r.dealers.length === 0) r.dealers = set;
+    else if (r.dealers.join() !== set.join()) fail(69, m);
+    r.confirmed.push(i);
+    r.updatedAt = this.clock;
+    if (r.confirmed.length === 3) this.completeReshare(r, m);
+    return this.tx(m, signer.publicKey());
+  }
+
+  /** The third confirmation: K'_i over D, the next generation, departures. */
+  private completeReshare(r: ReshareState, m: string): void {
+    const ds = r.dealers.map((j) => {
+      const d = this.reshareDealings.get(`${r.id}/${j}`)!;
+      return { dealer: j, b0: pointFromBytes(d.b0), b1: pointFromBytes(d.b1) };
+    });
+    let verification: Uint8Array[];
+    try {
+      verification = reshareVerification(pointFromBytes(this.gk!.key), ds).map(pointToBytes);
+    } catch {
+      return fail(72, m);
+    }
+    const old = this.generations.get(r.generation)!;
+    const oldGs = this.g.map((x) => ({ ...x }));
+    old.guardians = oldGs;
+    old.endedAt = this.clock;
+    const newGs: GuardianInfo[] = r.newGuardians.map((c, k) => {
+      const was = oldGs.find((o) => o.address === c.address);
+      return { index: k + 1, address: c.address, x25519: new Uint8Array(c.x25519), suspended: was?.suspended ?? false, suspendedIn: was?.suspendedIn ?? null };
+    });
+    const next = r.generation + 1;
+    this.generations.set(next, { generation: next, guardians: [], verification, startedAt: this.clock, endedAt: null, reshare: r.id, dealers: [...r.dealers] });
+    this.g.splice(0, 3, ...newGs);
+    this.curGeneration = next;
+    this.gk = { ...this.gk!, verification };
+    for (const o of oldGs) if (!newGs.some((n) => n.address === o.address)) this.departed.set(o.address, this.clock);
+    for (const n of newGs) this.departed.delete(n.address);
+    r.phase = "Completed";
+    this.activeId = null;
+  }
+
+  async reshareTimeout(signer: Keypair, id: number): Promise<TxResult> {
+    const m = "reshare_timeout";
+    const r = this.reshareRec(id, m);
+    if (r.phase !== "Voting" && r.phase !== "Dealing") fail(67, m);
+    if (this.clock <= r.updatedAt + DKG_STEP_WINDOW) fail(71, m);
+    r.phase = "Cancelled";
+    r.updatedAt = this.clock;
+    this.activeId = null;
     return this.tx(m, signer.publicKey());
   }
 }

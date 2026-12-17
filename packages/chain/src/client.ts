@@ -3,7 +3,7 @@
 import { Address, Contract, Keypair, Operation, scValToNative, xdr } from "@stellar/stellar-sdk";
 import type { DeliveryItem, ScopeItem } from "@warrant/core";
 
-import { ContractError, SimulationError } from "./errors.js";
+import { ContractError, SimulationError, errorMessage } from "./errors.js";
 import {
   addrVal,
   bundleVal,
@@ -35,6 +35,9 @@ import {
   optionsVal,
   toKeyProof,
   toPopState,
+  toGenerationInfo,
+  toReshareDealing,
+  toReshareState,
   DEFAULT_TTL,
   type DrandInput,
   type ProfileInput,
@@ -51,11 +54,14 @@ import type {
   Extension,
   ExtensionRequest,
   ExtensionVote,
+  GenerationInfo,
   GroupKey,
   GuardianInfo,
   KeyProof,
   OpenWarrantArgs,
   PopState,
+  ReshareDealingRecord,
+  ReshareState,
   RevealedScope,
   TxResult,
   Violation,
@@ -73,6 +79,28 @@ async function orNull<T>(p: Promise<T>, notFound: string[]): Promise<T | null> {
     if (err instanceof ContractError && notFound.includes(err.errorName)) return null;
     throw err;
   }
+}
+
+/** A build deployed before redistribution has no such function: the read answers as that build would. */
+async function orOlderBuild<T>(p: Promise<T>, older: () => T | Promise<T>): Promise<T> {
+  try {
+    return await p;
+  } catch (err) {
+    if (!(err instanceof ContractError) && /non-existent contract function|MissingValue/.test(errorMessage(err))) return older();
+    throw err;
+  }
+}
+
+/**
+ * K_1..K_3 a warrant's deliveries are checked against: those of the
+ * generation of shares it was opened in (a later redistribution gave the
+ * guardians new shares, not the warrant).
+ */
+export async function warrantVerification(chain: Pick<WarrantApi, "generation" | "generationInfo" | "groupKey">, w: Pick<Warrant, "generation">): Promise<Uint8Array[] | null> {
+  const gk = await chain.groupKey();
+  if (!gk) return null;
+  if (w.generation === Math.max(await chain.generation(), 1)) return gk.verification;
+  return (await chain.generationInfo(w.generation))?.verification ?? null;
 }
 
 export class WarrantClient implements WarrantApi {
@@ -313,6 +341,61 @@ export class WarrantClient implements WarrantApi {
 
   async bundleHashOnChain(id: number, guardian: number, items: DeliveryItem[]): Promise<Uint8Array> {
     return new Uint8Array((await this.read("bundle_hash", [u32Val(id), u32Val(guardian), bundleVal(items)])) as Uint8Array);
+  }
+
+  async generation(): Promise<number> {
+    return orOlderBuild(
+      this.read("generation").then((v) => Number(v)),
+      async () => ((await this.groupKey()) ? 1 : 0),
+    );
+  }
+
+  async generationInfo(g: number): Promise<GenerationInfo | null> {
+    return orOlderBuild(orNull(this.read("generation_info", [u32Val(g)]).then(toGenerationInfo), ["UnknownGeneration"]), () => null);
+  }
+
+  async activeReshare(): Promise<ReshareState | null> {
+    return orOlderBuild(
+      this.read("active_reshare").then((v) => (v === null || v === undefined ? null : toReshareState(v))),
+      () => null,
+    );
+  }
+
+  async reshareState(id: number): Promise<ReshareState | null> {
+    return orOlderBuild(orNull(this.read("reshare_state", [u32Val(id)]).then(toReshareState), ["UnknownReshare"]), () => null);
+  }
+
+  async reshareDealing(id: number, dealer: number): Promise<ReshareDealingRecord | null> {
+    return orOlderBuild(orNull(this.read("reshare_dealing", [u32Val(id), u32Val(dealer)]).then(toReshareDealing), ["NotPosted", "UnknownReshare"]), () => null);
+  }
+
+  async departedAt(address: string): Promise<number | null> {
+    return orOlderBuild(
+      this.read("departed_at", [addrVal(address)]).then((v) => (v === null || v === undefined ? null : Number(v))),
+      () => null,
+    );
+  }
+
+  async proposeReshare(signer: Keypair, cards: GuardianCardValue[]): Promise<TxResult & { id: number }> {
+    const t = await this.write(signer, "propose_reshare", [addrVal(signer.publicKey()), cardsVal(cards)]);
+    return { ...strip(t), id: Number(scValToNative(t.returnValue!)) };
+  }
+
+  async voteReshare(signer: Keypair, id: number): Promise<TxResult> {
+    return strip(await this.write(signer, "vote_reshare", [addrVal(signer.publicKey()), u32Val(id)]));
+  }
+
+  async postReshareDealing(signer: Keypair, id: number, b0: Uint8Array, b1: Uint8Array, shares: EncryptedShare[]): Promise<TxResult> {
+    const v = vecVal(shares.map((s) => structVal({ to: u32Val(s.to), ciphertext: bytesVal(s.ciphertext) })));
+    return strip(await this.write(signer, "post_reshare_dealing", [u32Val(id), addrVal(signer.publicKey()), bytesVal(b0), bytesVal(b1), v]));
+  }
+
+  async confirmReshare(signer: Keypair, id: number, dealers: number[]): Promise<TxResult> {
+    return strip(await this.write(signer, "confirm_reshare", [u32Val(id), addrVal(signer.publicKey()), vecVal(dealers.map(u32Val))]));
+  }
+
+  async reshareTimeout(signer: Keypair, id: number): Promise<TxResult> {
+    return strip(await this.write(signer, "reshare_timeout", [u32Val(id)]));
   }
 }
 

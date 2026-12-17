@@ -178,6 +178,9 @@ pub enum Error {
     KeyMismatch = 72,
     /// The redistribution does not have two approvals yet: nobody deals or confirms.
     ReshareNotApproved = 73,
+    /// The warrant was opened by an earlier generation of guardians: an index
+    /// of the current set cannot deliver for it (its K_i are the old ones).
+    EarlierGeneration = 74,
 }
 
 /// A guardian as given to the constructor: its account and its X25519 public key

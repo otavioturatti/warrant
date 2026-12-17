@@ -17,8 +17,11 @@ import {
   toDelivery,
   toDeliveryItems,
   toDkgStatus,
+  toGenerationInfo,
   toGroupKey,
   toGuardians,
+  toReshareDealing,
+  toReshareState,
   toRevealedScope,
   toViolations,
   toWarrant,
@@ -195,7 +198,41 @@ async function scanOnce(rpc: Rpc, contracts: string[], fromLedger: number | null
 }
 
 /** The reads collect() makes (packages/tools/src/collect.ts). */
-export type CollectReads = Pick<WarrantApi, "contractId" | "now" | "wasmHash" | "config" | "guardians" | "epoch" | "dkgStatus" | "dealing" | "groupKey" | "authority" | "warrantCount" | "warrant" | "status" | "delivery" | "scope" | "violations">;
+export type CollectReads = Pick<
+  WarrantApi,
+  | "contractId"
+  | "now"
+  | "wasmHash"
+  | "config"
+  | "guardians"
+  | "epoch"
+  | "dkgStatus"
+  | "dealing"
+  | "groupKey"
+  | "authority"
+  | "warrantCount"
+  | "warrant"
+  | "status"
+  | "delivery"
+  | "scope"
+  | "violations"
+  | "generation"
+  | "generationInfo"
+  | "reshareState"
+  | "reshareDealing"
+  | "departedAt"
+>;
+
+/** A read of a function that builds before the redistribution of shares do not have: they answer as such a build would. */
+async function orOlder<T>(p: Promise<T>, older: () => T | Promise<T>, notFound: string[] = []): Promise<T> {
+  try {
+    return await p;
+  } catch (err) {
+    if (err instanceof HostFailure && /non-existent contract function|MissingValue/.test(err.detail)) return older();
+    if (err instanceof ContractFailure && notFound.includes(err.errorName)) return older();
+    throw err;
+  }
+}
 
 /** The read functions of a Warrant instance that the collector uses, through simulation. */
 export class SimChain implements CollectReads {
@@ -252,6 +289,27 @@ export class SimChain implements CollectReads {
   }
   async violations(id: number) {
     return toViolations(await this.read("violations", [u32(id)]));
+  }
+  generation() {
+    return orOlder(
+      this.read("generation").then((v) => Number(v)),
+      async () => ((await this.groupKey()) ? 1 : 0),
+    );
+  }
+  generationInfo(g: number) {
+    return orOlder(this.read("generation_info", [u32(g)]).then(toGenerationInfo), () => null, ["UnknownGeneration"]);
+  }
+  reshareState(id: number) {
+    return orOlder(this.read("reshare_state", [u32(id)]).then(toReshareState), () => null, ["UnknownReshare"]);
+  }
+  reshareDealing(id: number, dealer: number) {
+    return orOlder(this.read("reshare_dealing", [u32(id), u32(dealer)]).then(toReshareDealing), () => null, ["NotPosted", "UnknownReshare"]);
+  }
+  departedAt(address: string) {
+    return orOlder(
+      this.read("departed_at", [addr(address)]).then((v) => (v === null || v === undefined ? null : Number(v))),
+      () => null,
+    );
   }
 }
 

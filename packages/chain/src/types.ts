@@ -134,13 +134,60 @@ export interface Authority {
   labelHash: Uint8Array;
   state: "Pending" | "Active";
   approvals: number[];
+  /** The generation of shares whose guardians gave `approvals` (1 for builds without redistribution). */
+  generation: number;
 }
+
+/** One generation of shares of the same key K (generation 1 is the DKG's). */
+export interface GenerationInfo {
+  generation: number;
+  /** Live for the current generation; as they ended for an earlier one. */
+  guardians: GuardianInfo[];
+  /** verification[i - 1] = K_i of this generation. */
+  verification: Uint8Array[];
+  startedAt: number;
+  endedAt: number | null;
+  /** The redistribution that made it (null for generation 1). */
+  reshare: number | null;
+  /** The old guardians whose dealings made it, sorted (empty for generation 1). */
+  dealers: number[];
+}
+
+export type ResharePhase = "Voting" | "Dealing" | "Completed" | "Cancelled";
+
+/** A redistribution of the shares of K to `newGuardians` (INTERFACE.md, propose_reshare). */
+export interface ReshareState {
+  id: number;
+  /** The generation whose shares are redistributed. */
+  generation: number;
+  newGuardians: { address: string; x25519: Uint8Array }[];
+  phase: ResharePhase;
+  approvals: number[];
+  dealt: number[];
+  /** The dealer set D, fixed by the first confirmation (empty before). */
+  dealers: number[];
+  confirmed: number[];
+  proposedAt: number;
+  updatedAt: number;
+}
+
+/** What an old guardian posted: b0 = k_j·H (= K_j), b1 = c_j·H and the sealed subshares. */
+export interface ReshareDealingRecord {
+  b0: Uint8Array;
+  b1: Uint8Array;
+  shares: EncryptedShare[];
+}
+
+/** Seconds a redistribution may stand still before anyone may cancel it (contract: DKG_STEP_WINDOW). */
+export const RESHARE_WINDOW = 86_400;
 
 export type Decision = "Pending" | "Approved" | "Rejected";
 
 export interface Warrant {
   authority: string;
   epoch: number;
+  /** Generation of shares current at opening (1 for builds without redistribution): its guardian indices and K_i apply. */
+  generation: number;
   scopeHash: Uint8Array;
   legalBasisHash: Uint8Array;
   openedAt: number;
@@ -208,6 +255,8 @@ export interface ExtensionVote {
   guardian: number;
   newNoticeAt: number;
   orderHash: Uint8Array;
+  /** Generation of shares at the vote (1 for builds without redistribution); a vote from an earlier set does not count. */
+  generation: number;
 }
 
 /** An applied extension. */
@@ -301,6 +350,27 @@ export interface WarrantApi {
   popRespond(signer: Keypair, epoch: number, s: Uint8Array): Promise<TxResult & { accepted: boolean }>;
   /** Anyone, once a session stood still for POP_SESSION_TIMEOUT: a new session; a signer that stayed silent while the other answered is blamed. */
   popRestart(signer: Keypair, epoch: number): Promise<TxResult>;
+
+  /** The current generation of shares: 0 before the key; a build without redistribution reports 1 once the key exists. */
+  generation(): Promise<number>;
+  /** Generation `g`, or null when there is none (a build without redistribution: none). */
+  generationInfo(g: number): Promise<GenerationInfo | null>;
+  /** The redistribution in progress, or null (also for a build without redistribution). */
+  activeReshare(): Promise<ReshareState | null>;
+  reshareState(id: number): Promise<ReshareState | null>;
+  reshareDealing(id: number, dealer: number): Promise<ReshareDealingRecord | null>;
+  /** When `address` left the guardian set, or null. */
+  departedAt(address: string): Promise<number | null>;
+  /** A current guardian proposes to redistribute the shares to `cards` (its approval counts). */
+  proposeReshare(signer: Keypair, cards: { address: string; x25519: Uint8Array }[]): Promise<TxResult & { id: number }>;
+  /** A second current guardian approves the redistribution. */
+  voteReshare(signer: Keypair, id: number): Promise<TxResult>;
+  /** A current guardian deals its share: b0 must be its K_j; one sealed subshare per new guardian. */
+  postReshareDealing(signer: Keypair, id: number, b0: Uint8Array, b1: Uint8Array, shares: EncryptedShare[]): Promise<TxResult>;
+  /** A new guardian confirms over the dealer set it used; the third confirmation starts the next generation. */
+  confirmReshare(signer: Keypair, id: number, dealers: number[]): Promise<TxResult>;
+  /** Anyone, once the redistribution stood still for RESHARE_WINDOW: it is cancelled. */
+  reshareTimeout(signer: Keypair, id: number): Promise<TxResult>;
 }
 
 /** A confidential `transfer` event as read back from the token, with where it came from. */

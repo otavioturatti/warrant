@@ -23,6 +23,7 @@ import { Keypair } from "@stellar/stellar-sdk";
 import {
   ContractError,
   TESTNET,
+  warrantVerification,
   withSealedDocument,
   type DeployedInstance,
   type FoundTransfer,
@@ -347,8 +348,9 @@ export async function openResult(chain: WarrantApi, auth: AuthorityIdentity, tra
   const w = await chain.warrant(id);
   if (!w) throw new Error(`warrant ${id} does not exist`);
   if (w.authority !== auth.address) throw new Error(`warrant ${id} belongs to another authority (${w.authority})`);
-  const gk = await chain.groupKey();
-  if (!gk) throw new Error("the instance has no group key");
+  // The K_i of the generation of shares the warrant was opened in.
+  const verification = await warrantVerification(chain, w);
+  if (!verification) throw new Error("the instance has no group key");
   const instance = instanceOf(chain);
   const scope = decodeScope(openEnvelope(auth.box, 3, await chain.envelope(id), scopeEnvelopeInfo(instance, w.authority, w.legalBasisHash, w.scopeHash)));
   if (!same(scopeHash(scope.items, scope.salt), w.scopeHash)) throw new Error("the sealed scope does not match scope_hash");
@@ -366,7 +368,7 @@ export async function openResult(chain: WarrantApi, auth: AuthorityIdentity, tra
       continue;
     }
     if (!items) continue;
-    const Ki = pointFromBytes(gk.verification[g - 1]!);
+    const Ki = pointFromBytes(verification[g - 1]!);
     let all = true;
     for (const it of items) {
       const key = `${toHex(it.event.txHash)}#${it.event.eventIndex}`;

@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { Rpc } from "../src/rpc.js";
+import { invokeEnvelope, u32 } from "../src/xdr.js";
 
 export const FIXTURES = join(import.meta.dirname, "fixtures");
 
@@ -45,9 +46,19 @@ export function loadRecording(name: string): Recording {
 }
 
 /** Answers from a recording; a request it does not hold fails the test. */
+/**
+ * The recorded instances run builds from before the redistribution of the
+ * shares: the testnet answers a call to a function such a build does not
+ * export with this simulation error, which is what the reader reads there.
+ */
+const NO_SUCH_FUNCTION = { error: "HostError: Error(WasmVm, MissingValue)\nEvent log (newest first):\n   0: [Diagnostic Event] topics:[error, Error(WasmVm, MissingValue)], data:\"trying to invoke non-existent contract function\"" };
+const readsAddedLater = (contract: string) => new Set([invokeEnvelope(contract, "generation", []), invokeEnvelope(contract, "generation_info", [u32(1)])]);
+
 export function replay(rec: Recording): Rpc {
+  const later = readsAddedLater(rec.contract);
   return async (method, params) => {
     const k = callKey(method, params);
+    if (!(k in rec.calls) && method === "simulateTransaction" && later.has(String(params?.transaction))) return structuredClone(NO_SUCH_FUNCTION);
     if (!(k in rec.calls)) throw new Error(`not recorded: ${k.slice(0, 160)}`);
     return structuredClone(rec.calls[k]);
   };

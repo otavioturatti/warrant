@@ -4,7 +4,13 @@
  *   dkg-epoch<e>.json   the guardian's polynomial f(x) = a0 + a1 x for DKG
  *                       epoch e, written before round 1 is sent so a crash
  *                       never strands a dealing; deleted once the key is set
- *   share.json          k_i, the guardian's share of the group key
+ *   share.json          k_i, the guardian's share of the group key, for one
+ *                       generation of shares; replaced (the old share erased)
+ *                       when a redistribution starts the next generation, and
+ *                       erased when this guardian leaves the set
+ *   reshare<id>.json    k'_i, the share computed from redistribution <id>,
+ *                       kept apart until the redistribution completes (then
+ *                       it becomes share.json) or is cancelled (deleted)
  *   pop-epoch<e>.json   bound mode: the secret nonces (d, e) of this guardian's
  *                       commitment to the proof of possession of epoch e,
  *                       written before the commitment is sent; replaced by
@@ -53,21 +59,71 @@ interface ShareFile {
   index: number;
   share: string;
   savedAt: string;
+  /** The generation of shares (absent in files written before redistribution existed: 1). */
+  generation?: number;
 }
 
 export interface StoredShare {
   epoch: number;
   index: number;
   share: bigint;
+  /** The generation of shares it belongs to (1 when the file does not say). */
+  generation?: number;
 }
 
 export function loadShare(home: string, contract: string): StoredShare | null {
   const f = readSecretJson<ShareFile>(join(dir(home, contract), "share.json"));
-  return f ? { epoch: f.epoch, index: f.index, share: bytesToBigInt(fromHex(f.share)) } : null;
+  return f ? { epoch: f.epoch, index: f.index, share: bytesToBigInt(fromHex(f.share)), generation: f.generation ?? 1 } : null;
 }
 
 export function saveShare(home: string, contract: string, s: StoredShare): void {
-  writeSecretJson(join(dir(home, contract), "share.json"), { contract, epoch: s.epoch, index: s.index, share: scalarHex(s.share), savedAt: new Date().toISOString() } satisfies ShareFile);
+  writeSecretJson(join(dir(home, contract), "share.json"), {
+    contract,
+    epoch: s.epoch,
+    index: s.index,
+    share: scalarHex(s.share),
+    savedAt: new Date().toISOString(),
+    ...(s.generation !== undefined && s.generation > 1 ? { generation: s.generation } : {}),
+  } satisfies ShareFile);
+}
+
+/** Erases share.json: this guardian left the set, or a new generation replaced the share. */
+export function eraseShare(home: string, contract: string): boolean {
+  const p = join(dir(home, contract), "share.json");
+  const had = readSecretJson<ShareFile>(p) !== null;
+  removeFile(p);
+  return had;
+}
+
+interface PendingShareFile {
+  contract: string;
+  reshare: number;
+  /** The generation the redistribution starts when it completes. */
+  generation: number;
+  index: number;
+  share: string;
+}
+
+export interface PendingShare {
+  reshare: number;
+  generation: number;
+  index: number;
+  share: bigint;
+}
+
+const pendingPath = (home: string, contract: string, id: number) => join(dir(home, contract), `reshare${id}.json`);
+
+export function loadPendingShare(home: string, contract: string, id: number): PendingShare | null {
+  const f = readSecretJson<PendingShareFile>(pendingPath(home, contract, id));
+  return f ? { reshare: f.reshare, generation: f.generation, index: f.index, share: bytesToBigInt(fromHex(f.share)) } : null;
+}
+
+export function savePendingShare(home: string, contract: string, s: PendingShare): void {
+  writeSecretJson(pendingPath(home, contract, s.reshare), { contract, reshare: s.reshare, generation: s.generation, index: s.index, share: scalarHex(s.share) } satisfies PendingShareFile);
+}
+
+export function deletePendingShare(home: string, contract: string, id: number): void {
+  removeFile(pendingPath(home, contract, id));
 }
 
 interface PopNoncesFile {

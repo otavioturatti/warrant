@@ -179,6 +179,9 @@ impl WarrantContract {
         if w.decision != Decision::Approved {
             panic_with_error!(&e, Error::NotApproved);
         }
+        if w.generation != current_generation(&e) {
+            panic_with_error!(&e, Error::EarlierGeneration);
+        }
         if !w.approvals.contains(i) {
             panic_with_error!(&e, Error::NotApprover);
         }

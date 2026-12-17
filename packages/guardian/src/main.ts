@@ -12,15 +12,33 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { RpcTransferLookup, WarrantClient, errorMessage, explorerAccount, explorerContract, fundWithFriendbot, instancePath, loadInstance, popBindings, warrantPins, type DeployedInstance } from "@warrant/chain";
+import {
+  RpcTransferLookup,
+  WarrantClient,
+  errorMessage,
+  explorerAccount,
+  explorerContract,
+  fundWithFriendbot,
+  instancePath,
+  loadInstance,
+  parseCards,
+  popBindings,
+  warrantPins,
+  type DeployedInstance,
+  type ReshareState,
+} from "@warrant/chain";
 
 import { parseArgs, type Command } from "./args.js";
 import { formatDuration } from "./duration.js";
 import {
+  DepartedError,
   NotAGuardianError,
   approveAndDeliver,
   approveExtension,
+  approveReshare,
   guardianContext,
+  proposeReshare,
+  runReshare,
   rejectWarrant,
   reviewWarrant,
   runNext,
@@ -60,6 +78,11 @@ const HELP_EN = `Warrant guardian (Stellar testnet only)
   npm run guardian -- reject <id>       vote no
   npm run guardian -- extend <id>       approve the authority's request to move the notice
                                         date under a new order (review <id> shows it)
+  npm run guardian -- reshare --cards <file> --cards <file> --cards <file>
+                                        propose replacing the guardians by these three cards
+                                        (the same three: a refresh of the shares); the key stays
+  npm run guardian -- reshare <id>      approve that replacement (status shows it); your share is
+                                        then dealt to the new guardians automatically
   npm run guardian -- backup <file>     optional: a copy of your secret sealed with a passphrase,
                                         to restore on another computer or account
   npm run guardian -- restore <file>    put that copy back into ~/.warrant
@@ -88,6 +111,11 @@ const HELP_PT = `Warrant: guardião (só na testnet da Stellar)
   npm run guardian -- reject <id>       vota não
   npm run guardian -- extend <id>       aprova o pedido da autoridade de mudar a data de aviso
                                         com uma nova ordem (review <id> mostra o pedido)
+  npm run guardian -- reshare --cards <arquivo> --cards <arquivo> --cards <arquivo>
+                                        propõe trocar os guardiões por estes três cartões
+                                        (os mesmos três: renova as partes); a chave não muda
+  npm run guardian -- reshare <id>      aprova essa troca (status mostra); a sua parte é então
+                                        redistribuída aos guardiões novos automaticamente
   npm run guardian -- backup <arquivo>  opcional: uma cópia do seu segredo cifrada com uma senha,
                                         para restaurar em outro computador ou conta
   npm run guardian -- restore <arquivo> põe essa cópia de volta em ~/.warrant
@@ -154,6 +182,12 @@ async function connect(lang: Lang): Promise<Session | null> {
     const ctx = await guardianContext({ home, identity, instance, chain, transfers, pinnedWasm: pins.map((p) => p.sha256), popBindings: popBindings(pins) });
     return { home, identity, instance, ctx, archive };
   } catch (err) {
+    if (err instanceof DepartedError) {
+      say(yellow(errorText(lang, err.message)));
+      say(pt ? `A chave do grupo continua a mesma, com os guardiões novos. Não há mais nada para você fazer nesta instância.` : `The group key stays the same, with the new guardians. There is nothing more for you to do on this instance.`);
+      process.exitCode = 3;
+      return null;
+    }
     if (err instanceof NotAGuardianError) {
       say(red(pt ? `O seu endereço ${err.address} NÃO está entre os 3 guardiões da instância ${err.contract}.` : `your address ${err.address} is NOT one of the 3 guardians of the instance ${err.contract}.`));
       say(pt ? `Pare aqui e avise ${operator(lang)} (mande esta tela). Confira também se rodou git pull.` : `Stop here and tell ${operator(lang)} (send this output). Check that you ran git pull.`);
@@ -199,9 +233,37 @@ function printStatusHeader(s: Session, lang: Lang): void {
   row(pt ? "endereço" : "address", `${s.identity.address}${s.identity.label ? ` (${s.identity.label})` : ""}`);
   row(pt ? "instância" : "instance", `${s.instance.contract} ${dim(`(${s.instance.source})`)}`);
   say(`  ${" ".repeat(15)}${explorerContract(s.instance.contract)}`);
-  row(pt ? "você é" : "you are", `${pt ? `guardião ${s.ctx.index} de 3` : `guardian ${s.ctx.index} of 3`}, auditor id ${s.instance.auditorId}`);
+  const joining = s.ctx.joining;
+  row(
+    pt ? "você é" : "you are",
+    `${joining ? (pt ? `guardião novo ${joining.index} de 3 (troca de guardiões ${joining.id} em andamento)` : `new guardian ${joining.index} of 3 (redistribution ${joining.id} in progress)`) : pt ? `guardião ${s.ctx.index} de 3` : `guardian ${s.ctx.index} of 3`}, auditor id ${s.instance.auditorId}`,
+  );
   const kept = vaultFor(s.home).backend;
   if (kept) row(pt ? "segredo" : "secret", keystoreLabel(kept, lang));
+}
+
+/** A redistribution of the shares: who stays, who leaves, who joins; the key does not change. */
+function printReshare(s: Session, r: ReshareState, lang: Lang): void {
+  const pt = lang === "pt";
+  const label = (address: string) => s.instance.guardians.find((g) => g.address === address)?.label;
+  const cur = s.ctx.guardians;
+  say(bold(pt ? `Troca de guardiões ${r.id} (fase ${r.phase})` : `Redistribution ${r.id} (phase ${r.phase})`));
+  row(pt ? "proposta em" : "proposed", `${when(r.proposedAt, lang)}, ${pt ? "aprovações" : "approvals"} [${r.approvals.join(",")}]`);
+  for (const g of cur) {
+    const stays = r.newGuardians.some((c) => c.address === g.address);
+    row(pt ? `atual ${g.index}` : `current ${g.index}`, `${g.address}${label(g.address) ? ` (${label(g.address)})` : ""} ${stays ? (pt ? "fica" : "stays") : red(pt ? "SAI" : "LEAVES")}`);
+  }
+  r.newGuardians.forEach((c, k) => {
+    const was = cur.find((g) => g.address === c.address);
+    row(pt ? `novo ${k + 1}` : `new ${k + 1}`, `${c.address}${label(c.address) ? ` (${label(c.address)})` : ""} ${was ? dim(pt ? `(hoje guardião ${was.index})` : `(guardian ${was.index} now)`) : yellow(pt ? "ENTRA" : "JOINS")}`);
+  });
+  say(
+    dim(
+      pt
+        ? "  A chave do grupo não muda: o registro continua com a mesma chave, e as transferências antigas continuam abríveis pelos guardiões novos. Cada parte antiga é apagada pelo comando de quem a guarda."
+        : "  The group key does not change: the registry keeps the same key, and earlier transfers stay openable by the new guardians. Each old share is erased by its holder's command.",
+    ),
+  );
 }
 
 async function cmdStatus(lang: Lang): Promise<void> {
@@ -216,6 +278,11 @@ async function cmdStatus(lang: Lang): Promise<void> {
     return;
   }
   printStatusHeader(s, lang);
+  const gen = await s.ctx.chain.generation();
+  if (gen > 1) row(pt ? "geração" : "generation", pt ? `${gen} (guardiões trocados, mesma chave)` : `${gen} (guardians replaced, same key)`);
+  const active = await s.ctx.chain.activeReshare();
+  if (active) printReshare(s, active, lang);
+  if (s.ctx.joining) return;
   const r = await statusReport(s.ctx);
   if (r.suspended) say(red(pt ? "  SUSPENSO: uma violação sua foi gravada na rede." : "  SUSPENDED: a violation of yours is recorded on chain."));
   const d = r.dkg;
@@ -360,6 +427,24 @@ async function cmdExtend(id: number, lang: Lang): Promise<void> {
   await approveExtension(s.ctx, id, emitter(lang));
 }
 
+async function cmdReshare(cmd: { cards: string[] } | { id: number }, lang: Lang): Promise<void> {
+  const s = await connect(lang);
+  if (!s) return;
+  const emit = emitter(lang);
+  if ("cards" in cmd) {
+    const cards = parseCards(cmd.cards.map((f) => readFileSync(f, "utf8")).join("\n"));
+    if (cards.length !== 3) throw new Error(`need exactly 3 guardian cards, found ${cards.length}`);
+    await proposeReshare(s.ctx, cards, emit);
+  } else {
+    const r = await s.ctx.chain.activeReshare();
+    if (!r || r.id !== cmd.id || r.phase !== "Voting") throw new Error(`there is no redistribution ${cmd.id} waiting for approval (see npm run guardian -- status)`);
+    printReshare(s, r, lang);
+    await approveReshare(s.ctx, cmd.id, emit);
+  }
+  // The dealing of this guardian's share follows at once.
+  await runReshare(s.ctx, { waitSeconds: 0, emit });
+}
+
 async function cmdReject(id: number, lang: Lang): Promise<void> {
   const s = await connect(lang);
   if (!s) return;
@@ -388,11 +473,26 @@ async function interactive(lang: Lang): Promise<void> {
   printStatusHeader(s, lang);
   say("");
   const emit = onceEach(emitter(lang));
-  const pending = await runPending(s.ctx, { waitSeconds: INTERACTIVE_WAIT, emit: (e) => (e.kind === "needs-decision" || e.kind === "needs-extension" || e.kind === "nothing-to-do" ? undefined : emit(e)) });
+  const quiet = ["needs-decision", "needs-extension", "needs-reshare-vote", "nothing-to-do"];
+  const pending = await runPending(s.ctx, { waitSeconds: INTERACTIVE_WAIT, emit: (e) => (quiet.includes(e.kind) ? undefined : emit(e)) });
   if (pending !== "done") {
     say(t("A chave dividida ainda não terminou. Rode o mesmo comando mais tarde: ele continua de onde parou.", "The split key is not finished yet. Run the same command later: it continues where it stopped."));
     return;
   }
+  // A redistribution of the shares waiting for this guardian's approval.
+  const r = s.ctx.index > 0 ? await s.ctx.chain.activeReshare() : null;
+  let reshareAsked = false;
+  if (r && r.phase === "Voting" && !r.approvals.includes(s.ctx.index) && !s.ctx.guardians[s.ctx.index - 1]!.suspended) {
+    reshareAsked = true;
+    say("");
+    printReshare(s, r, lang);
+    say("");
+    if (await askYesNo(render(lang, { kind: "ask-reshare", id: r.id }), lang)) {
+      await approveReshare(s.ctx, r.id, emit);
+      await runReshare(s.ctx, { waitSeconds: 0, emit });
+    } else say(t("Nada foi feito. Rode o mesmo comando quando decidir.", "Nothing was done. Run the same command when you decide."));
+  }
+  if (s.ctx.index === 0) return;
   const work = await warrantWork(s.ctx);
   for (const id of work.decide) {
     say("");
@@ -427,7 +527,7 @@ async function interactive(lang: Lang): Promise<void> {
     else say(t("Nada foi feito. Rode o mesmo comando quando decidir.", "Nothing was done. Run the same command when you decide."));
   }
   const after = await warrantWork(s.ctx);
-  if (work.decide.length === 0 && work.extend.length === 0 && after.deliver.length === 0 && after.publish.length === 0) {
+  if (!reshareAsked && work.decide.length === 0 && work.extend.length === 0 && after.deliver.length === 0 && after.publish.length === 0) {
     for (const p of after.publishLater) emit({ kind: "publish-later", id: p.id, at: p.at });
     for (const id of after.waitingApproval) emit({ kind: "waiting-approval", id });
     if (after.publishLater.length === 0 && after.waitingApproval.length === 0) emit({ kind: "nothing-to-do" });
@@ -458,6 +558,8 @@ async function run(cmd: Command, lang: Lang): Promise<void> {
       return cmdReject(cmd.id, lang);
     case "extend":
       return cmdExtend(cmd.id, lang);
+    case "reshare":
+      return cmdReshare(cmd, lang);
     case "backup":
       return runBackup(warrantHome(), cmd.file, lang);
     case "restore":

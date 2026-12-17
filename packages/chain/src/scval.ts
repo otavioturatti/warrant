@@ -20,9 +20,12 @@ import type {
   Extension,
   ExtensionRequest,
   ExtensionVote,
+  GenerationInfo,
   GroupKey,
   GuardianInfo,
   KeyProof,
+  ReshareDealingRecord,
+  ReshareState,
   PopState,
   RevealedScope,
   Violation,
@@ -162,6 +165,9 @@ export const toDeliveryItem = (v: unknown): DeliveryItem => {
   return { event: toEventRef(o.event), rE: bytes(o.r_e), u: bytes(o.u), v: bytes(o.v), proof: bytes(o.proof) };
 };
 
+/** The `generation` field of a record; builds without redistribution have none (generation 1). */
+const generationOf = (o: Native): number => (o.generation === undefined ? 1 : num(o.generation));
+
 export function toGuardians(v: unknown): GuardianInfo[] {
   return (v as unknown[]).map((g, i) => {
     const o = obj(g);
@@ -247,7 +253,7 @@ export function toGroupKey(v: unknown): GroupKey {
 
 export function toAuthority(v: unknown): Authority {
   const o = obj(v);
-  return { key: bytes(o.key), x25519: bytes(o.x25519), labelHash: bytes(o.label_hash), state: enumName(o.state), approvals: nums(o.approvals) };
+  return { key: bytes(o.key), x25519: bytes(o.x25519), labelHash: bytes(o.label_hash), state: enumName(o.state), approvals: nums(o.approvals), generation: generationOf(o) };
 }
 
 export function toWarrant(v: unknown): Warrant {
@@ -255,6 +261,7 @@ export function toWarrant(v: unknown): Warrant {
   return {
     authority: String(o.authority),
     epoch: num(o.epoch),
+    generation: generationOf(o),
     scopeHash: bytes(o.scope_hash),
     legalBasisHash: bytes(o.legal_basis_hash),
     openedAt: num(o.opened_at),
@@ -310,7 +317,7 @@ export function toExtensionRequest(v: unknown): ExtensionRequest | null {
 export function toExtensionVotes(v: unknown): ExtensionVote[] {
   return (v as unknown[]).map((x) => {
     const o = obj(x);
-    return { guardian: num(o.guardian), newNoticeAt: num(o.new_notice_at), orderHash: bytes(o.order_hash) };
+    return { guardian: num(o.guardian), newNoticeAt: num(o.new_notice_at), orderHash: bytes(o.order_hash), generation: generationOf(o) };
   });
 }
 
@@ -328,4 +335,38 @@ export function toViolations(v: unknown): Violation[] {
     const o = obj(x);
     return { guardian: num(o.guardian), kind: enumName(o.kind), event: toEventRef(o.event), slot: num(o.slot), recordedAt: num(o.recorded_at) };
   });
+}
+
+export function toGenerationInfo(v: unknown): GenerationInfo {
+  const o = obj(v);
+  return {
+    generation: num(o.generation),
+    guardians: toGuardians(o.guardians),
+    verification: (o.verification as unknown[]).map(bytes),
+    startedAt: num(o.started_at),
+    endedAt: opt(o.ended_at, num),
+    reshare: opt(o.reshare, num),
+    dealers: nums(o.dealers),
+  };
+}
+
+export function toReshareState(v: unknown): ReshareState {
+  const o = obj(v);
+  return {
+    id: num(o.id),
+    generation: num(o.generation),
+    newGuardians: (o.new_guardians as unknown[]).map((c) => ({ address: String(obj(c).address), x25519: bytes(obj(c).x25519) })),
+    phase: enumName(o.phase),
+    approvals: nums(o.approvals),
+    dealt: nums(o.dealt),
+    dealers: nums(o.dealers),
+    confirmed: nums(o.confirmed),
+    proposedAt: num(o.proposed_at),
+    updatedAt: num(o.updated_at),
+  };
+}
+
+export function toReshareDealing(v: unknown): ReshareDealingRecord {
+  const o = obj(v);
+  return { b0: bytes(o.b0), b1: bytes(o.b1), shares: (o.shares as unknown[]).map((s) => ({ to: num(obj(s).to), ciphertext: bytes(obj(s).ciphertext) })) };
 }
