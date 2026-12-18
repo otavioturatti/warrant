@@ -23,8 +23,12 @@ accounts on one machine.
   [contracts/warrant/src/lib.rs](../contracts/warrant/src/lib.rs) sets the
   first three; there is no admin and no upgrade. Who the three are can change
   only by a **redistribution of the shares**, which keeps the key (below).
-- **A suspension has no undo** (`suspend` sets a flag that nothing clears),
-  but a redistribution can leave the suspended guardian out of the next set.
+  Any two current guardians can start one, without the third's consent or
+  the issuer's.
+- **A suspension has no undo** (`suspend` sets a flag that nothing clears,
+  kept by address: a redistribution that names the guardian again keeps it
+  suspended), but a redistribution can leave the suspended guardian out of
+  the next set.
 
 So replacing guardians keeps the instance and the key; only a new key (after
 two lost shares, or by choice) means a new instance with a new key ceremony,
@@ -34,7 +38,7 @@ and only the registry can point the auditor id at it.
 
 | Event | What works today | What does not |
 |---|---|---|
-| Replace a guardian | A redistribution of the shares, same key and instance: proposed with `npm run guardian -- reshare --cards ...`, approved by a second guardian, in both registry modes and after the admin renounced. Ran on testnet on Dec 17, 2026 | Taking the old share away from the guardian that left |
+| Replace a guardian | A redistribution of the shares, same key and instance: proposed with `npm run guardian -- reshare --cards ...`, approved by a second guardian, in both registry modes and after the admin renounced. Ran on testnet on Dec 18, 2026 | Taking the old share away from the guardian that left |
 | Refresh the shares | The same redistribution with the same three cards: new shares of the same key | Making a leaked old share useless unless every old share is erased |
 | Back up a share | `npm run guardian -- backup <file>` and `restore <file>`, tested offline | Rebuilding a share from the chain |
 | Lose one share | The other two still open every warrant, as 2 of 2, and can redistribute to three again | Getting the old share back without a backup |
@@ -56,9 +60,11 @@ new set opens every transfer made before.
 2. A current guardian proposes, with the cards of the three guardians it
    wants (the two that stay and the new one):
    `npm run guardian -- reshare --cards <card> --cards <card> --cards <new card>`.
-   Its approval counts. The contract refuses while a warrant is pending
-   (undecided before its expiry, or approved with a delivery still due), and
-   no warrant opens until the redistribution ends.
+   Its approval counts. The contract refuses while an approved warrant still
+   waits for a delivery before its expiry. Until the redistribution ends, no
+   warrant opens and nobody votes on a warrant, endorses an authority or
+   extends a notice date; a warrant left undecided when it completes is not
+   decided by the new set, and the authority opens it again.
 3. The operator writes the new guardians into the instance file and publishes
    it (`git pull` for the reference instance):
    `npm run operator -- update-guardians --cards <new card>` (labels from the
@@ -71,37 +77,43 @@ new set opens every transfer made before.
    (the contract checks that each dealer redistributes its own share). Each
    new guardian, with its identity and the instance file, runs
    `npm run guardian -- next`: it checks its subshares, computes its share
-   and confirms. The third confirmation starts the next generation of
-   shares, and each guardian's command then replaces its old share with the
-   new one: "guardians replaced, same key".
+   and confirms with a proof that it holds that share, which the contract
+   checks against the verification key it computed. The third confirmation
+   starts the next generation of shares, and each guardian's command then
+   replaces its old share with the new one: "guardians replaced, same key".
 6. The guardian that left is told so on its next run, and its old share is
    erased from its computer (exit code 3).
 7. `npm run verify` shows each generation, checks each dealer's `b0` against
    its `K_j` and recomputes every new `K_i` from the dealings.
 
-If the redistribution stands still for a day (a guardian does not deal, or a
-subshare does not check out), anyone cancels it (`reshare_timeout`, done by
-the guardian command) and the current shares keep working.
+If the redistribution stands still for a day (a guardian does not deal, a
+subshare does not check out, or a new guardian does not confirm: all three
+must), anyone cancels it (`reshare_timeout`, done by the guardian command)
+and the current shares keep working.
 
 **What stays behind.** The contract cannot erase a share. A guardian that left
 and kept its share, together with any other share of the same generation
 (another guardian that left, or a current one that kept its old share), still
-opens every transfer under `K`. The guardian command erases old shares; nobody
-can prove it did. An old share and a new share do not combine. What the
-departed guardian saw while it was a guardian stays known to it.
+opens every transfer under `K`, past and future, for good: the key does not
+change. The guardian command erases old shares; nobody can check it did. With
+two dealers, the third old guardian's share is not used at all, so it is
+erased only if that guardian runs its command. An old share and a new share
+do not combine. What the departed guardian saw while it was a guardian stays
+known to it.
 
-**Evidence.** On Dec 17, 2026, three guardian processes made a key in `Bound`
-mode on the testnet (instance
-`CA6LFS77STIFQMWH7GRHR64OTAPTTJ46KYEDXPGWN7LS24RFHHMNUCCN`, the local build of
+**Evidence.** On Dec 18, 2026 (UTC), three guardian processes made a key in
+`Bound` mode on the testnet (instance
+`CCDQHBLSAHAYBWFZWYYVP6SETMQJVG6UD7J773QKGUBLQJ3OGEWCEPT7`, the local build of
 the redistribution branch, not pinned yet), a real confidential transfer went
 under it, guardian 3 was replaced by a guardian 4 with guardians 1 and 2
-dealing, and the third confirmation,
-[84e05c99...](https://stellar.expert/explorer/testnet/tx/84e05c99f276d141dd6716f5264f3e1feaf2cdac564cdfc61ffcab858b64f0bb),
+dealing, and the third confirmation, with guardian 4's proof that it holds
+its share,
+[f2a3df0a...](https://stellar.expert/explorer/testnet/tx/f2a3df0a3ea86e706efb49a18edb4519c582d0a4a47dc76a8115798e89e3796a),
 started generation 2. The registry key did not change, guardian 3's next run
 erased its share, and a warrant on the transfer from before, delivered by
 guardians 1 and 4
-([b1119d53...](https://stellar.expert/explorer/testnet/tx/b1119d53cef1f3dd76929e5a6722d8f450531b407ed507e9852b35e9de7dbf31),
-[620fa08c...](https://stellar.expert/explorer/testnet/tx/620fa08caec5a8e9cd1edfeb0a8ea72016b9ff1bec1bff0e6fea3642c41fbe69)),
+([46690015...](https://stellar.expert/explorer/testnet/tx/46690015b9cc1baf9df82215b3bf0d0bb595eb7ae186a7ebecef1eedaab49050),
+[51470818...](https://stellar.expert/explorer/testnet/tx/5147081865bed835b95f093f2680b6feeef85b23bc0e6c425ea2594a7a43aa88)),
 opened exactly as the SDK's `auditTransfer` does with the whole key
 ([evidence/testnet-reshare.json](../contracts/warrant/evidence/testnet-reshare.json)).
 
@@ -214,7 +226,9 @@ votes stop counting (contract tests
 [src/test/review.rs](../contracts/warrant/src/test/review.rs)). The other two
 continue as 2 of 2, and can redistribute to a set without it; a suspension
 follows the guardian's address, so it stays suspended if it is named in the
-new set.
+new set, now or later. With two guardians suspended, nothing can be
+redistributed: proposing, approving and dealing need guardians not
+suspended.
 
 - **A suspension does not revoke the share.** It is a flag in the contract.
   The suspended guardian still holds its share, and with one other share of
@@ -251,6 +265,10 @@ guardians no longer depends on it.
 
 ## What a later version could do (not built)
 
+- **A public delay before the dealings.** A fixed wait (for example 7 days)
+  between the approval and the dealings, announced by an event, would let
+  the guardian being removed and the issuer react off chain; it needs a new
+  field in the deployment profile.
 - **A complaint round in the redistribution.** Today a subshare that does
   not check out stalls the redistribution for a day and nobody is blamed. The
   disputed subshare could be revealed in clear and checked against `b0` and
