@@ -80,8 +80,14 @@ new set opens every transfer made before.
    redistribution ends, no warrant opens and nobody votes on a warrant
    (extensions and endorsements go on); a warrant left undecided when it
    completes is not decided by the new set, and the authority opens it
-   again. The hold lasts minutes in practice, and at most about six days if
-   each step comes just before its one-day window closes.
+   again. The hold lasts minutes in practice. At most: five more steps can
+   each open a new one-day window (86,400 s), up to three dealings and the
+   first two confirmations, so with each step 86,400 s after the one before,
+   `reshare_timeout` is accepted 6 × 86,400 + 1 = 518,401 s (six days and
+   one second) after the approval, provided someone calls it as soon as a
+   window closes. A step that comes later, before anyone has cancelled, is
+   still accepted and opens a new window; the guardian command calls
+   `reshare_timeout` whenever it runs past a closed window.
 5. The other current guardians deal on their next `npm run guardian -- next`
    (the contract checks that each dealer redistributes its own share). Each
    new guardian, with its identity and the instance file, runs
@@ -119,6 +125,18 @@ two dealers, the third old guardian's share is not used at all, so it is
 erased only if that guardian runs its command. An old share and a new share
 do not combine. What the departed guardian saw while it was a guardian stays
 known to it.
+
+**What erasing means.** The guardian command overwrites a secret file with
+zeros, flushes it and removes it; replacing `share.json` with the new share
+also zeroes the old bytes on Linux and macOS, not on Windows. That does not
+guarantee the bytes are gone: an SSD, a journaling or copy-on-write file
+system, a snapshot, a backup, or a synced folder (OneDrive, iCloud Drive,
+Dropbox) may keep copies. What protects those copies is the keystore: every
+secret file is sealed with the data key of `keystore.json`, which the system
+keystore (or the passphrase) holds, so a copy opens only for someone who can
+use that keystore, which includes anyone running as this user on this
+computer. With `WARRANT_KEYSTORE=off`, which only the demos use, the files are
+clear text.
 
 **Evidence.** On Dec 18, 2026 (UTC), three guardian processes made a key in
 `Bound` mode on the testnet (instance

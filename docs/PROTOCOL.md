@@ -951,7 +951,11 @@ fixed (`BadDealerSet`) and proves possession of its share. At completion:
   redistribution, for good. The guardian command erases the old share when
   the generation advances, and a departed guardian's own command erases its
   share on its next run; that is erasure by software, which nobody can check
-  (Herzberg et al. and CHURP assume the same). With two dealers, the third
+  (Herzberg et al. and CHURP assume the same), and a best effort even on an
+  honest computer: overwriting a file does not reach the copies an SSD, a
+  snapshot, a backup or a synced folder may keep. Those copies stay sealed by
+  the guardian's keystore, which is what protects them
+  ([KEY_LIFECYCLE.md](KEY_LIFECYCLE.md), "What erasing means"). With two dealers, the third
   old guardian's share is not even used: if it is leaving and never runs its
   command, it is never erased, and the safety of `K` rests on the two who
   stay erasing theirs. An old share and a new share do not combine: they lie
@@ -963,11 +967,17 @@ fixed (`BadDealerSet`) and proves possession of its share. At completion:
   version has no public delay between the approval and the dealings in which
   the guardian being removed, or the issuer, could react off chain.
 - **An approved redistribution holds new warrants and warrant votes for up to
-  six days.** From the second approval to completion or cancellation, no
-  warrant opens and nobody votes on one. Each step renews the one-day window,
-  so with every step coming just before the window closes (the approval, up to
-  three dealings, the first two confirmations, then a day) the hold lasts
-  about six days; in practice it is minutes. Extensions are not held.
+  six days and one second, if someone cancels it on time.** From the second
+  approval to completion or cancellation, no warrant opens and nobody votes on
+  one. Five more steps can each open a new window of `DKG_STEP_WINDOW`
+  (86,400 s): up to three dealings and the first two confirmations (the third
+  completes it). With each step 86,400 s after the one before,
+  `reshare_timeout` is accepted 86,401 s after the last, so the hold is at most
+  6 × 86,400 + 1 = 518,401 s, provided someone calls `reshare_timeout` as soon
+  as a window closes: a step that comes later, before anyone has cancelled, is
+  still accepted and opens a new window (the guardian command cancels whenever
+  it runs past a closed window). In practice it is minutes. Extensions are not
+  held.
 - **A cancelled redistribution revokes nothing.** Two new guardians that
   received good subshares from two dealers hold shares on a new line through
   the same `k`, and the two together give `k`, cancelled or not. The guardian

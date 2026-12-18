@@ -1432,6 +1432,7 @@ export async function reshareStep(ctx: GuardianContext): Promise<ReshareOutcome>
     // A redistribution this guardian confirmed may have ended while it was away: completed without it (it left), or cancelled.
     if (cur > 1 && ctx.index > 0 && !(await chain.guardians()).some((g) => g.address === ctx.identity.address)) {
       eraseShare(home, contract);
+      eraseUnmatchedShares(home, contract);
       ctx.index = 0;
       return { kind: "done", id: (await chain.generationInfo(cur))!.reshare!, generation: cur, left: true };
     }

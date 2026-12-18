@@ -1812,13 +1812,18 @@ proof binds `R_e = r_e*H` to an `r_e` its sender knows.
   and kept its share, with any other share of the same generation that was
   not erased, still gives `k` and opens every transfer under `K`, past and
   future, since `K` does not change; the protocol only asks guardians to
-  erase old shares. Any two current guardians can replace the third without
+  erase old shares, and erasing a file is a best effort (an SSD, a snapshot,
+  a backup or a synced folder may keep a copy): an implementation SHOULD keep
+  shares encrypted at rest, so that such copies stay sealed. Any two current guardians can replace the third without
   its consent or the issuer's; the proposal and the approval are public
   events, but this version has no public delay before the dealings. A
   cancelled redistribution revokes nothing: two new guardians that received
   good subshares from two dealers hold `k` between them. An approved
-  redistribution holds new warrants and warrant votes until it ends, at most
-  about six windows of `DKG_STEP_WINDOW`. With two guardians suspended
+  redistribution holds new warrants and warrant votes until it ends: after
+  the second approval, up to three dealings and two confirmations each open a
+  new window, so the hold is at most `6 * DKG_STEP_WINDOW + 1` seconds
+  (518,401 s) if someone calls `reshare_timeout` as soon as a window closes;
+  a later step, before anyone has cancelled, is still accepted. With two guardians suspended
   nothing can be redistributed. The first confirmation
   fixes `D`, so one dealer with an accomplice among the new guardians can
   stall each attempt, and all three new guardians must confirm. A wrong
