@@ -1,17 +1,19 @@
 # Warrant
 
-**A 2-of-3 guardian quorum that holds the auditor key of OpenZeppelin's
-Confidential Tokens on Stellar and opens only the transfers a warrant names,
-leaving a trail on the ledger.**
+**The problem.** OpenZeppelin's Confidential Tokens on Stellar encrypt every transfer to one auditor key, and OpenZeppelin's own specification says: "The auditor key cannot decrypt one transfer without being able to decrypt all of them."
 
-The key is designed never to be assembled: each guardian computes its part of
-an opening from its own share, and two parts combine into the one point that
-opens one transfer. That nobody assembled the key cannot be proven from
-outside, and two guardians who collude can always assemble it.
+**The answer.** Warrant holds that auditor key in a 2-of-3 guardian quorum that opens only the transfers a warrant names, and leaves the trail on the token's own ledger.
 
-Built for Stellar Hacks: Full Orbit (December 2026). Testnet only. The README
-describes what runs today; unfinished parts are marked **Under construction**,
-and every testnet run, oldest first, is in [docs/EVIDENCE.md](docs/EVIDENCE.md).
+**A judge's 15 minutes.**
+
+1. This screen, [What is new](#what-is-new) and [Prior art](#prior-art): 3 minutes.
+2. Open [site/index.html](site/index.html) in a browser, no command: every testnet instance and warrant, each step linked to stellar.expert: 3 minutes.
+3. Clone, `npm ci`, then `npm run demo -- --offline --fast` (the recorded run replayed, every check recomputed, about 2 s) or `npm run demo` (live on testnet, about 5 minutes, then `npm run verify`): 7 minutes. Details in [How to run](#how-to-run).
+4. [Claims and how to check each one](#claims-and-how-to-check-each-one) and [Limits, stated plainly](#limits-stated-plainly): 2 minutes.
+
+The key is designed never to be assembled: each guardian computes its part of an opening from its own share, and two parts combine into the one point that opens one transfer. That nobody assembled the key cannot be proven from outside, and two guardians who collude can always assemble it.
+
+Built for Stellar Hacks: Full Orbit (December 2026). Testnet only. The README describes what runs today; unfinished parts are marked **Under construction**, and every testnet run, oldest first, is in [docs/EVIDENCE.md](docs/EVIDENCE.md).
 
 ## Who it is for
 
@@ -29,7 +31,7 @@ and every testnet run, oldest first, is in [docs/EVIDENCE.md](docs/EVIDENCE.md).
 
 ## What is new
 
-What is new in Warrant is the deployment, not the cryptography. Known techniques, each cited to its origin, are put to work on a confidential token that is already live: a 2-of-3 quorum becomes the auditor key of OpenZeppelin's Confidential Tokens on Stellar through one role grant, opens only the transfers a warrant names, and leaves every request, vote, delivery and refusal on the token's own ledger. Close relatives run elsewhere (Concordium's privacy guardians, Silent Protocol's compliance committee, Zama's KMS, Sui's Seal; see [Prior art](#prior-art)); we found none on Stellar or on OpenZeppelin's Stellar contracts (searched December 2026).
+What is new in Warrant is the deployment, not the cryptography. Known techniques, each cited to its origin, are put to work on a confidential token that is already live: a 2-of-3 quorum becomes the auditor key of OpenZeppelin's Confidential Tokens on Stellar through one role grant, opens only the transfers a warrant names, and leaves every request, vote, delivery and refusal on the token's own ledger. Close relatives run elsewhere (Concordium's privacy guardians, Silent Protocol's compliance committee, Zama's KMS, Sui's Seal; see [Prior art](#prior-art)); we found no quorum holding an auditor key under warrants on Stellar or on OpenZeppelin's Stellar contracts (searched December 2026), though CipherProtocol, below, runs threshold decryption on Stellar for another purpose.
 
 - **The techniques, by origin.** Threshold decryption ([Desmedt and Frankel, CRYPTO 1989](https://link.springer.com/chapter/10.1007/0-387-34805-0_28)); a Joint-Feldman key generation with complaints (Gennaro, Jarecki, Krawczyk and Rabin); a non-interactive proof that each partial comes from the guardian's public share; a threshold Schnorr proof of possession as RFC 9591 (FROST) specifies it; keys released by court order (Micali, 1992); warrants that must leave a public record ([ARLEAS](https://eprint.iacr.org/2021/321), Green, Kaptchuk and Van Laer, 2021).
 - **On Stellar, in OpenZeppelin's format.** [CipherProtocol](https://github.com/CiipherProtocol/CipherProtocol) already runs a Joint-Feldman DKG with threshold decryption on Stellar, for an order book. Warrant applies it to OpenZeppelin's Grumpkin auditor format, with openings identical to the SDK's `auditTransfer`, adopted on a live deployment without changing the token; a guardian's deviation inside its official delivery becomes a violation recorded on chain.
@@ -152,8 +154,7 @@ not: [docs/PROTOCOL.md](docs/PROTOCOL.md), [docs/THREAT_MODEL.md](docs/THREAT_MO
 ## The problem, in the sources' own words
 
 - **OpenZeppelin's selective-disclosure specification** ([README](https://github.com/OpenZeppelin/stellar-contracts/blob/main/packages/confidential/docs/selective-disclosure/README.md),
-  read on Dec 15, 2026): "The auditor key cannot decrypt one transfer without
-  being able to decrypt all of them."
+  read on Dec 15, 2026), quoted at the top of this page.
 - **Remura's confidential USDC pilot**, the only public mainnet deployment we
   found of these contracts ([README](https://github.com/Remi-FZC-LLC/stellar-confidential-token),
   commit `a86d10a`): "Whoever holds its secret (Remura) can decrypt transfer
