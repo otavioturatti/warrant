@@ -237,6 +237,7 @@ impl WarrantContract {
                     new_notice_at,
                     approvers: approvers.clone(),
                     recorded_at: t,
+                    generation: g,
                 };
                 let mut all: Vec<Extension> = list(&e, &DataKey::Extensions(id));
                 all.push_back(x);

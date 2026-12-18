@@ -50,6 +50,8 @@ export type GuardianEvent =
   | { kind: "reshare-no-share"; id: number; joining: boolean }
   /** A guardian that left: no trail of its warrants is left to publish. */
   | { kind: "departed-done" }
+  /** The redistribution step failed this run; deliveries and publications went on. */
+  | { kind: "reshare-error"; message: string }
   | { kind: "nothing-to-do" };
 
 /** Wraps an emitter so that one run of the command never says the same thing twice. */
@@ -236,6 +238,10 @@ export function render(lang: Lang, ev: GuardianEvent, contact: string | null = n
       return pt
         ? `Troca de guardiões ${ev.id}: este computador não tem uma parte que confira com a sua K_i, então não redistribui nada; os outros dois guardiões redistribuem (2 de 3 ainda funcionam). Avise o operador da instância.`
         : `redistribution ${ev.id}: this computer has no share matching your K_i, so it deals nothing; the other two guardians deal (2 of 3 still work). Tell the operator of the instance.`;
+    case "reshare-error":
+      return pt
+        ? `Troca de guardiões: ${errorText("pt", ev.message)} (as entregas e publicações continuam).`
+        : `redistribution: ${ev.message} (deliveries and publications go on).`;
     case "departed-done":
       return pt
         ? "A chave do grupo continua a mesma, com os guardiões novos. Nenhuma trilha das ordens da sua geração falta publicar: não há mais nada para você fazer nesta instância."

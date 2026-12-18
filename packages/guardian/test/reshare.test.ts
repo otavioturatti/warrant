@@ -26,7 +26,7 @@ import { parseArgs } from "../src/args.js";
 import { CancelledJoinError, DepartedError, approveAndDeliver, approveReshare, dkgStep, guardianContext, proposeReshare, runNext, statusReport, type GuardianContext } from "../src/guardian.js";
 import { initIdentity, type Identity } from "../src/identity.js";
 import { render, type GuardianEvent } from "../src/messages.js";
-import { loadShare } from "../src/secrets.js";
+import { loadShare, savePendingShare } from "../src/secrets.js";
 
 const made: string[] = [];
 const mkdtempSync = (prefix: string): string => {
@@ -400,4 +400,78 @@ test("offline: a guardian that left still publishes the trail of its generation'
   assert.match(render("en", { kind: "departed-done" }), /nothing more for you to do on this instance/);
   // Commands that need a current guardian still refuse it.
   await assert.rejects(guardianContext({ home: homes[2]!, identity: ids[2]!, instance, chain, transfers }), (err: unknown) => err instanceof DepartedError);
+});
+
+test("offline: a crash before a confirmation lands, or after the new share is adopted, leaves nothing behind", async () => {
+  const { homes, ids, chain, transfers, instance, ctxs } = await setup();
+  const contract = chain.contractId;
+  const cards = ids.slice(0, 3).map((id) => ({ address: id.address, x25519: id.box.publicKey }));
+  await proposeReshare(ctxs[0]!, cards, () => {});
+  await approveReshare(ctxs[1]!, 1, () => {});
+  await runNext(ctxs[0]!, { waitSeconds: 0, emit: () => {} });
+  await runNext(ctxs[1]!, { waitSeconds: 0, emit: () => {} });
+  // Guardian 3 deals, computes its new share and saves it, and the confirmation never lands.
+  const real = chain.confirmReshare.bind(chain);
+  chain.confirmReshare = async () => {
+    throw new Error("connection lost");
+  };
+  const crash = collect();
+  await runNext(ctxs[2]!, { waitSeconds: 0, emit: crash.emit });
+  chain.confirmReshare = real;
+  assert.ok(crash.events.some((e) => e.kind === "reshare-error" && /connection lost/.test(e.message)), JSON.stringify(crash.events));
+  assert.ok(existsSync(join(homes[2]!, "instances", contract, "reshare1.json")));
+  // The next run computes the same share again and confirms; guardian 1 confirms third.
+  await runNext(ctxs[2]!, { waitSeconds: 0, emit: () => {} });
+  await runNext(ctxs[0]!, { waitSeconds: 0, emit: () => {} });
+  assert.equal(await chain.generation(), 2);
+  for (let i = 0; i < 3; i += 1) await guardianContext({ home: homes[i]!, identity: ids[i]!, instance, chain, transfers });
+  // A crash between writing share.json and erasing reshare1.json: the next run erases it.
+  savePendingShare(homes[0]!, contract, { reshare: 1, generation: 2, index: 1, share: loadShare(homes[0]!, contract)!.share });
+  await guardianContext({ home: homes[0]!, identity: ids[0]!, instance, chain, transfers });
+  assert.deepEqual(pendingFiles(homes, contract), []);
+  const gk = (await chain.groupKey())!;
+  for (let i = 0; i < 3; i += 1) assert.equal(toHex(pointToBytes(mul(loadShare(homes[i]!, contract)!.share, H))), toHex(gk.verification[i]!));
+});
+
+test("offline: a refresh that changes the guardians' order; a warrant from before and one after both open", async () => {
+  const { homes, ids, chain, transfers, instance, ctxs } = await setup();
+  const gk = (await chain.groupKey())!;
+  const t = syntheticTransfer(pointFromBytes(gk.key), 12_000_000n);
+  transfers.add(t);
+  const auth = createAuthority(fresh(), "Example Court, testnet fiction");
+  instance.labels[auth.address] = auth.label;
+  await registerAuthority(chain, auth);
+  const items = await scopeFromTransfers(transfers, [{ txHash: t.event.txHash }]);
+  const before = await openWarrant(chain, auth, { items, legalText: "order before the refresh", noticeIn: 40_000, expiresIn: 200 });
+  instance.sealedDocuments[toHex(before.legalHash)] = before.legalDocument;
+  await approveAndDeliver(ctxs[0]!, before.id, { waitSeconds: 0, emit: () => {} });
+  await approveAndDeliver(ctxs[1]!, before.id, { waitSeconds: 0, emit: () => {} });
+  await runNext(ctxs[0]!, { waitSeconds: 0, emit: () => {} });
+  assert.deepEqual((await chain.status(before.id)).delivered.sort(), [1, 2]);
+  // The same three guardians in another order: guardian 3 becomes 1, guardian 1 becomes 2, guardian 2 becomes 3.
+  const order = [ids[2]!, ids[0]!, ids[1]!];
+  const reordered = instanceFor(chain, order);
+  await proposeReshare(ctxs[0]!, order.map((id) => ({ address: id.address, x25519: id.box.publicKey })), () => {});
+  await approveReshare(ctxs[1]!, 1, () => {});
+  for (const c of [ctxs[0]!, ctxs[1]!, ctxs[2]!, ctxs[0]!]) await runNext(c, { waitSeconds: 0, emit: () => {} });
+  assert.equal(await chain.generation(), 2);
+  const now = await Promise.all([0, 1, 2].map((i) => guardianContext({ home: homes[i]!, identity: ids[i]!, instance: reordered, chain, transfers })));
+  assert.deepEqual(now.map((c) => c.index), [2, 3, 1]);
+  // A warrant of generation 2, delivered by guardians 1 and 3 of the old order (indices 2 and 1 now).
+  reordered.labels[auth.address] = auth.label;
+  const after = await openWarrant(chain, auth, { items, legalText: "order after the refresh", noticeIn: 240, expiresIn: 200 });
+  reordered.sealedDocuments[toHex(after.legalHash)] = after.legalDocument;
+  await approveAndDeliver(now[0]!, after.id, { waitSeconds: 0, emit: () => {} });
+  await approveAndDeliver(now[2]!, after.id, { waitSeconds: 0, emit: () => {} });
+  await runNext(now[0]!, { waitSeconds: 0, emit: () => {} });
+  assert.deepEqual((await chain.status(after.id)).delivered.sort(), [1, 2]);
+  for (const w of [before, after]) {
+    const res = await openResult(chain, auth, transfers, w.id);
+    assert.ok(res.events[0]!.cTransferOk && res.events[0]!.channelsAgree, `warrant ${w.id} opens`);
+    assert.equal(res.events[0]!.amount, 12_000_000n);
+  }
+  // At its notice date the warrant from before is published with the old indices.
+  chain.clock = (await chain.warrant(before.id))!.noticeAt;
+  await runNext(now[1]!, { waitSeconds: 0, emit: () => {} });
+  assert.equal((await chain.status(before.id)).state, "Published");
 });

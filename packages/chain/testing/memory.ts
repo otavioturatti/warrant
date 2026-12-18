@@ -828,7 +828,7 @@ export class MemoryWarrant implements WarrantApi {
     const others = w.votes.filter((v) => v.guardian !== i && v.generation === g);
     const match = others.find((v) => v.newNoticeAt === newNoticeAt && eq(v.orderHash, orderHash) && !this.g[v.guardian - 1]!.suspended);
     if (match) {
-      w.extensions.push({ orderHash: new Uint8Array(orderHash), previousNoticeAt: w.noticeAt, newNoticeAt, approvers: [Math.min(i, match.guardian), Math.max(i, match.guardian)], recordedAt: this.clock });
+      w.extensions.push({ orderHash: new Uint8Array(orderHash), previousNoticeAt: w.noticeAt, newNoticeAt, approvers: [Math.min(i, match.guardian), Math.max(i, match.guardian)], recordedAt: this.clock, generation: g });
       w.noticeAt = newNoticeAt;
       w.votes = [];
       w.request = null;

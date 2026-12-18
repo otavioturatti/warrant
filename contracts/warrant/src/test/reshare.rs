@@ -537,6 +537,9 @@ fn nothing_stored_by_guardian_index_crosses_a_change_of_the_set() {
     assert_eq!(k.c.extension_votes(&w).get(0).unwrap().generation, 2);
     k.c.extend(&w, &k.g[0], &later, &order);
     assert_eq!(k.c.warrant(&w).notice_at, later);
+    // Its approvers are indices of generation 2, and the record says so.
+    let x = k.c.extensions(&w).get(0).unwrap();
+    assert_eq!((x.approvers, x.generation), (Vec::from_array(e, [1u32, 3]), 2));
     k.c.approve_authority(&re.new[2], &other);
     assert_eq!(k.c.authority(&other).state, AuthorityState::Pending);
     k.c.approve_authority(&k.g[0], &other);
@@ -561,6 +564,7 @@ fn a_suspended_guardian_that_leaves_and_comes_back_is_still_suspended() {
     k.advance(DAY);
     k.reveal(w, &[1]);
     k.c.publish_delivery(&w, &3, &bad);
+    assert!(k.topics_seen().contains(&"guardian_suspended".into()), "the suspension of an address that left is an event too");
     assert_eq!(k.c.violations(&w).len(), 1);
     assert!(k.c.guardians().iter().all(|g| !g.suspended));
     // Generation 3 brings guardian 3 back in place of the new guardian: still suspended (B-G4).

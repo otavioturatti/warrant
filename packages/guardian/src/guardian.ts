@@ -1212,7 +1212,12 @@ export async function runNext(ctx: GuardianContext, o: RunOptions): Promise<void
   } else {
     const dkg = await runDkg(ctx, o);
     if (dkg !== "done") return;
-    await runReshare(ctx, { ...o, waitSeconds: Math.max(0, remaining()) });
+    // A redistribution that cannot go on (a subshare that does not verify, say) does not hold up deliveries and publications.
+    try {
+      await runReshare(ctx, { ...o, waitSeconds: Math.max(0, remaining()) });
+    } catch (err) {
+      o.emit({ kind: "reshare-error", message: errorMessage(err) });
+    }
     if (ctx.index === 0) return;
   }
   const told = new Set<string>();
@@ -1402,6 +1407,8 @@ export async function reshareStep(ctx: GuardianContext): Promise<ReshareOutcome>
     }
     return { kind: "none" };
   }
+  // Past its window it is cancelled first, whatever this guardian's part (a run that fails below would never get there).
+  if ((await chain.now()) > r.updatedAt + RESHARE_WINDOW) return reshareWaitOrTimeout(ctx, r, "timeout");
   const me = ctx.index;
   const newIndex = r.newGuardians.findIndex((c) => c.address === ctx.identity.address) + 1;
   const current = me > 0 && !ctx.guardians[me - 1]!.suspended;
@@ -1481,8 +1488,10 @@ export async function runReshare(ctx: GuardianContext, o: RunOptions): Promise<"
       continue;
     }
     if (r.kind === "none") {
+      // "old share erased" only once this computer holds the share of the current generation.
       const cur = await ctx.chain.generation();
-      if (cur > 1 && ctx.index > 0) await tellGeneration(ctx, cur, false, o.emit);
+      const s = loadShare(ctx.home, ctx.chain.contractId);
+      if (cur > 1 && ctx.index > 0 && s !== null && (s.generation ?? 1) === cur) await tellGeneration(ctx, cur, false, o.emit);
       return "done";
     }
     if (r.kind === "needs-vote") {

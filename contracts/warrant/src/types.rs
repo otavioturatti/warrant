@@ -489,8 +489,12 @@ pub struct Extension {
     pub order_hash: BytesN<32>,
     pub previous_notice_at: u64,
     pub new_notice_at: u64,
+    /// Indices of the guardians of generation `generation` (the generation
+    /// current when the extension was applied, which may be later than the
+    /// warrant's own).
     pub approvers: Vec<u32>,
     pub recorded_at: u64,
+    pub generation: u32,
 }
 
 #[contracttype]

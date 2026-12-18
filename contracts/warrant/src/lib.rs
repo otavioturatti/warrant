@@ -364,7 +364,8 @@ fn suspend_from(e: &Env, g: u32, guardian: u32, warrant: u32) {
         suspend(e, pos as u32 + 1, warrant);
     } else if pget::<u32>(e, &DataKey::Suspension(who.clone())).is_none() {
         // It left the set: the suspension waits for it, should it come back.
-        pset(e, &DataKey::Suspension(who), &warrant);
+        pset(e, &DataKey::Suspension(who.clone()), &warrant);
+        GuardianSuspended { guardian: 0, address: who, warrant }.publish(e);
     }
 }
 
@@ -377,9 +378,10 @@ fn suspend(e: &Env, guardian: u32, warrant: u32) {
     g.suspended = true;
     g.suspended_in = Some(warrant);
     pset(e, &DataKey::Suspension(g.address.clone()), &warrant);
+    let address = g.address.clone();
     gs.set(guardian - 1, g);
     iset(e, &DataKey::Guardians, &gs);
-    GuardianSuspended { guardian, warrant }.publish(e);
+    GuardianSuspended { guardian, address, warrant }.publish(e);
 }
 
 // ------------------------------------------------------------------ registry writes

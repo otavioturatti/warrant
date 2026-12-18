@@ -268,8 +268,11 @@ export interface Extension {
   orderHash: Uint8Array;
   previousNoticeAt: number;
   newNoticeAt: number;
+  /** Indices of the guardians of generation `generation`. */
   approvers: number[];
   recordedAt: number;
+  /** The generation current when it was applied (1 for builds before redistribution). */
+  generation: number;
 }
 
 export interface TxResult {

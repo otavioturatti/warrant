@@ -74,7 +74,17 @@ test("scval: extension request, votes, applied extensions and BadProof violation
     approvers: vecVal([u32Val(1), u32Val(3)]),
     recorded_at: u64Val(3),
   });
-  assert.deepEqual(toExtensions(native(vecVal([ext]))), [{ orderHash: h, previousNoticeAt: 4, newNoticeAt: 5, approvers: [1, 3], recordedAt: 3 }]);
+  // A build without redistribution records no generation: the approvers are of generation 1.
+  assert.deepEqual(toExtensions(native(vecVal([ext]))), [{ orderHash: h, previousNoticeAt: 4, newNoticeAt: 5, approvers: [1, 3], recordedAt: 3, generation: 1 }]);
+  const extG2 = structVal({
+    order_hash: xdr.ScVal.scvBytes(Buffer.from(h)),
+    previous_notice_at: u64Val(4),
+    new_notice_at: u64Val(5),
+    approvers: vecVal([u32Val(1), u32Val(3)]),
+    recorded_at: u64Val(3),
+    generation: u32Val(2),
+  });
+  assert.equal(toExtensions(native(vecVal([extG2])))[0]!.generation, 2);
   const ev = structVal({ tx_hash: xdr.ScVal.scvBytes(Buffer.from(h)), event_index: u32Val(0) });
   const v = structVal({ guardian: u32Val(2), kind: vecVal([symVal("BadProof")]), event: ev, slot: u32Val(7), recorded_at: u64Val(9) });
   assert.equal(toViolations(native(vecVal([v])))[0]!.kind, "BadProof");

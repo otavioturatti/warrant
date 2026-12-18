@@ -209,13 +209,14 @@ fn proof_of_possession_costs_over_many_sessions() {
 
 /// A redistribution in wasm, for each dealer set: propose, approve, deal,
 /// and the three confirmations (the third computes K'_i over D and starts the
-/// next generation). D = {1, 3} is the set with a multiplication by 2^-1 mod n.
+/// next generation). D = {1, 3} is the set with a multiplication by 2^-1 mod n;
+/// D = {2, 3} has the largest small coefficients (3 and -2).
 #[test]
 #[ignore = "needs target/wasm32v1-none/release/warrant.wasm (stellar contract build)"]
 fn redistribution_fits_the_transaction_limit_in_wasm() {
     use soroban_sdk::testutils::Address as _;
     let bytes = wasm();
-    for d in [[1u32, 2].as_slice(), &[1, 3], &[1, 2, 3]] {
+    for d in [[1u32, 2].as_slice(), &[1, 3], &[2, 3], &[1, 2, 3]] {
         let k = Kit::with(KitOptions { wasm: Some(bytes.clone()), ..KitOptions::default() });
         k.e.cost_estimate().disable_resource_limits();
         k.dkg();

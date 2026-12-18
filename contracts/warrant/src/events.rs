@@ -218,10 +218,14 @@ pub struct ScopeViolation {
     pub slot: u32,
 }
 
+/// guardian_suspended: a published violation suspended this guardian. `guardian` is
+/// its index in the current set, or 0 when it has left the set (the suspension then
+/// waits for `address`, should it come back).
 #[contractevent(topics = ["guardian_suspended"])]
 pub struct GuardianSuspended {
     #[topic]
     pub guardian: u32,
+    pub address: Address,
     pub warrant: u32,
 }
 

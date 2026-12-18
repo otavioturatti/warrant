@@ -324,7 +324,7 @@ export function toExtensionVotes(v: unknown): ExtensionVote[] {
 export function toExtensions(v: unknown): Extension[] {
   return (v as unknown[]).map((x) => {
     const o = obj(x);
-    return { orderHash: bytes(o.order_hash), previousNoticeAt: num(o.previous_notice_at), newNoticeAt: num(o.new_notice_at), approvers: nums(o.approvers), recordedAt: num(o.recorded_at) };
+    return { orderHash: bytes(o.order_hash), previousNoticeAt: num(o.previous_notice_at), newNoticeAt: num(o.new_notice_at), approvers: nums(o.approvers), recordedAt: num(o.recorded_at), generation: generationOf(o) };
   });
 }
 
