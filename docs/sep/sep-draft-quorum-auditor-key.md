@@ -1637,7 +1637,7 @@ every transfer made before.
 **Open one event, never the key.** Everything the OpenZeppelin auditor needs
 from its key is `S = k*R_e` for an event's `R_e`, and `S` is linear in `k`.
 Partials `k_i*R_e` therefore combine in the exponent, and `k` is never needed.
-The IPTF pattern
+The EthSystems (formerly IPTF) pattern
 ["Selective Disclosure (Viewing Keys + Zero-Knowledge Proofs)"](https://ethsystems.org/patterns/pattern-regulatory-disclosure-keys-proofs/)
 describes viewing-key shares held by independent operators under a mandate
 and a policy engine, but its example reconstitutes a time-limited viewing key,
@@ -1744,10 +1744,13 @@ follows Desmedt and Jajodia (1997) with the verification of Wong, Wang and
 Wing (2002); proactive refresh (Herzberg, Jarecki, Krawczyk and Yung, 1995),
 CHURP ([Maram et al., 2019](https://eprint.iacr.org/2019/017)) and Groth's
 non-interactive resharing ([2021](https://eprint.iacr.org/2021/339)) do the
-same step for an unchanged or a changed set, and drand
-([security model](https://docs.drand.love/docs/security-model/)), the
-Internet Computer, Obol (replace-operator) and SSV (reshare) run it in
-production with the public key unchanged. What this SEP adds is the check in
+same step for an unchanged or a changed set. drand
+([security model](https://docs.drand.love/docs/security-model/)) and the
+Internet Computer ([chain-key cryptography](https://docs.internetcomputer.org/concepts/chain-key-cryptography/))
+run it in production with the public key unchanged; Obol offers it as an alpha
+command ([replace-operator](https://docs.obol.org/run-a-dv/editing/replace-operator))
+and SSV in its DKG client ([reshare](https://docs.ssv.network/stakers/tools/ssv-dkg-client/change-operator-set-and-reshare-validator-key-shares/)).
+What this SEP adds is the check in
 the quorum contract, for a key the confidential-token registry already uses,
 with no call to the registry: OpenZeppelin's June 2026 audit of privacy
 contracts on Starknet notes that after an auditor key rotation "Full audit
@@ -1756,8 +1759,9 @@ coverage requires access to both old and new auditor keys"
 
 **Close relatives elsewhere** (each source read on Dec 17, 2026). Concordium's
 identity disclosure process
-([mainnet documentation](https://web.archive.org/web/20260313175822/https://docs.concordium.com/en/mainnet/docs/protocol/identity-disclosure-processes.html),
-as archived on Mar 13, 2026) has the same social design: Privacy Guardians,
+([mainnet documentation](https://docs.concordium.com/en/mainnet/learn/identity/identity-disclosure-processes.html),
+also [as archived](https://web.archive.org/web/20260313175822/https://docs.concordium.com/en/mainnet/docs/protocol/identity-disclosure-processes.html)
+on Mar 13, 2026) has the same social design: Privacy Guardians,
 which Concordium describes as "independent law firms"
 ([article](https://www.concordium.com/article/identity-without-surveillance-by-design)),
 each decrypt a share of an account's identity reference after a court order
@@ -1786,7 +1790,7 @@ their transfer and balance amounts". StarkWare's privacy protocol for
 Starknet ([eprint 2026/474](https://eprint.iacr.org/2026/474)) lets an
 auditing entity decrypt a user's viewing key "upon legitimate regulatory
 request", and its auditing entity "can be implemented as a threshold
-encryption scheme with multiple parties". Li, Feng, Ding and Ma
+encryption scheme with multiple parties" (section 9.1). Li, Feng, Ding and Ma
 ([arXiv 2608.15276](https://arxiv.org/abs/2608.15276)) describe "a threshold
 view-key mechanism based on distributed key generation (DKG)" under legal
 triggers, with a prototype on Ethereum Sepolia. What this SEP adds is a

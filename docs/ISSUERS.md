@@ -93,10 +93,13 @@ the freezer role; Remura's mainnet token lists the roles `freezer` and
 ([fixtures/mainnet/remura.json](../fixtures/mainnet/remura.json)). In the
 United States, the FinCEN and OFAC
 [proposed rule of Apr 10, 2026](https://www.govinfo.gov/content/pkg/FR-2026-04-10/html/2026-06963.htm)
-for payment stablecoin issuers asks for "the technological capability to
-comply" with lawful orders "to seize, freeze, burn, or prevent the transfer of
-payment stablecoins". If the final rule keeps seizure, an issuer under it
-cannot put accounts it may have to seize from under the quorum.
+for payment stablecoin issuers restates a provision of the GENIUS Act itself:
+an issuer must have "the technological capability to comply" with any lawful
+order, which the Act defines as including orders "to seize, freeze, burn, or
+prevent the transfer of payment stablecoins" (12 U.S.C. 5903(a)(6)(B) and
+5901(16), as the proposed rule cites them). Seizure is in the Act, not only in
+the rule, so an issuer under it cannot put accounts it may have to seize from
+under the quorum.
 
 ## Orders name an account and a period
 
@@ -193,7 +196,8 @@ jurisdictions are harder to compel together, but then every valid order needs
 cooperation between courts; Concordium's documentation, for example, has the
 authority obtain "a court order from the legal jurisdiction of the Privacy
 Guardian"
-([identity disclosure](https://web.archive.org/web/20260313175822/https://docs.concordium.com/en/mainnet/docs/protocol/identity-disclosure-processes.html)).
+([identity disclosure](https://docs.concordium.com/en/mainnet/learn/identity/identity-disclosure-processes.html);
+[archived copy](https://web.archive.org/web/20260313175822/https://docs.concordium.com/en/mainnet/docs/protocol/identity-disclosure-processes.html)).
 Independence comes from separate organizations with no reporting line between
 them. Keep at least two seats within reach of the courts of the issuer's
 country, so that two guardians can answer an order there, and say the cost:

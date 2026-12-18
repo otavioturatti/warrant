@@ -875,15 +875,20 @@ transfer from before opened by guardians 1 and 4
 ([EVIDENCE.md](EVIDENCE.md), section 14).
 
 **Prior art.** The mechanism is not new. Redistributing a threshold secret to
-a new set while the public key stays is the verifiable secret redistribution
-of Desmedt and Jajodia (1997), with the Feldman-style checks of Wong, Wang and
+a new set while the public key stays is the secret redistribution of Desmedt
+and Jajodia (1997), made verifiable with Feldman commitments by Wong, Wang and
 Wing (2002); proactive secret sharing (Herzberg, Jarecki, Krawczyk and Yung,
 1995) is the same step with the same set; CHURP (Maram et al., 2019,
 [eprint 2019/017](https://eprint.iacr.org/2019/017)) and Groth's
 non-interactive resharing ([eprint 2021/339](https://eprint.iacr.org/2021/339))
-treat changing committees. It runs in production with the public key
-unchanged: drand ([security model](https://docs.drand.love/docs/security-model/)),
-the Internet Computer, Obol's replace-operator (alpha) and SSV's reshare.
+treat changing committees. With the public key unchanged, it runs in
+production in drand ([security model](https://docs.drand.love/docs/security-model/))
+and the Internet Computer ([chain-key cryptography](https://docs.internetcomputer.org/concepts/chain-key-cryptography/));
+Obol offers it as an alpha command, `charon alpha edit replace-operator`
+([replacing operators](https://docs.obol.org/run-a-dv/editing/replace-operator)),
+and SSV in its DKG client
+([reshare](https://docs.ssv.network/stakers/tools/ssv-dkg-client/change-operator-set-and-reshare-validator-key-shares/);
+[specification](https://github.com/ssvlabs/dkg-spec)).
 What this section adds is where it is checked: in a Soroban contract, for a
 key that OpenZeppelin's confidential-token registry already uses, with no call
 to the registry. Why that matters here: OpenZeppelin's June 2026 audit of
@@ -1035,7 +1040,8 @@ fixed (`BadDealerSet`) and proves possession of its share. At completion:
   redistribution, for good. The guardian command erases the old share when
   the generation advances, and a departed guardian's own command erases its
   share on its next run; that is erasure by software, which nobody can check
-  (Herzberg et al. and CHURP assume the same), and a best effort even on an
+  (CHURP requires the same: "members of the old committee C delete their old
+  full shares"), and a best effort even on an
   honest computer: overwriting a file does not reach the copies an SSD, a
   snapshot, a backup or a synced folder may keep. Those copies stay sealed by
   the guardian's keystore, which is what protects them
