@@ -251,6 +251,8 @@ export function describe(e: EventJson, names: Names): { text: string; tone: Tone
         ? { text: `On request, the contract checks guardian ${g ?? "?"}'s delivery proof for item ${n(d.slot) ?? "?"}: valid`, tone: "ok" }
         : { text: `On request, the contract checks guardian ${g ?? "?"}'s delivery proof for item ${n(d.slot) ?? "?"}: invalid, recorded as BadProof`, tone: "bad" };
     case "guardian_suspended":
+      // Index 0: the guardian had left the set; the event names its address.
+      if (id === 0) return { text: `A guardian that left, ${typeof d.address === "string" ? shortHash(d.address) : "?"}, is suspended by address for its violation in warrant ${n(d.warrant) ?? "?"}: if it is named again, it comes back suspended`, tone: "bad" };
       return { text: `Guardian ${id ?? "?"} is suspended for its violation in warrant ${n(d.warrant) ?? "?"}: it can no longer vote, endorse, extend or deliver`, tone: "bad" };
     default:
       return { text: `Contract event ${e.name}`, tone: "neutral" };

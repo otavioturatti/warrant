@@ -126,7 +126,11 @@ function eventEntry(s: Snapshot, w: WarrantJson, e: EventJson): Entry | null {
     case "scope_violation":
       return forThis ? { ...base, text: `violation: ${String(field(e, "kind"))} by guardian ${num(field(e, "guardian"))} (item ${num(field(e, "slot"))})`, tone: "bad" } : null;
     case "guardian_suspended":
-      return num(field(e, "warrant")) === id ? { ...base, text: `guardian ${num(top)} suspended: it can no longer vote, endorse or deliver`, tone: "bad" } : null;
+      if (num(field(e, "warrant")) !== id) return null;
+      // Index 0: the guardian had left the set; the suspension follows its address if it is named again.
+      return num(top) === 0
+        ? { ...base, text: `a guardian that left (${shortAddr(String(field(e, "address")))}) suspended by address: if it is named again, it comes back suspended`, tone: "bad" }
+        : { ...base, text: `guardian ${num(top)} suspended: it can no longer vote, endorse or deliver`, tone: "bad" };
     default:
       return null;
   }

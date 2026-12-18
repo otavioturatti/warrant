@@ -2952,6 +2952,7 @@
       case "item_checked":
         return d2.valid === true ? { text: `On request, the contract checks guardian ${g ?? "?"}'s delivery proof for item ${n(d2.slot) ?? "?"}: valid`, tone: "ok" } : { text: `On request, the contract checks guardian ${g ?? "?"}'s delivery proof for item ${n(d2.slot) ?? "?"}: invalid, recorded as BadProof`, tone: "bad" };
       case "guardian_suspended":
+        if (id === 0) return { text: `A guardian that left, ${typeof d2.address === "string" ? shortHash(d2.address) : "?"}, is suspended by address for its violation in warrant ${n(d2.warrant) ?? "?"}: if it is named again, it comes back suspended`, tone: "bad" };
         return { text: `Guardian ${id ?? "?"} is suspended for its violation in warrant ${n(d2.warrant) ?? "?"}: it can no longer vote, endorse, extend or deliver`, tone: "bad" };
       default:
         return { text: `Contract event ${e.name}`, tone: "neutral" };
@@ -4819,9 +4820,17 @@
     if (same) out.push(ok(`violations recomputed here equal the contract's: ${summary}`, eventTx(s, "scope_violation", id)));
     else if (falseBad.length > 0) out.push(fail(`the contract records BadProof for ${falseBad.map((v) => `guardian ${v.guardian}, slot ${v.slot}`).join("; ")}, but that proof verifies here (or the item is not published)`));
     else out.push(fail(`violations differ: recomputed ${recomputed.map(key).join(" ")}, contract ${onChain.map(key).join(" ")}`));
+    const gen = w.generation ?? 1;
+    const many = (s.generations?.length ?? 0) > 1;
     for (const g of new Set(all.map((v) => v.guardian))) {
-      const gi = s.guardians.find((x) => x.index === g);
-      out.push(gi?.suspended ? ok(`guardian ${g} is suspended on chain (suspended in warrant ${gi.suspendedIn})`) : fail(`guardian ${g} has a violation but is not suspended`));
+      const addr2 = s.generations?.find((x) => x.generation === gen)?.guardians.find((x) => x.index === g)?.address ?? s.guardians.find((x) => x.index === g)?.address;
+      const who = many ? `guardian ${g} of generation ${gen} (${addr2 ? short(addr2) : "?"})` : `guardian ${g}`;
+      const now = s.guardians.find((x) => x.address === addr2);
+      const ev = s.events.find((e) => e.name === "guardian_suspended" && e.data?.address === addr2);
+      if (now?.suspended) out.push(ok(`${who} is suspended on chain (suspended in warrant ${now.suspendedIn})`));
+      else if (!now && ev) out.push(ok(`${who} left the guardians, and its address is suspended on chain (warrant ${String(ev.data.warrant)})`, ev.txHash));
+      else if (!now && s.gaps.length > 0) out.push(warn(`${who} left the guardians; its suspension, kept by address, shows only in the guardian_suspended event, which is not among the events read (${s.gaps.join("; ")})`));
+      else out.push(fail(`${who} has a violation but its address is not suspended`));
     }
     if (st === "Published") out.push(ok(`trail published: scope revealed and every delivered bundle published`));
     return out;

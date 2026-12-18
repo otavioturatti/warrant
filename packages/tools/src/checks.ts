@@ -475,9 +475,20 @@ export function warrantChecks(s: Snapshot, id: number): CheckLine[] {
   if (same) out.push(ok(`violations recomputed here equal the contract's: ${summary}`, eventTx(s, "scope_violation", id)));
   else if (falseBad.length > 0) out.push(fail(`the contract records BadProof for ${falseBad.map((v) => `guardian ${v.guardian}, slot ${v.slot}`).join("; ")}, but that proof verifies here (or the item is not published)`));
   else out.push(fail(`violations differ: recomputed ${recomputed.map(key).join(" ")}, contract ${onChain.map(key).join(" ")}`));
+  // A suspension follows the address: the violator is whoever held that index in the warrant's generation of
+  // shares. It may hold another index now, or have left (its suspension is then in the guardian_suspended event:
+  // the contract keeps it by address in storage that has no read function).
+  const gen = w.generation ?? 1;
+  const many = (s.generations?.length ?? 0) > 1;
   for (const g of new Set(all.map((v) => v.guardian))) {
-    const gi = s.guardians.find((x) => x.index === g);
-    out.push(gi?.suspended ? ok(`guardian ${g} is suspended on chain (suspended in warrant ${gi.suspendedIn})`) : fail(`guardian ${g} has a violation but is not suspended`));
+    const addr = s.generations?.find((x) => x.generation === gen)?.guardians.find((x) => x.index === g)?.address ?? s.guardians.find((x) => x.index === g)?.address;
+    const who = many ? `guardian ${g} of generation ${gen} (${addr ? short(addr) : "?"})` : `guardian ${g}`;
+    const now = s.guardians.find((x) => x.address === addr);
+    const ev = s.events.find((e) => e.name === "guardian_suspended" && (e.data as { address?: unknown } | null)?.address === addr);
+    if (now?.suspended) out.push(ok(`${who} is suspended on chain (suspended in warrant ${now.suspendedIn})`));
+    else if (!now && ev) out.push(ok(`${who} left the guardians, and its address is suspended on chain (warrant ${String((ev.data as { warrant?: unknown }).warrant)})`, ev.txHash));
+    else if (!now && s.gaps.length > 0) out.push(warn(`${who} left the guardians; its suspension, kept by address, shows only in the guardian_suspended event, which is not among the events read (${s.gaps.join("; ")})`));
+    else out.push(fail(`${who} has a violation but its address is not suspended`));
   }
   if (st === "Published") out.push(ok(`trail published: scope revealed and every delivered bundle published`));
   return out;

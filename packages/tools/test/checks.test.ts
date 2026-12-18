@@ -88,6 +88,36 @@ test("warrant: the disguised item is recomputed as WrongPoint, names the smuggle
   assert.ok(s.guardians[1]!.suspended);
 });
 
+test("warrant: a violator that left is checked by its address, not by the index it had", async () => {
+  const sc = await scenario();
+  await approveWith(sc, "disguise");
+  passNotice(sc);
+  await publish(sc);
+  const s = clone(await sc.snapshot());
+  const old = s.guardians[1]!;
+  assert.ok(old.suspended);
+  // Guardian 2 left in a redistribution before its violation was published; its index belongs to a new guardian now.
+  const newcomer = { ...old, address: "G" + "N".repeat(55), suspended: false, suspendedIn: null };
+  const was = { ...old, suspended: false, suspendedIn: null };
+  s.generations = [
+    { generation: 1, guardians: [s.guardians[0]!, was, s.guardians[2]!], verification: s.groupKey!.verification, startedAt: 0, endedAt: 1, reshare: null, dealers: [] },
+    { generation: 2, guardians: [s.guardians[0]!, newcomer, s.guardians[2]!], verification: s.groupKey!.verification, startedAt: 1, endedAt: null, reshare: 1, dealers: [1, 3] },
+  ];
+  s.guardians = [s.guardians[0]!, newcomer, s.guardians[2]!];
+  // Its suspension follows its address (guardian_suspended with index 0: it had left).
+  s.events.push({ name: "guardian_suspended", txHash: "ab".repeat(32), ledger: 1, closedAt: "2026-12-18T00:00:00Z", topics: [0], data: { address: old.address, warrant: sc.id } });
+  let lines = warrantChecks(s, sc.id);
+  assert.deepEqual(fails(lines), []);
+  assert.ok(has(lines, "ok", /guardian 2 of generation 1 \(.+\) left the guardians, and its address is suspended on chain \(warrant 1\)/));
+  // With no suspension of that address on record, it fails, whoever holds index 2 now.
+  s.events = s.events.filter((e) => e.name !== "guardian_suspended");
+  lines = warrantChecks(s, sc.id);
+  assert.ok(has(lines, "fail", /guardian 2 of generation 1 \(.+\) has a violation but its address is not suspended/));
+  // A newcomer suspended at index 2 does not stand in for it.
+  s.guardians[1] = { ...newcomer, suspended: true, suspendedIn: 9 };
+  assert.ok(has(warrantChecks(s, sc.id), "fail", /guardian 2 of generation 1 \(.+\) has a violation but its address is not suspended/));
+});
+
 test("warrant: the label variant is OutOfScope", async () => {
   const sc = await scenario();
   await approveWith(sc, "label");
