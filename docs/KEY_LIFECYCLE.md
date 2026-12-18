@@ -180,8 +180,9 @@ redistribution, a backup made before it holds the old share: make a new one
 and destroy the old one (with its passphrase), since the old share it holds,
 with one other old share, still opens everything under `K`; the guardian
 command cannot erase a copy it does not know about. A restored old backup
-does not match the new `K_i`: the command refuses to deliver with it, so it
-cannot get its guardian suspended.
+does not match the new `K_i`: the command refuses it and never deals or
+delivers with it, so it cannot get its guardian suspended ("Lose one share"
+below says how to get a new share).
 
 - **Both files matter.** `identity.json` holds the account secret, which signs
   as the guardian's address, and the X25519 secret, which opens the sealed
@@ -199,24 +200,39 @@ cannot get its guardian suspended.
 ## Lose one share
 
 The guardian command says so ("the group key was created, but this computer
-has no share for it. Tell the operator of the instance; 2 of 3 guardians still
-work."), its `review` shows `FAIL` on the share check, and `approve` refuses.
+has no share for it", with the way back below), its `review` shows `FAIL` on
+the share check, and `approve` refuses.
 Any two guardians open a transfer (every pair is tested in
 `threshold_equals_sdk`, [packages/core/test/threshold.test.ts](../packages/core/test/threshold.test.ts),
 and all three pairs opened a real testnet transfer in `npm run gate:threshold`), so every
 warrant still opens, but as **2 of 2**: each remaining guardian can block
 alone, and one more loss stops openings.
 
-What to do: `restore` the backup if there is one. Otherwise the two guardians
-that still hold shares redistribute to three again (above), with a new card
-for the third guardian, or with its old card if its identity survived; they
-are the dealers, and the lost share is simply not used. With the old card,
-the guardian that lost its share runs `npm run guardian -- next` as usual:
-its command says it has no share to deal, confirms as a new guardian, and
-keeps the new share once the redistribution completes (tested offline,
+What to do, in this order:
+
+1. `npm run guardian -- restore <file>` if there is a backup. A backup made
+   since the last redistribution brings the share back, and that is all. A
+   backup made before it holds an old share: the command refuses it ("your
+   stored share does not match K_i on chain", with a pointer to this
+   section) and never deals or delivers with it. Go on to step 2.
+2. Two guardians that still hold shares redistribute to three again
+   (above): a new card for the third guardian, or its old card if its
+   identity survived. They are the dealers, and the lost share is not used.
+3. With the old card, the guardian that lost its share runs
+   `npm run guardian -- next` as usual. If it restored an old backup, its
+   command moves that file, unchanged, to `share-unmatched.json` (never
+   overwritten: `-2`, `-3`... if the name is taken) and says so in one
+   sentence. It deals nothing, confirms as a new guardian, and keeps the new
+   share once the redistribution completes; only then is
+   `share-unmatched.json` erased. If the redistribution is cancelled, the file
+   stays, and the next redistribution that names the guardian again starts
+   from step 3.
+
+Tested offline in
+[packages/guardian/test/reshare.test.ts](../packages/guardian/test/reshare.test.ts):
 `a guardian that lost its share, named again with its own card, gets a new
-share` in
-[packages/guardian/test/reshare.test.ts](../packages/guardian/test/reshare.test.ts)).
+share` and `a guardian that restored a backup from before a redistribution
+gets a new share`.
 
 ## Lose two shares
 

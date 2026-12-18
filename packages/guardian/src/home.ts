@@ -94,6 +94,11 @@ export function writePublicText(path: string, text: string): void {
   writeFileSync(path, text.endsWith("\n") ? text : `${text}\n`, { mode: 0o644 });
 }
 
+/** Moves a file within the home folder (its bytes, sealed or not, unchanged). */
+export function moveFile(from: string, to: string): void {
+  renameSync(from, to);
+}
+
 export function removeFile(path: string): void {
   rmSync(path, { force: true });
 }

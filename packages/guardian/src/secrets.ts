@@ -27,7 +27,7 @@ import { join } from "node:path";
 
 import { H, bytesToBigInt, fromHex, mul, popNonces, scalarHex, secureScalar, type ByteSource, type PopNonces } from "@warrant/core";
 
-import { readSecretJson, removeFile, removeSecretFile, writeSecretJson } from "./home.js";
+import { moveFile, readSecretJson, removeFile, removeSecretFile, writeSecretJson } from "./home.js";
 
 const dir = (home: string, contract: string) => join(home, "instances", contract);
 
@@ -96,6 +96,37 @@ export function eraseShare(home: string, contract: string): boolean {
   const had = readSecretJson<ShareFile>(p) !== null;
   removeSecretFile(p);
   return had;
+}
+
+/** share-unmatched.json, share-unmatched-2.json, ...: shares that did not match K_i on chain, kept aside. */
+const UNMATCHED = /^share-unmatched(-\d+)?\.json$/;
+
+/**
+ * Moves share.json, which does not match K_i on chain (a backup made before
+ * a redistribution, say), to share-unmatched.json (or -2, -3, ... when that
+ * name is taken: nothing is overwritten). It is never dealt; it stays until
+ * a redistribution that names this guardian again has completed on chain.
+ * Returns the file name.
+ */
+export function setAsideShare(home: string, contract: string): string {
+  const d = dir(home, contract);
+  let name = "share-unmatched.json";
+  for (let n = 2; existsSync(join(d, name)); n += 1) name = `share-unmatched-${n}.json`;
+  moveFile(join(d, "share.json"), join(d, name));
+  return name;
+}
+
+/** The names of the shares kept aside on this computer. */
+export function unmatchedShares(home: string, contract: string): string[] {
+  const d = dir(home, contract);
+  return existsSync(d) ? readdirSync(d).filter((f) => UNMATCHED.test(f)).sort() : [];
+}
+
+/** Erases the shares kept aside: the redistribution that replaced them has completed on chain. Returns how many. */
+export function eraseUnmatchedShares(home: string, contract: string): number {
+  const names = unmatchedShares(home, contract);
+  for (const f of names) removeSecretFile(join(dir(home, contract), f));
+  return names.length;
 }
 
 interface PendingShareFile {

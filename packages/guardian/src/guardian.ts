@@ -121,6 +121,7 @@ import {
   deleteCoefficients,
   deletePendingShare,
   erasePendingShares,
+  eraseUnmatchedShares,
   listPendingShares,
   deletePopNonces,
   eraseShare,
@@ -131,6 +132,8 @@ import {
   popNoncesFor,
   savePendingShare,
   saveShare,
+  setAsideShare,
+  unmatchedShares,
 } from "./secrets.js";
 import { loadTold, saveTold } from "./told.js";
 
@@ -246,7 +249,9 @@ export async function guardianContext(i: ContextInput): Promise<GuardianContext>
     else {
       const at = await i.chain.departedAt(address);
       if (at !== null) {
-        const erased = eraseShare(i.home, contract);
+        // The redistribution that removed it has completed on chain: a share kept aside goes too.
+        const share = eraseShare(i.home, contract);
+        const erased = eraseUnmatchedShares(i.home, contract) > 0 || share;
         erasePendingShares(i.home, contract);
         if (!i.allowDeparted) throw new DepartedError(address, contract, at, erased);
         departed = { at, erased };
@@ -351,7 +356,8 @@ export type DkgOutcome =
   | { kind: "acted"; step: DkgStep; tx: TxResult }
   | { kind: "complained"; against: number; tx: TxResult }
   | { kind: "waiting"; step: DkgStep }
-  | { kind: "done"; key: string; link: string };
+  /** `setAside`: a stored share that did not match K_i was moved aside, and this guardian gets a new share in redistribution `reshare`. */
+  | { kind: "done"; key: string; link: string; setAside?: { file: string; reshare: number; index: number } };
 
 const dkgParams = (ctx: GuardianContext, epoch: number): DkgParams => ({ n: 3, t: 2, ctx: dkgCtx(ctx.instanceBytes, epoch) });
 const shareInfo = (ctx: GuardianContext, epoch: number, dealer: number, to: number) => concat(utf8("WARRANT_DKG_SHARE_V1"), dkgCtx(ctx.instanceBytes, epoch), be32(dealer), be32(to));
@@ -362,6 +368,7 @@ function dealingOf(index: number, coeffs: bigint[], params: DkgParams) {
   return deal(index, params, () => (k < coeffs.length ? coeffs[k++]! : secureScalar()));
 }
 
+const RECOVERY = 'To get a new share, two current guardians name you again with your card in a redistribution, and this command then receives it (docs/KEY_LIFECYCLE.md, "Lose one share").';
 const LOST = "this computer has no DKG polynomial for a round already on chain (was ~/.warrant deleted or copied from elsewhere?). Tell the operator of the instance.";
 
 /** Guardians not disqualified that have not done `done`. */
@@ -433,6 +440,11 @@ export async function dkgStep(ctx: GuardianContext): Promise<DkgOutcome> {
     if (!gk) throw new Error("the DKG is confirmed but the contract has no group key");
     const fits = (k: bigint) => same(pointToBytes(mul(k, H)), gk.verification[me - 1]!);
     const stored = loadShare(home, contract);
+    const named = async () => {
+      const r = await chain.activeReshare();
+      return r && r.newGuardians.some((c) => c.address === ctx.identity.address) ? r : null;
+    };
+    let setAside: { file: string; reshare: number; index: number } | undefined;
     if (!stored || stored.epoch !== epoch || !fits(stored.share)) {
       // A guardian back after the key was made without it, or a confirmation counted over a dealer set
       // that changed after the share was computed: the share is computed again over the final dealer set.
@@ -440,13 +452,22 @@ export async function dkgStep(ctx: GuardianContext): Promise<DkgOutcome> {
       if (again?.kind === "ok" && fits(again.share)) saveShare(home, contract, { epoch, index: me, share: again.share });
       else if (!stored || stored.epoch !== epoch) {
         // A redistribution in progress names this guardian again: it gets a new share there (KEY_LIFECYCLE, a lost share).
-        const r = await chain.activeReshare();
-        if (!r || !r.newGuardians.some((c) => c.address === ctx.identity.address)) throw new Error("the group key was created, but this computer has no share for it. Tell the operator of the instance; 2 of 3 guardians still work.");
-      } else throw new Error("your stored share does not match K_i on chain. Tell the operator of the instance.");
+        if (!(await named())) {
+          const kept = unmatchedShares(home, contract);
+          throw new Error(`the group key was created, but this computer has no share for it${kept.length > 0 ? ` (the one kept as ${kept.join(", ")} does not match K_i)` : ""}. ${RECOVERY} Tell the operator of the instance; 2 of 3 guardians still work.`);
+        }
+      } else {
+        // A share that does not match K_i (a backup made before a redistribution, say) is never dealt. When a
+        // redistribution names this guardian again, it is moved aside, unchanged, and goes only once the new
+        // share is on chain (adoptGeneration); outside one, the command refuses as before.
+        const r = await named();
+        if (!r) throw new Error(`your stored share does not match K_i on chain. A backup made before a redistribution holds an old share, which is never used. ${RECOVERY} Tell the operator of the instance.`);
+        setAside = { file: setAsideShare(home, contract), reshare: r.id, index: me };
+      }
     }
     deleteCoefficients(home, contract, epoch);
     const tx = await chain.keySetTx();
-    return { kind: "done", key: toHex(gk.key), link: tx ? explorerTx(tx) : explorerContract(contract) };
+    return { kind: "done", key: toHex(gk.key), link: tx ? explorerTx(tx) : explorerContract(contract), ...(setAside ? { setAside } : {}) };
   }
 
   // A guardian disqualified for missing a round no longer posts; it still holds a share of K.
@@ -534,6 +555,7 @@ export async function runDkg(ctx: GuardianContext, o: RunOptions): Promise<"done
       continue;
     }
     if (r.kind === "done") {
+      if (r.setAside) o.emit({ kind: "share-set-aside", id: r.setAside.reshare, file: r.setAside.file, index: r.setAside.index });
       let link = r.link;
       if (ctx.mode === "Bound") {
         // The key is final once the quorum proved possession of it to the #983 registry.
@@ -1361,6 +1383,8 @@ export async function adoptGeneration(ctx: GuardianContext): Promise<number | nu
   if (!same(pointToBytes(mul(pending.share, H)), info.verification[pending.index - 1]!)) throw new Error(`the share this computer computed in redistribution ${info.reshare} does not match K_${pending.index} on chain. Tell the operator of the instance.`);
   saveShare(home, contract, { epoch: gk.epoch, index: pending.index, share: pending.share, generation: cur });
   deletePendingShare(home, contract, info.reshare);
+  // The new share is on chain: a share kept aside because it did not match K_i goes now.
+  eraseUnmatchedShares(home, contract);
   ctx.index = pending.index;
   ctx.joining = null;
   ctx.guardians = await chain.guardians();

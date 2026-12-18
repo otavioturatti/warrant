@@ -48,6 +48,8 @@ export type GuardianEvent =
   | { kind: "reshare-done"; generation: number; left: boolean; index: number; joined?: boolean }
   /** A current guardian without a share matching K_i: it does not deal; `joining`: it is one of the new guardians and gets a new share. */
   | { kind: "reshare-no-share"; id: number; joining: boolean }
+  /** A stored share did not match K_i: moved, unchanged, to `file`; this guardian gets a new share in redistribution `id`. */
+  | { kind: "share-set-aside"; id: number; file: string; index: number }
   /** A guardian that left: no trail of its warrants is left to publish. */
   | { kind: "departed-done" }
   /** The redistribution step failed this run; deliveries and publications went on. */
@@ -238,6 +240,10 @@ export function render(lang: Lang, ev: GuardianEvent, contact: string | null = n
       return pt
         ? `Troca de guardiões ${ev.id}: este computador não tem uma parte que confira com a sua K_i, então não redistribui nada; os outros dois guardiões redistribuem (2 de 3 ainda funcionam). Avise o operador da instância.`
         : `redistribution ${ev.id}: this computer has no share matching your K_i, so it deals nothing; the other two guardians deal (2 of 3 still work). Tell the operator of the instance.`;
+    case "share-set-aside":
+      return pt
+        ? `Troca de guardiões ${ev.id}: a parte deste computador não confere com a sua K_${ev.index} na rede (uma cópia de segurança de antes de uma troca?), então não é usada e foi guardada, sem mudança, como ${ev.file} até a sua parte nova estar na rede; você recebe uma parte nova como guardião novo.`
+        : `redistribution ${ev.id}: the share on this computer does not match your K_${ev.index} on chain (a backup made before a redistribution?), so it is not used and was kept, unchanged, as ${ev.file} until your new share is on chain; you receive a new share as a new guardian.`;
     case "reshare-error":
       return pt
         ? `Troca de guardiões: ${errorText("pt", ev.message)} (as entregas e publicações continuam).`
@@ -250,6 +256,8 @@ export function render(lang: Lang, ev: GuardianEvent, contact: string | null = n
       return pt ? `Nada pendente agora. Rode o mesmo comando quando ${contactFor(lang, contact)} avisar.` : `nothing to do now. Run the same command when ${contactFor(lang, contact)} says so.`;
   }
 }
+
+const RECOVERY_PT = 'Para ter uma parte nova, dois guardiões atuais o nomeiam de novo com o seu cartão numa troca de guardiões, e este comando a recebe (docs/KEY_LIFECYCLE.md, "Lose one share").';
 
 const checksFailed = (n: string, adjective = ""): string =>
   n === "1" ? `1 checagem${adjective ? ` ${adjective}` : ""} falhou` : `${n} checagens${adjective ? ` ${adjective}s` : ""} falharam`;
@@ -271,8 +279,14 @@ const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
   [/^the sealed scope of warrant (\d+) does not open or does not match scope_hash$/, (m) => `o escopo selado da ordem ${m[1]} não abre ou não confere com scope_hash`],
   [/^the authority of warrant (\d+) is not registered$/, (m) => `a autoridade da ordem ${m[1]} não está registrada`],
   [/^refusing to deliver: the R_e of event (\S+) in the scope is not the one on chain$/, (m) => `entrega recusada: o R_e do evento ${m[1]} no escopo não é o da rede`],
-  [/^the group key was created, but this computer has no share for it\. Tell the operator of the instance; 2 of 3 guardians still work\.$/, () => "a chave do grupo foi criada, mas este computador não tem a parte dela. Avise o operador da instância; 2 de 3 guardiões ainda funcionam."],
-  [/^your stored share does not match K_i on chain\. Tell the operator of the instance\.$/, () => "a sua parte guardada não confere com K_i na rede. Avise o operador da instância."],
+  [
+    /^the group key was created, but this computer has no share for it(?: \(the one kept as (.+) does not match K_i\))?\. To get a new share, .+ Tell the operator of the instance; 2 of 3 guardians still work\.$/,
+    (m) => `a chave do grupo foi criada, mas este computador não tem a parte dela${m[1] ? ` (a guardada como ${m[1]} não confere com K_i)` : ""}. ${RECOVERY_PT} Avise o operador da instância; 2 de 3 guardiões ainda funcionam.`,
+  ],
+  [
+    /^your stored share does not match K_i on chain\. A backup made before a redistribution holds an old share, which is never used\. To get a new share, .+ Tell the operator of the instance\.$/,
+    () => `a sua parte guardada não confere com K_i na rede. Uma cópia de segurança feita antes de uma troca guarda uma parte antiga, que nunca é usada. ${RECOVERY_PT} Avise o operador da instância.`,
+  ],
   [/^the instance file (.+) does not match the contract's guardian (\d+); run git pull$/, (m) => `o arquivo da instância ${m[1]} não confere com o guardião ${m[2]} do contrato; rode git pull`],
   [/^the x25519 key on chain for your address is not the one in your ~\/\.warrant identity$/, () => "a chave x25519 do seu endereço na rede não é a da sua identidade em ~/.warrant"],
   [

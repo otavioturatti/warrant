@@ -10,7 +10,7 @@
  */
 
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync as mkdtempSyncFs, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync as mkdtempSyncFs, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -25,6 +25,7 @@ import { reconstructSecretTestOnly } from "../../core/test/helpers.js";
 import { parseArgs } from "../src/args.js";
 import { CancelledJoinError, DepartedError, approveAndDeliver, approveReshare, dkgStep, guardianContext, proposeReshare, runNext, statusReport, type GuardianContext } from "../src/guardian.js";
 import { initIdentity, type Identity } from "../src/identity.js";
+import { exportBackup, importBackup } from "../src/keystore/backup.js";
 import { render, type GuardianEvent } from "../src/messages.js";
 import { loadShare, savePendingShare } from "../src/secrets.js";
 
@@ -355,6 +356,56 @@ test("offline: a guardian that lost its share, named again with its own card, ge
   await guardianContext({ home: homes[2]!, identity: ids[2]!, instance, chain, transfers });
   const s3 = loadShare(homes[2]!, contract)!;
   assert.equal(toHex(pointToBytes(mul(s3.share, H))), toHex((await chain.groupKey())!.verification[2]!));
+});
+
+test("offline: a guardian that restored a backup from before a redistribution gets a new share; the old file is kept, never dealt, and goes once the new share is on chain", async () => {
+  const { homes, ids, chain, transfers, instance, ctxs } = await setup();
+  const contract = chain.contractId;
+  const ctx = (i: number) => guardianContext({ home: homes[i]!, identity: ids[i]!, instance, chain, transfers });
+  const PASS = "the passphrase of guardian 3's backup";
+  const backup = join(mkdtempSync(join(tmpdir(), "warrant-backup-")), "g3.json");
+  exportBackup(homes[2]!, backup, PASS, { N: 1024, r: 8, p: 1 });
+  // A refresh to generation 2: every share changes.
+  const cards = ids.slice(0, 3).map((id) => ({ address: id.address, x25519: id.box.publicKey }));
+  await proposeReshare(ctxs[0]!, cards, () => {});
+  await approveReshare(ctxs[1]!, 1, () => {});
+  for (const c of [ctxs[0]!, ctxs[1]!, ctxs[2]!, ctxs[0]!]) await runNext(c, { waitSeconds: 0, emit: () => {} });
+  assert.equal(await chain.generation(), 2);
+  for (let i = 0; i < 3; i += 1) await ctx(i);
+  // Guardian 3 loses its share and restores the backup made before: a share of generation 1.
+  const dirOf = join(homes[2]!, "instances", contract);
+  rmSync(join(dirOf, "share.json"));
+  importBackup(homes[2]!, backup, PASS);
+  const restored = readFileSync(join(dirOf, "share.json"), "utf8");
+  assert.equal(loadShare(homes[2]!, contract)!.generation, 1);
+  // Outside a redistribution its command refuses as before, and names the way back; the file stays as it is.
+  await assert.rejects(async () => runNext(await ctx(2), { waitSeconds: 0, emit: () => {} }), /^Error: your stored share does not match K_i on chain\. .*"Lose one share".*Tell the operator of the instance\.$/);
+  assert.equal(readFileSync(join(dirOf, "share.json"), "utf8"), restored);
+  // Guardians 1 and 2 name it again with its card: its command keeps the old file aside, deals nothing and confirms.
+  const [c1, c2] = [await ctx(0), await ctx(1)];
+  await proposeReshare(c1, cards, () => {});
+  await approveReshare(c2, 2, () => {});
+  await runNext(c1, { waitSeconds: 0, emit: () => {} });
+  await runNext(c2, { waitSeconds: 0, emit: () => {} });
+  const n3 = collect();
+  await runNext(await ctx(2), { waitSeconds: 0, emit: n3.emit });
+  const aside = n3.events.find((e) => e.kind === "share-set-aside");
+  assert.ok(aside, JSON.stringify(n3.events));
+  assert.match(render("en", aside), /^redistribution 2: the share on this computer does not match your K_3 on chain .*kept, unchanged, as share-unmatched\.json/);
+  assert.match(render("pt", aside), /share-unmatched\.json/);
+  assert.ok(n3.events.some((e) => e.kind === "reshare-acted" && e.step === "confirm"), JSON.stringify(n3.events));
+  assert.equal(await chain.reshareDealing(2, 3), null);
+  assert.equal(existsSync(join(dirOf, "share.json")), false);
+  assert.equal(readFileSync(join(dirOf, "share-unmatched.json"), "utf8"), restored);
+  // A second run in the meantime changes nothing.
+  await runNext(await ctx(2), { waitSeconds: 0, emit: () => {} });
+  assert.equal(readFileSync(join(dirOf, "share-unmatched.json"), "utf8"), restored);
+  // The third confirmation starts generation 3; guardian 3 adopts its new share, and only then is the old file erased.
+  await runNext(c1, { waitSeconds: 0, emit: () => {} });
+  assert.equal(await chain.generation(), 3);
+  await ctx(2);
+  assert.equal(toHex(pointToBytes(mul(loadShare(homes[2]!, contract)!.share, H))), toHex((await chain.groupKey())!.verification[2]!));
+  assert.equal(existsSync(join(dirOf, "share-unmatched.json")), false);
 });
 
 test("offline: a guardian that left still publishes the trail of its generation's warrants, and only then has nothing more to do", async () => {
