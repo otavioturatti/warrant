@@ -121,17 +121,17 @@ known to it.
 
 **Evidence.** On Dec 18, 2026 (UTC), three guardian processes made a key in
 `Bound` mode on the testnet (instance
-`CCDQHBLSAHAYBWFZWYYVP6SETMQJVG6UD7J773QKGUBLQJ3OGEWCEPT7`, the local build of
+`CBDJIMI5VROWOYCUO4O3LXUXC53TD5ADGGWRULPT7D3FCAHZWI2UZVP7`, the local build of
 the redistribution branch, not pinned yet), a real confidential transfer went
 under it, guardian 3 was replaced by a guardian 4 with guardians 1 and 2
 dealing, and the third confirmation, with guardian 4's proof that it holds
 its share,
-[f2a3df0a...](https://stellar.expert/explorer/testnet/tx/f2a3df0a3ea86e706efb49a18edb4519c582d0a4a47dc76a8115798e89e3796a),
+[f5a7bae9...](https://stellar.expert/explorer/testnet/tx/f5a7bae966cf358575585964a5d55e66e4f8e5410e460b5202ef07357ec1363c),
 started generation 2. The registry key did not change, guardian 3's next run
 erased its share, and a warrant on the transfer from before, delivered by
 guardians 1 and 4
-([46690015...](https://stellar.expert/explorer/testnet/tx/46690015b9cc1baf9df82215b3bf0d0bb595eb7ae186a7ebecef1eedaab49050),
-[51470818...](https://stellar.expert/explorer/testnet/tx/5147081865bed835b95f093f2680b6feeef85b23bc0e6c425ea2594a7a43aa88)),
+([9f57fc5c...](https://stellar.expert/explorer/testnet/tx/9f57fc5cec20d266c0d6241cc73789238a8a68e2d2fc4105f41a552297905fb4),
+[e321c588...](https://stellar.expert/explorer/testnet/tx/e321c588f88e7526c18a037a811a9c0f4943535db8bc15cd237d8bf014fc45e6)),
 opened exactly as the SDK's `auditTransfer` does with the whole key
 ([evidence/testnet-reshare.json](../contracts/warrant/evidence/testnet-reshare.json)).
 
