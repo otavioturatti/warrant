@@ -182,6 +182,8 @@ export interface ReshareDealingRecord {
 
 /** Seconds a redistribution may stand still before anyone may cancel it (contract: DKG_STEP_WINDOW). */
 export const RESHARE_WINDOW = 86_400;
+/** Seconds a guardian whose proposal was cancelled with one approval waits before proposing again (ReshareCooldown, 75). */
+export const RESHARE_COOLDOWN = 7 * 86_400;
 
 export type Decision = "Pending" | "Approved" | "Rejected";
 

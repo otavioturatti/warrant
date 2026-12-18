@@ -61,7 +61,7 @@ import { DOMAIN, commit, frMod, poseidonWithDomain, spongeSqueeze2, spongeSqueez
 
 import { ContractError } from "../src/errors.js";
 import { TESTNET } from "../src/network.js";
-import { DKG_ANSWER_WINDOW, DKG_STEP_WINDOW, POP_SESSION_TIMEOUT } from "../src/types.js";
+import { DKG_ANSWER_WINDOW, DKG_STEP_WINDOW, POP_SESSION_TIMEOUT, RESHARE_COOLDOWN } from "../src/types.js";
 import type {
   Authority,
   Complaint,
@@ -167,6 +167,8 @@ export class MemoryWarrant implements WarrantApi {
   private readonly reshareDealings = new Map<string, ReshareDealingRecord>();
   private activeId: number | null = null;
   private readonly departed = new Map<string, number>();
+  /** Until when each address may not propose a redistribution again. */
+  private readonly cooldown = new Map<string, number>();
   /** Addresses suspended by a violation, with the warrant: a suspension follows the address. */
   private readonly suspensions = new Map<string, number>();
   /** Optional hook run at the start of pop_commit, before the state is read (tests of races). */
@@ -234,6 +236,11 @@ export class MemoryWarrant implements WarrantApi {
     if (w.decision !== "Approved") return false;
     const gs = this.genGuardians(w.generation);
     return w.approvals.some((g) => !w.delivered.includes(g) && !gs[g - 1]!.suspended);
+  }
+
+  /** New warrants and warrant votes wait while an approved redistribution runs (ReshareActive); a proposal with one approval holds nothing. */
+  private noReshare(method: string): void {
+    if (this.activeId !== null && this.reshares[this.activeId - 1]!.phase === "Dealing") fail(64, method);
   }
 
   private guardianIndex(address: string, method: string): number {
@@ -646,7 +653,6 @@ export class MemoryWarrant implements WarrantApi {
     const i = this.guardianIndex(signer.publicKey(), m);
     this.notSuspended(i, m);
     const a = this.authorities.get(authority) ?? fail(19, m);
-    if (this.activeId !== null) fail(64, m);
     if (a.state === "Active") fail(39, m);
     if (a.generation !== this.votingGeneration()) {
       a.approvals = [];
@@ -663,7 +669,7 @@ export class MemoryWarrant implements WarrantApi {
     const addr = signer.publicKey();
     if (!this.authorities.has(addr)) fail(19, m);
     if (!this.gk || !this.gk.inRegistry) fail(5, m);
-    if (this.activeId !== null) fail(64, m);
+    this.noReshare(m);
     if (a.envelope.length > 16384) fail(36, m);
     const now = this.clock;
     const notice = a.noticeAt - now;
@@ -705,7 +711,7 @@ export class MemoryWarrant implements WarrantApi {
     const i = this.guardianIndex(signer.publicKey(), m);
     this.notSuspended(i, m);
     const w = this.rec(id, m);
-    if (this.activeId !== null) fail(64, m);
+    this.noReshare(m);
     if (w.generation !== this.curGeneration) fail(74, m);
     if (w.decision !== "Pending") fail(25, m);
     if (this.clock > w.expiresAt) fail(24, m);
@@ -801,7 +807,6 @@ export class MemoryWarrant implements WarrantApi {
     const m = "request_extension";
     const w = this.rec(id, m);
     if (signer.publicKey() !== w.authority) throw new Error(`${m}: only the warrant's authority can sign (host auth error)`);
-    if (this.activeId !== null) fail(64, m);
     this.checkExtension(w, newNoticeAt, m);
     const same = w.request !== null && w.request.newNoticeAt === newNoticeAt && eq(w.request.orderHash, orderHash);
     if (!same) {
@@ -816,13 +821,12 @@ export class MemoryWarrant implements WarrantApi {
     const i = this.guardianIndex(signer.publicKey(), m);
     this.notSuspended(i, m);
     const w = this.rec(id, m);
-    if (this.activeId !== null) fail(64, m);
     this.checkExtension(w, newNoticeAt, m);
     if (!w.request || w.request.newNoticeAt !== newNoticeAt || !eq(w.request.orderHash, orderHash)) fail(41, m);
     const g = this.curGeneration;
-    const others = w.votes.filter((v) => v.guardian !== i);
-    // A vote from an earlier generation's guardian does not count for the current set.
-    const match = others.find((v) => v.generation === g && v.newNoticeAt === newNoticeAt && eq(v.orderHash, orderHash) && !this.g[v.guardian - 1]!.suspended);
+    // A vote of an earlier generation does not count for the current set and is dropped.
+    const others = w.votes.filter((v) => v.guardian !== i && v.generation === g);
+    const match = others.find((v) => v.newNoticeAt === newNoticeAt && eq(v.orderHash, orderHash) && !this.g[v.guardian - 1]!.suspended);
     if (match) {
       w.extensions.push({ orderHash: new Uint8Array(orderHash), previousNoticeAt: w.noticeAt, newNoticeAt, approvers: [Math.min(i, match.guardian), Math.max(i, match.guardian)], recordedAt: this.clock });
       w.noticeAt = newNoticeAt;
@@ -908,6 +912,7 @@ export class MemoryWarrant implements WarrantApi {
     const i = this.acting(signer.publicKey(), m);
     if (!this.gk || !this.gk.inRegistry) fail(5, m);
     if (this.activeId !== null) fail(64, m);
+    if (this.clock < (this.cooldown.get(signer.publicKey()) ?? 0)) fail(75, m);
     const distinct = (xs: string[]) => new Set(xs).size === xs.length;
     if (cards.length !== 3 || !distinct(cards.map((c) => c.address)) || !distinct(cards.map((c) => hex(c.x25519))) || cards.some((c) => lowOrderX25519(c.x25519))) fail(13, m);
     if (this.warrants.some((w) => this.pending(w))) fail(65, m);
@@ -936,8 +941,12 @@ export class MemoryWarrant implements WarrantApi {
     if (r.phase === "Dealing") fail(25, m);
     if (r.phase !== "Voting") fail(67, m);
     if (r.approvals.includes(i)) fail(7, m);
-    r.approvals.push(i);
-    if (this.counted(r.approvals) >= 2) r.phase = "Dealing";
+    const approvals = [...r.approvals, i];
+    if (this.counted(approvals) >= 2) {
+      if (this.warrants.some((w) => this.pending(w))) fail(65, m);
+      r.phase = "Dealing";
+    }
+    r.approvals = approvals;
     r.updatedAt = this.clock;
     return this.tx(m, signer.publicKey());
   }
@@ -1027,6 +1036,8 @@ export class MemoryWarrant implements WarrantApi {
     const r = this.reshareRec(id, m);
     if (r.phase !== "Voting" && r.phase !== "Dealing") fail(67, m);
     if (this.clock <= r.updatedAt + DKG_STEP_WINDOW) fail(71, m);
+    // Nobody seconded it: its proposer waits before proposing again.
+    if (r.phase === "Voting") this.cooldown.set(this.genGuardians(r.generation)[r.approvals[0]! - 1]!.address, this.clock + RESHARE_COOLDOWN);
     r.phase = "Cancelled";
     r.updatedAt = this.clock;
     this.activeId = null;

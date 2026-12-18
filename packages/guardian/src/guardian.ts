@@ -1079,13 +1079,14 @@ export async function warrantWork(ctx: GuardianContext): Promise<Work> {
   const now = await ctx.chain.now();
   const cur = await ctx.chain.generation();
   const suspended = (await ctx.chain.guardians())[ctx.index - 1]!.suspended;
-  // While a redistribution runs, votes and extensions wait (the contract refuses them: ReshareActive).
-  const resharing = (await ctx.chain.activeReshare()) !== null;
+  // Once a redistribution is approved, warrant votes wait (the contract refuses them: ReshareActive); extensions go on.
+  const active = await ctx.chain.activeReshare();
+  const resharing = active !== null && active.phase === "Dealing";
   const slots = new Map<number, number | null>();
   for (let id = 1; id <= n; id += 1) {
     const w = (await ctx.chain.warrant(id))!;
     const live = w.decision === "Approved" || (w.decision === "Pending" && now <= w.expiresAt);
-    if (live && now < w.noticeAt && !suspended && !resharing) {
+    if (live && now < w.noticeAt && !suspended) {
       const req = await ctx.chain.extensionRequest(id);
       if (req && !(await ctx.chain.extensionVotes(id)).some((v) => v.guardian === ctx.index && v.generation === Math.max(cur, 1))) out.extend.push(id);
     }

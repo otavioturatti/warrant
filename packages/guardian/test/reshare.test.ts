@@ -224,6 +224,7 @@ test("offline: the in-memory contract refuses what the contract refuses, with th
   const items = await scopeFromTransfers(transfers, [{ txHash: t.event.txHash }]);
   const w = await openWarrant(chain, auth, { items, legalText: "pending", noticeIn: 240, expiresIn: 200 });
   const undecided = await openWarrant(chain, auth, { items, legalText: "undecided", noticeIn: 2400, expiresIn: 2000 });
+  const during = await openWarrant(chain, auth, { items, legalText: "approved while the proposal waits", noticeIn: 600, expiresIn: 500 });
   await chain.approve(kp(3), undecided.id);
   await chain.approve(kp(1), w.id);
   await chain.approve(kp(2), w.id);
@@ -232,13 +233,17 @@ test("offline: the in-memory contract refuses what the contract refuses, with th
 
   await chain.proposeReshare(kp(1), cards);
   await assert.rejects(chain.proposeReshare(kp(2), cards), code(64)); // ReshareActive
-  await assert.rejects(chain.approve(kp(1), undecided.id), code(64)); // no vote while it runs
-  await assert.rejects(chain.approveAuthority(kp(3), auth.address), code(64));
+  // One approval holds nothing: warrants are approved as usual; the second approval waits for their deliveries.
+  await chain.approve(kp(1), during.id);
+  await chain.approve(kp(3), during.id);
+  await assert.rejects(chain.voteReshare(kp(2), 1), code(65));
+  chain.clock += 301; // past its expiry: no delivery can come any more
   await assert.rejects(chain.reshareTimeout(kp(1), 1), code(71)); // ReshareWindowOpen
   const share = (i: number) => loadShare(homes[i - 1]!, chain.contractId)!.share;
   const d1 = dealReshare(1, share(1));
   await assert.rejects(chain.postReshareDealing(kp(1), 1, pointToBytes(d1.b0), pointToBytes(d1.b1), boxes), code(73)); // ReshareNotApproved
   await chain.voteReshare(kp(2), 1);
+  await assert.rejects(chain.approve(kp(1), undecided.id), code(64)); // approved: no warrant vote while it runs
   // b0 must be the dealer's own K_j: guardian 1 dealing guardian 2's K_2 is refused (BadDealing).
   await assert.rejects(chain.postReshareDealing(kp(1), 1, gk.verification[1]!, pointToBytes(d1.b1), boxes), code(68));
   await chain.postReshareDealing(kp(1), 1, pointToBytes(d1.b0), pointToBytes(d1.b1), boxes);
@@ -272,6 +277,12 @@ test("offline: the in-memory contract refuses what the contract refuses, with th
   await assert.rejects(chain.reject(kp(1), undecided.id), code(74));
   assert.equal(await chain.generationInfo(3), null);
   assert.deepEqual((await chain.generationInfo(1))!.guardians.map((g) => g.address), ids.slice(0, 3).map((id) => id.address));
+  // A proposal nobody seconds keeps its proposer out for RESHARE_COOLDOWN (ReshareCooldown); the others may propose.
+  await chain.proposeReshare(kp(1), cards);
+  chain.clock += RESHARE_WINDOW + 1;
+  await chain.reshareTimeout(kp(2), 2);
+  await assert.rejects(chain.proposeReshare(kp(1), cards), code(75));
+  assert.equal((await chain.proposeReshare(kp(2), cards)).id, 3);
 });
 
 test("the prompt and the command line of a redistribution", () => {
