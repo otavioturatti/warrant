@@ -13,6 +13,7 @@ use soroban_sdk::testutils::Address as _;
 use soroban_sdk::{Address, Bytes, BytesN, Vec};
 
 use super::kit::*;
+use crate::proofs::RESHARE_POK_DOMAIN;
 use crate::reshare;
 use crate::types::*;
 
@@ -76,6 +77,22 @@ impl Re {
     fn new_share(&self, i: u32, d: &[u32]) -> BigUint {
         d.iter().fold(BigUint::from(0u32), |acc, &j| modn(acc + lambda(j, d) * self.sub(j, i)))
     }
+
+    /// New guardian i's proof of possession of k'_i over D in redistribution `id`.
+    fn pok(&self, k: &Kit, id: u32, i: u32, d: &[u32]) -> BytesN<48> {
+        let ctx = k.reshare_pok_ctx(id, k.c.generation() + 1, i, &self.new[i as usize - 1]);
+        prove_schnorr(&k.e, RESHARE_POK_DOMAIN, &ctx, &self.new_share(i, d), &sc(&format!("{} pok {id} {i}", self.label)))
+    }
+
+    /// New guardian i confirms over D (any order), with its proof of possession.
+    fn confirm(&self, k: &Kit, id: u32, i: u32, d: &[u32]) {
+        k.c.confirm_reshare(&id, &self.new[i as usize - 1], &Vec::from_slice(&k.e, d), &self.pok(k, id, i, d));
+    }
+}
+
+/// A proof for confirmations refused before the proof is read.
+fn no_pok(e: &soroban_sdk::Env) -> BytesN<48> {
+    BytesN::from_array(e, &[0u8; 48])
 }
 
 fn card(e: &soroban_sdk::Env, a: &Address, x: u8) -> GuardianCard {
@@ -102,9 +119,8 @@ fn finish(k: &Kit, re: &Re, id: u32, dealers: &[u32]) {
     for &j in dealers {
         re.deal(k, id, &k.g[j as usize - 1], j);
     }
-    let d = Vec::from_slice(&k.e, dealers);
-    for g in re.new.iter() {
-        k.c.confirm_reshare(&id, g, &d);
+    for i in 1..=3u32 {
+        re.confirm(k, id, i, dealers);
     }
 }
 
@@ -149,11 +165,11 @@ fn a_reshare_replaces_a_guardian_and_the_new_set_opens_a_transfer_from_before() 
     assert!(k.topics_seen().contains(&"reshare_dealing".into()));
     re.deal(&k, id, &k.g[1], 2);
     let d = Vec::from_array(e, [1u32, 2]);
-    k.c.confirm_reshare(&id, &re.new[0], &d);
-    k.c.confirm_reshare(&id, &re.new[2], &d);
+    re.confirm(&k, id, 1, &[1, 2]);
+    re.confirm(&k, id, 3, &[1, 2]);
     assert_eq!(k.c.generation(), 1, "two confirmations are not enough");
     k.at(k.now() + 10);
-    k.c.confirm_reshare(&id, &re.new[1], &d);
+    re.confirm(&k, id, 2, &[1, 2]);
     let seen = k.topics_seen();
     assert!(seen.contains(&"reshare_completed".into()), "{seen:?}");
     assert!(!seen.contains(&"key_set".into()), "the registry is not written");
@@ -256,9 +272,8 @@ fn the_halving_dealer_set_matches_lagrange() {
     re.deal(&k, id, &k.g[0], 1);
     re.deal(&k, id, &k.g[2], 3);
     re.deal(&k, id, &k.g[1], 2);
-    let d = Vec::from_array(e, [3u32, 1]);
-    for g in re.new.iter() {
-        k.c.confirm_reshare(&id, g, &d);
+    for i in 1..=3u32 {
+        re.confirm(&k, id, i, &[3, 1]);
     }
     assert_eq!(k.c.generation_info(&2).dealers, Vec::from_array(e, [1u32, 3]), "D is stored sorted");
     let gk = k.c.group_key();
@@ -317,25 +332,25 @@ fn confirmations_must_name_the_same_dealer_set() {
     let set = |xs: &[u32]| Vec::from_slice(e, xs);
     // Too few dealers, a dealer without a dealing, a dealer twice, an index out of range.
     for bad in [set(&[1]), set(&[1, 3]), set(&[1, 1]), set(&[0, 1, 2]), set(&[1, 2, 4])] {
-        assert_eq!(k.c.try_confirm_reshare(&id, &re.new[0], &bad).unwrap_err(), err(Error::BadDealerSet), "{bad:?}");
+        assert_eq!(k.c.try_confirm_reshare(&id, &re.new[0], &bad, &no_pok(e)).unwrap_err(), err(Error::BadDealerSet), "{bad:?}");
     }
-    k.c.confirm_reshare(&id, &re.new[0], &set(&[2, 1]));
+    re.confirm(&k, id, 1, &[2, 1]);
     assert!(k.topics_seen().contains(&"reshare_confirmed".into()));
     assert_eq!(k.c.reshare_state(&id).dealers, set(&[1, 2]), "the first confirmation fixes D");
     // Guardian 3 deals late; a confirmation over {1, 2, 3} no longer matches D.
     re.deal(&k, id, &k.g[2], 3);
-    assert_eq!(k.c.try_confirm_reshare(&id, &re.new[1], &set(&[1, 2, 3])).unwrap_err(), err(Error::BadDealerSet));
-    assert_eq!(k.c.try_confirm_reshare(&id, &re.new[1], &set(&[1, 3])).unwrap_err(), err(Error::BadDealerSet));
-    assert_eq!(k.c.try_confirm_reshare(&id, &re.new[0], &set(&[1, 2])).unwrap_err(), err(Error::AlreadyConfirmed));
+    assert_eq!(k.c.try_confirm_reshare(&id, &re.new[1], &set(&[1, 2, 3]), &no_pok(e)).unwrap_err(), err(Error::BadDealerSet));
+    assert_eq!(k.c.try_confirm_reshare(&id, &re.new[1], &set(&[1, 3]), &no_pok(e)).unwrap_err(), err(Error::BadDealerSet));
+    assert_eq!(k.c.try_confirm_reshare(&id, &re.new[0], &set(&[1, 2]), &no_pok(e)).unwrap_err(), err(Error::AlreadyConfirmed));
     assert_eq!(
-        k.c.try_confirm_reshare(&id, &k.g[2], &set(&[1, 2])).unwrap_err(),
+        k.c.try_confirm_reshare(&id, &k.g[2], &set(&[1, 2]), &no_pok(e)).unwrap_err(),
         err(Error::NotNewGuardian),
         "the old guardian 3 is not in the new set"
     );
-    k.c.confirm_reshare(&id, &re.new[1], &set(&[1, 2]));
-    k.c.confirm_reshare(&id, &re.new[2], &set(&[1, 2]));
+    re.confirm(&k, id, 2, &[1, 2]);
+    re.confirm(&k, id, 3, &[1, 2]);
     assert_eq!(k.c.generation(), 2);
-    assert_eq!(k.c.try_confirm_reshare(&id, &re.new[2], &set(&[1, 2])).unwrap_err(), err(Error::ReshareClosed));
+    assert_eq!(k.c.try_confirm_reshare(&id, &re.new[2], &set(&[1, 2]), &no_pok(e)).unwrap_err(), err(Error::ReshareClosed));
 }
 
 #[test]
@@ -388,13 +403,13 @@ fn a_stalled_reshare_times_out_and_the_old_generation_keeps_working() {
 }
 
 #[test]
-fn pending_warrants_block_a_reshare() {
+fn only_approved_warrants_with_a_delivery_due_block_a_reshare() {
     let k = Kit::ready();
     let re = replace_third(&k, "pending");
-    // Undecided before its expiry.
-    let a = k.open(&[1], DAY, HOUR);
-    assert_eq!(k.c.try_propose_reshare(&k.g[0], &re.cards).unwrap_err(), err(Error::WarrantsPending));
+    // Undecided: any account can open one, so it does not block (B-G3).
+    let undecided = k.open(&[4], 3 * DAY, 3 * DAY);
     // Approved, one delivery still due.
+    let a = k.open(&[1], DAY, HOUR);
     k.c.approve(&a, &k.g[0]);
     k.c.approve(&a, &k.g[1]);
     k.deliver(a, 1, &honest_items(&k.e, &[1], 1));
@@ -404,13 +419,156 @@ fn pending_warrants_block_a_reshare() {
     let b = k.open(&[2], DAY, HOUR);
     k.c.reject(&b, &k.g[0]);
     k.c.reject(&b, &k.g[2]);
-    // An undecided one past its expiry is not pending either.
+    // Approved with a delivery due, but past its expiry: no delivery can come any more.
     let c = k.open(&[3], DAY, HOUR);
+    k.c.approve(&c, &k.g[0]);
+    k.c.approve(&c, &k.g[2]);
     assert_eq!(k.c.try_propose_reshare(&k.g[0], &re.cards).unwrap_err(), err(Error::WarrantsPending));
     k.advance(HOUR + 1);
-    assert_eq!(k.c.status(&c).state, WarrantState::Expired);
     let id = k.c.propose_reshare(&k.g[0], &re.cards);
     assert_eq!(k.c.reshare_state(&id).phase, ResharePhase::Voting);
+    assert_eq!(k.c.warrant(&undecided).decision, Decision::Pending);
+}
+
+#[test]
+fn a_confirmation_proves_possession_of_the_new_share() {
+    let k = Kit::ready();
+    let e = &k.e;
+    let re = replace_third(&k, "possession");
+    let id = approved(&k, &re);
+    re.deal(&k, id, &k.g[0], 1);
+    re.deal(&k, id, &k.g[1], 2);
+    let d = Vec::from_array(e, [1u32, 2]);
+    let next = k.c.generation() + 1;
+    let nonce = sc("possession nonce");
+    let prove = |x: &BigUint, generation: u32, rid: u32| {
+        prove_schnorr(e, RESHARE_POK_DOMAIN, &k.reshare_pok_ctx(rid, generation, 1, &re.new[0]), x, &nonce)
+    };
+    let s1 = re.new_share(1, &[1, 2]);
+    // No proof; the old share k_1; new guardian 2's share; another generation or
+    // redistribution in the context; new guardian 2's own valid proof.
+    let refused = [
+        no_pok(e),
+        prove(&k.share(1), next, id),
+        prove(&re.new_share(2, &[1, 2]), next, id),
+        prove(&s1, next + 1, id),
+        prove(&s1, next, id + 1),
+        re.pok(&k, id, 2, &[1, 2]),
+    ];
+    for (x, bad) in refused.iter().enumerate() {
+        assert_eq!(k.c.try_confirm_reshare(&id, &re.new[0], &d, bad).unwrap_err(), err(Error::BadProof), "proof {x}");
+    }
+    assert_eq!(k.c.reshare_state(&id).dealers.len(), 0, "a refused confirmation fixes nothing");
+    re.confirm(&k, id, 1, &[1, 2]);
+    let st = k.c.reshare_state(&id);
+    assert_eq!(st.dealers, d);
+    for i in 1..=3u32 {
+        assert_eq!(st.verification.get(i - 1).unwrap(), mul_h(e, &re.new_share(i, &[1, 2])), "K'_{i} fixed by the first confirmation");
+    }
+    re.confirm(&k, id, 2, &[1, 2]);
+    assert_eq!(k.c.generation(), 1);
+    re.confirm(&k, id, 3, &[1, 2]);
+    assert_eq!(k.c.group_key().verification, st.verification);
+}
+
+#[test]
+fn a_flat_redistribution_is_refused() {
+    let k = Kit::ready();
+    let e = &k.e;
+    let re = replace_third(&k, "flat");
+    let id = approved(&k, &re);
+    re.deal(&k, id, &k.g[0], 1);
+    // Dealer 2 posts b1_2 = 2*b1_1: over D = {1, 2}, B1 = 2*b1_1 - b1_2 is the point
+    // at infinity, and every new share would be k itself.
+    let (b0, _, boxes) = re.dealing(&k, 2);
+    let b1 = mul_h(e, &modn(BigUint::from(2u32) * re.c(1)));
+    k.c.post_reshare_dealing(&id, &k.g[1], &b0, &b1, &boxes);
+    let d = Vec::from_array(e, [1u32, 2]);
+    assert_eq!(k.c.try_confirm_reshare(&id, &re.new[0], &d, &re.pok(&k, id, 1, &[1, 2])).unwrap_err(), err(Error::KeyMismatch));
+}
+
+#[test]
+fn nothing_stored_by_guardian_index_crosses_a_change_of_the_set() {
+    let k = Kit::ready();
+    let e = &k.e;
+    // Before the proposal: an undecided warrant with old guardian 3's approval; an
+    // approved and delivered warrant whose notice date is ahead; a pending authority.
+    let u = k.open(&[4], 3 * DAY, 3 * DAY);
+    k.c.approve(&u, &k.g[2]);
+    let w = k.open(&[1], 10 * DAY, HOUR);
+    k.c.approve(&w, &k.g[0]);
+    k.c.approve(&w, &k.g[1]);
+    k.deliver(w, 1, &honest_items(e, &[1], 1));
+    k.deliver(w, 2, &honest_items(e, &[1], 2));
+    let order = BytesN::from_array(e, &[0x0f; 32]);
+    let later = k.c.warrant(&w).notice_at + DAY;
+    let other = Address::generate(e);
+    let pop = prove_schnorr(e, crate::proofs::AUTHORITY_POP_DOMAIN, &k.authority_ctx(&other), &k.auth_secret, &sc("pop nonce 3"));
+    k.c.propose_authority(&other, &k.authority_key(), &pop, &BytesN::from_array(e, &[9; 32]), &BytesN::from_array(e, &[8; 32]));
+
+    let re = replace_third(&k, "crossing");
+    let id = approved(&k, &re);
+    // While it runs: no vote, refusal, endorsement or extension.
+    assert_eq!(k.c.try_approve(&u, &k.g[0]).unwrap_err(), err(Error::ReshareActive));
+    assert_eq!(k.c.try_reject(&u, &k.g[1]).unwrap_err(), err(Error::ReshareActive));
+    assert_eq!(k.c.try_approve_authority(&k.g[0], &other).unwrap_err(), err(Error::ReshareActive));
+    assert_eq!(k.c.try_request_extension(&w, &later, &order).unwrap_err(), err(Error::ReshareActive));
+    assert_eq!(k.c.try_extend(&w, &k.g[0], &later, &order).unwrap_err(), err(Error::ReshareActive));
+    finish(&k, &re, id, &[1, 2]);
+
+    // After: the new guardian 3 holds the index of old guardian 3's approval, and the
+    // warrant of generation 1 can no longer be decided by anyone.
+    assert_eq!(k.c.try_approve(&u, &re.new[2]).unwrap_err(), err(Error::EarlierGeneration));
+    assert_eq!(k.c.try_approve(&u, &k.g[0]).unwrap_err(), err(Error::EarlierGeneration));
+    assert_eq!(k.c.try_reject(&u, &k.g[1]).unwrap_err(), err(Error::EarlierGeneration));
+    assert_eq!(k.c.warrant(&u).decision, Decision::Pending);
+    // The authority opens it again for the new set.
+    let again = k.open(&[4], DAY, HOUR);
+    k.c.approve(&again, &k.g[0]);
+    k.c.approve(&again, &re.new[2]);
+    assert_eq!(k.c.warrant(&again).decision, Decision::Approved);
+    assert_eq!(k.c.warrant(&again).generation, 2);
+    // Extensions and endorsements go on with the new set.
+    k.c.request_extension(&w, &later, &order);
+    k.c.extend(&w, &k.g[0], &later, &order);
+    k.c.extend(&w, &re.new[2], &later, &order);
+    assert_eq!(k.c.warrant(&w).notice_at, later);
+    k.c.approve_authority(&k.g[0], &other);
+    k.c.approve_authority(&re.new[2], &other);
+    assert_eq!(k.c.authority(&other).state, AuthorityState::Active);
+}
+
+#[test]
+fn a_suspended_guardian_that_leaves_and_comes_back_is_still_suspended() {
+    let k = Kit::ready();
+    let e = &k.e;
+    // Guardian 3 delivers an out-of-scope item and is replaced before the trail is published.
+    let w = k.open(&[1], DAY, HOUR);
+    k.c.approve(&w, &k.g[0]);
+    k.c.approve(&w, &k.g[2]);
+    k.deliver(w, 1, &honest_items(e, &[1], 1));
+    let bad = honest_items(e, &[9], 3);
+    k.deliver(w, 3, &bad);
+    let re = replace_third(&k, "leaves");
+    let id = approved(&k, &re);
+    finish(&k, &re, id, &[1, 2]);
+    // Published in generation 2: guardian 3 has left, so no index is suspended, but its address is.
+    k.advance(DAY);
+    k.reveal(w, &[1]);
+    k.c.publish_delivery(&w, &3, &bad);
+    assert_eq!(k.c.violations(&w).len(), 1);
+    assert!(k.c.guardians().iter().all(|g| !g.suspended));
+    // Generation 3 brings guardian 3 back in place of the new guardian: still suspended (B-G4).
+    let cards = Vec::from_array(e, [card(e, &k.g[0], 1), card(e, &k.g[1], 2), card(e, &k.g[2], 3)]);
+    let back = Re { new: k.g.clone(), cards, shares: [1u32, 2, 3].map(|i| re.new_share(i, &[1, 2])), label: "comes back" };
+    let id2 = approved(&k, &back);
+    finish(&k, &back, id2, &[1, 2]);
+    let g3 = k.c.guardians().get(2).unwrap();
+    assert_eq!(g3.address, k.g[2]);
+    assert!(g3.suspended);
+    assert_eq!(g3.suspended_in, Some(w));
+    assert_eq!(k.c.departed_at(&k.g[2]), None);
+    assert_eq!(k.c.departed_at(&re.new[2]), Some(k.now()));
 }
 
 #[test]
@@ -474,7 +632,10 @@ fn only_current_guardians_propose_and_approve_and_proposals_are_checked() {
     // Nobody deals or confirms before the second approval.
     let (b0, b1, boxes) = re.dealing(&k, 1);
     assert_eq!(k.c.try_post_reshare_dealing(&id, &k.g[0], &b0, &b1, &boxes).unwrap_err(), err(Error::ReshareNotApproved));
-    assert_eq!(k.c.try_confirm_reshare(&id, &re.new[0], &Vec::from_array(e, [1u32, 2])).unwrap_err(), err(Error::ReshareNotApproved));
+    assert_eq!(
+        k.c.try_confirm_reshare(&id, &re.new[0], &Vec::from_array(e, [1u32, 2]), &no_pok(e)).unwrap_err(),
+        err(Error::ReshareNotApproved)
+    );
     k.c.vote_reshare(&k.g[2], &id);
     assert_eq!(k.c.try_vote_reshare(&k.g[1], &id).unwrap_err(), err(Error::AlreadyDecided));
     assert_eq!(k.c.try_reshare_state(&9).unwrap_err(), err(Error::UnknownReshare));

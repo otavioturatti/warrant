@@ -660,6 +660,9 @@ pub struct Reshare {
     pub proposed_at: u64,
     /// Ledger time of the last change (reshare_timeout counts from it).
     pub updated_at: u64,
+    /// K'_1, K'_2, K'_3 = K + i*B1 over D, computed by the first confirmation
+    /// (empty before it); each confirmation proves possession of its k'_i.
+    pub verification: Vec<BytesN<64>>,
 }
 
 /// What current guardian j posted: s_j(x) = k_j + c_j*x shared to the new

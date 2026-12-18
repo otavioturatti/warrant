@@ -331,6 +331,10 @@ impl Kit {
         self.e.as_contract(&self.c.address, || proofs::authority_ctx(&self.e, who))
     }
 
+    pub fn reshare_pok_ctx(&self, id: u32, generation: u32, index: u32, who: &Address) -> Bytes {
+        self.e.as_contract(&self.c.address, || proofs::reshare_pok_ctx(&self.e, id, generation, index, who))
+    }
+
     pub fn delivery_ctx(&self, id: u32, event: &EventRef, r_e: &BytesN<64>) -> Bytes {
         self.e.as_contract(&self.c.address, || proofs::delivery_ctx(&self.e, id, event, r_e))
     }
@@ -425,6 +429,17 @@ impl Kit {
         let msg = pop::signed_message(&self.e, &proofs::strkey(&cfg.registry), cfg.auditor_id);
         let r = pop::binding_factors(&self.e, &key, &set, &msg)[if set[0].0 == i { 0 } else { 1 }];
         BigUint::from_bytes_be(&r)
+    }
+
+    /// lambda_j at 0 for any set `d` of indices, mod n.
+    pub fn lagrange_at_zero(j: u32, d: &[u32]) -> BigUint {
+        let n = n();
+        let (mut num, mut den) = (BigUint::from(1u32), BigUint::from(1u32));
+        for &m in d.iter().filter(|&&m| m != j) {
+            num = num * BigUint::from(m) % &n;
+            den = den * ((BigUint::from(m) + &n - BigUint::from(j)) % &n) % &n;
+        }
+        num * den.modpow(&(&n - BigUint::from(2u32)), &n) % &n
     }
 
     /// lambda_i = j / (j - i) mod n for the signer set {i, j}.

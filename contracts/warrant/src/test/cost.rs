@@ -13,6 +13,7 @@ use std::println;
 use std::string::String;
 use std::vec::Vec as StdVec;
 
+use num_bigint::BigUint;
 use soroban_sdk::{BytesN, Vec};
 
 use super::kit::*;
@@ -243,12 +244,21 @@ fn redistribution_fits_the_transaction_limit_in_wasm() {
         let set = Vec::from_slice(e, d);
         let new = [k.g[0].clone(), k.g[1].clone(), g4];
         for (x, g) in new.iter().enumerate() {
-            let name = if x < 2 {
-                String::from("confirm_reshare")
-            } else {
-                format!("confirm_reshare (third: K'_i over D = {d:?}, next generation)")
+            let i = x as u32 + 1;
+            // k'_i = sum_{j in D} lambda_j (k_j + c_j * i), and its proof of possession.
+            let mut s = BigUint::from(0u32);
+            for &j in d {
+                let sub = (k.share(j) + sc(&format!("cost reshare c {j}")) * BigUint::from(i)) % n();
+                s = (s + Kit::lagrange_at_zero(j, d) * sub) % n();
+            }
+            let ctx = k.reshare_pok_ctx(id, 2, i, g);
+            let pok = prove_schnorr(e, crate::proofs::RESHARE_POK_DOMAIN, &ctx, &s, &sc(&format!("cost pok {i}")));
+            let name = match x {
+                0 => format!("confirm_reshare (first: fixes D = {d:?}, K'_i, proof of possession)"),
+                1 => String::from("confirm_reshare (proof of possession)"),
+                _ => String::from("confirm_reshare (third: proof of possession, next generation)"),
             };
-            c.run(&name, || k.c.confirm_reshare(&id, g, &set));
+            c.run(&name, || k.c.confirm_reshare(&id, g, &set, &pok));
         }
         assert_eq!(k.c.generation(), 2);
         for (name, cpu) in c.rows.iter() {

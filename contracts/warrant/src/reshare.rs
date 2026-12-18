@@ -17,7 +17,14 @@
 //! For D a subset of {1, 2, 3} each lambda is a small fraction c_j/m with
 //! m in {1, 2}: the sums are small integer multiples of points, and one
 //! multiplication by 2^-1 mod n when D = {1, 3}. The contract also checks
-//! sum_{j in D} c_j*b0_j == m*K (it holds whenever b0_j == K_j; kept as a guard).
+//! sum_{j in D} c_j*b0_j == m*K (it holds whenever b0_j == K_j: a sanity
+//! check, not a security one), and refuses B1 or any K'_i at infinity.
+//!
+//! Each confirmation carries a Schnorr proof of possession of k'_i, checked
+//! against the K'_i the contract computed (domain WARRANT_RESHARE_POK_V1):
+//! the next generation starts only when all three new guardians showed that
+//! they hold a share of it, so the old shares are never erased for a
+//! generation that cannot open anything.
 //!
 //! What the contract cannot see: the sealed subshares. A dealer that sends a
 //! wrong one stalls the redistribution (its new guardian does not confirm,
@@ -66,7 +73,8 @@ fn small_sum(c: &Curve, coeffs: &[i32; 3], pts: &[Option<Affine>; 3]) -> Jacobia
 /// K'_1, K'_2, K'_3 = K + i*B1 with B1 = sum_{j in D} lambda_j^D b1_j, from
 /// the dealers in `dealers` (D, any order) and their b0, b1 in the same
 /// order. None when D is not a set of two or three of {1, 2, 3}, a point is
-/// not valid, or sum_{j in D} lambda_j^D b0_j != K.
+/// not valid, sum_{j in D} lambda_j^D b0_j != K, or B1 or a K'_i is the point
+/// at infinity.
 pub fn reshared_verification(
     e: &Env,
     key: &BytesN<64>,
@@ -109,13 +117,13 @@ pub fn reshared_verification(
             c.to_affine(&c.msm(&[signed(&p, &lo), signed(&c.endo(&p), &hi)]))
         }
     };
+    // B1 at infinity would give every new guardian k itself.
+    let b = b1_sum?;
     let mut out = Vec::new(e);
     let mut acc = c.lift(&k);
     for _ in 1..=GUARDIANS {
-        if let Some(b) = &b1_sum {
-            acc = c.add_affine(&acc, b);
-        }
-        out.push_back(c.to_bytes(&acc));
+        acc = c.add_affine(&acc, &b);
+        out.push_back(c.encode(&c.to_affine(&acc)?));
     }
     Some(out)
 }
@@ -127,8 +135,9 @@ impl WarrantContract {
     /// constructor; the same three cards make a proactive refresh). Refused
     /// before the key is in the registry (KeyNotSet), while another
     /// redistribution is in progress (ReshareActive), or while a warrant is
-    /// pending (WarrantsPending: undecided before its expiry, or approved with
-    /// a delivery still due). The proposal counts as the proposer's approval.
+    /// pending (WarrantsPending: approved, not expired, with a delivery still
+    /// due from an approver not suspended; an undecided warrant does not
+    /// block). The proposal counts as the proposer's approval.
     /// Returns the redistribution id.
     pub fn propose_reshare(e: Env, guardian: Address, new_cards: Vec<GuardianCard>) -> u32 {
         let i = acting_guardian(&e, &guardian);
@@ -167,6 +176,7 @@ impl WarrantContract {
             confirmed: Vec::new(&e),
             proposed_at: t,
             updated_at: t,
+            verification: Vec::new(&e),
         };
         pset(&e, &DataKey::Reshare(id), &r);
         iset(&e, &DataKey::ActiveReshare, &id);
@@ -238,11 +248,14 @@ impl WarrantContract {
     /// New guardian i opened its subshares, checked each against b0_j + i*b1_j
     /// and confirms over the dealer set `dealers` it used (two or three
     /// current guardians that dealt; any order). The first confirmation fixes
-    /// D; the others must name the same set (BadDealerSet). The third
-    /// confirmation starts the next generation: K'_i = K + i*B1, the new
-    /// guardians replace the old, a guardian that left gets `departed_at`,
-    /// and K and the registry stay as they were.
-    pub fn confirm_reshare(e: Env, id: u32, new_guardian: Address, dealers: Vec<u32>) {
+    /// D and computes K'_1, K'_2, K'_3 = K + i*B1 (KeyMismatch if they cannot
+    /// be made); the others must name the same set (BadDealerSet). `pok` is a
+    /// Schnorr proof of possession of k'_i against K'_i over
+    /// `proofs::reshare_pok_ctx(id, generation + 1, i, new_guardian)`
+    /// (BadProof). The third confirmation starts the next generation: the new
+    /// guardians replace the old, a guardian that left gets `departed_at`, a
+    /// suspension follows its address, and K and the registry stay as they were.
+    pub fn confirm_reshare(e: Env, id: u32, new_guardian: Address, dealers: Vec<u32>, pok: BytesN<48>) {
         new_guardian.require_auth();
         let mut r = Self::dealing_phase(&e, id);
         let pos = or_fail(&e, r.new_guardians.iter().position(|c| c.address == new_guardian), Error::NotNewGuardian);
@@ -263,9 +276,14 @@ impl WarrantContract {
             panic_with_error!(&e, Error::BadDealerSet);
         }
         if r.dealers.is_empty() {
+            r.verification = or_fail(&e, Self::verification_over(&e, &r, &set), Error::KeyMismatch);
             r.dealers = set.clone();
         } else if r.dealers != set {
             panic_with_error!(&e, Error::BadDealerSet);
+        }
+        let ctx = proofs::reshare_pok_ctx(&e, id, r.generation + 1, i, &new_guardian);
+        if !proofs::verify_schnorr(&e, proofs::RESHARE_POK_DOMAIN, &r.verification.get(i - 1).unwrap(), &ctx, &pok) {
+            panic_with_error!(&e, Error::BadProof);
         }
         r.confirmed.push_back(i);
         r.updated_at = now(&e);
@@ -346,19 +364,25 @@ impl WarrantContract {
         }
     }
 
-    /// The third confirmation: K'_i over D, the next generation with the new
-    /// guardians (a suspension follows its address), departures recorded.
-    fn complete_reshare(e: &Env, r: &mut Reshare) {
+    /// K'_1, K'_2, K'_3 over the dealer set `d` from the posted dealings.
+    fn verification_over(e: &Env, r: &Reshare, d: &Vec<u32>) -> Option<Vec<BytesN<64>>> {
         let epoch: u32 = iget(e, &DataKey::KeyEpoch).unwrap();
         let key = pget::<GroupKey>(e, &DataKey::GroupKey(epoch)).unwrap().key;
         let mut b0 = Vec::new(e);
         let mut b1 = Vec::new(e);
-        for j in r.dealers.iter() {
-            let d: ReshareDealing = pget(e, &DataKey::ReshareDealing(r.id, j)).unwrap();
-            b0.push_back(d.b0);
-            b1.push_back(d.b1);
+        for j in d.iter() {
+            let x: ReshareDealing = pget(e, &DataKey::ReshareDealing(r.id, j)).unwrap();
+            b0.push_back(x.b0);
+            b1.push_back(x.b1);
         }
-        let verification = or_fail(e, reshared_verification(e, &key, &r.dealers, &b0, &b1), Error::KeyMismatch);
+        reshared_verification(e, &key, d, &b0, &b1)
+    }
+
+    /// The third confirmation: the next generation with the K'_i of the first
+    /// confirmation and the new guardians (a suspension follows its address),
+    /// departures recorded.
+    fn complete_reshare(e: &Env, r: &mut Reshare) {
+        let verification = r.verification.clone();
         let t = now(e);
         let g = r.generation;
         let old_gs = guardians(e);
@@ -369,9 +393,9 @@ impl WarrantContract {
         let mut new_gs = guardians_from_cards(e, &r.new_guardians);
         for k in 0..GUARDIANS {
             let mut ng = new_gs.get(k).unwrap();
-            if let Some(o) = old_gs.iter().find(|o| o.address == ng.address) {
-                ng.suspended = o.suspended;
-                ng.suspended_in = o.suspended_in;
+            if let Some(w) = pget::<u32>(e, &DataKey::Suspension(ng.address.clone())) {
+                ng.suspended = true;
+                ng.suspended_in = Some(w);
                 new_gs.set(k, ng);
             }
         }

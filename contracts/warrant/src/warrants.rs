@@ -45,6 +45,7 @@ impl WarrantContract {
     pub fn approve_authority(e: Env, guardian: Address, authority: Address) {
         let i = acting_guardian(&e, &guardian);
         let mut a = load_authority(&e, &authority);
+        no_reshare(&e);
         if a.state == AuthorityState::Active {
             panic_with_error!(&e, Error::AuthorityActive);
         }
@@ -89,9 +90,7 @@ impl WarrantContract {
         }
         // The guardian set may change at the end of a redistribution: new
         // warrants wait for it to complete or be cancelled.
-        if iget::<u32>(&e, &DataKey::ActiveReshare).is_some() {
-            panic_with_error!(&e, Error::ReshareActive);
-        }
+        no_reshare(&e);
         if envelope.len() > MAX_ENVELOPE {
             panic_with_error!(&e, Error::EnvelopeTooLarge);
         }
@@ -209,6 +208,7 @@ impl WarrantContract {
     pub fn extend(e: Env, id: u32, guardian: Address, new_notice_at: u64, order_hash: BytesN<32>) {
         let i = acting_guardian(&e, &guardian);
         let mut w = load_warrant(&e, id);
+        no_reshare(&e);
         let t = now(&e);
         Self::check_extension(&e, &w, new_notice_at);
         match pget::<ExtensionRequest>(&e, &DataKey::ExtensionRequest(id)) {
@@ -270,6 +270,7 @@ impl WarrantContract {
     pub fn request_extension(e: Env, id: u32, new_notice_at: u64, order_hash: BytesN<32>) {
         let w = load_warrant(&e, id);
         w.authority.require_auth();
+        no_reshare(&e);
         Self::check_extension(&e, &w, new_notice_at);
         let k = DataKey::ExtensionRequest(id);
         let same = matches!(pget::<ExtensionRequest>(&e, &k), Some(r) if r.new_notice_at == new_notice_at && r.order_hash == order_hash);
@@ -358,6 +359,12 @@ impl WarrantContract {
     /// A pending warrant still within its expiry, on which guardian `i` has not voted.
     fn open_for_votes(e: &Env, id: u32, i: u32) -> Warrant {
         let w = load_warrant(e, id);
+        no_reshare(e);
+        // Votes are stored by index: they never cross a change of the set. A
+        // warrant still undecided when its generation ended is not decided.
+        if w.generation != current_generation(e) {
+            panic_with_error!(e, Error::EarlierGeneration);
+        }
         if w.decision != Decision::Pending {
             panic_with_error!(e, Error::AlreadyDecided);
         }

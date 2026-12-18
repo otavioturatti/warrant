@@ -126,6 +126,9 @@ enum DataKey {
     Reshare(u32),
     ReshareDealing(u32, u32),
     Departed(Address),
+    /// The warrant whose publication suspended this address: a suspension
+    /// follows the address into every later generation.
+    Suspension(Address),
 }
 
 // ------------------------------------------------------------------ storage
@@ -327,6 +330,15 @@ fn departed_at(e: &Env, who: &Address) -> Option<u64> {
     pget(e, &DataKey::Departed(who.clone()))
 }
 
+/// Refuses while a redistribution is in progress: votes, endorsements and
+/// new warrants wait for it to complete or be cancelled, so that nothing
+/// stored by guardian index crosses a change of the set.
+fn no_reshare(e: &Env) {
+    if iget::<u32>(e, &DataKey::ActiveReshare).is_some() {
+        panic_with_error!(e, Error::ReshareActive);
+    }
+}
+
 /// The generation whose guardians endorse authorities and vote: generation 0
 /// (before the key) and generation 1 have the same three guardians.
 fn voting_generation(e: &Env) -> u32 {
@@ -339,6 +351,9 @@ fn suspend_from(e: &Env, g: u32, guardian: u32, warrant: u32) {
     let who = generation_guardians(e, g).get(guardian - 1).unwrap().address;
     if let Some(pos) = guardians(e).iter().position(|x| x.address == who) {
         suspend(e, pos as u32 + 1, warrant);
+    } else if pget::<u32>(e, &DataKey::Suspension(who.clone())).is_none() {
+        // It left the set: the suspension waits for it, should it come back.
+        pset(e, &DataKey::Suspension(who), &warrant);
     }
 }
 
@@ -350,6 +365,7 @@ fn suspend(e: &Env, guardian: u32, warrant: u32) {
     }
     g.suspended = true;
     g.suspended_in = Some(warrant);
+    pset(e, &DataKey::Suspension(g.address.clone()), &warrant);
     gs.set(guardian - 1, g);
     iset(e, &DataKey::Guardians, &gs);
     GuardianSuspended { guardian, warrant }.publish(e);
@@ -437,9 +453,10 @@ fn is_pending(e: &Env, w: &Warrant, t: u64) -> bool {
     if t > w.expires_at {
         return false;
     }
+    // An undecided warrant does not block: any account can open one, and its
+    // votes cannot cross the change (approve and reject refuse it after).
     match w.decision {
-        Decision::Pending => true,
-        Decision::Rejected => false,
+        Decision::Pending | Decision::Rejected => false,
         Decision::Approved => {
             let gs = generation_guardians(e, w.generation);
             w.approvals.iter().any(|g| !w.delivered.contains(g) && !gs.get(g - 1).unwrap().suspended)
