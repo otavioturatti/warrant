@@ -439,7 +439,9 @@ guardian suspended and collect its bond. Dropped because:
 - the mechanism is folklore: Chiang, David, Frederiksen, Mondal and Yeniaras
   ([eprint 2024/794](https://eprint.iacr.org/2024/794), note 5) describe the
   "folk-lore approach of an 'ante-contract'", a stake that can be "partially
-  retrieved through proving knowledge of the party's secret key share".
+  retrieved through proving knowledge of the party's secret key share";
+- a bond held in XLM would keep away the institutional guardians an issuer
+  is most likely to name.
 
 **Tripwire transfers.** A named watchdog would make real confidential
 transfers and publish a hash of each one's opening secret, and whoever
@@ -458,3 +460,7 @@ on-chain alarm and collect a bounty. Dropped because:
   [eprint 2024/1676](https://eprint.iacr.org/2024/1676)), which uses a trusted
   enclave to make its bait because a verifier that makes the bait itself
   "only convinces V, and not any public party".
+
+The third design of the same review, replacing a guardian while the key
+stays, was kept: [PROTOCOL.md](PROTOCOL.md), section 15, and its testnet run
+in [EVIDENCE.md](EVIDENCE.md), section 14.
