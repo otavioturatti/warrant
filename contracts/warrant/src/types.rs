@@ -40,6 +40,10 @@ pub const POP_SESSION_TIMEOUT: u64 = 3_600;
 /// redistribution of the shares that stands still this long can be cancelled
 /// with `reshare_timeout`.
 pub const DKG_STEP_WINDOW: u64 = 86_400;
+/// Seconds a guardian waits before it proposes a redistribution again after
+/// its own proposal was cancelled without a second approval: one guardian
+/// alone cannot keep a proposal open.
+pub const RESHARE_COOLDOWN: u64 = 7 * 86_400;
 
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
@@ -154,18 +158,20 @@ pub enum Error {
     BadX25519 = 58,
     /// No such generation of shares (generations start at 1 when the key is made).
     UnknownGeneration = 63,
-    /// A redistribution of the shares is already in progress (propose_reshare), or one
-    /// is in progress and new warrants wait until it ends (open_warrant).
+    /// A redistribution of the shares is already in progress (propose_reshare), or an
+    /// approved one is in progress and new warrants and warrant votes wait until it
+    /// ends (open_warrant, approve, reject).
     ReshareActive = 64,
-    /// A warrant is still pending: undecided before its expiry, or approved with a
-    /// delivery still due from an approver not suspended. Redistribution waits for it.
+    /// A warrant two guardians approved is still pending: not expired, with a delivery
+    /// still due from an approver not suspended. A redistribution waits for it
+    /// (propose_reshare, and the second approval in vote_reshare).
     WarrantsPending = 65,
     /// No redistribution with this id.
     UnknownReshare = 66,
     /// The redistribution is over (completed or cancelled).
     ReshareClosed = 67,
     /// post_reshare_dealing: b0 is not K_j of the current generation (the dealer may
-    /// not choose the constant term), or the dealer is not a current guardian's index.
+    /// not choose the constant term).
     BadDealing = 68,
     /// confirm_reshare: fewer than two dealers, a dealer twice or without a dealing,
     /// or not the dealer set the first confirmation fixed.
@@ -181,6 +187,9 @@ pub enum Error {
     /// The warrant was opened by an earlier generation of guardians: an index
     /// of the current set cannot deliver for it (its K_i are the old ones).
     EarlierGeneration = 74,
+    /// propose_reshare: this guardian's last proposal was cancelled without a second
+    /// approval less than RESHARE_COOLDOWN seconds ago.
+    ReshareCooldown = 75,
 }
 
 /// A guardian as given to the constructor: its account and its X25519 public key

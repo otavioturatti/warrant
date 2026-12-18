@@ -120,7 +120,6 @@ enum DataKey {
     CurrentGeneration,
     NextReshare,
     ActiveReshare,
-    OpenWarrants,
     // generations of shares and redistribution (persistent)
     Generation(u32),
     Reshare(u32),
@@ -129,6 +128,13 @@ enum DataKey {
     /// The warrant whose publication suspended this address: a suspension
     /// follows the address into every later generation.
     Suspension(Address),
+    /// Approved warrants whose deliveries may still be due, as (id, expires_at):
+    /// written when two guardians approve, so its size follows the guardians'
+    /// approvals, never the warrants an authority opens.
+    DueWarrants,
+    /// Until when this guardian may not propose a redistribution again (its
+    /// last proposal was cancelled with one approval).
+    ReshareCooldown(Address),
 }
 
 // ------------------------------------------------------------------ storage
@@ -330,12 +336,17 @@ fn departed_at(e: &Env, who: &Address) -> Option<u64> {
     pget(e, &DataKey::Departed(who.clone()))
 }
 
-/// Refuses while a redistribution is in progress: votes, endorsements and
-/// new warrants wait for it to complete or be cancelled, so that nothing
-/// stored by guardian index crosses a change of the set.
+/// Refuses while an approved redistribution is in progress (two guardians
+/// voted for it): votes on warrants and new warrants wait for it to complete
+/// or be cancelled, so that no warrant vote crosses a change of the set and
+/// no approval leaves a delivery the old set can no longer make. A proposal
+/// with one approval holds nothing.
 fn no_reshare(e: &Env) {
-    if iget::<u32>(e, &DataKey::ActiveReshare).is_some() {
-        panic_with_error!(e, Error::ReshareActive);
+    if let Some(id) = iget::<u32>(e, &DataKey::ActiveReshare) {
+        let r: Reshare = pget(e, &DataKey::Reshare(id)).unwrap();
+        if r.phase == ResharePhase::Dealing {
+            panic_with_error!(e, Error::ReshareActive);
+        }
     }
 }
 
@@ -464,17 +475,49 @@ fn is_pending(e: &Env, w: &Warrant, t: u64) -> bool {
     }
 }
 
-/// Warrants opened and not yet past their expiry, as (id, expires_at): the
-/// only ones that can be pending. Expired entries are dropped on the way.
-fn open_warrants(e: &Env) -> Vec<(u32, u64)> {
+fn save_due(e: &Env, due: &Vec<(u32, u64)>) {
+    if due.is_empty() {
+        e.storage().persistent().remove(&DataKey::DueWarrants);
+    } else {
+        pset(e, &DataKey::DueWarrants, due);
+    }
+}
+
+/// The approved warrants whose deliveries may still be due, without the
+/// expired ones (cleaned on every write: an expired entry never counts).
+fn due_warrants(e: &Env) -> Vec<(u32, u64)> {
     let t = now(e);
     let mut keep: Vec<(u32, u64)> = Vec::new(e);
-    for (id, x) in iget::<Vec<(u32, u64)>>(e, &DataKey::OpenWarrants).unwrap_or_else(|| Vec::new(e)).iter() {
+    for (id, x) in pget::<Vec<(u32, u64)>>(e, &DataKey::DueWarrants).unwrap_or_else(|| Vec::new(e)).iter() {
         if x >= t {
             keep.push_back((id, x));
         }
     }
     keep
+}
+
+/// Two guardians approved warrant `id`: its deliveries are due until `expires_at`.
+fn add_due(e: &Env, id: u32, expires_at: u64) {
+    let mut due = due_warrants(e);
+    due.push_back((id, expires_at));
+    save_due(e, &due);
+}
+
+/// Warrant `id` no longer waits for a delivery.
+fn remove_due(e: &Env, id: u32) {
+    let mut due = due_warrants(e);
+    if let Some(x) = due.iter().position(|(w, _)| w == id) {
+        due.remove(x as u32);
+    }
+    save_due(e, &due);
+}
+
+/// Whether a redistribution must wait (WarrantsPending): an approved warrant,
+/// not expired, with a delivery due from an approver not suspended. Reads only
+/// the warrants two guardians approved.
+fn warrants_pending(e: &Env) -> bool {
+    let t = now(e);
+    due_warrants(e).iter().any(|(id, _)| is_pending(e, &load_warrant(e, id), t))
 }
 
 fn list<V: TryFromVal<Env, Val> + IntoVal<Env, Val>>(e: &Env, k: &DataKey) -> Vec<V> {

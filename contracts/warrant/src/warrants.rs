@@ -45,7 +45,6 @@ impl WarrantContract {
     pub fn approve_authority(e: Env, guardian: Address, authority: Address) {
         let i = acting_guardian(&e, &guardian);
         let mut a = load_authority(&e, &authority);
-        no_reshare(&e);
         if a.state == AuthorityState::Active {
             panic_with_error!(&e, Error::AuthorityActive);
         }
@@ -88,8 +87,8 @@ impl WarrantContract {
         if !gk.in_registry {
             panic_with_error!(&e, Error::KeyNotSet);
         }
-        // The guardian set may change at the end of a redistribution: new
-        // warrants wait for it to complete or be cancelled.
+        // The guardian set may change at the end of an approved
+        // redistribution: new warrants wait for it to complete or be cancelled.
         no_reshare(&e);
         if envelope.len() > MAX_ENVELOPE {
             panic_with_error!(&e, Error::EnvelopeTooLarge);
@@ -125,9 +124,6 @@ impl WarrantContract {
             late_flagged_at: None,
         };
         save_warrant(&e, id, &w);
-        let mut open = open_warrants(&e);
-        open.push_back((id, expires_at));
-        iset(&e, &DataKey::OpenWarrants, &open);
         wset(&e, &DataKey::Envelope(id), &envelope);
         bump_instance(&e);
         WarrantOpened { id, authority, scope_hash, legal_basis_hash, expires_at, notice_at }.publish(&e);
@@ -150,6 +146,7 @@ impl WarrantContract {
         WarrantVote { id, guardian: i, approve: true }.publish(&e);
         if counted(&e, &w.approvals) >= THRESHOLD {
             w.decision = Decision::Approved;
+            add_due(&e, id, w.expires_at);
             WarrantApproved { id, approvers: w.approvals.clone() }.publish(&e);
         }
         save_warrant(&e, id, &w);
@@ -196,6 +193,9 @@ impl WarrantContract {
         wset(&e, &DataKey::Delivery(id, i), &Delivery { bundle_hash: bundle_hash.clone(), envelope, delivered_at: now(&e) });
         touch(&e, &DataKey::Envelope(id));
         w.delivered.push_back(i);
+        if !is_pending(&e, &w, now(&e)) {
+            remove_due(&e, id);
+        }
         save_warrant(&e, id, &w);
         bump_instance(&e);
         DeliveryCommitted { id, guardian: i, bundle_hash }.publish(&e);
@@ -208,7 +208,6 @@ impl WarrantContract {
     pub fn extend(e: Env, id: u32, guardian: Address, new_notice_at: u64, order_hash: BytesN<32>) {
         let i = acting_guardian(&e, &guardian);
         let mut w = load_warrant(&e, id);
-        no_reshare(&e);
         let t = now(&e);
         Self::check_extension(&e, &w, new_notice_at);
         match pget::<ExtensionRequest>(&e, &DataKey::ExtensionRequest(id)) {
@@ -220,15 +219,11 @@ impl WarrantContract {
         let mut votes: Vec<ExtensionVote> = Vec::new(&e);
         let mut partner: Option<u32> = None;
         for v in list::<ExtensionVote>(&e, &DataKey::ExtensionVotes(id)).iter() {
-            if v.guardian == i {
+            // A vote of an earlier generation does not count for the current set and is dropped.
+            if v.guardian == i || v.generation != g {
                 continue;
             }
-            // A vote from an earlier generation's guardian does not count for the current set.
-            if v.generation == g
-                && v.new_notice_at == new_notice_at
-                && v.order_hash == order_hash
-                && !gs.get(v.guardian - 1).unwrap().suspended
-            {
+            if v.new_notice_at == new_notice_at && v.order_hash == order_hash && !gs.get(v.guardian - 1).unwrap().suspended {
                 partner = Some(v.guardian);
             }
             votes.push_back(v);
@@ -270,7 +265,6 @@ impl WarrantContract {
     pub fn request_extension(e: Env, id: u32, new_notice_at: u64, order_hash: BytesN<32>) {
         let w = load_warrant(&e, id);
         w.authority.require_auth();
-        no_reshare(&e);
         Self::check_extension(&e, &w, new_notice_at);
         let k = DataKey::ExtensionRequest(id);
         let same = matches!(pget::<ExtensionRequest>(&e, &k), Some(r) if r.new_notice_at == new_notice_at && r.order_hash == order_hash);

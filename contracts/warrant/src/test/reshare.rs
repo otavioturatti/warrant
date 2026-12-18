@@ -508,12 +508,13 @@ fn nothing_stored_by_guardian_index_crosses_a_change_of_the_set() {
 
     let re = replace_third(&k, "crossing");
     let id = approved(&k, &re);
-    // While it runs: no vote, refusal, endorsement or extension.
+    // Once approved: no warrant vote or refusal. An endorsement, an extension request
+    // and an extension vote go through, each tied to generation 1.
     assert_eq!(k.c.try_approve(&u, &k.g[0]).unwrap_err(), err(Error::ReshareActive));
     assert_eq!(k.c.try_reject(&u, &k.g[1]).unwrap_err(), err(Error::ReshareActive));
-    assert_eq!(k.c.try_approve_authority(&k.g[0], &other).unwrap_err(), err(Error::ReshareActive));
-    assert_eq!(k.c.try_request_extension(&w, &later, &order).unwrap_err(), err(Error::ReshareActive));
-    assert_eq!(k.c.try_extend(&w, &k.g[0], &later, &order).unwrap_err(), err(Error::ReshareActive));
+    k.c.approve_authority(&k.g[0], &other);
+    k.c.request_extension(&w, &later, &order);
+    k.c.extend(&w, &k.g[0], &later, &order);
     finish(&k, &re, id, &[1, 2]);
 
     // After: the new guardian 3 holds the index of old guardian 3's approval, and the
@@ -528,13 +529,17 @@ fn nothing_stored_by_guardian_index_crosses_a_change_of_the_set() {
     k.c.approve(&again, &re.new[2]);
     assert_eq!(k.c.warrant(&again).decision, Decision::Approved);
     assert_eq!(k.c.warrant(&again).generation, 2);
-    // Extensions and endorsements go on with the new set.
-    k.c.request_extension(&w, &later, &order);
-    k.c.extend(&w, &k.g[0], &later, &order);
+    // The extension vote and the endorsement of generation 1 do not count for the new
+    // set: the old vote is dropped, and guardian 1 votes and endorses again.
     k.c.extend(&w, &re.new[2], &later, &order);
+    assert!(k.c.warrant(&w).notice_at < later);
+    assert_eq!(k.c.extension_votes(&w).len(), 1);
+    assert_eq!(k.c.extension_votes(&w).get(0).unwrap().generation, 2);
+    k.c.extend(&w, &k.g[0], &later, &order);
     assert_eq!(k.c.warrant(&w).notice_at, later);
-    k.c.approve_authority(&k.g[0], &other);
     k.c.approve_authority(&re.new[2], &other);
+    assert_eq!(k.c.authority(&other).state, AuthorityState::Pending);
+    k.c.approve_authority(&k.g[0], &other);
     assert_eq!(k.c.authority(&other).state, AuthorityState::Active);
 }
 
@@ -882,4 +887,99 @@ fn the_new_verification_shares_need_the_dealings_to_interpolate_to_k() {
             assert_eq!(lj, lambda(j, d), "{d:?} lambda_{j}");
         }
     }
+}
+
+#[test]
+fn warrants_an_unendorsed_authority_opens_neither_block_a_reshare_nor_grow_the_instance() {
+    let k = Kit::ready();
+    let e = &k.e;
+    // A registered authority nobody endorsed opens 500 warrants (code review C1).
+    let other = Address::generate(e);
+    let pop = prove_schnorr(e, crate::proofs::AUTHORITY_POP_DOMAIN, &k.authority_ctx(&other), &k.auth_secret, &sc("pop nonce flood"));
+    k.c.propose_authority(&other, &k.authority_key(), &pop, &BytesN::from_array(e, &[9; 32]), &BytesN::from_array(e, &[8; 32]));
+    let sh = BytesN::from_array(e, &[3u8; 32]);
+    let mut first = 0;
+    for n in 0..500u32 {
+        k.c.open_warrant(&other, &sh, &sh, &Bytes::new(e), &(k.now() + DAY), &(k.now() + DAY));
+        let w = e.cost_estimate().resources().write_bytes;
+        if n == 0 {
+            first = w;
+        } else {
+            assert_eq!(w, first, "warrant {n} writes as much as the first: nothing grows with the number of warrants");
+        }
+    }
+    // Two guardians still replace the third within the network's limits, which the test Env applies.
+    let re = replace_third(&k, "flood");
+    let id = approved(&k, &re);
+    finish(&k, &re, id, &[1, 2]);
+    assert_eq!(k.c.generation(), 2);
+}
+
+#[test]
+fn one_guardian_alone_freezes_nothing() {
+    let k = Kit::ready();
+    let e = &k.e;
+    // An approved and delivered warrant whose notice date is 12 hours away.
+    let w = k.open(&[1], 12 * HOUR, HOUR);
+    k.c.approve(&w, &k.g[0]);
+    k.c.approve(&w, &k.g[1]);
+    k.deliver(w, 1, &honest_items(e, &[1], 1));
+    k.deliver(w, 2, &honest_items(e, &[1], 2));
+    let re = replace_third(&k, "alone");
+    // Guardian 3 proposes on its own (code review C2): with one approval the proposal blocks nothing.
+    let id = k.c.propose_reshare(&k.g[2], &re.cards);
+    let order = BytesN::from_array(e, &[0x0e; 32]);
+    let later = k.c.warrant(&w).notice_at + DAY;
+    k.c.request_extension(&w, &later, &order);
+    k.c.extend(&w, &k.g[0], &later, &order);
+    k.c.extend(&w, &k.g[1], &later, &order);
+    assert_eq!(k.c.warrant(&w).notice_at, later);
+    let u = k.open(&[2], DAY, HOUR);
+    k.c.approve(&u, &k.g[0]);
+    k.c.reject(&u, &k.g[2]);
+    // Once cancelled, guardian 3 cannot propose again at once; the other two can.
+    k.advance(DKG_STEP_WINDOW + 1);
+    k.c.reshare_timeout(&id);
+    assert_eq!(k.c.try_propose_reshare(&k.g[2], &re.cards).unwrap_err(), err(Error::ReshareCooldown));
+    let id2 = k.c.propose_reshare(&k.g[0], &re.cards);
+    // A warrant approved while the proposal waits holds the second approval until it is delivered.
+    let v = k.open(&[3], DAY, HOUR);
+    k.c.approve(&v, &k.g[0]);
+    k.c.approve(&v, &k.g[1]);
+    assert_eq!(k.c.try_vote_reshare(&k.g[1], &id2).unwrap_err(), err(Error::WarrantsPending));
+    k.deliver(v, 1, &honest_items(e, &[3], 1));
+    k.deliver(v, 2, &honest_items(e, &[3], 2));
+    k.c.vote_reshare(&k.g[1], &id2);
+    // Two approvals: new warrants and votes wait, but an extension still goes through.
+    let sh = BytesN::from_array(e, &[3u8; 32]);
+    assert_eq!(
+        k.c.try_open_warrant(&k.authority, &sh, &sh, &envelope(e, 10), &(k.now() + DAY), &(k.now() + HOUR)).unwrap_err(),
+        err(Error::ReshareActive)
+    );
+    let further = later + DAY;
+    let order2 = BytesN::from_array(e, &[0x0d; 32]);
+    k.c.request_extension(&w, &further, &order2);
+    k.c.extend(&w, &k.g[0], &further, &order2);
+    k.c.extend(&w, &k.g[1], &further, &order2);
+    assert_eq!(k.c.warrant(&w).notice_at, further);
+    finish(&k, &re, id2, &[1, 2]);
+    assert_eq!(k.c.generation(), 2);
+}
+
+#[test]
+fn a_cancelled_lone_proposal_keeps_its_proposer_out_for_the_cooldown() {
+    let k = Kit::ready();
+    let re = replace_third(&k, "cooldown");
+    let id = k.c.propose_reshare(&k.g[2], &re.cards);
+    k.advance(DKG_STEP_WINDOW + 1);
+    k.c.reshare_timeout(&id);
+    k.advance(RESHARE_COOLDOWN - 1);
+    assert_eq!(k.c.try_propose_reshare(&k.g[2], &re.cards).unwrap_err(), err(Error::ReshareCooldown));
+    k.advance(1);
+    let again = k.c.propose_reshare(&k.g[2], &re.cards);
+    // A proposal that reached two approvals and was then cancelled costs its proposer nothing.
+    k.c.vote_reshare(&k.g[0], &again);
+    k.advance(DKG_STEP_WINDOW + 1);
+    k.c.reshare_timeout(&again);
+    assert_eq!(k.c.propose_reshare(&k.g[2], &re.cards), again + 1);
 }

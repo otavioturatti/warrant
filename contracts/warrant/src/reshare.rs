@@ -134,10 +134,13 @@ impl WarrantContract {
     /// of K to `new_cards` (three valid, distinct cards, as for the
     /// constructor; the same three cards make a proactive refresh). Refused
     /// before the key is in the registry (KeyNotSet), while another
-    /// redistribution is in progress (ReshareActive), or while a warrant is
-    /// pending (WarrantsPending: approved, not expired, with a delivery still
-    /// due from an approver not suspended; an undecided warrant does not
-    /// block). The proposal counts as the proposer's approval.
+    /// redistribution is in progress (ReshareActive), within RESHARE_COOLDOWN
+    /// of this guardian's last proposal cancelled with one approval
+    /// (ReshareCooldown), or while a warrant is pending (WarrantsPending:
+    /// approved by two guardians, not expired, with a delivery still due from
+    /// an approver not suspended; an undecided warrant does not block, and the
+    /// contract reads only approved warrants). The proposal counts as the
+    /// proposer's approval and holds nothing until a second guardian approves.
     /// Returns the redistribution id.
     pub fn propose_reshare(e: Env, guardian: Address, new_cards: Vec<GuardianCard>) -> u32 {
         let i = acting_guardian(&e, &guardian);
@@ -149,15 +152,14 @@ impl WarrantContract {
         if iget::<u32>(&e, &DataKey::ActiveReshare).is_some() {
             panic_with_error!(&e, Error::ReshareActive);
         }
-        guardians_from_cards(&e, &new_cards);
         let t = now(&e);
-        let open = open_warrants(&e);
-        for (id, _) in open.iter() {
-            if is_pending(&e, &load_warrant(&e, id), t) {
-                panic_with_error!(&e, Error::WarrantsPending);
-            }
+        if pget::<u64>(&e, &DataKey::ReshareCooldown(guardian.clone())).is_some_and(|until| t < until) {
+            panic_with_error!(&e, Error::ReshareCooldown);
         }
-        iset(&e, &DataKey::OpenWarrants, &open);
+        guardians_from_cards(&e, &new_cards);
+        if warrants_pending(&e) {
+            panic_with_error!(&e, Error::WarrantsPending);
+        }
         let id: u32 = iget(&e, &DataKey::NextReshare).unwrap_or(1);
         iset(&e, &DataKey::NextReshare, &(id + 1));
         let g = current_generation(&e);
@@ -186,8 +188,10 @@ impl WarrantContract {
     }
 
     /// A second current guardian, not suspended, approves: the current
-    /// guardians deal from now on. (Approvals of guardians suspended since do
-    /// not count.)
+    /// guardians deal from now on, and new warrants and warrant votes wait
+    /// (refused with WarrantsPending while an approved warrant has a delivery
+    /// due). The proposer's approval counts only if it is not suspended now;
+    /// once dealing has started, a later suspension does not undo it.
     pub fn vote_reshare(e: Env, guardian: Address, id: u32) {
         let i = acting_guardian(&e, &guardian);
         let mut r = Self::load_reshare(&e, id);
@@ -201,6 +205,10 @@ impl WarrantContract {
         }
         r.approvals.push_back(i);
         if counted(&e, &r.approvals) >= THRESHOLD {
+            // From here on new warrants and warrant votes wait: none may leave a delivery due.
+            if warrants_pending(&e) {
+                panic_with_error!(&e, Error::WarrantsPending);
+            }
             r.phase = ResharePhase::Dealing;
             ReshareApproved { id, approvers: r.approvals.clone() }.publish(&e);
         }
@@ -237,7 +245,8 @@ impl WarrantContract {
             }
             seen.push_back(s.to);
         }
-        wset(&e, &DataKey::ReshareDealing(id, j), &ReshareDealing { b0: b0.clone(), b1: b1.clone(), shares: shares.clone() });
+        // Kept with the trail: anyone recomputes each generation's K'_i from b0 and b1.
+        pset(&e, &DataKey::ReshareDealing(id, j), &ReshareDealing { b0: b0.clone(), b1: b1.clone(), shares: shares.clone() });
         r.dealt.push_back(j);
         r.updated_at = now(&e);
         pset(&e, &DataKey::Reshare(id), &r);
@@ -296,7 +305,9 @@ impl WarrantContract {
     }
 
     /// Anyone, once the redistribution has not changed for DKG_STEP_WINDOW
-    /// seconds: it is cancelled and the current generation stays as it is.
+    /// seconds: it is cancelled and the current generation stays as it is. A
+    /// proposal cancelled with one approval keeps its proposer from proposing
+    /// again for RESHARE_COOLDOWN seconds.
     pub fn reshare_timeout(e: Env, id: u32) {
         let mut r = Self::load_reshare(&e, id);
         if !matches!(r.phase, ResharePhase::Voting | ResharePhase::Dealing) {
@@ -304,6 +315,11 @@ impl WarrantContract {
         }
         if now(&e) <= r.updated_at.saturating_add(DKG_STEP_WINDOW) {
             panic_with_error!(&e, Error::ReshareWindowOpen);
+        }
+        if r.phase == ResharePhase::Voting {
+            // Nobody seconded it: its proposer waits before proposing again.
+            let proposer = generation_guardians(&e, r.generation).get(r.approvals.get(0).unwrap() - 1).unwrap().address;
+            pset(&e, &DataKey::ReshareCooldown(proposer), &now(&e).saturating_add(RESHARE_COOLDOWN));
         }
         r.phase = ResharePhase::Cancelled;
         r.updated_at = now(&e);
