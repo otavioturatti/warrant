@@ -5,7 +5,7 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -171,5 +171,9 @@ test("archive target: --token and --out, else the reference instance, else the d
   assert.deepEqual(target(["--token", "CTOKEN", "--out", "x.json", "--from", "12"]), { token: "CTOKEN", out: "x.json", from: 12 });
   assert.equal(target(["--token", "CTOKEN"]).out, join(REPO_ROOT, "reference", "archive", "CTOKEN.json"));
   assert.throws(() => target(["--token", "CTOKEN", "--days", "3"]), /unknown option --days/);
-  assert.throws(() => target([], REPO_ROOT, join(tmpdir(), "warrant-no-demo-here")), /no instance to archive/);
+  assert.equal(target([], REPO_ROOT).token, JSON.parse(readFileSync(join(REPO_ROOT, "reference", "testnet.json"), "utf8")).token);
+  const empty = mkdtempSync(join(tmpdir(), "warrant-no-reference-"));
+  mkdirSync(join(empty, "reference"));
+  writeFileSync(join(empty, "reference", "testnet.json"), JSON.stringify({ network: "testnet", contract: null }));
+  assert.throws(() => target([], empty, join(tmpdir(), "warrant-no-demo-here")), /no instance to archive/);
 });

@@ -32,5 +32,5 @@ test("the reference instance file names no person and keeps the operator_contact
   assert.doesNotMatch(raw, /Ot[aá]vio/);
   const f = JSON.parse(raw) as Record<string, unknown>;
   assert.ok("operator_contact" in f, "operator_contact is documented in the file");
-  assert.equal(f.contract, null, "the reference instance is still not deployed");
+  assert.match(String(f.contract), /^C[A-Z2-7]{55}$/, "the reference instance names its contract");
 });

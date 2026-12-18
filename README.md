@@ -213,9 +213,9 @@ expected warnings: guardian 2 suspended and its `WrongPoint` violation, 0
 failed) and `--full` with 29 (27 ok); the recorded `--full` log printed 28,
 from before the pinned-build check, and its replay counts 29 today.
 
-**Under construction:** the reference instance of three guardians who are
-different people ([Guardians](#guardians); until it exists,
-`npm run verify -- --reference` says so), and the video. **Not in this
+**Under construction:** the key ceremony of the reference instance, whose
+three guardians are different people on their own computers
+([Guardians](#guardians)), and the video. **Not in this
 version:** sunset dates; the drand time lock for them was cut, and new
 instances refuse a sunset.
 
@@ -282,10 +282,10 @@ Warrant is only as good as the independence of its guardians. The reference
 instance is for three different people, each running `npm run guardian` on
 their own computer with their own testnet account: the author of Warrant and
 two friends of the author. The two friends wrote no code for Warrant and are
-not team members; this is a solo entry. Their key ceremony is planned for
-Dec 18, 2026. Until it runs, [reference/testnet.json](reference/testnet.json)
-names no contract; then it names the contract, and the transparency page lists
-that instance first.
+not team members; this is a solo entry. Guardians 1 to 3: otavioturatti (the
+author), kristen and Arthur. [reference/testnet.json](reference/testnet.json)
+names their contract, deployed on Dec 18, 2026 with the pinned build
+`warrant-rfc9591`; the transparency page lists it first.
 
 What the guardian command reads, writes and contacts: [packages/guardian](packages/guardian/README.md).
 The commands below are the ones in the guides already sent to the guardians.
@@ -441,7 +441,7 @@ upstream/openzeppelin-983/ our patches for OpenZeppelin issue #983; wasm/oz-983/
 vendor/confidential-sdk/   brozorec/stellar-confidential-token-sdk at aad1706, MIT, not audited (VENDORED.md)
 wasm/                      the wasm of Remura's mainnet contracts, with SHA256SUMS; wasm/warrant/ the pinned build
 deployments/               every Warrant build we deployed, pinned to its commit
-fixtures/, reference/      a recorded demo run and archives; the reference instance (no contract yet)
+fixtures/, reference/      a recorded demo run and archives; the reference instance
 docs/                      PROTOCOL, THREAT_MODEL, ADOPTION, ISSUERS, KEY_LIFECYCLE, COSTS, EVIDENCE, INTERNAL_REVIEW, report/, sep/
 ```
 
