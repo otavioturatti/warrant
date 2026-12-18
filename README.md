@@ -205,16 +205,13 @@ The guardian command ran the proof of possession as three processes, then with
 a guardian killed after its commitment and blamed by `pop_restart`, and on
 `warrant-rfc9591` both guardian guides from `init` to a published trail ([docs/EVIDENCE.md](docs/EVIDENCE.md), sections 6 to 8).
 
-In every run the three guardians were three accounts on one machine: that
-shows the protocol, not separate operators. Earlier runs, including
+In every run above the three guardians were three accounts on one machine: that
+shows the protocol, not separate operators; the key ceremony in [Guardians](#guardians) is the exception. Earlier runs, including
 `OutOfScope` and `BadProof`, are in [docs/EVIDENCE.md](docs/EVIDENCE.md). A fresh `npm run demo` ends with `npm run verify` counting 28 facts (26 ok, the 2
 expected warnings: guardian 2 suspended and its `WrongPoint` violation, 0 failed) and `--full` with 29 (27 ok); the recorded `--full` log printed 28, from before the pinned-build check, and its replay counts 29 today.
 
-**Under construction:** the key ceremony of the reference instance, whose
-three guardians are different people on their own computers
-([Guardians](#guardians)), and the video. **Not in this
-version:** sunset dates; the drand time lock for them was cut, and new
-instances refuse a sunset.
+**Under construction:** the video. **Not in this version:** sunset dates; the
+drand time lock for them was cut, and new instances refuse a sunset.
 
 ## Claims and how to check each one
 
@@ -278,7 +275,11 @@ two friends of the author. The two friends wrote no code for Warrant and are
 not team members; this is a solo entry. Guardians 1 to 3: otavioturatti (the
 author), kristen and Arthur. [reference/testnet.json](reference/testnet.json)
 names their contract, deployed on Dec 18, 2026 with the pinned build
-`warrant-rfc9591`; the transparency page lists it first.
+`warrant-rfc9591`; the transparency page lists it first. Their key ceremony ran
+the same day, each guardian on their own computer, with no complaint: the third
+confirmation made the key and wrote it into the registry
+([transaction](https://stellar.expert/explorer/testnet/tx/fc629415ed25fb0b09d600a971bc71ec970e6e450dfac68cebf3368f0cef8890)),
+and `npm run verify -- --reference` checks 11 facts, all ok ([docs/EVIDENCE.md](docs/EVIDENCE.md), section 15).
 
 What the guardian command reads, writes and contacts: [packages/guardian](packages/guardian/README.md).
 The commands below are the ones in the guides already sent to the guardians.

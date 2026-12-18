@@ -54,15 +54,18 @@ test("opened from disk with no network, the archive alone fills the page and the
   const text = doc.body.textContent;
   assert.match(text, /could not be read/);
   assert.match(text, /Archive: read from the testnet on/);
-  assert.match(text, /Not yet in service/);
+  // Since the key ceremony of Dec 18, 2026 the archive holds the reference instance, and it comes first.
+  assert.doesNotMatch(text, /Not yet in service/);
+  assert.match(text, /The reference instance, named in reference\/testnet\.json, is listed first/);
   const docket = doc.getElementById("docket-body")!;
   assert.equal(docket.byClass("docket-row").length, 17);
   const cases = doc.getElementById("cases")!.childNodes as FakeElement[];
-  assert.equal(cases.length, RUNS.length);
-  for (const c of cases) assert.match(c.textContent, /Demonstration\. Three guardian accounts on one computer/);
+  assert.equal(cases.length, RUNS.length + 1);
+  assert.match(cases[0]!.textContent, /Reference instance\. Named in reference\/testnet\.json/);
+  for (const c of cases.slice(1)) assert.match(c.textContent, /Demonstration\. Three guardian accounts on one computer/);
 
   const counts = Object.fromEntries(page.entries.filter((e) => e.recheck).map((e) => [e.contract.slice(0, 8), [e.recheck!.ok, e.recheck!.warn, e.recheck!.fail]]));
-  assert.deepEqual(counts, { CBIVJ4Q4: [27, 2, 0], CAX2FGFY: [24, 0, 0], CDHOTIGS: [28, 0, 0], CBTVBT2P: [35, 0, 0], CBFDC27W: [11, 0, 0], CAUKTL2V: [11, 0, 0] });
+  assert.deepEqual(counts, { CAX5XZXM: [11, 0, 0], CBIVJ4Q4: [27, 2, 0], CAX2FGFY: [24, 0, 0], CDHOTIGS: [28, 0, 0], CBTVBT2P: [35, 0, 0], CBFDC27W: [11, 0, 0], CAUKTL2V: [11, 0, 0] });
   // The sealed-orders run: published legal bases checked against their commitments, and one still sealed.
   assert.match(text, /published at the notice date; with its salt it opens the commitment made at opening/);
   assert.match(text, /sealed: the text is encrypted to each guardian until the notice date; only this salted commitment is public/);

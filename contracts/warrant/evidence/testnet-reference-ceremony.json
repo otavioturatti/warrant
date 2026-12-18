@@ -1,0 +1,369 @@
+{
+  "run": "2026-12-18T2224",
+  "note": "The key ceremony of the reference instance (reference/testnet.json) on Dec 18, 2026: three people, each running the commands of the guides (npm run guardian) on their own computer with their own testnet account. Everything below grantTx and keyTx is the snapshot npm run verify reads, collected from the testnet RPC after the key was made (read-only: nothing was signed or sent); npm run verify -- --snapshot contracts/warrant/evidence/testnet-reference-ceremony.json checks it again with no network. grantTx: the registry admin's grant_role of the manager role to the contract, before the ceremony. keyTx: the third confirmation, which made the key and wrote it into the registry for auditor id 18 (rotate_key: the id had a key before). No secret is recorded.",
+  "grantTx": "1d3021c19c00594ea0141f47425c32d95fb4f446225c0d95823f11299394fdd0",
+  "keyTx": "fc629415ed25fb0b09d600a971bc71ec970e6e450dfac68cebf3368f0cef8890",
+  "version": 1,
+  "network": "testnet",
+  "takenAt": "2026-12-18T23:01:40.000Z",
+  "ledger": 6322249,
+  "ledgerTime": 1797634900,
+  "contract": "CAX5XZXMSXRMJ4DKCVSDPFUQ246WFS2UZKYGKOWTOBGVAYSZGMUHMX7Y",
+  "deployedLedger": 6321443,
+  "deployTx": "8b59664d841e8fa3fc8defcd597a465e4f55165da8c6ca9f04151470c85d0b25",
+  "wasmSha256": "088fd0054f916a82dfc1528abd29fbfae8daa8d65dc0b5fea411791745c4e208",
+  "registry": "CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU",
+  "auditorId": 18,
+  "token": "CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO",
+  "profile": {
+    "name": "transparency",
+    "minNotice": 60,
+    "maxNotice": 7776000,
+    "maxExtension": 2592000,
+    "grace": 60,
+    "sunset": "Forbidden",
+    "publicTrail": true
+  },
+  "guardians": [
+    {
+      "index": 1,
+      "address": "GAZIZCWMOGIJWGPW527FWD43BMVOXEODCJIOD6H2OPMAYTY4RZNUCKY4",
+      "x25519": "65d29fa7bffd717939754bdc7022e6f8e8f1b39835c3fdd81213b023f1c23d5f",
+      "suspended": false,
+      "suspendedIn": null,
+      "label": "otavioturatti"
+    },
+    {
+      "index": 2,
+      "address": "GDPGISGUE772WJLZNFEH4CP2TF4P7WTMLI7UVGWMO26AZGVH3VIR5O2E",
+      "x25519": "9535359131e89ffb572929c4d86991bb77a1a9ff1158be73458f1e70e8d5c36d",
+      "suspended": false,
+      "suspendedIn": null,
+      "label": "kristen"
+    },
+    {
+      "index": 3,
+      "address": "GDLRM2VCDXQQCKWQQIXSPA43NRYX7M5JFDXK3PPK3R767NQJA4YIHWGJ",
+      "x25519": "99ac94561164aa6ddd479338c5e1cba3e993f43cac9e6f0c79bf18f5e338157f",
+      "suspended": false,
+      "suspendedIn": null,
+      "label": "Arthur"
+    }
+  ],
+  "epoch": 1,
+  "dkg": [
+    {
+      "epoch": 1,
+      "phase": "Confirmed",
+      "posted": [
+        3,
+        2,
+        1
+      ],
+      "shared": [
+        1,
+        3,
+        2
+      ],
+      "confirmed": [
+        2,
+        3,
+        1
+      ],
+      "complaints": [],
+      "disqualified": [],
+      "updatedAt": 1797632670,
+      "dealings": [
+        {
+          "dealer": 1,
+          "a0": "1cc78aa38e68d62b8c3b37c9adc585349e9fc1a28ed0e787880bae1177e05cde06d5712e8786450c60f98279168fd36da5447f24400867ca3affd8ce648ac2bb",
+          "a1": "05516a388a18ce8ce0dfed7fe186673feabf5441ee5831faa49c94f2d4cb2ab81a5aa911fbc2e0a8205dac91afddfe2720c55b9ce5a6ce47344f61d4b6ac382d",
+          "pok": "b5100339538fbd00a9bc26579bd20095039ebac90fda6aef17d7f0f46c4e04e726a329d9c88203db29779655a76cb81f",
+          "shares": 2
+        },
+        {
+          "dealer": 2,
+          "a0": "153577ce3f91a1c8d3a9309c2b45a8f62b3f23faa6c5218f4ca40b3de2f25bce110f55924d9e7e4fb19a446169b5f06597509aeef933755ec3438bd25ca6864b",
+          "a1": "2fc90848713b0375b927a57fdc3ef28c608cfad9d554093c185917380d29e77e23d3fc985a673087aaad6cd3168e914295658c62b03837b74e1858e16e9d03c9",
+          "pok": "97608d72b3785b23253aa048d5c798f3105a6e04dc7537178b7073ef0ce6841222ffcd8ceecae2155170152529c1273a",
+          "shares": 2
+        },
+        {
+          "dealer": 3,
+          "a0": "305e4ff10876fb739c39bd29acf76d1b718c2dc0b08d32f06a7d8c11f3a3b69918206522de5780d781d470e9f4c70c692e884845039c8be5766395abc90d97db",
+          "a1": "0b219d75bad5fe4639abbf92d1c600669b06e1ce6763035627cf7c49f9afab1a1a399f13234f80aa209b3fbb77f5a289466f8a05963321edd548a916fcac8e2c",
+          "pok": "6fdb79c09b0a0fbe7a7f9f6b583c09761543c562de0711779f48fd6bef1c8676b033c8e99befed448781c11436a0ab16",
+          "shares": 2
+        }
+      ]
+    }
+  ],
+  "groupKey": {
+    "epoch": 1,
+    "key": "1405da539932432741d564240749e0b42d0995035e3971146951fbb5ee53611e03cec082c4af7926174f8e29c3f83a4b259d175270496a1deeb6f9296df94dbc",
+    "verification": [
+      "0a2e97b1291f634cf1b11d299be5571699b8cfe9ff1a2b5895833520c564d59e21f32a5d82b1982124bd538de9168ccc44021e4531f8e3434691ab5965bf4936",
+      "0ebaafe844da15870720466d14f6402cbd6f3fda0ab6cce728630effd52a04982885d1e37d25b30091446e99fd13212d56fcef755b33296bee8d133c2c806cc3",
+      "1d370aab1f6b6f867a5c34ecfe1a175a2b8f883d9be9e6536f1f051e99a20e071e9c80d0f7c57632aebc7205201c84812cde6c3cde8a1ef7524d4b97f2a427bb"
+    ],
+    "inRegistry": true,
+    "rotated": true
+  },
+  "registryKey": "1405da539932432741d564240749e0b42d0995035e3971146951fbb5ee53611e03cec082c4af7926174f8e29c3f83a4b259d175270496a1deeb6f9296df94dbc",
+  "authorities": [],
+  "warrants": [],
+  "transfers": [],
+  "events": [
+    {
+      "name": "dkg_round1",
+      "txHash": "7431da0867b7d4762b6a21263c882686555e228221659497dda55fb274110b65",
+      "ledger": 6321647,
+      "closedAt": "2026-12-18T22:11:30Z",
+      "topics": [
+        1,
+        3
+      ],
+      "data": {
+        "a0": "305e4ff10876fb739c39bd29acf76d1b718c2dc0b08d32f06a7d8c11f3a3b69918206522de5780d781d470e9f4c70c692e884845039c8be5766395abc90d97db",
+        "a1": "0b219d75bad5fe4639abbf92d1c600669b06e1ce6763035627cf7c49f9afab1a1a399f13234f80aa209b3fbb77f5a289466f8a05963321edd548a916fcac8e2c",
+        "pok": "6fdb79c09b0a0fbe7a7f9f6b583c09761543c562de0711779f48fd6bef1c8676b033c8e99befed448781c11436a0ab16"
+      }
+    },
+    {
+      "name": "dkg_round1",
+      "txHash": "f4a367f91724cda66223e0abc0d0ae4a2fcceab56e290aca62c06a09078f441a",
+      "ledger": 6321737,
+      "closedAt": "2026-12-18T22:19:00Z",
+      "topics": [
+        1,
+        2
+      ],
+      "data": {
+        "a0": "153577ce3f91a1c8d3a9309c2b45a8f62b3f23faa6c5218f4ca40b3de2f25bce110f55924d9e7e4fb19a446169b5f06597509aeef933755ec3438bd25ca6864b",
+        "a1": "2fc90848713b0375b927a57fdc3ef28c608cfad9d554093c185917380d29e77e23d3fc985a673087aaad6cd3168e914295658c62b03837b74e1858e16e9d03c9",
+        "pok": "97608d72b3785b23253aa048d5c798f3105a6e04dc7537178b7073ef0ce6841222ffcd8ceecae2155170152529c1273a"
+      }
+    },
+    {
+      "name": "dkg_round1",
+      "txHash": "ebfe968bbb2a4c4f6e3a9faf93defaa48b1efe4a1a31a94da87acbfa7959a441",
+      "ledger": 6321795,
+      "closedAt": "2026-12-18T22:23:50Z",
+      "topics": [
+        1,
+        1
+      ],
+      "data": {
+        "a0": "1cc78aa38e68d62b8c3b37c9adc585349e9fc1a28ed0e787880bae1177e05cde06d5712e8786450c60f98279168fd36da5447f24400867ca3affd8ce648ac2bb",
+        "a1": "05516a388a18ce8ce0dfed7fe186673feabf5441ee5831faa49c94f2d4cb2ab81a5aa911fbc2e0a8205dac91afddfe2720c55b9ce5a6ce47344f61d4b6ac382d",
+        "pok": "b5100339538fbd00a9bc26579bd20095039ebac90fda6aef17d7f0f46c4e04e726a329d9c88203db29779655a76cb81f"
+      }
+    },
+    {
+      "name": "dkg_round2",
+      "txHash": "2d8c753ae8f82c2310fc8bb8389ae8b50367f71702bbf6dd35d0da1211992898",
+      "ledger": 6321796,
+      "closedAt": "2026-12-18T22:23:55Z",
+      "topics": [
+        1,
+        1
+      ],
+      "data": {
+        "shares": [
+          {
+            "ciphertext": "2dafe75b480534653f3b5ce844812158d1fafa7174339f00aec6e19c5286212145ebac25f8c6a6b492c2eb50dff71de661bdb0af27113b3ec6376f41db2d44d2042e04b99506a998f9b456386658f0af03812e0e950ebcc0f53c28a3",
+            "to": 2
+          },
+          {
+            "ciphertext": "cd8ca56e1bde7ae1d9dd75d799670976732327c2bd874ecea5806d7e40405305d0cea33c95c01eee3f1060a809a1b660c9aef6864f1fce98e83b644742f390af21976b3ccc134dea99c5ecdc2eadddf06801aac645ed34be7f91a7bc",
+            "to": 3
+          }
+        ]
+      }
+    },
+    {
+      "name": "dkg_round2",
+      "txHash": "c395850f1bc56f7831eec1b0fa10f19e9f022ad926b0c026faedada618fc3f24",
+      "ledger": 6321797,
+      "closedAt": "2026-12-18T22:24:00Z",
+      "topics": [
+        1,
+        3
+      ],
+      "data": {
+        "shares": [
+          {
+            "ciphertext": "7391b06aee3c9e5eeed7034d63d7ead9b0b10a652ee08c83dd22c7e733c0bd6ab42af469eee88530833765797477333f2b32f9f7ab3eba635aaf7cf23cd5f534e4b7259eeea5d033576aa23cccfc39ed1d8e636fd54b9f5a1ed990f8",
+            "to": 1
+          },
+          {
+            "ciphertext": "d9572b5ac33ffbd307e9c12ada13b758ad5c8728260f1725458fda3e123a5f579b0247b7d554d93f96d82733d63892578532971f6c96cc25241395e6cf8cedeb0ae00898ed34ef7118ce1afc0b52fc6c04a884759aca0ad9a5ed7e60",
+            "to": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "dkg_round2",
+      "txHash": "45c7fea043d83670ab6975362bcff2ec27138c5f5990f6d678ddec262cb1f4a5",
+      "ledger": 6321798,
+      "closedAt": "2026-12-18T22:24:05Z",
+      "topics": [
+        1,
+        2
+      ],
+      "data": {
+        "shares": [
+          {
+            "ciphertext": "a1bfe3c2b2ac824a28e4ded0d4101edb6bf5832e55513b6edaef08b448b8c652f5e8ea8c5b975122c5ac8eb7d2f08d79fac981a69dc52bc074c14d48474b69cebe286fe0509005e2c6823ceeea34c1e7df8049c03cadefa45d2bbb53",
+            "to": 1
+          },
+          {
+            "ciphertext": "aff4b2e267bd92e8ed664ec81fc723665ced059b7384d0c515dc28feea88427a50653b2ff34e04945f321c6ae02b066fcae93b78ef84ef1b8f25f34de49bb5f566ac3eb734db8e29231557c6514ed053d305ef4bdb1774202d2562ba",
+            "to": 3
+          }
+        ]
+      }
+    },
+    {
+      "name": "dkg_confirmed",
+      "txHash": "5ba55738106f54c89ba2ef6cb6f6fc8bd0c9a42458c6922b17ff8812d45bdb70",
+      "ledger": 6321799,
+      "closedAt": "2026-12-18T22:24:10Z",
+      "topics": [
+        1,
+        2
+      ],
+      "data": {}
+    },
+    {
+      "name": "dkg_confirmed",
+      "txHash": "5307d1df11f297ea67ffdb31fe65464f126cc04657f07d3394dad4d34d1060cd",
+      "ledger": 6321800,
+      "closedAt": "2026-12-18T22:24:15Z",
+      "topics": [
+        1,
+        3
+      ],
+      "data": {}
+    },
+    {
+      "name": "dkg_confirmed",
+      "txHash": "fc629415ed25fb0b09d600a971bc71ec970e6e450dfac68cebf3368f0cef8890",
+      "ledger": 6321803,
+      "closedAt": "2026-12-18T22:24:30Z",
+      "topics": [
+        1,
+        1
+      ],
+      "data": {}
+    },
+    {
+      "name": "key_set",
+      "txHash": "fc629415ed25fb0b09d600a971bc71ec970e6e450dfac68cebf3368f0cef8890",
+      "ledger": 6321803,
+      "closedAt": "2026-12-18T22:24:30Z",
+      "topics": [
+        1
+      ],
+      "data": {
+        "auditor_id": 18,
+        "key": "1405da539932432741d564240749e0b42d0995035e3971146951fbb5ee53611e03cec082c4af7926174f8e29c3f83a4b259d175270496a1deeb6f9296df94dbc",
+        "rotated": true
+      }
+    }
+  ],
+  "txs": [
+    {
+      "hash": "8b59664d841e8fa3fc8defcd597a465e4f55165da8c6ca9f04151470c85d0b25",
+      "ledger": 6321443,
+      "closedAt": "2026-12-18T21:54:30.000Z",
+      "fn": "create contract",
+      "source": "GC7NPP34FI2URIZEIIBSIAC4C3FTKDE32VFWM2ZBJTQLSYNUEBDGR7Q5",
+      "feeCharged": "9094640",
+      "instructions": 2062710
+    },
+    {
+      "hash": "7431da0867b7d4762b6a21263c882686555e228221659497dda55fb274110b65",
+      "ledger": 6321647,
+      "closedAt": "2026-12-18T22:11:30.000Z",
+      "fn": "post_dkg",
+      "source": "GDLRM2VCDXQQCKWQQIXSPA43NRYX7M5JFDXK3PPK3R767NQJA4YIHWGJ",
+      "feeCharged": "1201935",
+      "instructions": 136026573
+    },
+    {
+      "hash": "f4a367f91724cda66223e0abc0d0ae4a2fcceab56e290aca62c06a09078f441a",
+      "ledger": 6321737,
+      "closedAt": "2026-12-18T22:19:00.000Z",
+      "fn": "post_dkg",
+      "source": "GDPGISGUE772WJLZNFEH4CP2TF4P7WTMLI7UVGWMO26AZGVH3VIR5O2E",
+      "feeCharged": "1201589",
+      "instructions": 131434879
+    },
+    {
+      "hash": "ebfe968bbb2a4c4f6e3a9faf93defaa48b1efe4a1a31a94da87acbfa7959a441",
+      "ledger": 6321795,
+      "closedAt": "2026-12-18T22:23:50.000Z",
+      "fn": "post_dkg",
+      "source": "GAZIZCWMOGIJWGPW527FWD43BMVOXEODCJIOD6H2OPMAYTY4RZNUCKY4",
+      "feeCharged": "1202470",
+      "instructions": 131612108
+    },
+    {
+      "hash": "2d8c753ae8f82c2310fc8bb8389ae8b50367f71702bbf6dd35d0da1211992898",
+      "ledger": 6321796,
+      "closedAt": "2026-12-18T22:23:55.000Z",
+      "fn": "post_dkg_shares",
+      "source": "GAZIZCWMOGIJWGPW527FWD43BMVOXEODCJIOD6H2OPMAYTY4RZNUCKY4",
+      "feeCharged": "968344",
+      "instructions": 1530986
+    },
+    {
+      "hash": "c395850f1bc56f7831eec1b0fa10f19e9f022ad926b0c026faedada618fc3f24",
+      "ledger": 6321797,
+      "closedAt": "2026-12-18T22:24:00.000Z",
+      "fn": "post_dkg_shares",
+      "source": "GDLRM2VCDXQQCKWQQIXSPA43NRYX7M5JFDXK3PPK3R767NQJA4YIHWGJ",
+      "feeCharged": "968648",
+      "instructions": 1551228
+    },
+    {
+      "hash": "45c7fea043d83670ab6975362bcff2ec27138c5f5990f6d678ddec262cb1f4a5",
+      "ledger": 6321798,
+      "closedAt": "2026-12-18T22:24:05.000Z",
+      "fn": "post_dkg_shares",
+      "source": "GDPGISGUE772WJLZNFEH4CP2TF4P7WTMLI7UVGWMO26AZGVH3VIR5O2E",
+      "feeCharged": "968472",
+      "instructions": 1543094
+    },
+    {
+      "hash": "5ba55738106f54c89ba2ef6cb6f6fc8bd0c9a42458c6922b17ff8812d45bdb70",
+      "ledger": 6321799,
+      "closedAt": "2026-12-18T22:24:10.000Z",
+      "fn": "confirm_dkg",
+      "source": "GDPGISGUE772WJLZNFEH4CP2TF4P7WTMLI7UVGWMO26AZGVH3VIR5O2E",
+      "feeCharged": "135942",
+      "instructions": 1276303
+    },
+    {
+      "hash": "5307d1df11f297ea67ffdb31fe65464f126cc04657f07d3394dad4d34d1060cd",
+      "ledger": 6321800,
+      "closedAt": "2026-12-18T22:24:15.000Z",
+      "fn": "confirm_dkg",
+      "source": "GDLRM2VCDXQQCKWQQIXSPA43NRYX7M5JFDXK3PPK3R767NQJA4YIHWGJ",
+      "feeCharged": "135949",
+      "instructions": 1283789
+    },
+    {
+      "hash": "fc629415ed25fb0b09d600a971bc71ec970e6e450dfac68cebf3368f0cef8890",
+      "ledger": 6321803,
+      "closedAt": "2026-12-18T22:24:30.000Z",
+      "fn": "confirm_dkg",
+      "source": "GAZIZCWMOGIJWGPW527FWD43BMVOXEODCJIOD6H2OPMAYTY4RZNUCKY4",
+      "feeCharged": "9758447",
+      "instructions": 6974711
+    }
+  ],
+  "gaps": []
+}

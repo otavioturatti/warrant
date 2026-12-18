@@ -17,7 +17,7 @@ Two words used below:
   in [examples/gate](../examples/gate/README.md) to check, before building the
   rest, that the idea works on the real OpenZeppelin contracts.
 
-In every run below the three guardians were three accounts on one machine:
+In every run below but the last, the three guardians were three accounts on one machine:
 driven by one script in the gate runs and in `npm run demo:pop`, and three
 separate processes with separate state folders in the guardian command runs
 (sections 2, 6, 7, 8, 11, 12, 13 and 14) and in `npm run demo`. That shows the protocol, not
@@ -25,6 +25,8 @@ separate operators. The fees of these runs are in [COSTS.md](COSTS.md):
 `npm run costs` recomputes 96 of their transactions and prices them for the
 mainnet, in
 [contracts/warrant/evidence/costs-mainnet.json](../contracts/warrant/evidence/costs-mainnet.json).
+Section 15 is the key ceremony of the reference instance, whose three
+guardians are three people, each on their own computer.
 
 One mainnet read is not about Warrant: the source of what the README says of
 Mandacaru, the author's earlier project, in "Prior work and pre-existing
@@ -428,3 +430,34 @@ secrets, the old and new shares, and `k`). The third confirmation paid
 1.86 XLM, almost all of it the rent of the new generation's record, kept for
 the trail's lifetime; the proposal and each dealing about 1.2 XLM, the rent
 of records also kept with the trail.
+
+## 15. Dec 18: the key ceremony of the reference instance
+
+The reference instance, named in [reference/testnet.json](../reference/testnet.json),
+is contract `CAX5XZXMSXRMJ4DKCVSDPFUQ246WFS2UZKYGKOWTOBGVAYSZGMUHMX7Y`, the pinned
+build `warrant-rfc9591` in `V080` mode, on auditor id 18 of the registry of the
+gate runs (section 1), `CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU`.
+Its guardians are three people, each running the commands of the guides on
+their own computer with their own testnet account: guardian 1, otavioturatti,
+the author (on Windows, its secrets in the DPAPI vault); guardian 2, kristen;
+guardian 3, Arthur. The ceremony ran on Dec 18, 2026, from 22:11 to 22:24 UTC,
+in epoch 1, with no complaint. After the key was made we read the instance back
+from the testnet, read-only, into
+[contracts/warrant/evidence/testnet-reference-ceremony.json](../contracts/warrant/evidence/testnet-reference-ceremony.json),
+the snapshot that `npm run verify` reads plus the two transactions it does not
+read (the grant and the key), with the output of both checks in
+[testnet-reference-ceremony.log](../contracts/warrant/evidence/testnet-reference-ceremony.log).
+
+| What | Evidence |
+|---|---|
+| The operator, also the admin of this registry, deploys the instance with the three guardians' cards and grants it the registry's `manager` role, the only signature the registry needs | deploy [8b59664d...](https://stellar.expert/explorer/testnet/tx/8b59664d841e8fa3fc8defcd597a465e4f55165da8c6ca9f04151470c85d0b25), grant [1d3021c1...](https://stellar.expert/explorer/testnet/tx/1d3021c19c00594ea0141f47425c32d95fb4f446225c0d95823f11299394fdd0) |
+| Round 1: each guardian's command posts its commitments with a proof of knowledge, which the contract checks (131M to 136M instructions); guardian 3 first, at 22:11 UTC, then guardian 2 and guardian 1 | guardian 1 [ebfe968b...](https://stellar.expert/explorer/testnet/tx/ebfe968bbb2a4c4f6e3a9faf93defaa48b1efe4a1a31a94da87acbfa7959a441), guardian 2 [f4a367f9...](https://stellar.expert/explorer/testnet/tx/f4a367f91724cda66223e0abc0d0ae4a2fcceab56e290aca62c06a09078f441a), guardian 3 [7431da08...](https://stellar.expert/explorer/testnet/tx/7431da0867b7d4762b6a21263c882686555e228221659497dda55fb274110b65) |
+| Round 2: each guardian seals a share to each of the other two | guardian 1 [2d8c753a...](https://stellar.expert/explorer/testnet/tx/2d8c753ae8f82c2310fc8bb8389ae8b50367f71702bbf6dd35d0da1211992898), guardian 2 [45c7fea0...](https://stellar.expert/explorer/testnet/tx/45c7fea043d83670ab6975362bcff2ec27138c5f5990f6d678ddec262cb1f4a5), guardian 3 [c395850f...](https://stellar.expert/explorer/testnet/tx/c395850f1bc56f7831eec1b0fa10f19e9f022ad926b0c026faedada618fc3f24) |
+| Each guardian opens its two shares, checks them against the dealers' commitments and confirms, in the order 2, 3, 1. The third confirmation computes `K` over the three dealers and writes it into the registry for auditor id 18 with `rotate_key` (`key_set`, `rotated: true`: the id had a key before) | guardian 2 [5ba55738...](https://stellar.expert/explorer/testnet/tx/5ba55738106f54c89ba2ef6cb6f6fc8bd0c9a42458c6922b17ff8812d45bdb70), guardian 3 [5307d1df...](https://stellar.expert/explorer/testnet/tx/5307d1df11f297ea67ffdb31fe65464f126cc04657f07d3394dad4d34d1060cd), guardian 1, the key [fc629415...](https://stellar.expert/explorer/testnet/tx/fc629415ed25fb0b09d600a971bc71ec970e6e450dfac68cebf3368f0cef8890) |
+| `npm run verify -- --reference` and, with no network, `npm run verify -- --snapshot` on the record: 11 facts, 11 ok, 0 warnings, 0 failed. The group key `1405da53...6df94dbc` is `A_10 + A_20 + A_30`, each `K_i` is recomputed from the commitments, and the registry's key for id 18 equals `K` | no transaction |
+
+The third confirmation paid 0.98 XLM, the other steps 0.014 to 0.12 XLM each.
+The build `warrant-rfc9591` predates the refusal of a key that revealed
+shares would leave to one guardian ([PROTOCOL.md](PROTOCOL.md), section 3).
+With no complaint no share was revealed, so that case cannot arise here, and
+the verifier of this version reads the same 11 facts.
