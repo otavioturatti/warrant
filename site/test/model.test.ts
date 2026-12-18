@@ -107,6 +107,11 @@ test("every event of INTERFACE.md section 7 has its own sentence, and the warran
     assert.equal(warrantOf({ name, txHash: "", ledger: 1, closedAt: "", topics: [5], data: {} }), 5, name);
   }
   assert.equal(warrantOf({ name: "guardian_suspended", txHash: "", ledger: 1, closedAt: "", topics: [2], data: { warrant: 7 } }), 7);
+  // Index 0: the guardian had left; the event names its address.
+  const left = "G" + "L".repeat(55);
+  const gone = describeEvent({ name: "guardian_suspended", txHash: "", ledger: 1, closedAt: "", topics: [0], data: { address: left, warrant: 7 } }, { authority: (a) => a });
+  assert.doesNotMatch(gone.text, /Guardian 0/);
+  assert.match(gone.text, /^A guardian that left, GLLLLLLL\.\.\.LLLLLL, is suspended by address for its violation in warrant 7/);
 });
 
 test("a legal basis reads as sealed before the notice date, then as published and checked against its commitment, and a text that does not open it is flagged", () => {

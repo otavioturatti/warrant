@@ -152,7 +152,8 @@ not change with Warrant.
    simulates the one `grant_role` adoption needs, signing nothing.
 3. Decide two things before that grant: which accounts go under the quorum
    (the options above), and whether the registry admin renounces, which
-   rules out any recovery ([KEY_LIFECYCLE.md](KEY_LIFECYCLE.md)).
+   rules out recovering from two lost shares; guardians can still be
+   replaced, keeping the key ([KEY_LIFECYCLE.md](KEY_LIFECYCLE.md)).
 
 Warrant runs on testnet only; `npm run check-mainnet` says that a mainnet
 launch needs an external audit first.

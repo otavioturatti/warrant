@@ -94,6 +94,29 @@ export function writePublicText(path: string, text: string): void {
   writeFileSync(path, text.endsWith("\n") ? text : `${text}\n`, { mode: 0o644 });
 }
 
+/** Moves a file within the home folder (its bytes, sealed or not, unchanged). */
+export function moveFile(from: string, to: string): void {
+  renameSync(from, to);
+}
+
 export function removeFile(path: string): void {
+  rmSync(path, { force: true });
+}
+
+/**
+ * Removes a secret file after overwriting its bytes with zeros (a best
+ * effort, as in writeFileAtomic: an SSD, a copy-on-write file system, a
+ * snapshot or a backup may still hold them).
+ */
+export function removeSecretFile(path: string): void {
+  if (!existsSync(path)) return;
+  const fd = openSync(path, "r+");
+  try {
+    const size = fstatSync(fd).size;
+    if (size > 0) writeSync(fd, Buffer.alloc(size), 0, size, 0);
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
   rmSync(path, { force: true });
 }

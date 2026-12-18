@@ -5,6 +5,8 @@
  *   instance  = networkId (32, SHA-256 of the passphrase) || contract strkey (56 ASCII)
  *   dkg ctx   = instance || be32(epoch)            (DkgParams.ctx; `deal` appends be32(dealer))
  *   authority = instance || authority strkey (56 ASCII)
+ *   reshare   = instance || be32(redistribution id) || be32(new generation) || be32(new index)
+ *               || new guardian strkey (56 ASCII)   (proof of possession of the new share)
  *   delivery  = instance || be32(warrant) || tx_hash || be32(event_index) || R_e
  *               (`deliverPartial` and `verifyDelivery` append be32(guardian))
  *   scope_hash  = SHA-256("WARRANT_SCOPE_V1" || salt || be32(n) || n x (tx_hash || be32(idx) || R_e))
@@ -89,6 +91,11 @@ export function dkgCtx(instance: Uint8Array, epoch: number): Uint8Array {
 
 export function authorityCtx(instance: Uint8Array, authority: string): Uint8Array {
   return concat(instance, strkey(authority));
+}
+
+/** Context of new guardian `index`'s proof of possession of its share of `generation`, made by redistribution `id`. */
+export function reshareCtx(instance: Uint8Array, id: number, generation: number, index: number, guardian: string): Uint8Array {
+  return concat(instance, be32(id), be32(generation), be32(index), strkey(guardian));
 }
 
 /** HKDF info of the sealed scope of a warrant: bound to its authority, its legal basis and its scope_hash. */

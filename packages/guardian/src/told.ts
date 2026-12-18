@@ -15,13 +15,15 @@ export interface Told {
   groupKey?: string;
   /** Warrants whose published trail was already announced. */
   trails: number[];
+  /** The generation of shares already announced (guardians replaced, same key). */
+  generation?: number;
 }
 
 const path = (home: string, contract: string) => join(home, "instances", contract, "told.json");
 
 export function loadTold(home: string, contract: string): Told {
   const t = readSecretJson<Partial<Told>>(path(home, contract));
-  return t?.groupKey === undefined ? { trails: t?.trails ?? [] } : { groupKey: t.groupKey, trails: t.trails ?? [] };
+  return { ...(t?.groupKey !== undefined ? { groupKey: t.groupKey } : {}), trails: t?.trails ?? [], ...(t?.generation !== undefined ? { generation: t.generation } : {}) };
 }
 
 export function saveTold(home: string, contract: string, told: Told): void {

@@ -9,6 +9,8 @@
 //!   instance  = network_id (32, SHA-256 of the passphrase) || strkey(this contract) (56 ASCII)
 //!   dkg pok   = instance || be32(epoch) || be32(dealer)
 //!   authority = instance || strkey(authority address) (56 ASCII)
+//!   reshare   = instance || be32(redistribution id) || be32(new generation) || be32(new index)
+//!               || strkey(new guardian address) (56 ASCII)
 //!   delivery  = instance || be32(warrant id) || tx_hash (32) || be32(event_index) || R_e (64)
 //!               (the verifier appends be32(guardian index), as packages/core/src/delivery.ts does)
 
@@ -33,6 +35,7 @@ pub const N_BE: [u8; 32] = [
 
 pub const POK_DOMAIN: &[u8] = b"WARRANT_DKG_POK_V1";
 pub const AUTHORITY_POP_DOMAIN: &[u8] = b"WARRANT_AUTHORITY_POP_V1";
+pub const RESHARE_POK_DOMAIN: &[u8] = b"WARRANT_RESHARE_POK_V1";
 pub const DLEQ_DOMAIN: &[u8] = b"WARRANT_DLEQ_V1";
 pub const DELIVERY_DOMAIN: &[u8] = b"WARRANT_DELIVERY_V1";
 pub const SCOPE_TAG: &[u8] = b"WARRANT_SCOPE_V1";
@@ -202,6 +205,22 @@ pub fn authority_ctx(e: &Env, authority: &Address) -> Bytes {
     let mut b = instance_ctx(e);
     b.extend_from_array(&strkey(authority));
     b
+}
+
+/// Context of a new guardian's proof of possession of k'_i in a
+/// redistribution, after the instance bytes (shared with packages/core).
+pub fn reshare_pok_ctx_from(mut b: Bytes, id: u32, generation: u32, index: u32, who: &Address) -> Bytes {
+    b.extend_from_array(&id.to_be_bytes());
+    b.extend_from_array(&generation.to_be_bytes());
+    b.extend_from_array(&index.to_be_bytes());
+    b.extend_from_array(&strkey(who));
+    b
+}
+
+/// Context of new guardian `index`'s proof of possession of its share of
+/// generation `generation`, made by redistribution `id`.
+pub fn reshare_pok_ctx(e: &Env, id: u32, generation: u32, index: u32, who: &Address) -> Bytes {
+    reshare_pok_ctx_from(instance_ctx(e), id, generation, index, who)
 }
 
 /// Context of a delivery proof, before the guardian index is appended.

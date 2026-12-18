@@ -12,6 +12,8 @@ export type Command =
   | { command: "approve"; id: number; wait: number }
   | { command: "reject"; id: number }
   | { command: "extend"; id: number }
+  | { command: "reshare"; cards: string[] }
+  | { command: "reshare"; id: number }
   | { command: "backup"; file: string }
   | { command: "restore"; file: string };
 
@@ -103,6 +105,25 @@ export function parseArgs(argv: string[], env: Env = {}): Command {
     case "extend": {
       const { pos } = options(rest, [], 1, env);
       return { command: "extend", id: warrantId(pos[0], "extend") };
+    }
+    case "reshare": {
+      // --cards <file> three times proposes; a number approves that redistribution.
+      const cards: string[] = [];
+      const pos: string[] = [];
+      for (let i = 0; i < rest.length; i += 1) {
+        const a = rest[i]!;
+        if (a === "--cards") {
+          const v = rest[i + 1];
+          if (v === undefined || v.startsWith("--")) throw new Error("--cards needs a value");
+          cards.push(v);
+          i += 1;
+        } else if (a.startsWith("--cards=")) cards.push(a.slice("--cards=".length));
+        else if (a.startsWith("--")) throw new Error(`unknown option ${a.split("=")[0]} (see npm run guardian -- --help)`);
+        else pos.push(a);
+      }
+      if (cards.length === 3 && pos.length === 0) return { command: "reshare", cards };
+      if (cards.length === 0 && pos.length === 1 && /^\d+$/.test(pos[0]!) && Number(pos[0]) >= 1) return { command: "reshare", id: Number(pos[0]) };
+      throw new Error("reshare needs three guardian cards (--cards <file> three times) or a redistribution id: npm run guardian -- reshare <id>");
     }
     case "backup":
     case "restore": {

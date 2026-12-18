@@ -156,6 +156,18 @@ fn complete_dkg(e: &Env, st: &mut DkgStatus) {
     st.phase = DkgPhase::Confirmed;
     let gk = compute_group_key(e, epoch, &st.disqualified);
     iset(e, &DataKey::KeyEpoch, &epoch);
+    // Generation 1 of the shares: the DKG's guardians and K_i.
+    let first = Generation {
+        generation: 1,
+        guardians: guardians(e),
+        verification: gk.verification.clone(),
+        started_at: now(e),
+        ended_at: None,
+        reshare: None,
+        dealers: Vec::new(e),
+    };
+    pset(e, &DataKey::Generation(1), &first);
+    iset(e, &DataKey::CurrentGeneration, &1u32);
     if config(e).mode == RegistryMode::Bound {
         pset(e, &DataKey::GroupKey(epoch), &gk);
         WarrantContract::open_pop_session(e, epoch, 1, Vec::new(e));
@@ -403,9 +415,16 @@ impl WarrantContract {
         or_fail(&e, pget(&e, &DataKey::Dealing(epoch, dealer)), Error::NotPosted)
     }
 
-    /// The confirmed group key, K_1..K_3, and whether it is in the registry.
+    /// The confirmed group key, and whether it is in the registry, with
+    /// K_1..K_3 of the current generation of shares (a redistribution
+    /// changes them, never K).
     pub fn group_key(e: Env) -> GroupKey {
         let epoch: u32 = or_fail(&e, iget(&e, &DataKey::KeyEpoch), Error::KeyNotSet);
-        pget(&e, &DataKey::GroupKey(epoch)).unwrap()
+        let mut gk: GroupKey = pget(&e, &DataKey::GroupKey(epoch)).unwrap();
+        let g = current_generation(&e);
+        if g > 1 {
+            gk.verification = generation_verification(&e, g);
+        }
+        gk
     }
 }

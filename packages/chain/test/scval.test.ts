@@ -63,7 +63,10 @@ test("scval: extension request, votes, applied extensions and BadProof violation
   const req = native(structVal({ new_notice_at: u64Val(1_800_003_600), order_hash: xdr.ScVal.scvBytes(Buffer.from(h)), requested_at: u64Val(1_800_000_000) }));
   assert.deepEqual(toExtensionRequest(req), { newNoticeAt: 1_800_003_600, orderHash: h, requestedAt: 1_800_000_000 });
   const vote = structVal({ guardian: u32Val(3), new_notice_at: u64Val(5), order_hash: xdr.ScVal.scvBytes(Buffer.from(h)) });
-  assert.deepEqual(toExtensionVotes(native(vecVal([vote]))), [{ guardian: 3, newNoticeAt: 5, orderHash: h }]);
+  // A build without redistribution records no generation: the vote is of generation 1.
+  assert.deepEqual(toExtensionVotes(native(vecVal([vote]))), [{ guardian: 3, newNoticeAt: 5, orderHash: h, generation: 1 }]);
+  const voteG2 = structVal({ guardian: u32Val(3), new_notice_at: u64Val(5), order_hash: xdr.ScVal.scvBytes(Buffer.from(h)), generation: u32Val(2) });
+  assert.deepEqual(toExtensionVotes(native(vecVal([voteG2]))), [{ guardian: 3, newNoticeAt: 5, orderHash: h, generation: 2 }]);
   const ext = structVal({
     order_hash: xdr.ScVal.scvBytes(Buffer.from(h)),
     previous_notice_at: u64Val(4),
@@ -71,7 +74,17 @@ test("scval: extension request, votes, applied extensions and BadProof violation
     approvers: vecVal([u32Val(1), u32Val(3)]),
     recorded_at: u64Val(3),
   });
-  assert.deepEqual(toExtensions(native(vecVal([ext]))), [{ orderHash: h, previousNoticeAt: 4, newNoticeAt: 5, approvers: [1, 3], recordedAt: 3 }]);
+  // A build without redistribution records no generation: the approvers are of generation 1.
+  assert.deepEqual(toExtensions(native(vecVal([ext]))), [{ orderHash: h, previousNoticeAt: 4, newNoticeAt: 5, approvers: [1, 3], recordedAt: 3, generation: 1 }]);
+  const extG2 = structVal({
+    order_hash: xdr.ScVal.scvBytes(Buffer.from(h)),
+    previous_notice_at: u64Val(4),
+    new_notice_at: u64Val(5),
+    approvers: vecVal([u32Val(1), u32Val(3)]),
+    recorded_at: u64Val(3),
+    generation: u32Val(2),
+  });
+  assert.equal(toExtensions(native(vecVal([extG2])))[0]!.generation, 2);
   const ev = structVal({ tx_hash: xdr.ScVal.scvBytes(Buffer.from(h)), event_index: u32Val(0) });
   const v = structVal({ guardian: u32Val(2), kind: vecVal([symVal("BadProof")]), event: ev, slot: u32Val(7), recorded_at: u64Val(9) });
   assert.equal(toViolations(native(vecVal([v])))[0]!.kind, "BadProof");

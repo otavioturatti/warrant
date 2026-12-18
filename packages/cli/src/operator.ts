@@ -28,6 +28,10 @@
  *   flag-late <id>                     records on chain that a warrant is LATE
  *   challenge <id>                     checks every published delivery proof off chain and sends
  *                                      challenge_item for each one that does not verify
+ *   update-guardians [--cards <file> ...] [--out <instance file>]
+ *                                      writes the guardians of the instance file from the chain: the
+ *                                      new guardians of the redistribution in progress, or else the
+ *                                      current ones (labels from the cards given, else from the file)
  *   status                             the instance, its DKG and warrants
  */
 
@@ -81,6 +85,9 @@ const HELP = `Warrant operator (testnet only)
   npm run operator -- finalize-key          after the registry admin grants the manager role (or binds) late
   npm run operator -- flag-late <id>
   npm run operator -- challenge <id>       check the published proofs; challenge the invalid ones on chain
+  npm run operator -- update-guardians [--cards <file> ...] [--out <instance file>]
+                     after a guardian proposes replacing the guardians (npm run guardian -- reshare):
+                     the instance file then lists the new guardians, so a new guardian finds its place
   npm run operator -- status`;
 
 interface OperatorFile {
@@ -218,6 +225,29 @@ async function main(): Promise<void> {
       }
       return;
     }
+    case "update-guardians": {
+      const path = instancePath(process.env, REPO_ROOT);
+      const inst = loadInstance(path);
+      if (!inst.deployed) throw new Error("no deployed instance");
+      const chain = new WarrantClient(inst.contract, inst.deployedLedger);
+      const active = await chain.activeReshare();
+      const set = active ? active.newGuardians : (await chain.guardians()).map((g) => ({ address: g.address, x25519: g.x25519 }));
+      const cards = parseCards((p.opts.cards ?? []).map((f) => readFileSync(f, "utf8")).join("\n"));
+      const labelOf = (address: string) => cards.find((c) => c.address === address)?.label || inst.guardians.find((g) => g.address === address)?.label;
+      const raw = JSON.parse(readFileSync(path, "utf8")) as InstanceFile;
+      const file: InstanceFile = {
+        ...raw,
+        guardians: set.map((c, i) => {
+          const label = labelOf(c.address);
+          return { index: i + 1, address: c.address, x25519: x25519ToText(c.x25519), ...(label ? { label } : {}) };
+        }),
+      };
+      const out = one(p, "out") ?? path;
+      saveInstance(out, file);
+      say(`instance file written: ${out} (${active ? `the new guardians of redistribution ${active.id}, phase ${active.phase}` : `the current guardians, generation ${await chain.generation()}`})`);
+      for (const g of file.guardians!) say(`  guardian ${g.index} ${g.address}${g.label ? ` (${g.label})` : ""}`);
+      return;
+    }
     case "status": {
       const inst = loadInstance(instancePath(process.env, REPO_ROOT));
       if (!inst.deployed) {
@@ -231,6 +261,10 @@ async function main(): Promise<void> {
       say(`instance ${inst.contract} (auditor id ${inst.auditorId}, registry ${inst.registry})`);
       say(`dkg epoch ${e} ${d.phase}: posted [${d.posted}] shared [${d.shared}] confirmed [${d.confirmed}]`);
       say(`group key: ${gk ? `${Buffer.from(gk.key).toString("hex")} in registry ${gk.inRegistry}` : "not yet"}`);
+      const gen = await chain.generation();
+      if (gen > 1) say(`generation of shares ${gen}: guardians replaced, same key`);
+      const r = await chain.activeReshare();
+      if (r) say(`redistribution ${r.id} ${r.phase}: approvals [${r.approvals}] dealt [${r.dealt}] dealers [${r.dealers}] confirmed [${r.confirmed}]`);
       const cfg = await chain.config();
       if (cfg.mode === "Bound") {
         const bound = await boundAuditor(cfg.registry, cfg.auditorId);

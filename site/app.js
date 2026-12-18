@@ -2537,6 +2537,7 @@
 
   // packages/core/src/group.ts
   var N = FP_MODULUS;
+  var ScalarField = Fp;
   function modN(x) {
     const r = x % N;
     return r < 0n ? r + N : r;
@@ -2645,6 +2646,24 @@
     return dealings.reduce((acc, d2) => acc.add(evalCommitments(d2.commitments, BigInt(index))), IDENTITY);
   }
 
+  // packages/core/src/threshold.ts
+  function lagrangeAtZero(indices) {
+    const set = new Set(indices);
+    if (set.size !== indices.length) throw new Error("indices must be distinct");
+    const out = /* @__PURE__ */ new Map();
+    for (const i of indices) {
+      let num2 = 1n;
+      let den = 1n;
+      for (const j of indices) {
+        if (j === i) continue;
+        num2 = ScalarField.mul(num2, BigInt(j));
+        den = ScalarField.mul(den, ScalarField.sub(BigInt(j), BigInt(i)));
+      }
+      out.set(i, ScalarField.mul(num2, ScalarField.inv(den)));
+    }
+    return out;
+  }
+
   // packages/core/src/delivery.ts
   var DELIVERY_DOMAIN = "WARRANT_DELIVERY_V1";
   var TWO_1282 = 1n << 128n;
@@ -2743,6 +2762,28 @@
   }
   function publishedOrderMatches(commitment, text, salt) {
     return salt.length === 32 && sameBytes(orderCommitment(salt, text), commitment);
+  }
+
+  // packages/core/src/reshare.ts
+  function dealerSet(dealings) {
+    const d2 = dealings.map((x) => x.dealer);
+    if (d2.length < 2 || new Set(d2).size !== d2.length) throw new Error("need at least two distinct dealers");
+    return d2;
+  }
+  function reshareVerification(K, dealings, n2 = 3) {
+    const d2 = dealerSet(dealings);
+    const lambda = lagrangeAtZero(d2);
+    let b0 = IDENTITY;
+    let b1 = IDENTITY;
+    for (const x of dealings) {
+      b0 = b0.add(mul(lambda.get(x.dealer), x.b0));
+      b1 = b1.add(mul(lambda.get(x.dealer), x.b1));
+    }
+    if (!b0.equals(K)) throw new Error("the dealings do not interpolate to the group key K");
+    if (b1.equals(IDENTITY)) throw new Error("B1 is the identity: every new share would be k");
+    const out = Array.from({ length: n2 }, (_, k) => K.add(mul(BigInt(k + 1), b1)));
+    if (out.some((p) => p.equals(IDENTITY))) throw new Error("a new verification share is the identity");
+    return out;
   }
 
   // packages/tools/src/snapshot.ts
@@ -2881,6 +2922,18 @@
         return d2.approve === false ? { text: `Guardian ${g ?? "?"} votes to reject`, tone: "neutral" } : { text: `Guardian ${g ?? "?"} votes to approve`, tone: "neutral" };
       case "warrant_approved":
         return { text: `Approved by ${guardians(list(d2.approvers))}: two of three`, tone: "neutral" };
+      case "reshare_proposed":
+        return { text: `Guardian ${n(d2.proposer) ?? "?"} proposes to replace the guardians (redistribution ${id ?? "?"}); the key stays the same`, tone: "neutral" };
+      case "reshare_approved":
+        return { text: `Redistribution ${id ?? "?"} approved by ${guardians(list(d2.approvers))}: the current guardians deal their shares`, tone: "neutral" };
+      case "reshare_dealing":
+        return { text: `Guardian ${n(d2.dealer) ?? "?"} deals its share to the new guardians; the contract checks that its b0 is its K_${n(d2.dealer) ?? "i"}`, tone: "neutral" };
+      case "reshare_confirmed":
+        return { text: `New guardian ${n(d2.guardian) ?? "?"} checks its subshares and confirms over dealers ${list(d2.dealers).join(", ")}`, tone: "neutral" };
+      case "reshare_completed":
+        return { text: `Guardians replaced, same key: generation ${n(d2.generation) ?? "?"} starts with new verification shares; the registry is not written`, tone: "ok" };
+      case "reshare_cancelled":
+        return { text: `Redistribution ${id ?? "?"} stood still for a day and was cancelled; the guardians stay as they were`, tone: "warn" };
       case "warrant_rejected":
         return { text: `Rejected by ${guardians(list(d2.rejecters))}: two of three`, tone: "neutral" };
       case "delivery_committed":
@@ -2908,6 +2961,7 @@
       case "item_checked":
         return d2.valid === true ? { text: `On request, the contract checks guardian ${g ?? "?"}'s delivery proof for item ${n(d2.slot) ?? "?"}: valid`, tone: "ok" } : { text: `On request, the contract checks guardian ${g ?? "?"}'s delivery proof for item ${n(d2.slot) ?? "?"}: invalid, recorded as BadProof`, tone: "bad" };
       case "guardian_suspended":
+        if (id === 0) return { text: `A guardian that left, ${typeof d2.address === "string" ? shortHash(d2.address) : "?"}, is suspended by address for its violation in warrant ${n(d2.warrant) ?? "?"}: if it is named again, it comes back suspended`, tone: "bad" };
         return { text: `Guardian ${id ?? "?"} is suspended for its violation in warrant ${n(d2.warrant) ?? "?"}: it can no longer vote, endorse, extend or deliver`, tone: "bad" };
       default:
         return { text: `Contract event ${e.name}`, tone: "neutral" };
@@ -2936,6 +2990,7 @@
         groupKey: s.groupKey?.key ?? null,
         keyEpoch: s.groupKey?.epoch ?? null,
         confirmedBy: s.dkg.find((d2) => d2.epoch === s.groupKey?.epoch)?.confirmed ?? [],
+        generations: s.generations ?? [],
         registryKey: s.registryKey,
         labels: { ...s.labels ?? {}, ...Object.fromEntries(s.authorities.filter((a) => a.label).map((a) => [a.address, a.label])) },
         warrants: s.warrants.map(
@@ -2977,6 +3032,7 @@
       groupKey: o?.groupKey ?? null,
       keyEpoch: null,
       confirmedBy: [],
+      generations: [],
       registryKey: o?.registryKey ?? null,
       labels: {},
       warrants: (o?.warrants ?? []).map(
@@ -3113,6 +3169,19 @@
       keyEpoch,
       confirmedBy,
       keySetTx: keySet?.txHash ?? null,
+      generations: s.generations.slice(1).map((g, k) => {
+        const before = s.generations[k].guardians.map((x) => x.address);
+        const after = g.guardians.map((x) => x.address);
+        return {
+          generation: g.generation,
+          reshare: g.reshare,
+          dealers: g.dealers,
+          left: before.filter((a) => !after.includes(a)),
+          joined: after.filter((a) => !before.includes(a)),
+          startedAt: g.startedAt,
+          txHash: events.find((e) => e.name === "reshare_completed" && topicId(e) === g.reshare)?.txHash ?? null
+        };
+      }),
       ceremony,
       warrants,
       liveUntilLedger: r.liveUntilLedger,
@@ -3220,7 +3289,20 @@
     55: "NoPopProof",
     56: "DkgActive",
     57: "Disqualified",
-    58: "BadX25519"
+    58: "BadX25519",
+    63: "UnknownGeneration",
+    64: "ReshareActive",
+    65: "WarrantsPending",
+    66: "UnknownReshare",
+    67: "ReshareClosed",
+    68: "BadDealing",
+    69: "BadDealerSet",
+    70: "NotNewGuardian",
+    71: "ReshareWindowOpen",
+    72: "KeyMismatch",
+    73: "ReshareNotApproved",
+    74: "EarlierGeneration",
+    75: "ReshareCooldown"
   };
 
   // site/src/shim/stellar-sdk.ts
@@ -3270,6 +3352,7 @@
     const o = obj(v);
     return { event: toEventRef(o.event), rE: bytes(o.r_e), u: bytes(o.u), v: bytes(o.v), proof: bytes(o.proof) };
   };
+  var generationOf = (o) => o.generation === void 0 ? 1 : num(o.generation);
   function toGuardians(v) {
     return v.map((g, i) => {
       const o = obj(g);
@@ -3328,13 +3411,14 @@
   }
   function toAuthority(v) {
     const o = obj(v);
-    return { key: bytes(o.key), x25519: bytes(o.x25519), labelHash: bytes(o.label_hash), state: enumName2(o.state), approvals: nums(o.approvals) };
+    return { key: bytes(o.key), x25519: bytes(o.x25519), labelHash: bytes(o.label_hash), state: enumName2(o.state), approvals: nums(o.approvals), generation: generationOf(o) };
   }
   function toWarrant(v) {
     const o = obj(v);
     return {
       authority: String(o.authority),
       epoch: num(o.epoch),
+      generation: generationOf(o),
       scopeHash: bytes(o.scope_hash),
       legalBasisHash: bytes(o.legal_basis_hash),
       openedAt: num(o.opened_at),
@@ -3384,6 +3468,38 @@
       return { guardian: num(o.guardian), kind: enumName2(o.kind), event: toEventRef(o.event), slot: num(o.slot), recordedAt: num(o.recorded_at) };
     });
   }
+  function toGenerationInfo(v) {
+    const o = obj(v);
+    return {
+      generation: num(o.generation),
+      guardians: toGuardians(o.guardians),
+      verification: o.verification.map(bytes),
+      startedAt: num(o.started_at),
+      endedAt: opt(o.ended_at, num),
+      reshare: opt(o.reshare, num),
+      dealers: nums(o.dealers)
+    };
+  }
+  function toReshareState(v) {
+    const o = obj(v);
+    return {
+      id: num(o.id),
+      generation: num(o.generation),
+      newGuardians: o.new_guardians.map((c) => ({ address: String(obj(c).address), x25519: bytes(obj(c).x25519) })),
+      phase: enumName2(o.phase),
+      approvals: nums(o.approvals),
+      dealt: nums(o.dealt),
+      dealers: nums(o.dealers),
+      confirmed: nums(o.confirmed),
+      proposedAt: num(o.proposed_at),
+      updatedAt: num(o.updated_at),
+      verification: o.verification === void 0 ? [] : o.verification.map(bytes)
+    };
+  }
+  function toReshareDealing(v) {
+    const o = obj(v);
+    return { b0: bytes(o.b0), b1: bytes(o.b1), shares: o.shares.map((s) => ({ to: num(obj(s).to), ciphertext: bytes(obj(s).ciphertext) })) };
+  }
 
   // packages/chain/src/network.ts
   var TESTNET = {
@@ -3432,6 +3548,7 @@
     }
     const gk = await chain.groupKey();
     const registryKey = await reader.registryKey(info2.registry, info2.auditorId);
+    const reshareFields = await collectGenerations(chain, (i) => info2.guardianLabels?.[i]);
     const { events, gaps: eventGaps } = await reader.events(info2.deployedLedger);
     gaps.push(...eventGaps);
     const count = await chain.warrantCount();
@@ -3518,6 +3635,7 @@
       epoch,
       dkg,
       groupKey: gk ? groupKeyJson(gk) : null,
+      ...reshareFields,
       registryKey: registryKey ? hex(registryKey) : null,
       authorities,
       warrants,
@@ -3527,6 +3645,43 @@
       ...info2.labels && Object.keys(info2.labels).length > 0 ? { labels: { ...info2.labels } } : {},
       gaps
     };
+  }
+  async function collectGenerations(chain, label) {
+    const current = await chain.generation();
+    const generations = [];
+    for (let g = 1; g <= current; g += 1) {
+      const r = await chain.generationInfo(g);
+      if (!r) return {};
+      generations.push({
+        generation: r.generation,
+        guardians: r.guardians.map((x) => guardianJson(x, g === current ? label(x.index) : void 0)),
+        verification: r.verification.map(hex),
+        startedAt: r.startedAt,
+        endedAt: r.endedAt,
+        reshare: r.reshare,
+        dealers: [...r.dealers]
+      });
+    }
+    if (generations.length === 0) return {};
+    const reshares = [];
+    for (let id = 1; ; id += 1) {
+      const r = await chain.reshareState(id);
+      if (!r) break;
+      const dealings = [];
+      for (const j of r.dealt) {
+        const d2 = await chain.reshareDealing(id, j);
+        if (d2) dealings.push({ dealer: j, b0: hex(d2.b0), b1: hex(d2.b1), shares: d2.shares.length });
+      }
+      reshares.push({ ...r, newGuardians: r.newGuardians.map((c) => ({ address: c.address, x25519: hex(c.x25519) })), dealings });
+    }
+    const departed = {};
+    for (const g of generations.slice(0, -1)) {
+      for (const x of g.guardians) {
+        const t = await chain.departedAt(x.address);
+        if (t !== null) departed[x.address] = t;
+      }
+    }
+    return { generations, reshares, ...Object.keys(departed).length > 0 ? { departed } : {} };
   }
 
   // site/src/rpc.ts
@@ -4142,6 +4297,15 @@
     }
     return { byContract, from, to, oldestLedger: oldest };
   }
+  async function orOlder(p, older, notFound = []) {
+    try {
+      return await p;
+    } catch (err) {
+      if (err instanceof HostFailure && /non-existent contract function|MissingValue/.test(err.detail)) return older();
+      if (err instanceof ContractFailure && notFound.includes(err.errorName)) return older();
+      throw err;
+    }
+  }
   var SimChain = class {
     constructor(rpc, contractId) {
       this.rpc = rpc;
@@ -4196,6 +4360,27 @@
     }
     async violations(id) {
       return toViolations(await this.read("violations", [u32(id)]));
+    }
+    generation() {
+      return orOlder(
+        this.read("generation").then((v) => Number(v)),
+        async () => await this.groupKey() ? 1 : 0
+      );
+    }
+    generationInfo(g) {
+      return orOlder(this.read("generation_info", [u32(g)]).then(toGenerationInfo), () => null, ["UnknownGeneration"]);
+    }
+    reshareState(id) {
+      return orOlder(this.read("reshare_state", [u32(id)]).then(toReshareState), () => null, ["UnknownReshare"]);
+    }
+    reshareDealing(id, dealer) {
+      return orOlder(this.read("reshare_dealing", [u32(id), u32(dealer)]).then(toReshareDealing), () => null, ["NotPosted", "UnknownReshare"]);
+    }
+    departedAt(address) {
+      return orOlder(
+        this.read("departed_at", [addr(address)]).then((v) => v === null || v === void 0 ? null : Number(v)),
+        () => null
+      );
     }
   };
   var FetchReader = class {
@@ -4406,9 +4591,77 @@
     if (qual.length < 2 || used.length !== qual.length) return null;
     return used.map((x) => ({ dealer: x.dealer, commitments: [pointFromBytes(unhex(x.a0)), pointFromBytes(unhex(x.a1))], pok: proofFromBytes(unhex(x.pok)) }));
   }
-  function verificationKeyOf(s, epoch, index) {
-    const d2 = publicDealings(s, epoch);
-    return d2 ? verificationKey(index, d2) : null;
+  function verificationKeyOf(s, epoch, index, generation = 1) {
+    if (generation <= 1) {
+      const d2 = publicDealings(s, epoch);
+      return d2 ? verificationKey(index, d2) : null;
+    }
+    return recomputedGeneration(s, epoch, generation)?.[index - 1] ?? null;
+  }
+  function recomputedGeneration(s, epoch, g) {
+    const gen = s.generations?.find((x) => x.generation === g);
+    const r = gen?.reshare != null ? s.reshares?.find((x) => x.id === gen.reshare) : void 0;
+    const dealings = publicDealings(s, epoch);
+    if (!gen || !r || !dealings || gen.dealers.length < 2) return null;
+    const before = [1, 2, 3].map((i) => verificationKeyOf(s, epoch, i, g - 1));
+    const used = gen.dealers.map((j) => r.dealings.find((d2) => d2.dealer === j));
+    if (used.some((d2) => d2 === void 0) || before.some((p) => p === null)) return null;
+    if (used.some((d2) => !pointFromBytes(unhex(d2.b0)).equals(before[d2.dealer - 1]))) return null;
+    try {
+      return reshareVerification(groupKey(dealings), used.map((d2) => ({ dealer: d2.dealer, b0: pointFromBytes(unhex(d2.b0)), b1: pointFromBytes(unhex(d2.b1)) })));
+    } catch {
+      return null;
+    }
+  }
+  function generationChecks(s, epoch, K) {
+    const gens = s.generations ?? [];
+    if (gens.length <= 1) return [];
+    const out = [];
+    const hexOf = (p) => HexBuffer.from(pointToBytes(p)).toString("hex");
+    for (const gen of gens.slice(1)) {
+      const g = gen.generation;
+      const r = s.reshares?.find((x) => x.id === gen.reshare);
+      const tx2 = s.events.find((e) => e.name === "reshare_completed" && e.topics[0] === gen.reshare)?.txHash;
+      if (!r || r.phase !== "Completed") {
+        out.push(fail(`generation ${g}: the redistribution that made it (${gen.reshare ?? "none"}) is not a completed one`, tx2));
+        continue;
+      }
+      const prev = gens.find((x) => x.generation === g - 1);
+      const left = (prev?.guardians ?? []).filter((o) => !gen.guardians.some((n2) => n2.address === o.address));
+      const joined = gen.guardians.filter((n2) => !(prev?.guardians ?? []).some((o) => o.address === n2.address));
+      out.push(
+        info(
+          `generation ${g}: redistribution ${r.id} approved by guardians [${r.approvals.join(",")}], dealt by [${gen.dealers.join(",")}], confirmed by all three new guardians${left.length === 0 ? " (the same guardians: a refresh of the shares)" : `: ${left.map((x) => short(x.address)).join(", ")} left, ${joined.map((x) => short(x.address)).join(", ")} joined`}`,
+          tx2
+        )
+      );
+      for (const j of gen.dealers) {
+        const d2 = r.dealings.find((x) => x.dealer === j);
+        const Kj = verificationKeyOf(s, epoch, j, g - 1);
+        const good = d2 !== void 0 && Kj !== null && pointFromBytes(unhex(d2.b0)).equals(Kj);
+        out.push(
+          good ? ok(`generation ${g}: dealer ${j} dealt b0 = K_${j} of generation ${g - 1}: it redistributed its own share, not a value of its choosing`) : fail(`generation ${g}: dealer ${j}'s b0 is not K_${j} of generation ${g - 1}`)
+        );
+      }
+      const Kp = recomputedGeneration(s, epoch, g);
+      for (let i = 1; i <= 3; i += 1) {
+        const mine = Kp?.[i - 1];
+        out.push(
+          mine && hexOf(mine) === gen.verification[i - 1] ? ok(`generation ${g}: K'_${i} = K + ${i}·sum(lambda_j b1_j) recomputed from the dealings equals the contract's`) : fail(`generation ${g}: K'_${i} recomputed from the dealings differs from the contract's`)
+        );
+      }
+    }
+    const last = gens[gens.length - 1];
+    const gk = s.groupKey;
+    out.push(
+      last.verification.every((v, k) => v === gk.verification[k]) ? ok(`group_key() reports the K_i of generation ${last.generation}, the current one`) : fail(`group_key() does not report the K_i of the current generation ${last.generation}`)
+    );
+    const firstReshare = Math.min(...s.events.filter((e) => e.name === "reshare_completed").map((e) => e.ledger));
+    const keyWrittenAfter = s.events.some((e) => e.name === "key_set" && e.ledger >= firstReshare);
+    out.push(
+      hexOf(K) === gk.key && !keyWrittenAfter ? ok(`guardians replaced, same key: ${gens.length - 1} redistribution(s) kept K = ${short(gk.key)}, and the registry was not written again`) : fail(`the key changed across the generations of shares`)
+    );
+    return out;
   }
   function revealedScalar(share) {
     if (share === null || share === void 0) return null;
@@ -4418,7 +4671,7 @@
     const qual = [1, 2, 3].filter((j) => !(d2.disqualified ?? []).includes(j));
     return [1, 2, 3].filter((m) => qual.filter((j) => j !== m).every((j) => d2.complaints.some((c) => c.against === j && c.by !== m && c.outcome === "ShareRevealed")));
   }
-  function revealedShareChecks(d2, gk) {
+  function revealedShareChecks(d2, verification) {
     const revealed = d2.complaints.filter((c) => c.outcome === "ShareRevealed");
     if (revealed.length === 0) return [];
     const out = [];
@@ -4435,7 +4688,7 @@
       const parts = qual.map((j) => value.get(`${g}/${j}`));
       if (parts.some((p) => p === void 0)) continue;
       const kg = parts.reduce((acc, p) => modN(acc + p), 0n);
-      const same = toHex(pointToBytes(mul(kg, H))) === gk.verification[g - 1];
+      const same = toHex(pointToBytes(mul(kg, H))) === verification[g - 1];
       out.push(
         fail(
           `the share k_${g} of disqualified guardian ${g} is public: every dealer in the key revealed f_j(${g}) on chain, and k_${g}·H ${same ? "equals" : "does NOT equal"} K_${g}; any one other guardian adds its own share and computes k`
@@ -4496,11 +4749,13 @@
     const Khex = HexBuffer.from(pointToBytes(K)).toString("hex");
     const sum = dealings.map((d2) => `A_${d2.dealer}0`).join(" + ");
     out.push(Khex === gk.key ? ok(`group key K = ${sum} = ${short(gk.key)}, equal to the contract's group_key()`) : fail(`sum of A_j0 ${short(Khex)} differs from the contract's group key ${short(gk.key)}`));
+    const first = (s.generations?.length ?? 0) > 1 ? s.generations[0].verification : gk.verification;
     for (let i = 1; i <= 3; i += 1) {
       const Ki = HexBuffer.from(pointToBytes(verificationKey(i, dealings))).toString("hex");
-      out.push(Ki === gk.verification[i - 1] ? ok(`K_${i} recomputed from the commitments equals the contract's`) : fail(`K_${i} differs from the contract's`));
+      out.push(Ki === first[i - 1] ? ok(`K_${i} recomputed from the commitments equals the contract's`) : fail(`K_${i} differs from the contract's`));
     }
-    if (epoch) out.push(...revealedShareChecks(epoch, gk));
+    if (epoch) out.push(...revealedShareChecks(epoch, first));
+    out.push(...generationChecks(s, gk.epoch, K));
     const keyTx = s.events.filter((e) => e.name === "key_set").pop()?.txHash;
     if (s.registryKey === null) out.push(fail(`registry ${short(s.registry)} has no key for auditor id ${s.auditorId}`));
     else if (s.registryKey === gk.key) out.push(ok(`registry get_key(${s.auditorId}) == K: every new transfer under auditor id ${s.auditorId} is encrypted to the quorum`, keyTx));
@@ -4628,7 +4883,7 @@
       }
       const bh = HexBuffer.from(bundleHash(id, d2.guardian, pub.items.map(deliveryItemOf))).toString("hex");
       out.push(bh === d2.bundleHash ? ok(`guardian ${d2.guardian}: published bundle (${pub.items.length} item(s)) matches the commitment made at delivery`, eventTx(s, "delivery_published", id, (x) => Number(x.guardian) === d2.guardian)) : fail(`guardian ${d2.guardian}: published bundle does NOT match its commitment`));
-      const Ki = verificationKeyOf(s, w.epoch, d2.guardian);
+      const Ki = verificationKeyOf(s, w.epoch, d2.guardian, w.generation ?? 1);
       pub.items.forEach((it, slot) => {
         const cls = classifyItem(scope.items, it);
         if (cls !== "in-scope") recomputed.push({ guardian: d2.guardian, kind: cls, event: eventKey(it.event), slot });
@@ -4656,9 +4911,17 @@
     if (same) out.push(ok(`violations recomputed here equal the contract's: ${summary}`, eventTx(s, "scope_violation", id)));
     else if (falseBad.length > 0) out.push(fail(`the contract records BadProof for ${falseBad.map((v) => `guardian ${v.guardian}, slot ${v.slot}`).join("; ")}, but that proof verifies here (or the item is not published)`));
     else out.push(fail(`violations differ: recomputed ${recomputed.map(key).join(" ")}, contract ${onChain.map(key).join(" ")}`));
+    const gen = w.generation ?? 1;
+    const many = (s.generations?.length ?? 0) > 1;
     for (const g of new Set(all.map((v) => v.guardian))) {
-      const gi = s.guardians.find((x) => x.index === g);
-      out.push(gi?.suspended ? ok(`guardian ${g} is suspended on chain (suspended in warrant ${gi.suspendedIn})`) : fail(`guardian ${g} has a violation but is not suspended`));
+      const addr2 = s.generations?.find((x) => x.generation === gen)?.guardians.find((x) => x.index === g)?.address ?? s.guardians.find((x) => x.index === g)?.address;
+      const who = many ? `guardian ${g} of generation ${gen} (${addr2 ? short(addr2) : "?"})` : `guardian ${g}`;
+      const now = s.guardians.find((x) => x.address === addr2);
+      const ev = s.events.find((e) => e.name === "guardian_suspended" && e.data?.address === addr2);
+      if (now?.suspended) out.push(ok(`${who} is suspended on chain (suspended in warrant ${now.suspendedIn})`));
+      else if (!now && ev) out.push(ok(`${who} left the guardians, and its address is suspended on chain (warrant ${String(ev.data.warrant)})`, ev.txHash));
+      else if (!now && s.gaps.length > 0) out.push(warn(`${who} left the guardians; its suspension, kept by address, shows only in the guardian_suspended event, which is not among the events read (${s.gaps.join("; ")})`));
+      else out.push(fail(`${who} has a violation but its address is not suspended`));
     }
     if (st === "Published") out.push(ok(`trail published: scope revealed and every delivered bundle published`));
     return out;
@@ -5226,6 +5489,14 @@
         field("Threshold", "2 of 3 guardians, fixed in the contract"),
         field("Registry", modeText(v)),
         field("Auditor key", v.registryHoldsGroupKey === true ? h("span", { class: "yes" }, `The registry's key for auditor id ${v.auditorId} is the guardians' group key${v.keyEpoch !== null ? ` (key ceremony epoch ${v.keyEpoch}${v.confirmedBy.length ? `, confirmed by guardians ${v.confirmedBy.join(", ")}` : ""})` : ""}. `) : v.registryHoldsGroupKey === false ? h("span", { class: "no" }, "The registry's key is not the guardians' group key. ") : h("span", { class: "muted" }, "not read. "), tx(v.keySetTx, "key written")),
+        v.generations.length ? field(
+          "Guardians",
+          v.generations.map((g) => [
+            h("span", { class: "yes" }, `guardians replaced, same key: generation ${g.generation}`),
+            ` (redistribution ${g.reshare ?? "?"}, dealt by guardians ${g.dealers.join(" and ")}${g.left.length ? `; left: ${g.left.map((a) => `${a.slice(0, 6)}...${a.slice(-4)}`).join(", ")}; joined: ${g.joined.map((a) => `${a.slice(0, 6)}...${a.slice(-4)}`).join(", ")}` : "; the same guardians, shares refreshed"}). The group key and the registry's key did not change; earlier transfers stay openable by the new guardians. `,
+            tx(g.txHash, "completed")
+          ])
+        ) : null,
         field("Public trail", v.publicTrail === true ? `On (profile ${v.profileName ?? "?"}): at the notice date the scope and the deliveries become public, and violations are recorded on chain${v.grace !== null ? `; LATE after ${v.grace} s of grace` : ""}.` : v.publicTrail === false ? `Off (profile ${v.profileName ?? "?"}): nothing is revealed on chain; deviations are seen only by the guardians and the authority.` : h("span", { class: "muted" }, "not read")),
         field("Record", `instance entry live until ${liveUntil}.`)
       ),

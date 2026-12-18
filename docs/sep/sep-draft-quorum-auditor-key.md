@@ -7,7 +7,7 @@ Author: @otavioturatti
 Status: Draft
 Created: 2026-12-16
 Updated: 2026-12-17
-Version: 0.0.3
+Version: 0.0.4
 Discussion: TBA
 ```
 
@@ -234,6 +234,7 @@ commitment.
 |---|---|---|---|
 | `WARRANT_DKG_POK_V1` | `dkg_ctx(e) \|\| be32(j)` | `H, A_j0, T` | proof of knowledge of a dealer's `a_j0` |
 | `WARRANT_AUTHORITY_POP_V1` | `authority_ctx` | `H, A, T` | an authority's proof of possession of `a` |
+| `WARRANT_RESHARE_POK_V1` | `reshare_ctx` | `H, K'_i, T` | a new guardian's proof of possession of its share `k'_i` |
 | `WARRANT_DELIVERY_V1` | `delivery_ctx \|\| be32(i)` | `H, K_i, U, V, R_e, A, T1, T2, T3` | delivery proof |
 | `WARRANT_DLEQ_V1` | `event_ctx \|\| be32(i)` | `H, K_i, R_e, D_i, a1, a2` | OPTIONAL DLEQ form of a partial |
 
@@ -244,6 +245,7 @@ network_id      = SHA-256(network passphrase)                          32 bytes
 instance        = network_id || strkey(quorum contract)                88 bytes
 dkg_ctx(e)      = instance || be32(e)                                  e: DKG epoch
 authority_ctx   = instance || strkey(authority)
+reshare_ctx     = instance || be32(redistribution id) || be32(new generation) || be32(i) || strkey(new guardian)
 delivery_ctx    = instance || be32(warrant id) || tx_hash (32) || be32(event_index) || R_e (64)
 event_ctx       = SHA-256("warrant/event/v1|" || passphrase || "|" || strkey(token) || "|" || lowercase(event_id))
 ```
@@ -257,7 +259,7 @@ uses that id.
 
 #### Proofs
 
-**Schnorr proof** (`WARRANT_DKG_POK_V1`, `WARRANT_AUTHORITY_POP_V1`), for
+**Schnorr proof** (`WARRANT_DKG_POK_V1`, `WARRANT_AUTHORITY_POP_V1`, `WARRANT_RESHARE_POK_V1`), for
 `X = x*H`:
 
 ```
@@ -390,6 +392,7 @@ recipient, in slot order.
 | Scope envelope (`open_warrant`) | `"WARRANT_SCOPE_ENVELOPE_V2" \|\| instance \|\| strkey(authority) \|\| legal_basis_hash \|\| scope_hash` | guardians 1, 2, 3, then the authority | scope payload |
 | Bundle envelope (`deliver`) | `"WARRANT_BUNDLE_ENVELOPE_V1" \|\| instance \|\| be32(warrant id) \|\| be32(guardian index)` | the authority, then guardians 1, 2, 3 | bundle payload |
 | Court order text (off chain), to recipient `r` | `"WARRANT_ORDER_TEXT_BOX_V1" \|\| instance \|\| strkey(authority) \|\| order_commitment \|\| be32(r)` | guardian `r` (1, 2, 3), or the authority's own copy (`r` = 0); one box each | order payload |
+| Subshare from dealer `j` to new guardian `i` (`post_reshare_dealing`) | `"WARRANT_RESHARE_V1" \|\| instance \|\| be32(redistribution id) \|\| be32(new generation) \|\| be32(j) \|\| be32(i)` | new guardian `i` (one box) | `s_j(i)`, 32 bytes big-endian |
 
 ```
 scope payload  = be32(n) || 8 x 100-byte slots || salt (32)           836 bytes
@@ -402,8 +405,8 @@ order payload  = salt (32) || be32(len) || utf8(text) || zeros to a multiple of 
 Payloads are padded to `MAX_ITEMS` slots so that an envelope's size does not
 reveal how many events a warrant covers. ChaCha20-Poly1305 is not
 key-committing: a reader MUST compare what it opened with the on-chain
-commitment (`scope_hash`, `bundle_hash`, `order_commitment`, or the dealer's
-Feldman commitments for a share) before acting on it. Order boxes stay off
+commitment (`scope_hash`, `bundle_hash`, `order_commitment`, the dealer's
+Feldman commitments for a share, or `b0 + i*b1` for a subshare) before acting on it. Order boxes stay off
 chain (the reference implementation files them in its public instance file);
 the order payload is padded so that a box shows only the 256-byte bucket of
 its text.
@@ -434,19 +437,22 @@ pub const MIN_WORKING_TTL: u32 = 17_280;
 pub const DKG_ANSWER_WINDOW: u64 = 86_400;
 pub const POP_SESSION_TIMEOUT: u64 = 3_600;
 pub const DKG_STEP_WINDOW: u64 = 86_400;
+pub const RESHARE_COOLDOWN: u64 = 7 * 86_400;
 ```
 
 `GUARDIANS`, `THRESHOLD`, `MAX_ITEMS`, `MAX_ENVELOPE`, `MAX_SHARE_CIPHERTEXT`,
-`MIN_WORKING_TTL`, `DKG_ANSWER_WINDOW`, `POP_SESSION_TIMEOUT` and
-`DKG_STEP_WINDOW` are REQUIRED values. The other TTL constants are the
+`MIN_WORKING_TTL`, `DKG_ANSWER_WINDOW`, `POP_SESSION_TIMEOUT`,
+`DKG_STEP_WINDOW` and `RESHARE_COOLDOWN` are REQUIRED values. The other TTL constants are the
 reference implementation's storage policy, which a conforming contract SHOULD
 follow:
 
 - **trail** entries (`TtlConfig.trail`, default the network maximum): the DKG
-  record, the group key and its proof of possession, authorities, warrants,
+  record, the group key and its proof of possession, the generations of
+  shares, the redistributions and their dealings, authorities, warrants,
   revealed scopes, published deliveries, violations and applied extensions;
 - **working** entries (`TtlConfig.working`, default 518,400 ledgers, at least
-  `MIN_WORKING_TTL`): dealings with their sealed shares, the scope envelope,
+  `MIN_WORKING_TTL`): DKG dealings with their sealed shares, the list of
+  approved warrants with deliveries due, the scope envelope,
   delivery envelopes before publication, extension requests and pending votes,
   proof-of-possession sessions and the nonce points they used. Every read or
   write that uses a working entry renews it.
@@ -519,7 +525,7 @@ pub struct GroupKey { pub epoch: u32, pub key: BytesN<64>, pub verification: Vec
 pub enum AuthorityState { Pending, Active }
 
 #[contracttype]
-pub struct Authority { pub key: BytesN<64>, pub x25519: BytesN<32>, pub label_hash: BytesN<32>, pub state: AuthorityState, pub approvals: Vec<u32> }
+pub struct Authority { pub key: BytesN<64>, pub x25519: BytesN<32>, pub label_hash: BytesN<32>, pub state: AuthorityState, pub approvals: Vec<u32>, pub generation: u32 }
 
 #[contracttype]
 pub struct EventRef { pub tx_hash: BytesN<32>, pub event_index: u32 }
@@ -537,6 +543,7 @@ pub enum Decision { Pending, Approved, Rejected }
 pub struct Warrant {
     pub authority: Address,
     pub epoch: u32,
+    pub generation: u32,
     pub scope_hash: BytesN<32>,
     pub legal_basis_hash: BytesN<32>,
     pub opened_at: u64,
@@ -565,10 +572,10 @@ pub enum ViolationKind { OutOfScope, WrongPoint, BadProof }
 pub struct Violation { pub guardian: u32, pub kind: ViolationKind, pub event: EventRef, pub slot: u32, pub recorded_at: u64 }
 
 #[contracttype]
-pub struct Extension { pub order_hash: BytesN<32>, pub previous_notice_at: u64, pub new_notice_at: u64, pub approvers: Vec<u32>, pub recorded_at: u64 }
+pub struct Extension { pub order_hash: BytesN<32>, pub previous_notice_at: u64, pub new_notice_at: u64, pub approvers: Vec<u32>, pub recorded_at: u64, pub generation: u32 }
 
 #[contracttype]
-pub struct ExtensionVote { pub guardian: u32, pub new_notice_at: u64, pub order_hash: BytesN<32> }
+pub struct ExtensionVote { pub guardian: u32, pub new_notice_at: u64, pub order_hash: BytesN<32>, pub generation: u32 }
 
 #[contracttype]
 pub struct ExtensionRequest { pub new_notice_at: u64, pub order_hash: BytesN<32>, pub requested_at: u64 }
@@ -617,9 +624,44 @@ pub struct KeyProof { pub c: BytesN<32>, pub s: BytesN<32>, pub r: BytesN<64> }
 
 #[contracttype]
 pub struct KeyPossessionProof { pub c: BytesN<32>, pub s: BytesN<32> }
+
+#[contracttype]
+pub struct Generation {
+    pub generation: u32,
+    pub guardians: Vec<Guardian>,
+    pub verification: Vec<BytesN<64>>,
+    pub started_at: u64,
+    pub ended_at: Option<u64>,
+    pub reshare: Option<u32>,
+    pub dealers: Vec<u32>,
+}
+
+#[contracttype]
+pub enum ResharePhase { Voting, Dealing, Completed, Cancelled }
+
+#[contracttype]
+pub struct Reshare {
+    pub id: u32,
+    pub generation: u32,
+    pub new_guardians: Vec<GuardianCard>,
+    pub phase: ResharePhase,
+    pub approvals: Vec<u32>,
+    pub dealt: Vec<u32>,
+    pub dealers: Vec<u32>,
+    pub confirmed: Vec<u32>,
+    pub proposed_at: u64,
+    pub updated_at: u64,
+    pub verification: Vec<BytesN<64>>,
+}
+
+#[contracttype]
+pub struct ReshareDealing { pub b0: BytesN<64>, pub b1: BytesN<64>, pub shares: Vec<EncryptedShare> }
 ```
 
-`GroupKey.verification[i - 1]` is `K_i`. `KeyPossessionProof` is the #983
+`GroupKey.verification[i - 1]` is `K_i` of the current generation of shares,
+and `Generation.verification` the same for any generation. `Authority.approvals`,
+`Warrant.approvals` and its other guardian indices, and `ExtensionVote.guardian`
+are indices in the set of their `generation`. `KeyPossessionProof` is the #983
 registry's type. Points are `BytesN<64>` and scalars `BytesN<32>` in the
 encodings above.
 
@@ -664,6 +706,13 @@ pub trait QuorumAuditorKey {
     fn challenge_item(e: Env, id: u32, guardian: u32, slot: u32) -> bool;
     fn flag_late(e: Env, id: u32);
 
+    // Redistribution of the shares, with the same key.
+    fn propose_reshare(e: Env, guardian: Address, new_cards: Vec<GuardianCard>) -> u32;
+    fn vote_reshare(e: Env, guardian: Address, id: u32);
+    fn post_reshare_dealing(e: Env, id: u32, guardian: Address, b0: BytesN<64>, b1: BytesN<64>, shares: Vec<EncryptedShare>);
+    fn confirm_reshare(e: Env, id: u32, new_guardian: Address, dealers: Vec<u32>, pok: BytesN<48>);
+    fn reshare_timeout(e: Env, id: u32);
+
     // Reads.
     fn config(e: Env) -> Config;
     fn guardians(e: Env) -> Vec<Guardian>;
@@ -685,6 +734,12 @@ pub trait QuorumAuditorKey {
     fn extension_request(e: Env, id: u32) -> Option<ExtensionRequest>;
     fn scope_hash(e: Env, scope: Vec<ScopeItem>, salt: BytesN<32>) -> BytesN<32>;
     fn bundle_hash(e: Env, id: u32, guardian: u32, items: Vec<DeliveryItem>) -> BytesN<32>;
+    fn generation(e: Env) -> u32;
+    fn generation_info(e: Env, generation: u32) -> Generation;
+    fn reshare_state(e: Env, id: u32) -> Reshare;
+    fn active_reshare(e: Env) -> Option<Reshare>;
+    fn reshare_dealing(e: Env, id: u32, dealer: u32) -> ReshareDealing;
+    fn departed_at(e: Env, who: Address) -> Option<u64>;
 }
 ```
 
@@ -789,7 +844,7 @@ pub struct DeliveryPublished { #[topic] pub id: u32, pub guardian: u32, pub item
 pub struct ScopeViolation { #[topic] pub id: u32, pub guardian: u32, pub kind: ViolationKind, pub event: EventRef, pub slot: u32 }
 
 #[contractevent(topics = ["guardian_suspended"])]
-pub struct GuardianSuspended { #[topic] pub guardian: u32, pub warrant: u32 }
+pub struct GuardianSuspended { #[topic] pub guardian: u32, pub address: Address, pub warrant: u32 }
 
 #[contractevent(topics = ["item_checked"])]
 pub struct ItemChecked { #[topic] pub id: u32, pub guardian: u32, pub slot: u32, pub valid: bool }
@@ -814,6 +869,24 @@ pub struct PopSilent { #[topic] pub epoch: u32, pub session: u32, pub guardian: 
 
 #[contractevent(topics = ["pop_complete"])]
 pub struct PopComplete { #[topic] pub epoch: u32, pub session: u32, pub c: BytesN<32>, pub s: BytesN<32> }
+
+#[contractevent(topics = ["reshare_proposed"])]
+pub struct ReshareProposed { #[topic] pub id: u32, pub generation: u32, pub proposer: u32, pub new_guardians: Vec<Address> }
+
+#[contractevent(topics = ["reshare_approved"])]
+pub struct ReshareApproved { #[topic] pub id: u32, pub approvers: Vec<u32> }
+
+#[contractevent(topics = ["reshare_dealing"])]
+pub struct ReshareDealt { #[topic] pub id: u32, pub dealer: u32, pub b0: BytesN<64>, pub b1: BytesN<64>, pub shares: Vec<EncryptedShare> }
+
+#[contractevent(topics = ["reshare_confirmed"])]
+pub struct ReshareConfirmed { #[topic] pub id: u32, pub guardian: u32, pub dealers: Vec<u32> }
+
+#[contractevent(topics = ["reshare_completed"])]
+pub struct ReshareCompleted { #[topic] pub id: u32, pub generation: u32, pub dealers: Vec<u32>, pub verification: Vec<BytesN<64>>, pub departed: Vec<Address> }
+
+#[contractevent(topics = ["reshare_cancelled"])]
+pub struct ReshareCancelled { #[topic] pub id: u32, pub generation: u32 }
 ```
 
 #### Errors
@@ -879,6 +952,19 @@ pub enum Error {
     DkgActive = 56,
     Disqualified = 57,
     BadX25519 = 58,
+    UnknownGeneration = 63,
+    ReshareActive = 64,
+    WarrantsPending = 65,
+    UnknownReshare = 66,
+    ReshareClosed = 67,
+    BadDealing = 68,
+    BadDealerSet = 69,
+    NotNewGuardian = 70,
+    ReshareWindowOpen = 71,
+    KeyMismatch = 72,
+    ReshareNotApproved = 73,
+    EarlierGeneration = 74,
+    ReshareCooldown = 75,
 }
 ```
 
@@ -1054,39 +1140,53 @@ chain.
 - Errors, in order: `NotGuardian`, `Suspended`, `UnknownAuthority`, `AuthorityActive`, `AlreadyVoted`.
 - Events: `authority_approval`, and on the second counted endorsement `authority_active`.
 
+Endorsements carry the generation of shares; those of an earlier set MUST NOT
+count. A redistribution MUST NOT hold them.
+
 #### `open_warrant`
 
 - Auth: `authority`, which MUST have been proposed (`Pending` is enough).
-- Errors, in order: `UnknownAuthority`, `KeyNotSet`, `EnvelopeTooLarge`, `BadTimes`.
+- Errors, in order: `UnknownAuthority`, `KeyNotSet`, `ReshareActive`, `EnvelopeTooLarge`, `BadTimes`.
 - Events: `warrant_opened`.
 
 Returns the warrant id (1, 2, ...). `KeyNotSet` until the group key is in the
-registry. The times MUST satisfy `now < expires_at <= notice_at` and
+registry, and `ReshareActive` while a redistribution approved by two
+guardians is in progress (a proposal with one approval MUST NOT hold
+anything). The contract MUST NOT keep, outside the warrant's own entries,
+anything that grows with the warrants an authority opens. The times MUST satisfy `now < expires_at <= notice_at` and
 `min_notice <= notice_at - now <= max_notice`. The warrant is bound to the
-key epoch current at opening.
+key epoch and the generation of shares current at opening.
 
 #### `approve`
 
 - Auth: `guardian`, not suspended.
-- Errors, in order: `NotGuardian`, `Suspended`, `UnknownWarrant`, `AlreadyDecided`, `Expired`, `AlreadyVoted`, `AuthorityNotApproved`.
+- Errors, in order: `NotGuardian`, `Suspended`, `UnknownWarrant`, `ReshareActive`, `EarlierGeneration`, `AlreadyDecided`, `Expired`, `AlreadyVoted`, `AuthorityNotApproved`.
 - Events: `warrant_vote` (approve true), and on the second counted approval `warrant_approved`.
 
 The guardian MUST have endorsed the authority, unless the authority is
-already `Active`. `Expired` when `now > expires_at`.
+already `Active`. `Expired` when `now > expires_at`. Votes are stored by
+index and MUST NOT cross a change of the guardian set: `ReshareActive` while
+an approved redistribution is in progress, and `EarlierGeneration` for a
+warrant opened in an earlier generation (it is no longer decided; the
+authority opens it again for the new set). The second counted approval puts
+the warrant in a persistent list of approved warrants with deliveries due,
+which the last delivery due empties; an expired entry MUST NOT count.
 
 #### `reject`
 
 - Auth: `guardian`, not suspended.
-- Errors, in order: `NotGuardian`, `Suspended`, `UnknownWarrant`, `AlreadyDecided`, `Expired`, `AlreadyVoted`.
+- Errors, in order: `NotGuardian`, `Suspended`, `UnknownWarrant`, `ReshareActive`, `EarlierGeneration`, `AlreadyDecided`, `Expired`, `AlreadyVoted`.
 - Events: `warrant_vote` (approve false), and on the second counted rejection `warrant_rejected`.
 
 #### `deliver`
 
 - Auth: `guardian`, not suspended.
-- Errors, in order: `NotGuardian`, `Suspended`, `UnknownWarrant`, `NotApproved`, `NotApprover`, `AlreadyDelivered`, `Expired`, `EnvelopeTooLarge`.
+- Errors, in order: `NotGuardian`, `Suspended`, `UnknownWarrant`, `NotApproved`, `EarlierGeneration`, `NotApprover`, `AlreadyDelivered`, `Expired`, `EnvelopeTooLarge`.
 - Events: `delivery_committed`.
 
-Only a guardian that approved, once, on an approved warrant, not after
+Only a guardian that approved, once, on an approved warrant of the current
+generation of shares (`EarlierGeneration` otherwise: after a redistribution
+the guardian at an index holds a share of another generation), not after
 `expires_at`. The contract stores `bundle_hash` and the sealed envelope. It
 does not check the delivery proofs here: the items are sealed, and checking
 them would put the event and its `R_e` on chain before the notice date.
@@ -1096,6 +1196,9 @@ them would put the event and its `R_e` on chain before the notice date.
 - Auth: the warrant's `authority`.
 - Errors, in order: `UnknownWarrant`, `AlreadyDecided`, `Expired`, `ExtensionNotAllowed`.
 - Events: `extension_requested`.
+
+A redistribution MUST NOT hold an extension request or vote: a court's order
+to move the notice date stays effective during one.
 
 `order_hash` is the order commitment of the new order's text, which stays
 off chain, sealed to each guardian, until the notice date. The bounds are
@@ -1107,6 +1210,10 @@ pending one and clears its votes; the same request again keeps them.
 - Auth: `guardian`, not suspended.
 - Errors, in order: `NotGuardian`, `Suspended`, `UnknownWarrant`, `AlreadyDecided`, `Expired`, `ExtensionNotAllowed`, `ExtensionNotRequested`.
 - Events: `extension_vote` for a first vote, or `notice_extended` for the second matching vote.
+
+Votes carry the generation of shares; a vote of an earlier generation MUST NOT
+pair with one of the current set and is dropped. An applied `Extension`
+records the generation of its approvers' indices.
 
 A vote repeats the pending request's `new_notice_at` and `order_hash`.
 `AlreadyDecided` for a rejected warrant and `Expired` for a pending one past
@@ -1147,7 +1254,7 @@ commitment stays in the trail.
 
 No auth. Once guardian `guardian`'s bundle is published, the contract MUST
 verify the delivery proof of item `slot` against `K_i` of the warrant's key
-epoch, the authority's key `A` and the item's own event and `R_e`. It returns
+epoch and generation of shares, the authority's key `A` and the item's own event and `R_e`. It returns
 whether the proof verifies; an invalid proof is stored as a `BadProof`
 violation and suspends the guardian. `AlreadyChallenged` when that item is
 already a `BadProof` violation.
@@ -1161,6 +1268,79 @@ No auth. Records once that the warrant is late: public trail, approved, scope
 not revealed and `now > notice_at + grace`. The event names the delivered
 guardians whose bundles are unpublished.
 
+#### `propose_reshare`
+
+- Auth: `guardian`, a current guardian, not suspended.
+- Errors, in order: `NotGuardian`, `Suspended`, `KeyNotSet`, `ReshareActive`, `ReshareCooldown`, `BadGuardians`, `WarrantsPending`.
+- Events: `reshare_proposed`.
+
+Proposes to redistribute the shares of `K` to `new_cards`, which MUST be
+valid as the constructor's cards (the same three cards make a proactive
+refresh). `KeyNotSet` until the key is in the registry; `ReshareActive`
+while another redistribution is in progress; `ReshareCooldown` within
+`RESHARE_COOLDOWN` of this guardian's last proposal cancelled with one
+approval; `WarrantsPending` while a warrant is approved, not expired, with a
+delivery still due from an approver not suspended. An undecided warrant MUST
+NOT block, and the check MUST read only the warrants two guardians approved:
+any account can open warrants. The proposal counts as the proposer's
+approval and holds nothing on its own. Returns the redistribution id (1, 2,
+...).
+
+#### `vote_reshare`
+
+- Auth: `guardian`, a current guardian, not suspended.
+- Errors, in order: `NotGuardian`, `Suspended`, `UnknownReshare`, `AlreadyDecided`, `ReshareClosed`, `AlreadyVoted`, `WarrantsPending`.
+- Events: `reshare_approved` on the second counted approval.
+
+`AlreadyDecided` once approved, `ReshareClosed` once completed or
+cancelled. Two counted approvals move the redistribution to `Dealing`, after
+the `WarrantsPending` check of `propose_reshare`; from then on `open_warrant`,
+`approve` and `reject` MUST refuse with `ReshareActive` until it completes or
+is cancelled. Approvals are counted at this vote.
+
+#### `post_reshare_dealing`
+
+- Auth: `guardian`, a current guardian, not suspended.
+- Errors, in order: `NotGuardian`, `Suspended`, `UnknownReshare`, `ReshareNotApproved`, `ReshareClosed`, `AlreadyPosted`, `InvalidPoint`, `BadDealing`, `BadShares`.
+- Events: `reshare_dealing`.
+
+Guardian `j` deals its share `k_j`: `b0 = k_j*H`, `b1 = c_j*H` for a
+fresh scalar `c_j`, and `s_j(i) = k_j + c_j*i mod q` sealed to new
+guardian `i` (one box each, `to` in 1 to 3, at most
+`MAX_SHARE_CIPHERTEXT` bytes). The contract MUST refuse `b0` unless it
+equals `K_j` of the current generation (`BadDealing`): this pins the
+constant term of the dealt polynomial to the dealer's own share.
+
+#### `confirm_reshare`
+
+- Auth: `new_guardian`, one of the redistribution's new guardians.
+- Errors, in order: `UnknownReshare`, `ReshareNotApproved`, `ReshareClosed`, `NotNewGuardian`, `AlreadyConfirmed`, `BadDealerSet`, `KeyMismatch`, `BadProof`.
+- Events: `reshare_confirmed`, and on the third confirmation `reshare_completed`.
+
+New guardian `i` names the dealer set `D` it used: two or three guardians
+that dealt, in any order. The first confirmation fixes `D` and MUST compute
+`B1 = sum lambda_j*b1_j` and `K'_i = K + i*B1` for `i` = 1 to 3, with the
+Lagrange coefficients at 0 modulo `q`; it MUST refuse (`KeyMismatch`) when
+`sum lambda_j*b0_j != K`, or when `B1` or a `K'_i` is the identity. The
+others MUST name the same set. `pok` is a Schnorr proof under
+`WARRANT_RESHARE_POK_V1` and `reshare_ctx` that the new guardian knows
+`k'_i` with `k'_i*H = K'_i`; the contract MUST check it (`BadProof`), so
+that the generation never starts while a new guardian lacks its share. The
+third confirmation MUST start the next generation with the new guardians and
+`K'_1, K'_2, K'_3`, record `departed_at` for each guardian that left, keep
+every suspension with its address (including one recorded after the guardian
+left), and leave `K` and the registry unchanged.
+
+#### `reshare_timeout`
+
+- Errors, in order: `UnknownReshare`, `ReshareClosed`, `ReshareWindowOpen`.
+- Events: `reshare_cancelled`.
+
+No auth. Once the redistribution has not changed for `DKG_STEP_WINDOW`
+seconds, it is cancelled and the current generation stays as it is. A
+proposal cancelled with one approval MUST keep its proposer from proposing
+again for `RESHARE_COOLDOWN` seconds.
+
 ### Read functions
 
 | Signature | Returns | Error |
@@ -1170,7 +1350,7 @@ guardians whose bundles are unpublished.
 | `epoch() -> u32` | the current DKG epoch | |
 | `dkg_status(epoch: u32) -> DkgStatus` | the epoch's ceremony | `WrongEpoch` |
 | `dealing(epoch: u32, dealer: u32) -> Dealing` | round 1 and round 2 of a dealer | `NotPosted` |
-| `group_key() -> GroupKey` | the key of the last confirmed epoch | `KeyNotSet` |
+| `group_key() -> GroupKey` | the key of the last confirmed epoch, with the current generation's `K_i` | `KeyNotSet` |
 | `pop_state(epoch: u32) -> PopState` | the proof-of-possession session | `PopNotOpen` |
 | `pop_proof(epoch: u32) -> KeyProof` | the aggregated proof of possession | `NoPopProof` |
 | `authority(authority: Address) -> Authority` | a proposed authority | `UnknownAuthority` |
@@ -1187,6 +1367,12 @@ guardians whose bundles are unpublished.
 | `extension_request(id: u32) -> Option<ExtensionRequest>` | the pending request | `UnknownWarrant` |
 | `scope_hash(scope: Vec<ScopeItem>, salt: BytesN<32>) -> BytesN<32>` | the commitment of a scope | |
 | `bundle_hash(id: u32, guardian: u32, items: Vec<DeliveryItem>) -> BytesN<32>` | the commitment of a bundle | |
+| `generation() -> u32` | the current generation of shares, 0 before the key | |
+| `generation_info(generation: u32) -> Generation` | a generation: guardians, `K_i`, dates, dealers | `UnknownGeneration` |
+| `reshare_state(id: u32) -> Reshare` | a redistribution | `UnknownReshare` |
+| `active_reshare() -> Option<Reshare>` | the redistribution in progress | |
+| `reshare_dealing(id: u32, dealer: u32) -> ReshareDealing` | a dealer's `b0`, `b1` and sealed subshares | `NotPosted` |
+| `departed_at(who: Address) -> Option<u64>` | when an address left the guardian set | |
 
 ### Warrant states and deadlines
 
@@ -1212,6 +1398,8 @@ guardians whose bundles are unpublished.
 | `DKG_ANSWER_WINDOW` after a complaint | 86,400 s | `resolve_complaint` |
 | `DKG_STEP_WINDOW` after the last ceremony change | 86,400 s | `dkg_timeout` |
 | `POP_SESSION_TIMEOUT` after a session opened or its signers were fixed | 3,600 s | `pop_restart` |
+| `DKG_STEP_WINDOW` after the last change of a redistribution | 86,400 s | `reshare_timeout` |
+| `RESHARE_COOLDOWN` after a proposal cancelled with one approval | 604,800 s | its proposer proposes again |
 
 ### Protocol
 
@@ -1375,7 +1563,40 @@ A verifier MUST be able to check, from chain data alone:
 2. in `Bound` mode, that `KeyProof` passes the registry's check;
 3. every authority's proof of possession;
 4. after publication, every published bundle against its `bundle_hash`,
-   every delivery proof, and every violation the contract recorded.
+   every delivery proof, and every violation the contract recorded;
+5. for every generation after the first, that each dealer's `b0` is its
+   `K_j` of the generation before, that `K'_i = K + i*B1` over the dealer
+   set gives the generation's `K_i`, that `K` never changed, and each
+   warrant against the `K_i` of its own generation.
+
+#### Redistribution of the shares
+
+Two current guardians can give the shares of `K` to a new set of three, or
+refresh their own, without changing `K` or calling the registry; this works
+in both modes and after the registry admin renounced, and the new set opens
+every transfer made before.
+
+1. A current guardian calls `propose_reshare` with three cards; a second
+   approves with `vote_reshare`. No approved warrant may wait for a
+   delivery. From the second approval until the redistribution ends, no
+   warrant opens and nobody votes on one; endorsements and extensions go on.
+2. Each current guardian `j` that deals draws a fresh `c_j`, posts
+   `b0 = K_j` and `b1 = c_j*H`, and seals `s_j(i) = k_j + c_j*i` to each
+   new guardian under `WARRANT_RESHARE_V1`. It MUST keep its current share
+   until the redistribution completes.
+3. Each new guardian `i` opens its subshares and MUST check
+   `s_j(i)*H == b0_j + i*b1_j` for each dealer it uses; it computes
+   `k'_i = sum lambda_j*s_j(i) mod q` over the dealer set `D` and confirms
+   naming `D`, with its proof of possession of `k'_i`. It SHOULD keep
+   `k'_i` apart from its current share until the third confirmation, so that
+   a cancelled redistribution leaves the current share in place, and MUST
+   erase `k'_i` once it sees the redistribution cancelled.
+4. The third confirmation starts the next generation. Every guardian SHOULD
+   then erase its share of the generation before, and a guardian that left
+   SHOULD erase its share; it keeps publishing the trail of the warrants of
+   its generations at their notice date.
+5. A redistribution that stands still for `DKG_STEP_WINDOW` can be cancelled
+   by anyone with `reshare_timeout`; nothing changes.
 
 ### Optional features
 
@@ -1494,7 +1715,20 @@ threshold traitor tracing ([Boneh, Partap and Rotem, 2024](https://eprint.iacr.o
 identify parties whose shares end up in a decryption box; this SEP does not
 provide tracing. Escrowed keys released by court order go back to Micali
 (1992), and accountable warrant execution to Kroll, Felten and Boneh (2014)
-and Frankle et al. (2018).
+and Frankle et al. (2018). The redistribution of the shares is not new: it
+follows Desmedt and Jajodia (1997) with the verification of Wong, Wang and
+Wing (2002); proactive refresh (Herzberg, Jarecki, Krawczyk and Yung, 1995),
+CHURP ([Maram et al., 2019](https://eprint.iacr.org/2019/017)) and Groth's
+non-interactive resharing ([2021](https://eprint.iacr.org/2021/339)) do the
+same step for an unchanged or a changed set, and drand
+([security model](https://docs.drand.love/docs/security-model/)), the
+Internet Computer, Obol (replace-operator) and SSV (reshare) run it in
+production with the public key unchanged. What this SEP adds is the check in
+the quorum contract, for a key the confidential-token registry already uses,
+with no call to the registry: OpenZeppelin's June 2026 audit of privacy
+contracts on Starknet notes that after an auditor key rotation "Full audit
+coverage requires access to both old and new auditor keys"
+([privacy contracts audit](https://www.openzeppelin.com/news/privacy-contracts-audit)).
 
 ## Security Concerns
 
@@ -1574,6 +1808,31 @@ proof binds `R_e = r_e*H` to an `r_e` its sender knows.
   after a long notice date may need `stellar contract restore` first.
 - **Shares at rest.** A share is only as safe as its guardian's machine.
   Guardian clients SHOULD encrypt shares at rest.
+- **Redistribution.** The contract cannot erase a share: a guardian that left
+  and kept its share, with any other share of the same generation that was
+  not erased, still gives `k` and opens every transfer under `K`, past and
+  future, since `K` does not change; the protocol only asks guardians to
+  erase old shares, and erasing a file is a best effort (an SSD, a snapshot,
+  a backup or a synced folder may keep a copy): an implementation SHOULD keep
+  shares encrypted at rest, so that such copies stay sealed. Any two current guardians can replace the third without
+  its consent or the issuer's; the proposal and the approval are public
+  events, but this version has no public delay before the dealings. A
+  cancelled redistribution revokes nothing: two new guardians that received
+  good subshares from two dealers hold `k` between them. An approved
+  redistribution holds new warrants and warrant votes until it ends: after
+  the second approval, up to three dealings and two confirmations each open a
+  new window, so the hold is at most `6 * DKG_STEP_WINDOW + 1` seconds
+  (518,401 s) if someone calls `reshare_timeout` as soon as a window closes;
+  a later step, before anyone has cancelled, is still accepted. With two guardians suspended
+  nothing can be redistributed. The first confirmation
+  fixes `D`, so one dealer with an accomplice among the new guardians can
+  stall each attempt, and all three new guardians must confirm. A wrong
+  subshare stalls a redistribution and cannot change `K`, since the contract
+  computes every `K'_i` from the checked `b0` and the public `b1`; there
+  is no complaint round, so a stalled redistribution blames nobody and ends by
+  `reshare_timeout`. There is no proof of knowledge of `c_j`: a `b1` whose
+  logarithm the dealer does not know only stalls the redistribution. What a
+  departed guardian saw while in the set stays known to it.
 - **Not covered.** Clawback and auditor-side disclosure proofs (D-auditor)
   take the auditor key as a private witness of one prover, so they are not
   available under a quorum key; mixed mode keeps them under another
@@ -1598,6 +1857,7 @@ bytes. The files are in the
 | [`packages/core/test/vectors/pop-v2.json`](https://github.com/otavioturatti/warrant/blob/main/packages/core/test/vectors/pop-v2.json) | the RFC 9591 binding factors, `R`, the #983 challenge, partial responses (valid and invalid) and the aggregate | Rust and TypeScript tests |
 | [`packages/core/test/vectors/rfc9591-e5.json`](https://github.com/otavioturatti/warrant/blob/main/packages/core/test/vectors/rfc9591-e5.json) | RFC 9591's own vectors for `compute_binding_factors` (Appendix E.5, FROST(secp256k1, SHA-256)), which the same code reproduces given that ciphersuite's context string, encodings and order | Rust and TypeScript tests |
 | [`packages/core/test/vectors/pop-v1.json`](https://github.com/otavioturatti/warrant/blob/main/packages/core/test/vectors/pop-v1.json) | the same for the 128-bit binding factors of the builds before this version | Rust and TypeScript tests |
+| [`packages/core/test/vectors/reshare-v1.json`](https://github.com/otavioturatti/warrant/blob/main/packages/core/test/vectors/reshare-v1.json) | a redistribution of the shares of a fixed key: its `K_i`, and for each dealer set the dealers' `b0` and `b1` with the `K'_i` the contract computes (a case whose `b0` do not interpolate `K`, and one whose `B1` is the identity, are refused); the seal `info` of a subshare; a new guardian's proof of possession of its share with its `reshare_ctx` | Rust and TypeScript tests |
 | [`test-vectors/INSECURE/testnet-quorum-key-id0.json`](https://github.com/otavioturatti/warrant/blob/main/test-vectors/INSECURE/testnet-quorum-key-id0.json) | a real testnet transfer encrypted by the OpenZeppelin SDK to a DKG key; every pair of shares opens it exactly as the SDK's `auditTransfer` does with the whole key | TypeScript differential tests; Rust contract tests |
 | [`test-vectors/INSECURE/testnet-single-key.json`](https://github.com/otavioturatti/warrant/blob/main/test-vectors/INSECURE/testnet-single-key.json) | a single auditor key split 2-of-3; every pair opens a real transfer as `auditTransfer` does | TypeScript differential tests |
 | [`test-vectors/INSECURE/testnet-mixed.json`](https://github.com/otavioturatti/warrant/blob/main/test-vectors/INSECURE/testnet-mixed.json) | mixed mode: a compliance key opens only its side of a transfer | TypeScript differential tests |
@@ -1684,3 +1944,19 @@ R of the proof of possession
   notice date; the text of a warrant never approved stays sealed. A guardian approves
   only after its own box opens and matches. The contract is unchanged: both
   values were always opaque 32 bytes.
+- `v0.0.4`: Redistribution of the shares with the same key:
+  `propose_reshare`, `vote_reshare`, `post_reshare_dealing` (with
+  `b0` equal to the dealer's `K_j`), `confirm_reshare` and
+  `reshare_timeout`; generations of shares (`generation`,
+  `generation_info`, `departed_at`), warrants, endorsements and extension
+  votes bound to their generation; subshares sealed under
+  `WARRANT_RESHARE_V1`, bound to the new generation; each confirmation
+  proves possession of the new share (`WARRANT_RESHARE_POK_V1`); no warrant
+  opening or vote once a redistribution is approved (a proposal with one
+  approval holds nothing; extensions and endorsements are never held), and a
+  warrant of an earlier generation is no longer decided; only approved
+  warrants with a delivery due block a proposal or its second approval, read
+  from a list written at the approval; `RESHARE_COOLDOWN` after a proposal
+  cancelled with one approval; suspensions kept by address, with an event
+  for an address that left; extensions record their generation; errors 63
+  to 75 (59 to 62 are left for another extension).

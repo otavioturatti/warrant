@@ -13,6 +13,8 @@ export type { Lang } from "./lang.js";
 export type DkgStep = "round1" | "round2" | "confirm" | "answer" | "resolve" | "timeout" | "pop1" | "pop2";
 /** Bound mode: what this guardian sent for the proof of possession of the key. */
 export type PopStepName = "commit" | "respond" | "restart";
+/** What this guardian did, or waits for, in a redistribution of the shares. */
+export type ReshareStep = "vote" | "deal" | "confirm" | "timeout";
 
 export type GuardianEvent =
   | { kind: "dkg-acted"; step: DkgStep; link: string }
@@ -37,6 +39,21 @@ export type GuardianEvent =
   | { kind: "needs-extension"; id: number; at: number }
   | { kind: "extension-voted"; id: number; applied: boolean; at: number; link: string }
   | { kind: "ask-extend"; id: number }
+  | { kind: "reshare-proposed"; id: number; link: string }
+  | { kind: "needs-reshare-vote"; id: number }
+  | { kind: "ask-reshare"; id: number }
+  | { kind: "reshare-voted"; id: number; link: string }
+  | { kind: "reshare-acted"; step: ReshareStep; id: number; link: string }
+  | { kind: "reshare-waiting"; step: ReshareStep; id: number }
+  | { kind: "reshare-done"; generation: number; left: boolean; index: number; joined?: boolean }
+  /** A current guardian without a share matching K_i: it does not deal; `joining`: it is one of the new guardians and gets a new share. */
+  | { kind: "reshare-no-share"; id: number; joining: boolean }
+  /** A stored share did not match K_i: moved, unchanged, to `file`; this guardian gets a new share in redistribution `id`. */
+  | { kind: "share-set-aside"; id: number; file: string; index: number }
+  /** A guardian that left: no trail of its warrants is left to publish. */
+  | { kind: "departed-done" }
+  /** The redistribution step failed this run; deliveries and publications went on. */
+  | { kind: "reshare-error"; message: string }
   | { kind: "nothing-to-do" };
 
 /** Wraps an emitter so that one run of the command never says the same thing twice. */
@@ -175,10 +192,72 @@ export function render(lang: Lang, ev: GuardianEvent, contact: string | null = n
         : `Extension vote for warrant ${ev.id} recorded; waiting for other guardians (a second vote applies it).\n  ${ev.link}`;
     case "ask-extend":
       return pt ? "Aprovar esta prorrogação? (s/n)" : "Approve this extension? (y/n)";
+    case "reshare-proposed":
+      return pt
+        ? `Troca de guardiões ${ev.id} proposta (a sua aprovação já conta); falta a aprovação de mais um guardião atual.\n  ${ev.link}`
+        : `redistribution ${ev.id} proposed (your approval counts); one more current guardian must approve it.\n  ${ev.link}`;
+    case "needs-reshare-vote":
+      return pt
+        ? `Uma troca de guardiões (${ev.id}) espera a sua decisão: rode npm run guardian, que mostra os guardiões novos e pergunta.`
+        : `redistribution ${ev.id} awaits your decision: npm run guardian -- status shows the new guardians, then npm run guardian -- reshare ${ev.id} to approve`;
+    case "ask-reshare":
+      return pt ? "Aprovar a troca dos guardiões? (s/n)" : "Approve replacing the guardians? (y/n)";
+    case "reshare-voted":
+      return pt ? `Aprovação da troca de guardiões ${ev.id} gravada.\n  ${ev.link}` : `Approval of redistribution ${ev.id} recorded.\n  ${ev.link}`;
+    case "reshare-acted":
+      if (ev.step === "deal")
+        return pt
+          ? `Troca de guardiões ${ev.id}: a sua parte da chave foi redistribuída, cifrada para cada guardião novo (o contrato conferiu que ela é a sua K_i).\n  ${ev.link}`
+          : `redistribution ${ev.id}: your share dealt to the new guardians, sealed to each (the contract checked it is your K_i).\n  ${ev.link}`;
+      if (ev.step === "confirm")
+        return pt
+          ? `Troca de guardiões ${ev.id}: as parcelas recebidas conferem com os compromissos; a sua parte nova foi calculada e confirmada.\n  ${ev.link}`
+          : `redistribution ${ev.id}: subshares received and checked against the commitments; your new share computed and confirmed.\n  ${ev.link}`;
+      return pt
+        ? `Troca de guardiões ${ev.id}: ficou parada por mais de um dia e foi cancelada; os guardiões de agora continuam.\n  ${ev.link}`
+        : `redistribution ${ev.id} stood still for more than a day and was cancelled; the current guardians stay.\n  ${ev.link}`;
+    case "reshare-waiting":
+      return pt
+        ? `aguardando os outros guardiões (waiting for other guardians): troca de guardiões ${ev.id}, ${{ vote: "segunda aprovação", deal: "parcelas dos guardiões atuais", confirm: "confirmações dos guardiões novos", timeout: "prazo" }[ev.step]}`
+        : `waiting for other guardians (redistribution ${ev.id}: ${{ vote: "a second approval", deal: "dealings of the current guardians", confirm: "confirmations of the new guardians", timeout: "deadline" }[ev.step]})`;
+    case "reshare-done":
+      if (ev.joined)
+        return pt
+          ? `guardiões trocados, mesma chave (guardians replaced, same key): geração ${ev.generation}; você entrou como guardião ${ev.index}, com a sua parte da mesma chave.`
+          : `guardians replaced, same key: generation ${ev.generation}; you joined as guardian ${ev.index}, with your own share of the same key.`;
+      if (ev.left)
+        return pt
+          ? `guardiões trocados, mesma chave (guardians replaced, same key): você não está no grupo novo, e a sua parte antiga foi apagada deste computador.`
+          : `guardians replaced, same key: you are not in the new set, and your old share was erased from this computer.`;
+      return pt
+        ? `guardiões trocados, mesma chave (guardians replaced, same key): geração ${ev.generation}; você é o guardião ${ev.index}, e a sua parte antiga foi apagada deste computador.`
+        : `guardians replaced, same key: generation ${ev.generation}; you are guardian ${ev.index}, and your old share was erased from this computer.`;
+    case "reshare-no-share":
+      if (ev.joining)
+        return pt
+          ? `Troca de guardiões ${ev.id}: este computador não tem uma parte que confira com a sua K_i, então não redistribui nada; os outros dois guardiões redistribuem, e você recebe uma parte nova como guardião novo.`
+          : `redistribution ${ev.id}: this computer has no share matching your K_i, so it deals nothing; the other two guardians deal, and you receive a new share as a new guardian.`;
+      return pt
+        ? `Troca de guardiões ${ev.id}: este computador não tem uma parte que confira com a sua K_i, então não redistribui nada; os outros dois guardiões redistribuem (2 de 3 ainda funcionam). Avise o operador da instância.`
+        : `redistribution ${ev.id}: this computer has no share matching your K_i, so it deals nothing; the other two guardians deal (2 of 3 still work). Tell the operator of the instance.`;
+    case "share-set-aside":
+      return pt
+        ? `Troca de guardiões ${ev.id}: a parte deste computador não confere com a sua K_${ev.index} na rede (uma cópia de segurança de antes de uma troca?), então não é usada e foi guardada, sem mudança, como ${ev.file} até a sua parte nova estar na rede; você recebe uma parte nova como guardião novo.`
+        : `redistribution ${ev.id}: the share on this computer does not match your K_${ev.index} on chain (a backup made before a redistribution?), so it is not used and was kept, unchanged, as ${ev.file} until your new share is on chain; you receive a new share as a new guardian.`;
+    case "reshare-error":
+      return pt
+        ? `Troca de guardiões: ${errorText("pt", ev.message)} (as entregas e publicações continuam).`
+        : `redistribution: ${ev.message} (deliveries and publications go on).`;
+    case "departed-done":
+      return pt
+        ? "A chave do grupo continua a mesma, com os guardiões novos. Nenhuma trilha das ordens da sua geração falta publicar: não há mais nada para você fazer nesta instância."
+        : "The group key stays the same, with the new guardians. No trail of your generation's warrants is left to publish: there is nothing more for you to do on this instance.";
     case "nothing-to-do":
       return pt ? `Nada pendente agora. Rode o mesmo comando quando ${contactFor(lang, contact)} avisar.` : `nothing to do now. Run the same command when ${contactFor(lang, contact)} says so.`;
   }
 }
+
+const RECOVERY_PT = 'Para ter uma parte nova, dois guardiões atuais o nomeiam de novo com o seu cartão numa troca de guardiões, e este comando a recebe (docs/KEY_LIFECYCLE.md, "Lose one share").';
 
 const checksFailed = (n: string, adjective = ""): string =>
   n === "1" ? `1 checagem${adjective ? ` ${adjective}` : ""} falhou` : `${n} checagens${adjective ? ` ${adjective}s` : ""} falharam`;
@@ -200,9 +279,18 @@ const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
   [/^the sealed scope of warrant (\d+) does not open or does not match scope_hash$/, (m) => `o escopo selado da ordem ${m[1]} não abre ou não confere com scope_hash`],
   [/^the authority of warrant (\d+) is not registered$/, (m) => `a autoridade da ordem ${m[1]} não está registrada`],
   [/^refusing to deliver: the R_e of event (\S+) in the scope is not the one on chain$/, (m) => `entrega recusada: o R_e do evento ${m[1]} no escopo não é o da rede`],
-  [/^the group key was created, but this computer has no share for it\. Tell the operator of the instance; 2 of 3 guardians still work\.$/, () => "a chave do grupo foi criada, mas este computador não tem a parte dela. Avise o operador da instância; 2 de 3 guardiões ainda funcionam."],
-  [/^your stored share does not match K_i on chain\. Tell the operator of the instance\.$/, () => "a sua parte guardada não confere com K_i na rede. Avise o operador da instância."],
-  [/^the instance file (.+) does not match the contract's guardian (\d+); run git pull$/, (m) => `o arquivo da instância ${m[1]} não confere com o guardião ${m[2]} do contrato; rode git pull`],
+  [
+    /^the group key was created, but this computer has no share for it(?: \(the one kept as (.+) does not match K_i\))?\. To get a new share, .+ Tell the operator of the instance; 2 of 3 guardians still work\.$/,
+    (m) => `a chave do grupo foi criada, mas este computador não tem a parte dela${m[1] ? ` (a guardada como ${m[1]} não confere com K_i)` : ""}. ${RECOVERY_PT} Avise o operador da instância; 2 de 3 guardiões ainda funcionam.`,
+  ],
+  [
+    /^your stored share does not match K_i on chain\. A backup made before a redistribution holds an old share, which is never used\. To get a new share, .+ Tell the operator of the instance\.$/,
+    () => `a sua parte guardada não confere com K_i na rede. Uma cópia de segurança feita antes de uma troca guarda uma parte antiga, que nunca é usada. ${RECOVERY_PT} Avise o operador da instância.`,
+  ],
+  [
+    /^the instance file (.+) does not match the contract's guardian (\d+); run git pull, and if it still does not match, the operator runs npm run operator -- update-guardians and publishes the file$/,
+    (m) => `o arquivo da instância ${m[1]} não confere com o guardião ${m[2]} do contrato; rode git pull e, se ainda não conferir, o operador roda npm run operator -- update-guardians e publica o arquivo`,
+  ],
   [/^the x25519 key on chain for your address is not the one in your ~\/\.warrant identity$/, () => "a chave x25519 do seu endereço na rede não é a da sua identidade em ~/.warrant"],
   [
     /^(the round 1 on chain is not this computer's polynomial\. )?this computer has no DKG polynomial for a round already on chain \(was ~\/\.warrant deleted or copied from elsewhere\?\)\. Tell the operator of the instance\.$/,
@@ -211,6 +299,24 @@ const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
   [/^the share guardian (\d+) revealed on chain does not verify on this computer\. Tell the operator of the instance\.$/, (m) => `a parcela que o guardião ${m[1]} revelou na rede não confere neste computador. Avise o operador da instância.`],
   [/^the contract (\S+) runs wasm (\S+), which is not a pinned build of deployments\/warrant-wasm\.json: run git pull; if it is still not pinned, do not act on this instance and tell the operator$/, (m) => `o contrato ${m[1]} roda o wasm ${m[2]}, que não é um build fixado em deployments/warrant-wasm.json: rode git pull; se continuar fora da lista, não aja nesta instância e avise o operador`],
   [/^the DKG is confirmed but the contract has no group key$/, () => "a cerimônia de chave terminou, mas o contrato não tem chave do grupo"],
+  [
+    /^your address (\S+) left the guardians of the instance (\S+) on (\S+) \(the shares were redistributed without it\)(; your old share was erased from this computer)?$/,
+    (m) => `o seu endereço ${m[1]} saiu dos guardiões da instância ${m[2]} em ${m[3]} (as partes foram redistribuídas sem ele)${m[4] ? "; a sua parte antiga foi apagada deste computador" : ""}`,
+  ],
+  [
+    /^redistribution (\d+) of the instance (\S+), which would have made your address (\S+) a guardian, was cancelled; you are not a guardian of this instance(; the share it gave you was erased from this computer)?$/,
+    (m) => `a troca de guardiões ${m[1]} da instância ${m[2]}, que faria do seu endereço ${m[3]} um guardião, foi cancelada; você não é guardião desta instância${m[4] ? "; a parte que ela deu a você foi apagada deste computador" : ""}`,
+  ],
+  [
+    /^the subshare guardian (\d+) dealt to you in redistribution (\d+) does not verify; the redistribution cannot complete and is cancelled after a day without progress\. Tell the operator of the instance\.$/,
+    (m) => `a parcela que o guardião ${m[1]} mandou para você na troca de guardiões ${m[2]} não confere; a troca não pode terminar e é cancelada depois de um dia sem progresso. Avise o operador da instância.`,
+  ],
+  [/^the share this computer computed in redistribution (\d+) does not match K_(\d+) on chain\. Tell the operator of the instance\.$/, (m) => `a parte que este computador calculou na troca de guardiões ${m[1]} não confere com K_${m[2]} na rede. Avise o operador da instância.`],
+  [/^warrant (\d+) was opened by the guardians of generation (\d+); the share on this computer is of generation (\d+)$/, (m) => `a ordem ${m[1]} foi aberta pelos guardiões da geração ${m[2]}; a parte neste computador é da geração ${m[3]}`],
+  [/^internal error: the new share does not match K' from the dealings$/, () => "erro interno: a parte nova não confere com K' das parcelas"],
+  [/^reshare needs three guardian cards \(--cards <file> three times\) or a redistribution id: npm run guardian -- reshare <id>$/, () => "reshare precisa de três cartões de guardião (--cards <arquivo> três vezes) ou do número da troca: npm run guardian -- reshare <número>"],
+  [/^there is no redistribution (\d+) waiting for approval \(see npm run guardian -- status\)$/, (m) => `não há troca de guardiões ${m[1]} esperando aprovação (veja npm run guardian -- status)`],
+  [/^need exactly 3 guardian cards, found (\d+)$/, (m) => `são precisos exatamente 3 cartões de guardião; encontrei ${m[1]}`],
   [/^internal error: a delivery proof did not verify$/, () => "erro interno: uma prova de entrega não conferiu"],
   [/^(\w+) needs a warrant id \(a number such as 1\): npm run guardian -- \w+ <warrantId>$/, (m) => `${m[1]} precisa do número da ordem (por exemplo 1): npm run guardian -- ${m[1]} <número>`],
   [/^unknown command "(.*)" \(see npm run guardian -- --help\)$/, (m) => `comando desconhecido "${m[1]}" (veja npm run guardian -- --help)`],

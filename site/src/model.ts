@@ -92,6 +92,17 @@ export interface WarrantView {
   steps: Step[];
 }
 
+/** One redistribution of the shares that completed: who left, who joined; K and the registry key unchanged. */
+export interface GenerationView {
+  generation: number;
+  reshare: number | null;
+  dealers: number[];
+  left: string[];
+  joined: string[];
+  startedAt: number;
+  txHash: string | null;
+}
+
 export interface InstanceView {
   contract: string;
   format: InstanceRecord["format"];
@@ -112,6 +123,8 @@ export interface InstanceView {
   keyEpoch: number | null;
   confirmedBy: number[];
   keySetTx: string | null;
+  /** Generations of shares after the first: each a redistribution to new guardians (or a refresh), with the same key. */
+  generations: GenerationView[];
   /** The key ceremony, the proof of possession and the authorities, in order. */
   ceremony: Step[];
   warrants: WarrantView[];
@@ -197,6 +210,18 @@ export function describe(e: EventJson, names: Names): { text: string; tone: Tone
       return d.approve === false ? { text: `Guardian ${g ?? "?"} votes to reject`, tone: "neutral" } : { text: `Guardian ${g ?? "?"} votes to approve`, tone: "neutral" };
     case "warrant_approved":
       return { text: `Approved by ${guardians(list(d.approvers))}: two of three`, tone: "neutral" };
+    case "reshare_proposed":
+      return { text: `Guardian ${n(d.proposer) ?? "?"} proposes to replace the guardians (redistribution ${id ?? "?"}); the key stays the same`, tone: "neutral" };
+    case "reshare_approved":
+      return { text: `Redistribution ${id ?? "?"} approved by ${guardians(list(d.approvers))}: the current guardians deal their shares`, tone: "neutral" };
+    case "reshare_dealing":
+      return { text: `Guardian ${n(d.dealer) ?? "?"} deals its share to the new guardians; the contract checks that its b0 is its K_${n(d.dealer) ?? "i"}`, tone: "neutral" };
+    case "reshare_confirmed":
+      return { text: `New guardian ${n(d.guardian) ?? "?"} checks its subshares and confirms over dealers ${list(d.dealers).join(", ")}`, tone: "neutral" };
+    case "reshare_completed":
+      return { text: `Guardians replaced, same key: generation ${n(d.generation) ?? "?"} starts with new verification shares; the registry is not written`, tone: "ok" };
+    case "reshare_cancelled":
+      return { text: `Redistribution ${id ?? "?"} stood still for a day and was cancelled; the guardians stay as they were`, tone: "warn" };
     case "warrant_rejected":
       return { text: `Rejected by ${guardians(list(d.rejecters))}: two of three`, tone: "neutral" };
     case "delivery_committed":
@@ -226,6 +251,8 @@ export function describe(e: EventJson, names: Names): { text: string; tone: Tone
         ? { text: `On request, the contract checks guardian ${g ?? "?"}'s delivery proof for item ${n(d.slot) ?? "?"}: valid`, tone: "ok" }
         : { text: `On request, the contract checks guardian ${g ?? "?"}'s delivery proof for item ${n(d.slot) ?? "?"}: invalid, recorded as BadProof`, tone: "bad" };
     case "guardian_suspended":
+      // Index 0: the guardian had left the set; the event names its address.
+      if (id === 0) return { text: `A guardian that left, ${typeof d.address === "string" ? shortHash(d.address) : "?"}, is suspended by address for its violation in warrant ${n(d.warrant) ?? "?"}: if it is named again, it comes back suspended`, tone: "bad" };
       return { text: `Guardian ${id ?? "?"} is suspended for its violation in warrant ${n(d.warrant) ?? "?"}: it can no longer vote, endorse, extend or deliver`, tone: "bad" };
     default:
       return { text: `Contract event ${e.name}`, tone: "neutral" };
@@ -285,6 +312,7 @@ function normalize(r: InstanceRecord) {
       groupKey: s.groupKey?.key ?? null,
       keyEpoch: s.groupKey?.epoch ?? null,
       confirmedBy: s.dkg.find((d) => d.epoch === s.groupKey?.epoch)?.confirmed ?? [],
+      generations: s.generations ?? [],
       registryKey: s.registryKey,
       labels: { ...(s.labels ?? {}), ...Object.fromEntries(s.authorities.filter((a) => a.label).map((a) => [a.address, a.label!])) },
       warrants: s.warrants.map(
@@ -326,6 +354,7 @@ function normalize(r: InstanceRecord) {
     groupKey: o?.groupKey ?? null,
     keyEpoch: null as number | null,
     confirmedBy: [] as number[],
+    generations: [] as NonNullable<NonNullable<InstanceRecord["snapshot"]>["generations"]>,
     registryKey: o?.registryKey ?? null,
     labels: {} as Record<string, string>,
     warrants: (o?.warrants ?? []).map(
@@ -488,6 +517,19 @@ export function instanceView(r: InstanceRecord, o: ViewOptions): InstanceView {
     keyEpoch,
     confirmedBy,
     keySetTx: keySet?.txHash ?? null,
+    generations: s.generations.slice(1).map((g, k) => {
+      const before = s.generations[k]!.guardians.map((x) => x.address);
+      const after = g.guardians.map((x) => x.address);
+      return {
+        generation: g.generation,
+        reshare: g.reshare,
+        dealers: g.dealers,
+        left: before.filter((a) => !after.includes(a)),
+        joined: after.filter((a) => !before.includes(a)),
+        startedAt: g.startedAt,
+        txHash: events.find((e) => e.name === "reshare_completed" && topicId(e) === g.reshare)?.txHash ?? null,
+      };
+    }),
     ceremony,
     warrants,
     liveUntilLedger: r.liveUntilLedger,

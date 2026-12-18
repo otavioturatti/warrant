@@ -13,6 +13,7 @@ use std::println;
 use std::string::String;
 use std::vec::Vec as StdVec;
 
+use num_bigint::BigUint;
 use soroban_sdk::{BytesN, Vec};
 
 use super::kit::*;
@@ -203,5 +204,67 @@ fn proof_of_possession_costs_over_many_sessions() {
         let mean = v.iter().sum::<u64>() / v.len() as u64;
         println!("{name}: {} sessions, lowest {lo}, highest {hi}, mean {mean} instructions", v.len());
         assert!(hi <= TARGET, "{name} costs {hi}, above the {TARGET} target");
+    }
+}
+
+/// A redistribution in wasm, for each dealer set: propose, approve, deal,
+/// and the three confirmations (the third computes K'_i over D and starts the
+/// next generation). D = {1, 3} is the set with a multiplication by 2^-1 mod n;
+/// D = {2, 3} has the largest small coefficients (3 and -2).
+#[test]
+#[ignore = "needs target/wasm32v1-none/release/warrant.wasm (stellar contract build)"]
+fn redistribution_fits_the_transaction_limit_in_wasm() {
+    use soroban_sdk::testutils::Address as _;
+    let bytes = wasm();
+    for d in [[1u32, 2].as_slice(), &[1, 3], &[2, 3], &[1, 2, 3]] {
+        let k = Kit::with(KitOptions { wasm: Some(bytes.clone()), ..KitOptions::default() });
+        k.e.cost_estimate().disable_resource_limits();
+        k.dkg();
+        let e = &k.e;
+        let mut c = Costs { k: &k, rows: StdVec::new() };
+        let g4 = soroban_sdk::Address::generate(e);
+        let cards = Vec::from_array(
+            e,
+            [
+                GuardianCard { address: k.g[0].clone(), x25519: BytesN::from_array(e, &[1; 32]) },
+                GuardianCard { address: k.g[1].clone(), x25519: BytesN::from_array(e, &[2; 32]) },
+                GuardianCard { address: g4.clone(), x25519: BytesN::from_array(e, &[40; 32]) },
+            ],
+        );
+        let id = c.run("propose_reshare", || k.c.propose_reshare(&k.g[0], &cards));
+        c.run("vote_reshare (second approval)", || k.c.vote_reshare(&k.g[1], &id));
+        for &j in d {
+            let b0 = mul_h(e, &k.share(j));
+            let b1 = mul_h(e, &sc(&format!("cost reshare c {j}")));
+            let mut boxes = Vec::new(e);
+            for i in 1..=3u32 {
+                boxes.push_back(EncryptedShare { to: i, ciphertext: soroban_sdk::Bytes::from_array(e, &[(j * 16 + i) as u8; 92]) });
+            }
+            c.run("post_reshare_dealing", || k.c.post_reshare_dealing(&id, &k.g[j as usize - 1], &b0, &b1, &boxes));
+        }
+        let set = Vec::from_slice(e, d);
+        let new = [k.g[0].clone(), k.g[1].clone(), g4];
+        for (x, g) in new.iter().enumerate() {
+            let i = x as u32 + 1;
+            // k'_i = sum_{j in D} lambda_j (k_j + c_j * i), and its proof of possession.
+            let mut s = BigUint::from(0u32);
+            for &j in d {
+                let sub = (k.share(j) + sc(&format!("cost reshare c {j}")) * BigUint::from(i)) % n();
+                s = (s + Kit::lagrange_at_zero(j, d) * sub) % n();
+            }
+            let ctx = k.reshare_pok_ctx(id, 2, i, g);
+            let pok = prove_schnorr(e, crate::proofs::RESHARE_POK_DOMAIN, &ctx, &s, &sc(&format!("cost pok {i}")));
+            let name = match x {
+                0 => format!("confirm_reshare (first: fixes D = {d:?}, K'_i, proof of possession)"),
+                1 => String::from("confirm_reshare (proof of possession)"),
+                _ => String::from("confirm_reshare (third: proof of possession, next generation)"),
+            };
+            c.run(&name, || k.c.confirm_reshare(&id, g, &set, &pok));
+        }
+        assert_eq!(k.c.generation(), 2);
+        for (name, cpu) in c.rows.iter() {
+            println!("D = {d:?}: {name}: {cpu} instructions");
+            assert!(*cpu <= TARGET, "{name} costs {cpu}, above the {TARGET} target");
+        }
     }
 }

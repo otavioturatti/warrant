@@ -6,7 +6,7 @@
  */
 
 import type { Keypair } from "@stellar/stellar-sdk";
-import { TESTNET, type EventRef, type TxResult, type WarrantApi } from "@warrant/chain";
+import { TESTNET, warrantVerification, type EventRef, type TxResult, type WarrantApi } from "@warrant/chain";
 import { deliveryCtx, deliveryProofFromBytes, instanceCtx, networkId, pointFromBytes, verifyDelivery } from "@warrant/core";
 
 export interface CheckedItem {
@@ -20,9 +20,9 @@ export interface CheckedItem {
 export async function checkPublishedProofs(chain: WarrantApi, id: number): Promise<CheckedItem[]> {
   const w = await chain.warrant(id);
   if (!w) throw new Error(`warrant ${id} does not exist`);
-  const gk = await chain.groupKey();
+  const verification = await warrantVerification(chain, w);
   const auth = await chain.authority(w.authority);
-  if (!gk || !auth) throw new Error(`warrant ${id}: the instance has no group key or the authority is not registered`);
+  if (!verification || !auth) throw new Error(`warrant ${id}: the instance has no group key or the authority is not registered`);
   const instance = instanceCtx(networkId(TESTNET.passphrase), chain.contractId);
   const out: CheckedItem[] = [];
   for (const g of [...w.published].sort()) {
@@ -31,7 +31,7 @@ export async function checkPublishedProofs(chain: WarrantApi, id: number): Promi
       let valid: boolean;
       try {
         const del = { index: g, U: pointFromBytes(it.u), V: pointFromBytes(it.v), proof: deliveryProofFromBytes(it.proof) };
-        valid = verifyDelivery(del, pointFromBytes(gk.verification[g - 1]!), pointFromBytes(it.rE), pointFromBytes(auth.key), deliveryCtx(instance, id, it.event, it.rE));
+        valid = verifyDelivery(del, pointFromBytes(verification[g - 1]!), pointFromBytes(it.rE), pointFromBytes(auth.key), deliveryCtx(instance, id, it.event, it.rE));
       } catch {
         valid = false;
       }

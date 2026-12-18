@@ -13,6 +13,7 @@ mod kit;
 mod pop;
 mod props;
 mod reads;
+mod reshare;
 mod review;
 mod rfc9591;
 mod trail;

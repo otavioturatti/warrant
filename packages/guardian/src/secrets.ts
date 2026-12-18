@@ -4,7 +4,15 @@
  *   dkg-epoch<e>.json   the guardian's polynomial f(x) = a0 + a1 x for DKG
  *                       epoch e, written before round 1 is sent so a crash
  *                       never strands a dealing; deleted once the key is set
- *   share.json          k_i, the guardian's share of the group key
+ *   share.json          k_i, the guardian's share of the group key, for one
+ *                       generation of shares; replaced (the old share erased)
+ *                       when a redistribution starts the next generation, and
+ *                       erased when this guardian leaves the set
+ *   reshare<id>.json    k'_i, the share computed from redistribution <id>,
+ *                       kept apart until the redistribution completes (then
+ *                       it becomes share.json); erased as soon as the command
+ *                       sees the redistribution cancelled, and when this
+ *                       guardian leaves the set
  *   pop-epoch<e>.json   bound mode: the secret nonces (d, e) of this guardian's
  *                       commitment to the proof of possession of epoch e,
  *                       written before the commitment is sent; replaced by
@@ -14,11 +22,12 @@
  * Nothing here adds or interpolates shares of different guardians.
  */
 
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { H, bytesToBigInt, fromHex, mul, popNonces, scalarHex, secureScalar, type ByteSource, type PopNonces } from "@warrant/core";
 
-import { readSecretJson, removeFile, writeSecretJson } from "./home.js";
+import { moveFile, readSecretJson, removeFile, removeSecretFile, writeSecretJson } from "./home.js";
 
 const dir = (home: string, contract: string) => join(home, "instances", contract);
 
@@ -53,21 +62,117 @@ interface ShareFile {
   index: number;
   share: string;
   savedAt: string;
+  /** The generation of shares (absent in files written before redistribution existed: 1). */
+  generation?: number;
 }
 
 export interface StoredShare {
   epoch: number;
   index: number;
   share: bigint;
+  /** The generation of shares it belongs to (1 when the file does not say). */
+  generation?: number;
 }
 
 export function loadShare(home: string, contract: string): StoredShare | null {
   const f = readSecretJson<ShareFile>(join(dir(home, contract), "share.json"));
-  return f ? { epoch: f.epoch, index: f.index, share: bytesToBigInt(fromHex(f.share)) } : null;
+  return f ? { epoch: f.epoch, index: f.index, share: bytesToBigInt(fromHex(f.share)), generation: f.generation ?? 1 } : null;
 }
 
 export function saveShare(home: string, contract: string, s: StoredShare): void {
-  writeSecretJson(join(dir(home, contract), "share.json"), { contract, epoch: s.epoch, index: s.index, share: scalarHex(s.share), savedAt: new Date().toISOString() } satisfies ShareFile);
+  writeSecretJson(join(dir(home, contract), "share.json"), {
+    contract,
+    epoch: s.epoch,
+    index: s.index,
+    share: scalarHex(s.share),
+    savedAt: new Date().toISOString(),
+    ...(s.generation !== undefined && s.generation > 1 ? { generation: s.generation } : {}),
+  } satisfies ShareFile);
+}
+
+/** Erases share.json: this guardian left the set, or a new generation replaced the share. */
+export function eraseShare(home: string, contract: string): boolean {
+  const p = join(dir(home, contract), "share.json");
+  const had = readSecretJson<ShareFile>(p) !== null;
+  removeSecretFile(p);
+  return had;
+}
+
+/** share-unmatched.json, share-unmatched-2.json, ...: shares that did not match K_i on chain, kept aside. */
+const UNMATCHED = /^share-unmatched(-\d+)?\.json$/;
+
+/**
+ * Moves share.json, which does not match K_i on chain (a backup made before
+ * a redistribution, say), to share-unmatched.json (or -2, -3, ... when that
+ * name is taken: nothing is overwritten). It is never dealt; it stays until
+ * a redistribution that names this guardian again has completed on chain.
+ * Returns the file name.
+ */
+export function setAsideShare(home: string, contract: string): string {
+  const d = dir(home, contract);
+  let name = "share-unmatched.json";
+  for (let n = 2; existsSync(join(d, name)); n += 1) name = `share-unmatched-${n}.json`;
+  moveFile(join(d, "share.json"), join(d, name));
+  return name;
+}
+
+/** The names of the shares kept aside on this computer. */
+export function unmatchedShares(home: string, contract: string): string[] {
+  const d = dir(home, contract);
+  return existsSync(d) ? readdirSync(d).filter((f) => UNMATCHED.test(f)).sort() : [];
+}
+
+/** Erases the shares kept aside: the redistribution that replaced them has completed on chain. Returns how many. */
+export function eraseUnmatchedShares(home: string, contract: string): number {
+  const names = unmatchedShares(home, contract);
+  for (const f of names) removeSecretFile(join(dir(home, contract), f));
+  return names.length;
+}
+
+interface PendingShareFile {
+  contract: string;
+  reshare: number;
+  /** The generation the redistribution starts when it completes. */
+  generation: number;
+  index: number;
+  share: string;
+}
+
+export interface PendingShare {
+  reshare: number;
+  generation: number;
+  index: number;
+  share: bigint;
+}
+
+const pendingPath = (home: string, contract: string, id: number) => join(dir(home, contract), `reshare${id}.json`);
+
+export function loadPendingShare(home: string, contract: string, id: number): PendingShare | null {
+  const f = readSecretJson<PendingShareFile>(pendingPath(home, contract, id));
+  return f ? { reshare: f.reshare, generation: f.generation, index: f.index, share: bytesToBigInt(fromHex(f.share)) } : null;
+}
+
+export function savePendingShare(home: string, contract: string, s: PendingShare): void {
+  writeSecretJson(pendingPath(home, contract, s.reshare), { contract, reshare: s.reshare, generation: s.generation, index: s.index, share: scalarHex(s.share) } satisfies PendingShareFile);
+}
+
+export function deletePendingShare(home: string, contract: string, id: number): void {
+  removeSecretFile(pendingPath(home, contract, id));
+}
+
+/** The ids of the reshare<id>.json files on this computer. */
+export function listPendingShares(home: string, contract: string): number[] {
+  const d = dir(home, contract);
+  if (!existsSync(d)) return [];
+  return readdirSync(d)
+    .map((f) => /^reshare(\d+)\.json$/.exec(f))
+    .filter((m): m is RegExpExecArray => m !== null)
+    .map((m) => Number(m[1]));
+}
+
+/** Erases every reshare<id>.json (this guardian left the set). */
+export function erasePendingShares(home: string, contract: string): void {
+  for (const id of listPendingShares(home, contract)) deletePendingShare(home, contract, id);
 }
 
 interface PopNoncesFile {

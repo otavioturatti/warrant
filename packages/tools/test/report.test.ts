@@ -76,6 +76,11 @@ test("timeline entries from contract events link to their transactions on stella
   assert.match(html, /guardian 2 voted yes/i);
   assert.match(html, /LATE/);
   assert.match(html, /guardian 2 suspended/i);
+  // Index 0: a guardian that had left, named by its address.
+  s.events.push(ev("guardian_suspended", [0], { address: "G" + "L".repeat(55), warrant: 1 }, 170, "2026-12-15T22:42:00Z", "02".repeat(32)));
+  const again = renderReport(s);
+  assert.doesNotMatch(again, /guardian 0 suspended/i);
+  assert.match(again, /a guardian that left \(GLLLLL\.\.\.LLLLLL\) suspended by address/);
 });
 
 test("costs: every transaction with its fee in XLM, and the total", async () => {

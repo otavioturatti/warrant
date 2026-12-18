@@ -228,7 +228,7 @@ cryptographic guarantee: nothing public can show that no one assembled `k`
 some property; the check on revealed shares gives a malicious guardian one
 more way to force a restart. It does not reveal `k`. We accept it and state it.
 
-**After the key.** The guardian set and the key are fixed for the life of an instance; replacing a guardian, a lost share and a suspension are in [KEY_LIFECYCLE.md](KEY_LIFECYCLE.md).
+**After the key.** The key is fixed for the life of an instance; the guardians can change, keeping it, by a redistribution of the shares (section 15). Replacing a guardian, a lost share and a suspension are in [KEY_LIFECYCLE.md](KEY_LIFECYCLE.md).
 
 ## 4. Partial decryption and threshold combination (implemented, run on testnet)
 
@@ -481,7 +481,8 @@ envelope = u8(1) || u8(count) || count x box(data key) || nonce (12) || ChaCha20
 `info` binds each box to its place (contract, epoch, dealer and recipient for
 DKG shares; contract, authority, legal basis commitment and scope hash for a
 scope; contract, warrant and guardian for a bundle; contract, authority, order
-commitment and recipient for a court order text), so a box moved elsewhere does not open. Exact `info` strings and
+commitment and recipient for a court order text; contract, redistribution,
+dealer and new guardian for a subshare, section 15), so a box moved elsewhere does not open. Exact `info` strings and
 slot orders are in `contracts/warrant/INTERFACE.md`, section 6.
 
 Every bundle envelope has a slot for each guardian and one for the authority,
@@ -826,3 +827,245 @@ cloud KMS); none is part of this version.
 can ask the same keystore for `D`, as the guardian command does, and read the
 share. The protection is against copies of the folder (backups, synced
 folders, lost or stolen disks) and other accounts.
+
+## 15. Redistribution of the shares with the same key (implemented, run on testnet)
+
+Three guardians can hand the key over to a new set of three, or refresh their
+own shares, without changing `K`: the registry is not called, so it works in
+`Bound` mode and after the registry admin renounced, and the new set opens
+every transfer made before. The code is `contracts/warrant/src/reshare.rs`
+and `packages/core/src/reshare.ts`; the guardian command runs it
+(`npm run guardian -- reshare`; the calls are in INTERFACE.md, section 3).
+Run on testnet on Dec 18, 2026: guardian 3 replaced by a guardian 4, a
+transfer from before opened by guardians 1 and 4
+([EVIDENCE.md](EVIDENCE.md), section 14).
+
+**Prior art.** The mechanism is not new. Redistributing a threshold secret to
+a new set while the public key stays is the verifiable secret redistribution
+of Desmedt and Jajodia (1997), with the Feldman-style checks of Wong, Wang and
+Wing (2002); proactive secret sharing (Herzberg, Jarecki, Krawczyk and Yung,
+1995) is the same step with the same set; CHURP (Maram et al., 2019,
+[eprint 2019/017](https://eprint.iacr.org/2019/017)) and Groth's
+non-interactive resharing ([eprint 2021/339](https://eprint.iacr.org/2021/339))
+treat changing committees. It runs in production with the public key
+unchanged: drand ([security model](https://docs.drand.love/docs/security-model/)),
+the Internet Computer, Obol's replace-operator (alpha) and SSV's reshare.
+What this section adds is where it is checked: in a Soroban contract, for a
+key that OpenZeppelin's confidential-token registry already uses, with no call
+to the registry. Why that matters here: OpenZeppelin's June 2026 audit of
+privacy contracts on Starknet notes that after an auditor key rotation "Full
+audit coverage requires access to both old and new auditor keys"
+([openzeppelin.com/news/privacy-contracts-audit](https://www.openzeppelin.com/news/privacy-contracts-audit));
+replacing guardians this way leaves one key for the whole history.
+
+**Generations.** The shares of `K` come in generations. Generation 1 starts
+at the third DKG confirmation; each later one starts when a redistribution
+completes. A generation records its three guardians, its `K_1, K_2, K_3`,
+when it started and ended, the redistribution that made it and its dealers
+(`generation_info`). `group_key()` reports the `K_i` of the current
+generation and the same `K`. A warrant records the generation it was opened
+in: its votes, deliveries, `challenge_item`, publication and violations
+belong to that generation and are checked against its `K_i`.
+
+**The redistribution.** With `k` the secret, `k_j` guardian `j`'s share
+of the current generation `g`, `K_j = k_j·H`:
+
+```
+propose_reshare      a current guardian names three cards (the same three: a refresh)
+vote_reshare         a second current guardian approves                      Voting -> Dealing
+post_reshare_dealing dealer j samples c_j, s_j(x) = k_j + c_j·x,
+                     posts b0_j = k_j·H, b1_j = c_j·H and seals s_j(i) to new guardian i
+                     info = "WARRANT_RESHARE_V1" || instance || be32(id) || be32(g + 1) || be32(j) || be32(i)
+confirm_reshare      new guardian i opens s_j(i) for j in D, checks s_j(i)·H == b0_j + i·b1_j,
+                     keeps k'_i = sum over j in D of lambda_j·s_j(i) mod q, confirms naming D
+                     with a proof of possession of k'_i
+first confirmation   fixes D; B1 = sum lambda_j·b1_j, K'_i = K + i·B1 for i = 1, 2, 3
+each confirmation    the contract checks the proof against K'_i
+third confirmation   generation g + 1 starts with K'_1, K'_2, K'_3
+reshare_timeout      anyone, after one day (DKG_STEP_WINDOW) without progress: cancelled
+```
+
+The dealings (`b0_j`, `b1_j` and the boxes) are kept with the trail, so anyone
+can recompute each generation's `K'_i` for as long as the trail lives.
+
+`lambda_j` are the Lagrange coefficients at 0 over the dealer set `D`, two
+or three of `{1, 2, 3}`: `(2, -1)` for `{1, 2}`, `(3/2, -1/2)` for
+`{1, 3}`, `(3, -2)` for `{2, 3}`, `(3, -3, 1)` for `{1, 2, 3}`, all
+modulo `q` (the contract multiplies by `(q + 1)/2` for the halves).
+
+**Why `b0_j == K_j` pins the constant term.** The contract refuses a dealing
+whose `b0` is not the dealer's `K_j` of the current generation
+(`BadDealing`). So the polynomial dealer `j` deals has the constant term
+`k_j`, its own share, and not a value of its choosing. The new share is then
+
+```
+k'_i = sum lambda_j·(k_j + c_j·i) = sum lambda_j·k_j + i·sum lambda_j·c_j = k + i·c
+```
+
+because the `k_j` lie on the old line through `k` and two or three of them
+interpolate it. The new shares lie on a new line through the same `k`, with
+a new slope `c` that no single dealer chooses alone. Without the check a
+dealer could deal `k_j + delta` and move the key by `lambda_j·delta`. The
+contract also checks `sum lambda_j·b0_j == K` (`KeyMismatch`); it always
+holds once every `b0_j` is a `K_j` (the `K_j` lie on a line), so it is a
+sanity check, not a security one. It refuses `B1` at infinity, which would
+make every new share `k` itself, and a `K'_i` at infinity.
+
+**The Lagrange step on chain.** The contract computes `B1` and every
+`K'_i = K + i·B1` itself from the public `b1_j`; no guardian reports a
+verification key. A new guardian that checked its subshares against
+`b0_j + i·b1_j` holds a `k'_i` with `k'_i·H = K'_i`, because the same
+linear combination of the checked points gives `K + i·B1`.
+
+**The proof of possession of the new share.** A confirmation is not only a
+statement. Each new guardian `i` sends a Schnorr proof of knowledge of
+`k'_i` (the proof of section 2, domain `WARRANT_RESHARE_POK_V1`), over
+
+```
+ctx = instance || be32(redistribution id) || be32(g + 1) || be32(i) || strkey(new guardian)
+```
+
+and the contract checks it against the `K'_i` it computed at the first
+confirmation (`BadProof`). Without it, two new guardians with wrong software
+(another `D`, a wrong `lambda`, a subshare of another dealer) or bad intent
+could confirm without holding shares of the new line; the old guardians'
+commands would then erase their old shares when the generation advances, and
+nothing would open again under `K`, which in `Bound` mode stays bound to the
+auditor id. With the proof, the next generation starts only once all three
+new guardians showed that they hold a share of it, and the old shares are
+erased only then. Measured in the wasm
+(`redistribution_fits_the_transaction_limit_in_wasm`): the first
+confirmation costs 130M instructions with `D = {1, 2}`, 129M with `{2, 3}`,
+132M with `{1, 2, 3}` and 194M with `{1, 3}` (the scalar multiplication by
+`(q + 1)/2`); the second and the third 124M to 130M each (the proof); a
+proposal 1.6M, an approval 1.2M, a dealing 1.6M, all below the 400M limit.
+
+**What the contract checks.** The proposer and the approver are current,
+non-suspended guardians (the proposer's approval counts at the second vote
+only if it is not suspended then; once dealing started, a later suspension
+does not undo an approval); the three cards are valid and distinct, as for
+the constructor; no approved warrant still waits for a delivery before its
+expiry from an approver not suspended (`WarrantsPending`), checked at the
+proposal and again at the second approval. The contract reads for this only
+the warrants two guardians approved: a persistent list written when a warrant
+reaches two approvals and emptied by its deliveries, where an expired entry
+never counts. An undecided warrant does not block and is not read: any
+account can register as an authority and open warrants, so counting them, or
+keeping a list of them in the contract's instance, would let anyone block
+every redistribution and, past about 2,000 warrants, every new warrant.
+
+A proposal with one approval holds nothing. Once a second guardian approved,
+`open_warrant`, `approve` and `reject` are refused (`ReshareActive`) until the
+redistribution completes or is cancelled, so that no warrant vote crosses the
+change and no approval leaves a delivery the old set could no longer make.
+Extension requests, extension votes and endorsements are never held: a
+judge's extension order stays effective during a redistribution; their votes
+carry the generation, and votes of an earlier generation are dropped. A
+proposal cancelled with one approval keeps its proposer from proposing again
+for `RESHARE_COOLDOWN` (7 days; `ReshareCooldown`), so one guardian cannot
+keep a proposal open to stop the other two from proposing. Each dealer deals once,
+with valid points, `b0 == K_j` and one box of at most 256 bytes for each new
+guardian; only the three new guardians confirm, each once, over a set of at
+least two dealers that dealt, every confirmation names the set the first one
+fixed (`BadDealerSet`) and proves possession of its share. At completion:
+
+- the guardians who left get `departed_at`;
+- a warrant still undecided can no longer be decided (`approve` and `reject`
+  refuse it with `EarlierGeneration`): its scope is sealed to the old set,
+  and an approval stored under index 3 must not count for the new guardian 3.
+  The authority opens it again for the new set;
+- `deliver` refuses a warrant of an earlier generation (`EarlierGeneration`),
+  since the guardian now at that index holds a share of another generation;
+- endorsements of authorities still pending and extension votes of the old
+  set no longer count (each carries its generation). An extension of a warrant
+  of an earlier generation needs two current guardians, and its order text is
+  sealed to the old set: in practice the guardians who stayed. An applied
+  extension records the generation of its approvers' indices;
+- a suspension is kept by address: a suspended guardian that stays, or that
+  leaves and is later named again, is suspended in the new set (a
+  redistribution is not a way to lift a suspension). A violation published
+  after its guardian left marks the address the same way, with a
+  `guardian_suspended` event (index 0, the address);
+- a guardian that left keeps the trail duties of its generations: its command
+  still reveals the scope and publishes the deliveries of those warrants at
+  their notice date, and says there is nothing more to do only when no such
+  trail is left.
+
+**Limits.**
+
+- **An old share kept by a departed guardian opens everything under `K`,
+  past and future.** `K` does not change, so a departed guardian that kept
+  its share and any other old share of the same generation that was not
+  erased (a second departed guardian, or a current one that kept its old
+  share) still give `k`, for the transfers made before and after the
+  redistribution, for good. The guardian command erases the old share when
+  the generation advances, and a departed guardian's own command erases its
+  share on its next run; that is erasure by software, which nobody can check
+  (Herzberg et al. and CHURP assume the same), and a best effort even on an
+  honest computer: overwriting a file does not reach the copies an SSD, a
+  snapshot, a backup or a synced folder may keep. Those copies stay sealed by
+  the guardian's keystore, which is what protects them
+  ([KEY_LIFECYCLE.md](KEY_LIFECYCLE.md), "What erasing means"). With two dealers, the third
+  old guardian's share is not even used: if it is leaving and never runs its
+  command, it is never erased, and the safety of `K` rests on the two who
+  stay erasing theirs. An old share and a new share do not combine: they lie
+  on different lines.
+- **Any two current guardians can replace the third**, without its consent or
+  the issuer's. Before, the set was fixed for the life of the instance by
+  whoever deployed it. The proposal and the approval are public events
+  (`reshare_proposed`, `reshare_approved`), but dealing starts at once: this
+  version has no public delay between the approval and the dealings in which
+  the guardian being removed, or the issuer, could react off chain.
+- **An approved redistribution holds new warrants and warrant votes for up to
+  six days and one second, if someone cancels it on time.** From the second
+  approval to completion or cancellation, no warrant opens and nobody votes on
+  one. Five more steps can each open a new window of `DKG_STEP_WINDOW`
+  (86,400 s): up to three dealings and the first two confirmations (the third
+  completes it). With each step 86,400 s after the one before,
+  `reshare_timeout` is accepted 86,401 s after the last, so the hold is at most
+  6 × 86,400 + 1 = 518,401 s, provided someone calls `reshare_timeout` as soon
+  as a window closes: a step that comes later, before anyone has cancelled, is
+  still accepted and opens a new window (the guardian command cancels whenever
+  it runs past a closed window). In practice it is minutes. Extensions are not
+  held.
+- **A cancelled redistribution revokes nothing.** Two new guardians that
+  received good subshares from two dealers hold shares on a new line through
+  the same `k`, and the two together give `k`, cancelled or not. The guardian
+  command erases every new share it sees cancelled (and a guardian it would
+  have added is told so), which only narrows this on honest computers.
+- **A bad subshare stalls but cannot corrupt.** `K'_i` comes from public
+  points the contract checked, so a dealer cannot make the new guardians hold
+  shares of another key. A box that does not open, or a subshare that does not
+  match `b0_j + i·b1_j`, keeps that new guardian from confirming over a set
+  with that dealer; when the dealer set is already fixed, the redistribution
+  stands still and `reshare_timeout` cancels it after a day; the old
+  generation keeps working throughout.
+- **The first confirmation fixes `D`, so one dealer and one new guardian can
+  stall each attempt.** A dealer that sends good subshares only to an
+  accomplice among the new guardians, who confirms first naming that dealer,
+  keeps the other two from confirming until the timeout. This is denial of
+  service only; the proof of possession needs a fixed `D`. Using all three
+  dealers when they are available makes it harder.
+- **All three new guardians must confirm.** One new guardian that stays
+  offline vetoes the redistribution until the timeout; there is no completion
+  with two, as there is in the DKG.
+- **No complaint round in this version.** A subshare is sealed, so the
+  contract cannot tell an honest complaint from a false one, and nobody is
+  blamed for a stalled redistribution. A later version could reveal the
+  disputed subshare in clear, as `answer_complaint` does in the DKG
+  (section 3).
+- **No proof of knowledge of `c_j`.** `b1_j` changes only the slope: a
+  dealer that posts a `b1` whose logarithm it does not know cannot open
+  subshares that match it, so it only stalls the redistribution.
+- **With two guardians suspended, nothing can be redistributed.** Proposing,
+  approving and dealing need guardians not suspended, so two suspensions (two
+  violations, or one honest guardian blamed and one guilty) leave the instance
+  without a way to change its set, even with the third guardian honest.
+- **An approver that does not deliver delays a redistribution.** An approved
+  warrant with a delivery due blocks a proposal until it is delivered or
+  expires, so a guardian that approves every legitimate warrant and does not
+  deliver can delay the redistribution that would remove it, up to each
+  warrant's `expires_at`.
+- **What the old guardians knew stays known.** A guardian that left saw every
+  warrant of its generations; a redistribution changes who can act from now
+  on, not the past.

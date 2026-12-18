@@ -65,6 +65,19 @@ export const ERROR_NAMES: Readonly<Record<number, string>> = {
   56: "DkgActive",
   57: "Disqualified",
   58: "BadX25519",
+  63: "UnknownGeneration",
+  64: "ReshareActive",
+  65: "WarrantsPending",
+  66: "UnknownReshare",
+  67: "ReshareClosed",
+  68: "BadDealing",
+  69: "BadDealerSet",
+  70: "NotNewGuardian",
+  71: "ReshareWindowOpen",
+  72: "KeyMismatch",
+  73: "ReshareNotApproved",
+  74: "EarlierGeneration",
+  75: "ReshareCooldown",
 };
 
 export class ContractError extends Error {
