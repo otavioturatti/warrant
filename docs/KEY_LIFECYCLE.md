@@ -91,10 +91,11 @@ new set opens every transfer made before.
    starts the next generation of shares, and each guardian's command then
    replaces its old share with the new one: "guardians replaced, same key".
 6. The guardian that left is told so on its next run, and its old share is
-   erased from its computer (exit code 3). Its `npm run guardian -- next`
-   still publishes the trail of the warrants it delivered in its generation
-   at their notice date, and says "there is nothing more for you to do on
-   this instance" only when no such trail is left.
+   erased from its computer. Its `npm run guardian -- next` still publishes
+   the trail of the warrants it delivered in its generation at their notice
+   date, and says "there is nothing more for you to do on this instance",
+   with exit code 3, only when no such trail is left: a scheduler can stop
+   running it on that code.
 7. `npm run verify` shows each generation, checks each dealer's `b0` against
    its `K_j` and recomputes every new `K_i` from the dealings.
 

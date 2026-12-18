@@ -438,13 +438,14 @@ test("offline: a guardian that left still publishes the trail of its generation'
   assert.ok(left.departed && left.departed.erased);
   assert.equal(loadShare(homes[2]!, chain.contractId), null);
   const before = collect();
-  await runNext(left, { waitSeconds: 0, emit: before.emit });
+  // Exit code 3 (nothing more to do) only once no trail is left: a scheduler that stops on 3 keeps running it until then.
+  assert.equal(await runNext(left, { waitSeconds: 0, emit: before.emit }), "done");
   assert.ok(before.events.some((e) => e.kind === "publish-later" && e.id === w.id), JSON.stringify(before.events));
   assert.ok(!before.events.some((e) => e.kind === "departed-done"));
   // At the notice date its command reveals the scope and publishes both bundles; then nothing is left for it.
   chain.clock = (await chain.warrant(w.id))!.noticeAt;
   const at = collect();
-  await runNext(left, { waitSeconds: 0, emit: at.emit });
+  assert.equal(await runNext(left, { waitSeconds: 0, emit: at.emit }), "nothing-left");
   assert.ok(at.events.some((e) => e.kind === "revealed" && e.id === w.id), JSON.stringify(at.events));
   assert.equal((await chain.status(w.id)).state, "Published");
   assert.ok(at.events.some((e) => e.kind === "departed-done"));

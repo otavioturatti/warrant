@@ -1221,8 +1221,11 @@ export async function warrantWork(ctx: GuardianContext): Promise<Work> {
   return out;
 }
 
-/** Everything automatic: DKG rounds, a redistribution of the shares, deliveries after approval, publication at the notice date. */
-export async function runNext(ctx: GuardianContext, o: RunOptions): Promise<void> {
+/**
+ * Everything automatic: DKG rounds, a redistribution of the shares, deliveries after approval, publication at the notice date.
+ * "nothing-left": a guardian that left, with no trail of its warrants left to publish (the command exits with 3).
+ */
+export async function runNext(ctx: GuardianContext, o: RunOptions): Promise<"done" | "nothing-left"> {
   const started = Date.now();
   const sleep = o.sleep ?? realSleep;
   const remaining = () => o.waitSeconds - (Date.now() - started) / 1000;
@@ -1230,17 +1233,17 @@ export async function runNext(ctx: GuardianContext, o: RunOptions): Promise<void
     // A guardian that left: no share any more; the trail of its earlier generations' warrants is still its to publish.
   } else if (ctx.joining) {
     // A new guardian: its share comes from the redistribution, then it works as any guardian.
-    if ((await runReshare(ctx, o)) !== "done" || ctx.index === 0) return;
+    if ((await runReshare(ctx, o)) !== "done" || ctx.index === 0) return "done";
   } else {
     const dkg = await runDkg(ctx, o);
-    if (dkg !== "done") return;
+    if (dkg !== "done") return "done";
     // A redistribution that cannot go on (a subshare that does not verify, say) does not hold up deliveries and publications.
     try {
       await runReshare(ctx, { ...o, waitSeconds: Math.max(0, remaining()) });
     } catch (err) {
       o.emit({ kind: "reshare-error", message: errorMessage(err) });
     }
-    if (ctx.index === 0) return;
+    if (ctx.index === 0) return "done";
   }
   const told = new Set<string>();
   const tell = (key: string, e: GuardianEvent) => {
@@ -1276,9 +1279,12 @@ export async function runNext(ctx: GuardianContext, o: RunOptions): Promise<void
     const soon = work.waitingApproval.length > 0 || work.publishLater.some((p) => p.at - now <= remaining());
     if (!soon || remaining() <= 0) {
       // A guardian that left has nothing more to do only once no trail of its warrants is left to publish.
-      if (ctx.departed && work.publish.length === 0 && work.publishLater.length === 0) o.emit({ kind: "departed-done" });
-      else if (told.size === 0) o.emit({ kind: "nothing-to-do" });
-      return;
+      if (ctx.departed && work.publish.length === 0 && work.publishLater.length === 0) {
+        o.emit({ kind: "departed-done" });
+        return "nothing-left";
+      }
+      if (told.size === 0) o.emit({ kind: "nothing-to-do" });
+      return "done";
     }
     await sleep(Math.min(POLL_SECONDS, Math.max(1, remaining())));
   }

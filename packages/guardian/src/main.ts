@@ -189,10 +189,8 @@ async function connect(lang: Lang, allowDeparted = false): Promise<Session | nul
       const id = ctx.staleInstance.reshare;
       say(yellow(pt ? `A troca de guardiões ${id} foi cancelada, e o arquivo da instância ainda lista os guardiões novos dela. Este comando usa os guardiões do contrato. Avise ${operator(lang)}: npm run operator -- update-guardians grava de novo os guardiões de agora.` : `redistribution ${id} was cancelled, and the instance file still lists its new guardians. This command uses the contract's guardians. Tell ${operator(lang)}: npm run operator -- update-guardians writes the current guardians again.`));
     }
-    if (ctx.departed) {
-      say(yellow(errorText(lang, new DepartedError(identity.address, instance.contract, ctx.departed.at, ctx.departed.erased).message)));
-      process.exitCode = 3;
-    }
+    // A guardian that left: exit code 3 only once runNext finds no trail left for it to publish.
+    if (ctx.departed) say(yellow(errorText(lang, new DepartedError(identity.address, instance.contract, ctx.departed.at, ctx.departed.erased).message)));
     return { home, identity, instance, ctx, archive };
   } catch (err) {
     if (err instanceof DepartedError) {
@@ -429,7 +427,7 @@ async function cmdReview(id: number, lang: Lang): Promise<Review | null> {
 async function cmdNext(wait: number, lang: Lang): Promise<void> {
   const s = await connect(lang, true);
   if (!s) return;
-  await runNext(s.ctx, { waitSeconds: wait, emit: emitter(lang) });
+  if ((await runNext(s.ctx, { waitSeconds: wait, emit: emitter(lang) })) === "nothing-left") process.exitCode = 3;
 }
 
 async function cmdApprove(id: number, wait: number, lang: Lang): Promise<void> {
@@ -491,7 +489,7 @@ async function interactive(lang: Lang): Promise<void> {
   }
   if (s.ctx.departed) {
     // A guardian that left: only the trail of its earlier warrants, then it is told nothing more is left.
-    await runNext(s.ctx, { waitSeconds: 0, emit: emitter(lang) });
+    if ((await runNext(s.ctx, { waitSeconds: 0, emit: emitter(lang) })) === "nothing-left") process.exitCode = 3;
     return;
   }
   printStatusHeader(s, lang);
