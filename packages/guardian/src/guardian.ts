@@ -275,7 +275,7 @@ export async function guardianContext(i: ContextInput): Promise<GuardianContext>
     if (bad >= 0 && (!active || mismatch(active.newGuardians) >= 0)) {
       const last = active ? null : await latestReshare(i.chain);
       if (last && last.phase === "Cancelled" && mismatch(last.newGuardians) < 0) staleInstance = { reshare: last.id };
-      else throw new Error(`the instance file ${i.instance.source} does not match the contract's guardian ${bad + 1}; run git pull`);
+      else throw new Error(`the instance file ${i.instance.source} does not match the contract's guardian ${bad + 1}; run git pull, and if it still does not match, the operator runs npm run operator -- update-guardians and publishes the file`);
     }
     const myKey = me ? me.x25519 : active!.newGuardians[joining!.index - 1]!.x25519;
     if (!same(myKey, i.identity.box.publicKey)) throw new Error("the x25519 key on chain for your address is not the one in your ~/.warrant identity");

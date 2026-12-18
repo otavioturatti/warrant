@@ -287,7 +287,10 @@ const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
     /^your stored share does not match K_i on chain\. A backup made before a redistribution holds an old share, which is never used\. To get a new share, .+ Tell the operator of the instance\.$/,
     () => `a sua parte guardada não confere com K_i na rede. Uma cópia de segurança feita antes de uma troca guarda uma parte antiga, que nunca é usada. ${RECOVERY_PT} Avise o operador da instância.`,
   ],
-  [/^the instance file (.+) does not match the contract's guardian (\d+); run git pull$/, (m) => `o arquivo da instância ${m[1]} não confere com o guardião ${m[2]} do contrato; rode git pull`],
+  [
+    /^the instance file (.+) does not match the contract's guardian (\d+); run git pull, and if it still does not match, the operator runs npm run operator -- update-guardians and publishes the file$/,
+    (m) => `o arquivo da instância ${m[1]} não confere com o guardião ${m[2]} do contrato; rode git pull e, se ainda não conferir, o operador roda npm run operator -- update-guardians e publica o arquivo`,
+  ],
   [/^the x25519 key on chain for your address is not the one in your ~\/\.warrant identity$/, () => "a chave x25519 do seu endereço na rede não é a da sua identidade em ~/.warrant"],
   [
     /^(the round 1 on chain is not this computer's polynomial\. )?this computer has no DKG polynomial for a round already on chain \(was ~\/\.warrant deleted or copied from elsewhere\?\)\. Tell the operator of the instance\.$/,
