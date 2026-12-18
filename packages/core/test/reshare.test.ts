@@ -12,12 +12,16 @@ import {
   openSealed,
   pointFromHex,
   pointHex,
+  proofFromBytes,
+  proveNewShare,
+  reshareCtx,
   reshareInfo,
   reshareVerification,
   scalarToBytes,
   sealTo,
   secureScalar,
   toHex,
+  verifyNewShare,
   verifySubshare,
   x25519Keypair,
 } from "../src/index.js";
@@ -60,17 +64,38 @@ test("reshare: a wrong subshare, a missing one and a b0 off the old line are cau
   // A dealer that shares something other than its k_j: the dealings do not interpolate to K.
   const rogue = dealReshare(2, secureScalar());
   assert.throws(() => reshareVerification(dkg.K, [dealings[0]!, rogue]), /do not interpolate/);
+  // b1_2 = 2·b1_1 over {1, 2}: B1 is the identity and every new share would be k.
+  const flat = { ...dealings[1]!, b1: dealings[0]!.b1.multiply(2n) };
+  assert.throws(() => reshareVerification(dkg.K, [dealings[0]!, flat]), /identity/);
+});
+
+test("reshare: a confirmation's proof of possession checks only for its share, index, guardian, generation and redistribution", () => {
+  const dkg = runDkg(params, secureScalar);
+  const used = [1, 2].map((j) => dealReshare(j, dkg.shares.get(j)!));
+  const Kp = reshareVerification(dkg.K, used);
+  const share = (i: number) => combineSubshares(i, used, new Map(used.map((x) => [x.dealer, x.subshares.get(i)!] as const)));
+  const instance = new Uint8Array(88).fill(7);
+  const g = "GAPRSNZO64R2XEYW7RABYAYCP5NQ5HSKSNNPRUXRB255AQWABPEJVHDB";
+  const ctx = reshareCtx(instance, 1, 2, 3, g);
+  const proof = proveNewShare(share(3), ctx);
+  assert.ok(verifyNewShare(proof, Kp[2]!, ctx));
+  assert.equal(verifyNewShare(proof, Kp[1]!, ctx), false, "another index's K'_i");
+  assert.equal(verifyNewShare(proveNewShare(dkg.shares.get(3)!, ctx), Kp[2]!, ctx), false, "the old share");
+  for (const other of [reshareCtx(instance, 2, 2, 3, g), reshareCtx(instance, 1, 3, 3, g), reshareCtx(instance, 1, 2, 2, g), reshareCtx(instance, 1, 2, 3, "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7")]) {
+    assert.equal(verifyNewShare(proof, Kp[2]!, other), false);
+  }
+  assert.equal(toHex(ctx).length, 2 * (88 + 12 + 56));
 });
 
 test("reshare: a subshare box opens only under its redistribution, dealer and recipient", () => {
   const me = x25519Keypair();
   const instance = new Uint8Array(88).fill(7);
-  const box = sealTo(me.publicKey, scalarToBytes(12345n), reshareInfo(instance, 1, 2, 3));
-  assert.deepEqual(openSealed(me, box, reshareInfo(instance, 1, 2, 3)), scalarToBytes(12345n));
-  for (const [id, dealer, to] of [[2, 2, 3], [1, 1, 3], [1, 2, 1]] as const) {
-    assert.throws(() => openSealed(me, box, reshareInfo(instance, id, dealer, to)));
+  const box = sealTo(me.publicKey, scalarToBytes(12345n), reshareInfo(instance, 1, 2, 2, 3));
+  assert.deepEqual(openSealed(me, box, reshareInfo(instance, 1, 2, 2, 3)), scalarToBytes(12345n));
+  for (const [id, generation, dealer, to] of [[2, 2, 2, 3], [1, 3, 2, 3], [1, 2, 1, 3], [1, 2, 2, 1]] as const) {
+    assert.throws(() => openSealed(me, box, reshareInfo(instance, id, generation, dealer, to)));
   }
-  assert.equal(toHex(reshareInfo(instance, 1, 2, 3)).slice(0, 36), toHex(new TextEncoder().encode("WARRANT_RESHARE_V1")));
+  assert.equal(toHex(reshareInfo(instance, 1, 2, 2, 3)).slice(0, 36), toHex(new TextEncoder().encode("WARRANT_RESHARE_V1")));
 });
 
 test("reshare-v1 vectors: TypeScript agrees with the committed file (the Rust contract checks the same file)", () => {
@@ -86,5 +111,9 @@ test("reshare-v1 vectors: TypeScript agrees with the committed file (the Rust co
     for (const d of ds) assert.equal(pointHex(d.b0), v.oldVerification[d.dealer - 1], `${c.name}: b0 is K_j`);
   }
   const s = v.sealInfo;
-  assert.equal(toHex(reshareInfo(fromHex(s.instance), s.id, s.dealer, s.to)), s.info);
+  assert.equal(toHex(reshareInfo(fromHex(s.instance), s.id, s.generation, s.dealer, s.to)), s.info);
+  const p = v.possession;
+  assert.equal(toHex(reshareCtx(fromHex(p.instance), p.id, p.generation, p.index, p.guardian)), p.ctx);
+  assert.ok(verifyNewShare(proofFromBytes(fromHex(p.proof)), pointFromHex(p.key), fromHex(p.ctx)));
+  assert.equal(p.key, v.cases[0].verification[p.index - 1], "K'_3 over D = {1, 2}");
 });

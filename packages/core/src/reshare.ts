@@ -16,25 +16,41 @@
  *
  *   K'_i = K + i·B1,  B1 = Σ_{j∈D} λ_j^D·b1_j,
  *
- * which is what the contract stores for the next generation. This module
- * combines one guardian's received subshares into its own new share; it has
- * no function that interpolates the group secret k.
+ * which is what the contract computes at the first confirmation and stores
+ * for the next generation. Each new guardian proves possession of k'_i
+ * against K'_i when it confirms (a Schnorr proof, domain
+ * WARRANT_RESHARE_POK_V1), so the generation starts only once all three hold
+ * their shares. This module combines one guardian's received subshares into
+ * its own new share; it has no function that interpolates the group secret k.
  */
 
 import { H, IDENTITY, N, mul, modN, secureScalar, type Point, type ScalarSource } from "./group.js";
+import { proveSchnorr, verifySchnorr, type SigmaProof } from "./proofs.js";
 import { lagrangeAtZero } from "./threshold.js";
 import { be32, concat } from "./wire.js";
 
 export const RESHARE_LABEL = "WARRANT_RESHARE_V1";
+export const RESHARE_POK_DOMAIN = "WARRANT_RESHARE_POK_V1";
 
 /**
  * The seal info of the subshare dealer `dealer` sends new guardian `to` in
- * redistribution `id`: "WARRANT_RESHARE_V1" || instance || be32(id) ||
- * be32(dealer) || be32(to). A box moved to another redistribution, dealer or
- * recipient does not open.
+ * redistribution `id`, which makes generation `generation`:
+ * "WARRANT_RESHARE_V1" || instance || be32(id) || be32(generation) ||
+ * be32(dealer) || be32(to). A box moved to another redistribution,
+ * generation, dealer or recipient does not open.
  */
-export function reshareInfo(instance: Uint8Array, id: number, dealer: number, to: number): Uint8Array {
-  return concat(new TextEncoder().encode(RESHARE_LABEL), instance, be32(id), be32(dealer), be32(to));
+export function reshareInfo(instance: Uint8Array, id: number, generation: number, dealer: number, to: number): Uint8Array {
+  return concat(new TextEncoder().encode(RESHARE_LABEL), instance, be32(id), be32(generation), be32(dealer), be32(to));
+}
+
+/** New guardian i's proof of possession of k'_i (K'_i = k'_i·H), over `reshareCtx` (wire.ts). */
+export function proveNewShare(share: bigint, ctx: Uint8Array, rng: ScalarSource = secureScalar): SigmaProof {
+  return proveSchnorr(RESHARE_POK_DOMAIN, share, mul(share, H), ctx, rng);
+}
+
+/** The contract's check of a confirmation's proof against K'_i. */
+export function verifyNewShare(proof: SigmaProof, Kp: Point, ctx: Uint8Array): boolean {
+  return verifySchnorr(RESHARE_POK_DOMAIN, proof, Kp, ctx);
 }
 
 /** The public part of a dealing: b0 = k_j·H and b1 = c_j·H. */
@@ -91,8 +107,9 @@ export function combineSubshares(recipient: number, dealings: readonly PublicRes
 
 /**
  * K'_1..K'_n = K + i·B1 with B1 = Σ_{j∈D} λ_j^D·b1_j, from public data, as the
- * contract computes them at the third confirmation. Throws when the dealings
- * do not interpolate to K (Σ λ_j^D·b0_j != K).
+ * contract computes them at the first confirmation. Throws when the dealings
+ * do not interpolate to K (Σ λ_j^D·b0_j != K), or when B1 or a K'_i is the
+ * identity (every new share would be k, or one would be 0).
  */
 export function reshareVerification(K: Point, dealings: readonly PublicReshareDealing[], n = 3): Point[] {
   const d = dealerSet(dealings);
@@ -104,5 +121,8 @@ export function reshareVerification(K: Point, dealings: readonly PublicReshareDe
     b1 = b1.add(mul(lambda.get(x.dealer)!, x.b1));
   }
   if (!b0.equals(K)) throw new Error("the dealings do not interpolate to the group key K");
-  return Array.from({ length: n }, (_, k) => K.add(mul(BigInt(k + 1), b1)));
+  if (b1.equals(IDENTITY)) throw new Error("B1 is the identity: every new share would be k");
+  const out = Array.from({ length: n }, (_, k) => K.add(mul(BigInt(k + 1), b1)));
+  if (out.some((p) => p.equals(IDENTITY))) throw new Error("a new verification share is the identity");
+  return out;
 }

@@ -390,8 +390,8 @@ export class WarrantClient implements WarrantApi {
     return strip(await this.write(signer, "post_reshare_dealing", [u32Val(id), addrVal(signer.publicKey()), bytesVal(b0), bytesVal(b1), v]));
   }
 
-  async confirmReshare(signer: Keypair, id: number, dealers: number[]): Promise<TxResult> {
-    return strip(await this.write(signer, "confirm_reshare", [u32Val(id), addrVal(signer.publicKey()), vecVal(dealers.map(u32Val))]));
+  async confirmReshare(signer: Keypair, id: number, dealers: number[], pok: Uint8Array): Promise<TxResult> {
+    return strip(await this.write(signer, "confirm_reshare", [u32Val(id), addrVal(signer.publicKey()), vecVal(dealers.map(u32Val)), bytesVal(pok)]));
   }
 
   async reshareTimeout(signer: Keypair, id: number): Promise<TxResult> {

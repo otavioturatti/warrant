@@ -15,8 +15,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { ContractError, RESHARE_WINDOW, parseInstance, type DeployedInstance } from "@warrant/chain";
-import { H, dealReshare, mul, pointFromBytes, pointToBytes, toHex } from "@warrant/core";
+import { ContractError, RESHARE_WINDOW, TESTNET, parseInstance, type DeployedInstance } from "@warrant/chain";
+import { H, combineSubshares, dealReshare, instanceCtx, mul, networkId, pointFromBytes, pointToBytes, proofToBytes, proveNewShare, reshareCtx, toHex } from "@warrant/core";
 import { auditTransfer } from "@warrant/confidential-token-sdk";
 
 import { MemoryTransfers, MemoryWarrant, syntheticTransfer } from "../../chain/testing/memory.js";
@@ -213,19 +213,27 @@ test("offline: the in-memory contract refuses what the contract refuses, with th
   const cards = [ids[0]!, ids[1]!, ids[3]!].map((id) => ({ address: id.address, x25519: id.box.publicKey }));
   const boxes = [1, 2, 3].map((to) => ({ to, ciphertext: new Uint8Array(80).fill(to) }));
 
-  // A pending warrant blocks a redistribution (WarrantsPending).
+  // An approved warrant with a delivery due blocks a redistribution (WarrantsPending); an undecided one does not.
   const gk = (await chain.groupKey())!;
   const t = syntheticTransfer(pointFromBytes(gk.key), 5_000_000n);
   transfers.add(t);
   const auth = createAuthority(fresh(), "Example Court, testnet fiction");
   await registerAuthority(chain, auth);
-  const w = await openWarrant(chain, auth, { items: await scopeFromTransfers(transfers, [{ txHash: t.event.txHash }]), legalText: "pending", noticeIn: 240, expiresIn: 200 });
+  await chain.approveAuthority(kp(1), auth.address);
+  await chain.approveAuthority(kp(2), auth.address);
+  const items = await scopeFromTransfers(transfers, [{ txHash: t.event.txHash }]);
+  const w = await openWarrant(chain, auth, { items, legalText: "pending", noticeIn: 240, expiresIn: 200 });
+  const undecided = await openWarrant(chain, auth, { items, legalText: "undecided", noticeIn: 2400, expiresIn: 2000 });
+  await chain.approve(kp(3), undecided.id);
+  await chain.approve(kp(1), w.id);
+  await chain.approve(kp(2), w.id);
   await assert.rejects(chain.proposeReshare(kp(1), cards), code(65));
-  chain.clock += 201; // undecided past its expiry: no longer pending
-  void w;
+  chain.clock += 201; // approved but past its expiry: no delivery can come, no longer pending
 
   await chain.proposeReshare(kp(1), cards);
   await assert.rejects(chain.proposeReshare(kp(2), cards), code(64)); // ReshareActive
+  await assert.rejects(chain.approve(kp(1), undecided.id), code(64)); // no vote while it runs
+  await assert.rejects(chain.approveAuthority(kp(3), auth.address), code(64));
   await assert.rejects(chain.reshareTimeout(kp(1), 1), code(71)); // ReshareWindowOpen
   const share = (i: number) => loadShare(homes[i - 1]!, chain.contractId)!.share;
   const d1 = dealReshare(1, share(1));
@@ -238,18 +246,30 @@ test("offline: the in-memory contract refuses what the contract refuses, with th
   await chain.postReshareDealing(kp(2), 1, pointToBytes(d2.b0), pointToBytes(d2.b1), boxes);
   const d3 = dealReshare(3, share(3));
   await chain.postReshareDealing(kp(3), 1, pointToBytes(d3.b0), pointToBytes(d3.b1), boxes);
-  await assert.rejects(chain.confirmReshare(kp(3), 1, [1, 2]), code(70)); // NotNewGuardian: guardian 3 leaves
-  await assert.rejects(chain.confirmReshare(kp(1), 1, [1]), code(69)); // one dealer is not enough
-  await chain.confirmReshare(kp(1), 1, [1, 2]);
-  await assert.rejects(chain.confirmReshare(ids[3]!.keypair, 1, [1, 2, 3]), code(69)); // BadDealerSet: D is fixed by the first confirmation
-  await chain.confirmReshare(ids[3]!.keypair, 1, [1, 2]);
-  await chain.confirmReshare(kp(2), 1, [1, 2]);
+  // Each new guardian proves possession of k'_i over D = {1, 2}.
+  const instanceBytes = instanceCtx(networkId(TESTNET.passphrase), chain.contractId);
+  const newShare = (i: number) => combineSubshares(i, [d1, d2], new Map([[1, d1.subshares.get(i)!], [2, d2.subshares.get(i)!]]));
+  const pok = (i: number, address: string, share = newShare(i)) => proofToBytes(proveNewShare(share, reshareCtx(instanceBytes, 1, 2, i, address)));
+  const none = new Uint8Array(48);
+  await assert.rejects(chain.confirmReshare(kp(3), 1, [1, 2], none), code(70)); // NotNewGuardian: guardian 3 leaves
+  await assert.rejects(chain.confirmReshare(kp(1), 1, [1], none), code(69)); // one dealer is not enough
+  await assert.rejects(chain.confirmReshare(kp(1), 1, [1, 2], none), code(11)); // BadProof: no proof of possession
+  await assert.rejects(chain.confirmReshare(kp(1), 1, [1, 2], pok(1, ids[0]!.address, share(1))), code(11)); // the old share
+  await assert.rejects(chain.confirmReshare(kp(1), 1, [1, 2], pok(2, ids[1]!.address)), code(11)); // another guardian's proof
+  await chain.confirmReshare(kp(1), 1, [1, 2], pok(1, ids[0]!.address));
+  assert.equal(toHex((await chain.activeReshare())!.verification[2]!), toHex(pointToBytes(mul(newShare(3), H))));
+  await assert.rejects(chain.confirmReshare(ids[3]!.keypair, 1, [1, 2, 3], none), code(69)); // BadDealerSet: D is fixed by the first confirmation
+  await chain.confirmReshare(ids[3]!.keypair, 1, [1, 2], pok(3, ids[3]!.address));
+  await chain.confirmReshare(kp(2), 1, [1, 2], pok(2, ids[1]!.address));
   assert.equal(await chain.generation(), 2);
   assert.equal(toHex((await chain.groupKey())!.key), toHex(gk.key));
   assert.equal(await chain.departedAt(ids[2]!.address), chain.clock);
   assert.equal(await chain.departedAt(ids[0]!.address), null);
   await assert.rejects(chain.reshareTimeout(kp(1), 1), code(67)); // ReshareClosed
   await assert.rejects(chain.voteReshare(kp(1), 2), code(66)); // UnknownReshare
+  // The undecided warrant of generation 1 is not decided by the new set (EarlierGeneration).
+  await assert.rejects(chain.approve(ids[3]!.keypair, undecided.id), code(74));
+  await assert.rejects(chain.reject(kp(1), undecided.id), code(74));
   assert.equal(await chain.generationInfo(3), null);
   assert.deepEqual((await chain.generationInfo(1))!.guardians.map((g) => g.address), ids.slice(0, 3).map((id) => id.address));
 });

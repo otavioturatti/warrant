@@ -363,6 +363,7 @@ export function toReshareState(v: unknown): ReshareState {
     confirmed: nums(o.confirmed),
     proposedAt: num(o.proposed_at),
     updatedAt: num(o.updated_at),
+    verification: o.verification === undefined ? [] : (o.verification as unknown[]).map(bytes),
   };
 }
 

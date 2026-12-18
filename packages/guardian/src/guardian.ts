@@ -87,6 +87,8 @@ import {
   popRespond,
   proofToBytes,
   publishedOrderMatches,
+  proveNewShare,
+  reshareCtx,
   reshareInfo,
   reshareVerification,
   scalarToBytes,
@@ -1077,11 +1079,13 @@ export async function warrantWork(ctx: GuardianContext): Promise<Work> {
   const now = await ctx.chain.now();
   const cur = await ctx.chain.generation();
   const suspended = (await ctx.chain.guardians())[ctx.index - 1]!.suspended;
+  // While a redistribution runs, votes and extensions wait (the contract refuses them: ReshareActive).
+  const resharing = (await ctx.chain.activeReshare()) !== null;
   const slots = new Map<number, number | null>();
   for (let id = 1; id <= n; id += 1) {
     const w = (await ctx.chain.warrant(id))!;
     const live = w.decision === "Approved" || (w.decision === "Pending" && now <= w.expiresAt);
-    if (live && now < w.noticeAt && !suspended) {
+    if (live && now < w.noticeAt && !suspended && !resharing) {
       const req = await ctx.chain.extensionRequest(id);
       if (req && !(await ctx.chain.extensionVotes(id)).some((v) => v.guardian === ctx.index && v.generation === Math.max(cur, 1))) out.extend.push(id);
     }
@@ -1093,7 +1097,7 @@ export async function warrantWork(ctx: GuardianContext): Promise<Work> {
     if (w.decision === "Pending") {
       if (now > w.expiresAt) continue;
       if (!w.approvals.includes(me) && !w.rejections.includes(me)) {
-        if (!suspended && current) out.decide.push(id);
+        if (!suspended && current && !resharing) out.decide.push(id);
       } else if (w.approvals.includes(me)) out.waitingApproval.push(id);
     } else if (w.decision === "Approved") {
       if (w.approvals.includes(me) && !w.delivered.includes(me) && now <= w.expiresAt && !suspended && current) out.deliver.push(id);
@@ -1235,8 +1239,8 @@ async function indexIn(ctx: GuardianContext, g: number, cur: number): Promise<nu
   return m ? m.index : null;
 }
 
-/** The seal info of the subshare dealer `dealer` sends new guardian `to` in redistribution `id`. */
-const subshareInfo = (ctx: GuardianContext, id: number, dealer: number, to: number) => reshareInfo(ctx.instanceBytes, id, dealer, to);
+/** The seal info of the subshare dealer `dealer` sends new guardian `to` in redistribution `r` (which makes generation r.generation + 1). */
+const subshareInfo = (ctx: GuardianContext, r: ReshareState, dealer: number, to: number) => reshareInfo(ctx.instanceBytes, r.id, r.generation + 1, dealer, to);
 
 /**
  * Brings the share file in step with the chain: once a redistribution this
@@ -1317,7 +1321,7 @@ export async function reshareStep(ctx: GuardianContext): Promise<ReshareOutcome>
     const Kj = (await chain.groupKey())!.verification[me - 1]!;
     if (!share || !same(pointToBytes(mul(share.share, H)), Kj)) throw new Error("this computer has no share matching your K_i on chain, so it cannot deal it to the new guardians. Tell the operator of the instance; 2 of 3 guardians still work.");
     const d = dealReshare(me, share.share);
-    const boxes = r.newGuardians.map((c, k) => ({ to: k + 1, ciphertext: sealTo(c.x25519, scalarToBytes(d.subshares.get(k + 1)!), subshareInfo(ctx, r.id, me, k + 1)) }));
+    const boxes = r.newGuardians.map((c, k) => ({ to: k + 1, ciphertext: sealTo(c.x25519, scalarToBytes(d.subshares.get(k + 1)!), subshareInfo(ctx, r, me, k + 1)) }));
     const tx = await chain.postReshareDealing(signer(ctx), r.id, pointToBytes(d.b0), pointToBytes(d.b1), boxes);
     return { kind: "acted", step: "deal", id: r.id, tx };
   }
@@ -1331,7 +1335,7 @@ export async function reshareStep(ctx: GuardianContext): Promise<ReshareOutcome>
       const box = rec?.shares.find((s) => s.to === newIndex);
       let s: bigint | null = null;
       try {
-        s = rec && box ? bytesToBigInt(openSealed(ctx.identity.box, box.ciphertext, subshareInfo(ctx, r.id, j, newIndex))) : null;
+        s = rec && box ? bytesToBigInt(openSealed(ctx.identity.box, box.ciphertext, subshareInfo(ctx, r, j, newIndex))) : null;
       } catch {
         s = null;
       }
@@ -1346,10 +1350,14 @@ export async function reshareStep(ctx: GuardianContext): Promise<ReshareOutcome>
     if (dealings.length < 2) return reshareWaitOrTimeout(ctx, r, "deal");
     const share = combineSubshares(newIndex, dealings, received);
     const gk = (await chain.groupKey())!;
-    if (!same(pointToBytes(mul(share, H)), pointToBytes(reshareVerification(pointFromBytes(gk.key), dealings)[newIndex - 1]!))) throw new Error("internal error: the new share does not match K' from the dealings");
+    const mine = pointToBytes(mul(share, H));
+    if (!same(mine, pointToBytes(reshareVerification(pointFromBytes(gk.key), dealings)[newIndex - 1]!))) throw new Error("internal error: the new share does not match K' from the dealings");
+    if (r.verification.length > 0 && !same(mine, r.verification[newIndex - 1]!)) throw new Error(`your new share does not match K'_${newIndex} that the first confirmation of redistribution ${r.id} fixed on chain; the redistribution cannot complete and is cancelled after a day without progress. Tell the operator of the instance.`);
     // Kept apart until the redistribution completes: if it is cancelled, the current share still works.
     savePendingShare(home, contract, { reshare: r.id, generation: r.generation + 1, index: newIndex, share });
-    const tx = await chain.confirmReshare(signer(ctx), r.id, dealings.map((x) => x.dealer));
+    // The proof of possession of k'_i, which the contract checks against K'_i.
+    const pok = proofToBytes(proveNewShare(share, reshareCtx(ctx.instanceBytes, r.id, r.generation + 1, newIndex, ctx.identity.address)));
+    const tx = await chain.confirmReshare(signer(ctx), r.id, dealings.map((x) => x.dealer), pok);
     return { kind: "acted", step: "confirm", id: r.id, tx };
   }
   return reshareWaitOrTimeout(ctx, r, newIndex > 0 ? "confirm" : "deal");

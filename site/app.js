@@ -2771,7 +2771,10 @@
       b1 = b1.add(mul(lambda.get(x.dealer), x.b1));
     }
     if (!b0.equals(K)) throw new Error("the dealings do not interpolate to the group key K");
-    return Array.from({ length: n2 }, (_, k) => K.add(mul(BigInt(k + 1), b1)));
+    if (b1.equals(IDENTITY)) throw new Error("B1 is the identity: every new share would be k");
+    const out = Array.from({ length: n2 }, (_, k) => K.add(mul(BigInt(k + 1), b1)));
+    if (out.some((p) => p.equals(IDENTITY))) throw new Error("a new verification share is the identity");
+    return out;
   }
 
   // packages/tools/src/snapshot.ts
@@ -3437,7 +3440,8 @@
       dealers: nums(o.dealers),
       confirmed: nums(o.confirmed),
       proposedAt: num(o.proposed_at),
-      updatedAt: num(o.updated_at)
+      updatedAt: num(o.updated_at),
+      verification: o.verification === void 0 ? [] : o.verification.map(bytes)
     };
   }
   function toReshareDealing(v) {

@@ -169,6 +169,8 @@ export interface ReshareState {
   confirmed: number[];
   proposedAt: number;
   updatedAt: number;
+  /** K'_1..K'_3 over D, computed by the first confirmation (empty before it). */
+  verification: Uint8Array[];
 }
 
 /** What an old guardian posted: b0 = k_j·H (= K_j), b1 = c_j·H and the sealed subshares. */
@@ -368,7 +370,8 @@ export interface WarrantApi {
   /** A current guardian deals its share: b0 must be its K_j; one sealed subshare per new guardian. */
   postReshareDealing(signer: Keypair, id: number, b0: Uint8Array, b1: Uint8Array, shares: EncryptedShare[]): Promise<TxResult>;
   /** A new guardian confirms over the dealer set it used; the third confirmation starts the next generation. */
-  confirmReshare(signer: Keypair, id: number, dealers: number[]): Promise<TxResult>;
+  /** `pok`: the new guardian's proof of possession of k'_i (48 bytes, `proveNewShare` over `reshareCtx`). */
+  confirmReshare(signer: Keypair, id: number, dealers: number[], pok: Uint8Array): Promise<TxResult>;
   /** Anyone, once the redistribution stood still for RESHARE_WINDOW: it is cancelled. */
   reshareTimeout(signer: Keypair, id: number): Promise<TxResult>;
 }

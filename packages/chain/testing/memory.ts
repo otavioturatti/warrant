@@ -30,7 +30,9 @@ import {
   modN,
   mul,
   networkId,
+  reshareCtx,
   reshareVerification,
+  verifyNewShare,
   pointFromBytes,
   pointToBytes,
   proofFromBytes,
@@ -165,6 +167,8 @@ export class MemoryWarrant implements WarrantApi {
   private readonly reshareDealings = new Map<string, ReshareDealingRecord>();
   private activeId: number | null = null;
   private readonly departed = new Map<string, number>();
+  /** Addresses suspended by a violation, with the warrant: a suspension follows the address. */
+  private readonly suspensions = new Map<string, number>();
   /** Optional hook run at the start of pop_commit, before the state is read (tests of races). */
   beforePopCommit: (() => Promise<void>) | null = null;
 
@@ -221,13 +225,13 @@ export class MemoryWarrant implements WarrantApi {
     const who = this.genGuardians(g)[guardian - 1]!.address;
     const now = this.g.find((x) => x.address === who);
     if (now) this.suspend(now.index, id);
+    else if (!this.suspensions.has(who)) this.suspensions.set(who, id);
   }
 
-  /** Undecided before expiry, or approved with a delivery due from an approver not suspended. */
+  /** Approved, not expired, with a delivery due from an approver not suspended (an undecided warrant does not block). */
   private pending(w: WarrantRec): boolean {
     if (this.clock > w.expiresAt) return false;
-    if (w.decision === "Pending") return true;
-    if (w.decision === "Rejected") return false;
+    if (w.decision !== "Approved") return false;
     const gs = this.genGuardians(w.generation);
     return w.approvals.some((g) => !w.delivered.includes(g) && !gs[g - 1]!.suspended);
   }
@@ -642,6 +646,7 @@ export class MemoryWarrant implements WarrantApi {
     const i = this.guardianIndex(signer.publicKey(), m);
     this.notSuspended(i, m);
     const a = this.authorities.get(authority) ?? fail(19, m);
+    if (this.activeId !== null) fail(64, m);
     if (a.state === "Active") fail(39, m);
     if (a.generation !== this.votingGeneration()) {
       a.approvals = [];
@@ -700,6 +705,8 @@ export class MemoryWarrant implements WarrantApi {
     const i = this.guardianIndex(signer.publicKey(), m);
     this.notSuspended(i, m);
     const w = this.rec(id, m);
+    if (this.activeId !== null) fail(64, m);
+    if (w.generation !== this.curGeneration) fail(74, m);
     if (w.decision !== "Pending") fail(25, m);
     if (this.clock > w.expiresAt) fail(24, m);
     if (w.approvals.includes(i) || w.rejections.includes(i)) fail(7, m);
@@ -778,6 +785,7 @@ export class MemoryWarrant implements WarrantApi {
     if (!g.suspended) {
       g.suspended = true;
       g.suspendedIn = id;
+      this.suspensions.set(g.address, id);
     }
   }
 
@@ -793,6 +801,7 @@ export class MemoryWarrant implements WarrantApi {
     const m = "request_extension";
     const w = this.rec(id, m);
     if (signer.publicKey() !== w.authority) throw new Error(`${m}: only the warrant's authority can sign (host auth error)`);
+    if (this.activeId !== null) fail(64, m);
     this.checkExtension(w, newNoticeAt, m);
     const same = w.request !== null && w.request.newNoticeAt === newNoticeAt && eq(w.request.orderHash, orderHash);
     if (!same) {
@@ -807,6 +816,7 @@ export class MemoryWarrant implements WarrantApi {
     const i = this.guardianIndex(signer.publicKey(), m);
     this.notSuspended(i, m);
     const w = this.rec(id, m);
+    if (this.activeId !== null) fail(64, m);
     this.checkExtension(w, newNoticeAt, m);
     if (!w.request || w.request.newNoticeAt !== newNoticeAt || !eq(w.request.orderHash, orderHash)) fail(41, m);
     const g = this.curGeneration;
@@ -913,6 +923,7 @@ export class MemoryWarrant implements WarrantApi {
       confirmed: [],
       proposedAt: this.clock,
       updatedAt: this.clock,
+      verification: [],
     });
     this.activeId = id;
     return { ...this.tx(m, signer.publicKey()), id };
@@ -954,7 +965,7 @@ export class MemoryWarrant implements WarrantApi {
     return this.tx(m, signer.publicKey());
   }
 
-  async confirmReshare(signer: Keypair, id: number, dealers: number[]): Promise<TxResult> {
+  async confirmReshare(signer: Keypair, id: number, dealers: number[], pok: Uint8Array): Promise<TxResult> {
     const m = "confirm_reshare";
     const r = this.dealingPhase(id, m);
     const pos = r.newGuardians.findIndex((c) => c.address === signer.publicKey());
@@ -963,33 +974,42 @@ export class MemoryWarrant implements WarrantApi {
     if (r.confirmed.includes(i)) fail(17, m);
     const set = [1, 2, 3].filter((j) => dealers.includes(j));
     if (set.some((j) => !r.dealt.includes(j)) || set.length !== dealers.length || set.length < 2) fail(69, m);
-    if (r.dealers.length === 0) r.dealers = set;
-    else if (r.dealers.join() !== set.join()) fail(69, m);
+    if (r.dealers.length === 0) {
+      const ds = set.map((j) => {
+        const d = this.reshareDealings.get(`${r.id}/${j}`)!;
+        return { dealer: j, b0: pointFromBytes(d.b0), b1: pointFromBytes(d.b1) };
+      });
+      try {
+        r.verification = reshareVerification(pointFromBytes(this.gk!.key), ds).map(pointToBytes);
+      } catch {
+        return fail(72, m);
+      }
+      r.dealers = set;
+    } else if (r.dealers.join() !== set.join()) fail(69, m);
+    const ctx = reshareCtx(this.instance, id, r.generation + 1, i, signer.publicKey());
+    let proofOk = false;
+    try {
+      proofOk = pok.length === 48 && verifyNewShare(proofFromBytes(pok), pointFromBytes(r.verification[i - 1]!), ctx);
+    } catch {
+      proofOk = false;
+    }
+    if (!proofOk) fail(11, m);
     r.confirmed.push(i);
     r.updatedAt = this.clock;
-    if (r.confirmed.length === 3) this.completeReshare(r, m);
+    if (r.confirmed.length === 3) this.completeReshare(r);
     return this.tx(m, signer.publicKey());
   }
 
-  /** The third confirmation: K'_i over D, the next generation, departures. */
-  private completeReshare(r: ReshareState, m: string): void {
-    const ds = r.dealers.map((j) => {
-      const d = this.reshareDealings.get(`${r.id}/${j}`)!;
-      return { dealer: j, b0: pointFromBytes(d.b0), b1: pointFromBytes(d.b1) };
-    });
-    let verification: Uint8Array[];
-    try {
-      verification = reshareVerification(pointFromBytes(this.gk!.key), ds).map(pointToBytes);
-    } catch {
-      return fail(72, m);
-    }
+  /** The third confirmation: the next generation with the K'_i of the first, departures. */
+  private completeReshare(r: ReshareState): void {
+    const verification = r.verification.map((v) => new Uint8Array(v));
     const old = this.generations.get(r.generation)!;
     const oldGs = this.g.map((x) => ({ ...x }));
     old.guardians = oldGs;
     old.endedAt = this.clock;
     const newGs: GuardianInfo[] = r.newGuardians.map((c, k) => {
-      const was = oldGs.find((o) => o.address === c.address);
-      return { index: k + 1, address: c.address, x25519: new Uint8Array(c.x25519), suspended: was?.suspended ?? false, suspendedIn: was?.suspendedIn ?? null };
+      const w = this.suspensions.get(c.address);
+      return { index: k + 1, address: c.address, x25519: new Uint8Array(c.x25519), suspended: w !== undefined, suspendedIn: w ?? null };
     });
     const next = r.generation + 1;
     this.generations.set(next, { generation: next, guardians: [], verification, startedAt: this.clock, endedAt: null, reshare: r.id, dealers: [...r.dealers] });

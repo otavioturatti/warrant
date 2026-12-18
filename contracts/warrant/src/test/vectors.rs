@@ -307,4 +307,15 @@ fn reshare_vectors_from_typescript() {
             assert_eq!(got.unwrap(), points(&case["verification"]), "{}", case["name"]);
         }
     }
+    // A new guardian's proof of possession of its share, made in TypeScript.
+    let p = &v["possession"];
+    let who = soroban_sdk::Address::from_str(&e, p["guardian"].as_str().unwrap());
+    let instance = soroban_sdk::Bytes::from_slice(&e, &hex::decode(p["instance"].as_str().unwrap()).unwrap());
+    let u = |k: &str| p[k].as_u64().unwrap() as u32;
+    let ctx = proofs::reshare_pok_ctx_from(instance, u("id"), u("generation"), u("index"), &who);
+    assert_eq!(ctx, soroban_sdk::Bytes::from_slice(&e, &hex::decode(p["ctx"].as_str().unwrap()).unwrap()));
+    let key = hx::<64>(&e, p["key"].as_str().unwrap());
+    let proof = hx::<48>(&e, p["proof"].as_str().unwrap());
+    assert!(proofs::verify_schnorr(&e, proofs::RESHARE_POK_DOMAIN, &key, &ctx, &proof));
+    assert!(!proofs::verify_schnorr(&e, proofs::POK_DOMAIN, &key, &ctx, &proof), "bound to its domain");
 }
