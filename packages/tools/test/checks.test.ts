@@ -369,6 +369,34 @@ test("setup: verify reads the instance's wasm from the chain and fails when it i
   assert.ok(has(setupChecks(s, ["aa".repeat(32), "cc".repeat(32)]), "ok", /pinned build/));
 });
 
+test("setup: an instance whose executable is not a plain Wasm hash fails; the instance file stands in only when no ledger entry was read, and the line says so (CAP-85)", async () => {
+  const sc = await scenario();
+  const pins = ["aa".repeat(32)];
+  // The instance file says a pinned build was deployed; the ledger says the instance runs a CAP-85 external reference.
+  sc.info.wasmSha256 = pins[0];
+  sc.chain.exe = { kind: "external-ref" };
+  const ext = parseSnapshot(toJsonText(await sc.snapshot()));
+  assert.equal(ext.wasmSha256, undefined, "the instance file does not stand in for an executable that was read");
+  const named = /the instance's executable is not a plain Wasm hash \(a CAP-85 external reference can be repointed by its owner\): it is a CAP-85 external reference/;
+  assert.ok(has(setupChecks(ext, pins), "fail", named));
+  assert.ok(has(setupChecks(ext), "fail", named), "with or without pins");
+  assert.ok(!has(setupChecks(ext, pins), "ok", /pinned build/));
+  sc.chain.exe = { kind: "not-live" };
+  assert.ok(has(setupChecks(await sc.snapshot(), pins), "fail", /not a plain Wasm hash .*: it is missing from the ledger/));
+  // No ledger entry read at all (the in-memory contract): the instance file stands in, and the check says so.
+  sc.chain.exe = null;
+  const file = parseSnapshot(toJsonText(await sc.snapshot()));
+  assert.equal(file.wasmSha256, pins[0]);
+  assert.equal(file.wasmFrom, "instance-file");
+  assert.ok(has(setupChecks(file, pins), "warn", /from the instance file, not read from the ledger/));
+  assert.ok(has(setupChecks(file, ["bb".repeat(32)]), "fail", /from the instance file, not read from the ledger.*not a pinned build/));
+  // Read from the ledger: no note.
+  sc.chain.wasm = pins[0]!;
+  const live = await sc.snapshot();
+  assert.equal(live.wasmFrom, undefined);
+  assert.ok(has(setupChecks(live, pins), "ok", /^the instance runs wasm .*, a pinned build/));
+});
+
 test("warrant: the legal basis is sealed until the notice date; then its published text and salt open the commitment", async () => {
   const sc = await scenario();
   await approveWith(sc, null);
