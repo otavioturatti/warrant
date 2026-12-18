@@ -4,6 +4,7 @@ import { Address, Contract, Keypair, Operation, scValToNative, xdr } from "@stel
 import type { DeliveryItem, ScopeItem } from "@warrant/core";
 
 import { ContractError, SimulationError } from "./errors.js";
+import { readExecutable, type Executable } from "./executable.js";
 import {
   addrVal,
   bundleVal,
@@ -166,12 +167,8 @@ export class WarrantClient implements WarrantApi {
     return toExtensions(await this.read("extensions", [u32Val(id)]));
   }
 
-  async wasmHash(): Promise<string | null> {
-    const res = await rpcServer().getLedgerEntries(new Contract(this.contractId).getFootprint());
-    const e = res.entries[0];
-    if (!e) return null;
-    const exe = e.val.contractData().val().instance().executable();
-    return exe.switch().name === "contractExecutableWasm" ? Buffer.from(exe.wasmHash()).toString("hex") : null;
+  async executable(): Promise<Executable> {
+    return readExecutable(rpcServer(), new Contract(this.contractId).getFootprint());
   }
 
   async keySetTx(): Promise<string | null> {

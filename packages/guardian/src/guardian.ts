@@ -26,6 +26,9 @@
 import { sha256 } from "@noble/hashes/sha2";
 import type { Keypair } from "@stellar/stellar-sdk";
 import {
+  NOT_PLAIN_WASM,
+  notPlainWasm,
+  wasmOf,
   ContractError,
   DKG_ANSWER_WINDOW,
   DKG_STEP_WINDOW,
@@ -177,8 +180,13 @@ export async function guardianContext(i: ContextInput): Promise<GuardianContext>
     }
   });
   if (!same(me.x25519, i.identity.box.publicKey)) throw new Error("the x25519 key on chain for your address is not the one in your ~/.warrant identity");
-  const wasm = i.pinnedWasm || i.popBindings ? await i.chain.wasmHash() : null;
+  // Read again on every run: only a plain Wasm hash pins the code (a CAP-85 external reference can be repointed).
+  const exe = i.pinnedWasm || i.popBindings ? await i.chain.executable() : null;
+  const wasm = exe ? wasmOf(exe) : null;
   if (i.pinnedWasm) {
+    if (exe && exe.kind !== "wasm") {
+      throw new Error(`the executable of contract ${i.chain.contractId} ${NOT_PLAIN_WASM}: it is ${notPlainWasm(exe)}; do not act on this instance and tell the operator`);
+    }
     if (wasm === null || !i.pinnedWasm.includes(wasm)) {
       throw new Error(`the contract ${i.chain.contractId} runs wasm ${wasm ?? "(unknown)"}, which is not a pinned build of deployments/warrant-wasm.json: run git pull; if it is still not pinned, do not act on this instance and tell the operator`);
     }

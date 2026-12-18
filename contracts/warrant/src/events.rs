@@ -65,7 +65,9 @@ pub struct DkgTimeout {
     pub key_made: bool,
 }
 
-/// Fewer than two dealers remain qualified: the epoch fails and the next starts.
+/// Fewer than two dealers remain qualified, or the shares revealed in answer
+/// to complaints would let one guardian compute k alone: the epoch fails and
+/// the next starts.
 #[contractevent(topics = ["dkg_failed"])]
 pub struct DkgFailed {
     #[topic]

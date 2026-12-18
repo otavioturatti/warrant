@@ -280,11 +280,11 @@
     abytes(bytes2);
     if (hasHexBuiltin)
       return bytes2.toHex();
-    let hex2 = "";
+    let hex3 = "";
     for (let i = 0; i < bytes2.length; i++) {
-      hex2 += hexes[bytes2[i]];
+      hex3 += hexes[bytes2[i]];
     }
-    return hex2;
+    return hex3;
   }
   var asciis = { _0: 48, _9: 57, A: 65, F: 70, a: 97, f: 102 };
   function asciiToBase16(ch) {
@@ -296,21 +296,21 @@
       return ch - (asciis.a - 10);
     return;
   }
-  function hexToBytes(hex2) {
-    if (typeof hex2 !== "string")
-      throw new Error("hex string expected, got " + typeof hex2);
+  function hexToBytes(hex3) {
+    if (typeof hex3 !== "string")
+      throw new Error("hex string expected, got " + typeof hex3);
     if (hasHexBuiltin)
-      return Uint8Array.fromHex(hex2);
-    const hl = hex2.length;
+      return Uint8Array.fromHex(hex3);
+    const hl = hex3.length;
     const al = hl / 2;
     if (hl % 2)
       throw new Error("hex string expected, got unpadded hex of length " + hl);
     const array = new Uint8Array(al);
     for (let ai = 0, hi = 0; ai < al; ai++, hi += 2) {
-      const n1 = asciiToBase16(hex2.charCodeAt(hi));
-      const n2 = asciiToBase16(hex2.charCodeAt(hi + 1));
+      const n1 = asciiToBase16(hex3.charCodeAt(hi));
+      const n2 = asciiToBase16(hex3.charCodeAt(hi + 1));
       if (n1 === void 0 || n2 === void 0) {
-        const char = hex2[hi] + hex2[hi + 1];
+        const char = hex3[hi] + hex3[hi + 1];
         throw new Error('hex string expected, got non-hex character "' + char + '" at index ' + hi);
       }
       array[ai] = n1 * 16 + n2;
@@ -356,10 +356,10 @@
     }
     return value;
   }
-  function hexToNumber(hex2) {
-    if (typeof hex2 !== "string")
-      throw new Error("hex string expected, got " + typeof hex2);
-    return hex2 === "" ? _0n : BigInt("0x" + hex2);
+  function hexToNumber(hex3) {
+    if (typeof hex3 !== "string")
+      throw new Error("hex string expected, got " + typeof hex3);
+    return hex3 === "" ? _0n : BigInt("0x" + hex3);
   }
   function bytesToNumberBE(bytes2) {
     return hexToNumber(bytesToHex(bytes2));
@@ -374,16 +374,16 @@
   function numberToBytesLE(n2, len) {
     return numberToBytesBE(n2, len).reverse();
   }
-  function ensureBytes(title, hex2, expectedLength) {
+  function ensureBytes(title, hex3, expectedLength) {
     let res;
-    if (typeof hex2 === "string") {
+    if (typeof hex3 === "string") {
       try {
-        res = hexToBytes(hex2);
+        res = hexToBytes(hex3);
       } catch (e) {
         throw new Error(title + " must be hex string or Uint8Array, cause: " + e);
       }
-    } else if (isBytes(hex2)) {
-      res = Uint8Array.from(hex2);
+    } else if (isBytes(hex3)) {
+      res = Uint8Array.from(hex3);
     } else {
       throw new Error(title + " must be hex string or Uint8Array");
     }
@@ -1233,8 +1233,8 @@
         P.assertValidity();
         return P;
       }
-      static fromHex(hex2) {
-        return Point.fromBytes(ensureBytes("pointHex", hex2));
+      static fromHex(hex3) {
+        return Point.fromBytes(ensureBytes("pointHex", hex3));
       }
       get x() {
         return this.toAffine().x;
@@ -2545,6 +2545,11 @@
     if (p.is0()) return IDENTITY;
     return scalarMul(modN(scalar), p);
   }
+  function bytesToBigInt(b) {
+    let x = 0n;
+    for (const byte of b) x = x << 8n | BigInt(byte);
+    return x;
+  }
   function toHex(b) {
     return HexBuffer.from(b).toString("hex");
   }
@@ -2628,6 +2633,10 @@
       if (c.is0()) return false;
     }
     return verifyPok(pub.pok, pub.commitments[0], pokCtx(params.ctx, pub.dealer));
+  }
+  function verifyShare(pub, recipient, share) {
+    if (share < 0n || share >= N) return false;
+    return mul(share, H).equals(evalCommitments(pub.commitments, BigInt(recipient)));
   }
   function groupKey(dealings) {
     return dealings.reduce((acc, d2) => acc.add(d2.commitments[0]), IDENTITY);
@@ -3111,6 +3120,47 @@
     };
   }
 
+  // packages/chain/src/executable.ts
+  var NOT_PLAIN_WASM = "is not a plain Wasm hash (a CAP-85 external reference can be repointed by its owner)";
+  var hex2 = (b) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  function executableOf(entry) {
+    const v = new DataView(entry.buffer, entry.byteOffset, entry.byteLength);
+    const at = (o) => o + 4 <= entry.length ? v.getInt32(o) : null;
+    if (at(0) !== 6 || at(4) !== 0 || at(8) !== 1 || at(44) !== 20 || at(52) !== 19) return { kind: "unknown", detail: "the ledger entry is not a contract instance entry" };
+    const type = at(56);
+    switch (type) {
+      case 0:
+        return entry.length >= 92 ? { kind: "wasm", sha256: hex2(entry.subarray(60, 92)) } : { kind: "unknown", detail: "the Wasm hash is cut short" };
+      case 1:
+        return { kind: "stellar-asset" };
+      case 2:
+        return { kind: "external-ref" };
+      case null:
+        return { kind: "unknown", detail: "the entry ends before the executable" };
+      default:
+        return { kind: "unknown", detail: `executable type ${type}` };
+    }
+  }
+  function wasmOf(x) {
+    return x.kind === "wasm" ? x.sha256 : null;
+  }
+  function notPlainWasm(x) {
+    switch (x.kind) {
+      case "wasm":
+        return `the plain Wasm hash ${x.sha256}`;
+      case "stellar-asset":
+        return "a Stellar asset contract (built into the network, not Wasm)";
+      case "external-ref":
+        return "a CAP-85 external reference, which its owner can repoint to other code";
+      case "unknown":
+        return `of a type this reader does not know (${x.detail})`;
+      case "not-live":
+        return "missing from the ledger (archived, expired or never deployed)";
+      case "not-read":
+        return "not read (an in-memory contract has no ledger entry)";
+    }
+  }
+
   // packages/chain/src/errors.ts
   var ERROR_NAMES = {
     1: "NotGuardian",
@@ -3335,6 +3385,15 @@
     });
   }
 
+  // packages/chain/src/network.ts
+  var TESTNET = {
+    name: "testnet",
+    passphrase: "Test SDF Network ; September 2015",
+    rpcUrl: "https://soroban-testnet.stellar.org",
+    horizonUrl: "https://horizon-testnet.stellar.org",
+    friendbotUrl: "https://friendbot.stellar.org"
+  };
+
   // packages/tools/src/collect.ts
   function orderTextOf(info2, commitment) {
     const pub = info2.publishedDocuments?.[commitment];
@@ -3355,7 +3414,9 @@
     const chain = reader.chain;
     const gaps = [];
     const { sequence, closeTime } = await reader.ledger();
-    const wasm = await chain.wasmHash() ?? info2.wasmSha256;
+    const exe = await chain.executable();
+    const fromFile = exe.kind === "not-read" && info2.wasmSha256 !== void 0;
+    const wasm = exe.kind === "wasm" ? exe.sha256 : fromFile ? info2.wasmSha256 : void 0;
     const config = await chain.config();
     const guardians2 = (await chain.guardians()).map((g) => guardianJson(g, info2.guardianLabels?.[g.index]));
     const epoch = await chain.epoch();
@@ -3446,6 +3507,8 @@
       ...info2.deployedLedger !== void 0 ? { deployedLedger: info2.deployedLedger } : {},
       ...info2.deployTx ? { deployTx: info2.deployTx } : {},
       ...wasm ? { wasmSha256: wasm } : {},
+      ...fromFile ? { wasmFrom: "instance-file" } : {},
+      ...exe.kind !== "wasm" && exe.kind !== "not-read" ? { executable: notPlainWasm(exe) } : {},
       ...info2.sealedDocuments !== void 0 ? { sealedOrders: true } : {},
       registry: info2.registry,
       auditorId: info2.auditorId,
@@ -3783,6 +3846,7 @@
         return { t, v: readAddress(r) };
       case "instance": {
         const exe = r.i32();
+        if (exe !== 0 && exe !== 1) throw new Error(`contract executable type ${exe} is not one this reader decodes: not a plain Wasm hash`);
         const wasm = exe === 0 ? r.fixed(32) : null;
         return { t, wasm, storage: r.bool() ? readMap(r) : null };
       }
@@ -3942,18 +4006,6 @@
     w.i32(1);
     return toBase64(w.bytes());
   }
-  function decodeContractData(base64) {
-    const r = new XdrReader(fromBase64(base64));
-    const type = r.i32();
-    if (type !== 6) throw new Error(`ledger entry type ${type} is not CONTRACT_DATA`);
-    const ext = r.i32();
-    if (ext !== 0) throw new Error(`unsupported contract data extension ${ext}`);
-    const contract = readAddress(r);
-    const key = readScVal(r);
-    const durability = r.i32();
-    const val = readScVal(r);
-    return { contract, key, durability, val };
-  }
   var NULL_ACCOUNT = encodeStrKey(VERSION.G, new Uint8Array(32));
   function invokeEnvelope(contract, fn, args) {
     const w = new XdrWriter();
@@ -4025,9 +4077,8 @@
     const e = res.entries?.[0];
     if (!e) return null;
     if (e.liveUntilLedgerSeq !== void 0 && e.liveUntilLedgerSeq < res.latestLedger) return null;
-    const d2 = decodeContractData(e.xdr);
-    const wasm = d2.val.t === "instance" && d2.val.wasm ? toHex2(d2.val.wasm) : null;
-    return { wasm, liveUntil: e.liveUntilLedgerSeq ?? null, latest: res.latestLedger };
+    const executable = executableOf(fromBase64(e.xdr));
+    return { wasm: wasmOf(executable), executable, liveUntil: e.liveUntilLedgerSeq ?? null, latest: res.latestLedger };
   }
   async function latestLedger(rpc) {
     const l = await rpc("getLatestLedger");
@@ -4101,8 +4152,8 @@
     read(fn, args = []) {
       return simulateRead(this.rpc, this.contractId, fn, args);
     }
-    async wasmHash() {
-      return (await instanceEntry(this.rpc, this.contractId))?.wasm ?? null;
+    async executable() {
+      return (await instanceEntry(this.rpc, this.contractId))?.executable ?? { kind: "not-live" };
     }
     async now() {
       return (await latestLedger(this.rpc)).closeTime;
@@ -4287,6 +4338,7 @@
     if (!entry) {
       return { contract, readAt, format: "unreadable", wasmSha256: null, liveUntilLedger: null, mode: null, events, eventsFrom, gaps: [...gaps, "the instance entry is not live on the ledger (archived or expired): its state cannot be read now"] };
     }
+    if (entry.executable.kind !== "wasm") gaps.push(`the instance's executable ${NOT_PLAIN_WASM}: it is ${notPlainWasm(entry.executable)}`);
     const base = { contract, readAt, wasmSha256: entry.wasm, liveUntilLedger: entry.liveUntil, eventsFrom };
     try {
       const config = await new SimChain(rpc, contract).config();
@@ -4333,15 +4385,6 @@
     return { records, scan };
   }
 
-  // packages/chain/src/network.ts
-  var TESTNET = {
-    name: "testnet",
-    passphrase: "Test SDF Network ; September 2015",
-    rpcUrl: "https://soroban-testnet.stellar.org",
-    horizonUrl: "https://horizon-testnet.stellar.org",
-    friendbotUrl: "https://friendbot.stellar.org"
-  };
-
   // packages/tools/src/checks.ts
   var ok = (text, tx2) => ({ verdict: "ok", text, ...tx2 ? { tx: tx2 } : {} });
   var fail = (text, tx2) => ({ verdict: "fail", text, ...tx2 ? { tx: tx2 } : {} });
@@ -4367,6 +4410,45 @@
     const d2 = publicDealings(s, epoch);
     return d2 ? verificationKey(index, d2) : null;
   }
+  function revealedScalar(share) {
+    if (share === null || share === void 0) return null;
+    return bytesToBigInt(typeof share === "string" ? unhex(share) : share);
+  }
+  function loneKeyHolders(d2) {
+    const qual = [1, 2, 3].filter((j) => !(d2.disqualified ?? []).includes(j));
+    return [1, 2, 3].filter((m) => qual.filter((j) => j !== m).every((j) => d2.complaints.some((c) => c.against === j && c.by !== m && c.outcome === "ShareRevealed")));
+  }
+  function revealedShareChecks(d2, gk) {
+    const revealed = d2.complaints.filter((c) => c.outcome === "ShareRevealed");
+    if (revealed.length === 0) return [];
+    const out = [];
+    const value = /* @__PURE__ */ new Map();
+    for (const c of revealed) {
+      const x = d2.dealings.find((y) => y.dealer === c.against);
+      const s = revealedScalar(c.share);
+      const pub = x ? { dealer: x.dealer, commitments: [pointFromBytes(unhex(x.a0)), pointFromBytes(unhex(x.a1))], pok: proofFromBytes(unhex(x.pok)) } : null;
+      if (s === null || !pub || !verifyShare(pub, c.by, s)) out.push(fail(`complaint of guardian ${c.by} against dealer ${c.against}: decided ShareRevealed, but the revealed share does not match the dealer's commitments`));
+      else value.set(`${c.by}/${c.against}`, s);
+    }
+    const qual = [1, 2, 3].filter((j) => !(d2.disqualified ?? []).includes(j));
+    for (const g of d2.disqualified ?? []) {
+      const parts = qual.map((j) => value.get(`${g}/${j}`));
+      if (parts.some((p) => p === void 0)) continue;
+      const kg = parts.reduce((acc, p) => modN(acc + p), 0n);
+      const same = toHex(pointToBytes(mul(kg, H))) === gk.verification[g - 1];
+      out.push(
+        fail(
+          `the share k_${g} of disqualified guardian ${g} is public: every dealer in the key revealed f_j(${g}) on chain, and k_${g}·H ${same ? "equals" : "does NOT equal"} K_${g}; any one other guardian adds its own share and computes k`
+        )
+      );
+    }
+    const lone = loneKeyHolders(d2);
+    const list2 = revealed.map((c) => `${c.by} against ${c.against}`).join(", ");
+    out.push(
+      lone.length > 0 ? fail(`the key of epoch ${d2.epoch} is not 2-of-3: guardian(s) [${lone.join(",")}] can compute k alone from their own share and the shares revealed on chain (complaints ${list2})`) : ok(`no guardian can compute k alone from the shares revealed on chain in answer to complaints (${list2})`)
+    );
+    return out;
+  }
   function setupChecks(s, pinned) {
     const out = [];
     const addrs = new Set(s.guardians.map((g) => g.address));
@@ -4374,10 +4456,13 @@
       s.guardians.length === 3 && addrs.size === 3 ? ok(`3 distinct guardians: ${s.guardians.map((g) => `${g.index} ${short(g.address)}${g.label ? ` (${g.label})` : ""}`).join(", ")}`) : fail(`expected 3 distinct guardians, found ${s.guardians.length}`)
     );
     for (const g of s.guardians.filter((x) => x.suspended)) out.push(warn(`guardian ${g.index} is suspended (violation in warrant ${g.suspendedIn ?? "?"})`));
-    if (pinned) {
+    if (s.executable !== void 0) {
+      out.push(fail(`the instance's executable ${NOT_PLAIN_WASM}: it is ${s.executable}`));
+    } else if (pinned) {
       const w = s.wasmSha256;
+      const file = s.wasmFrom === "instance-file" ? " (from the instance file, not read from the ledger)" : "";
       out.push(
-        w === void 0 ? fail("the wasm the instance runs could not be read") : pinned.includes(w) ? ok(`the instance runs wasm ${short(w)}, a pinned build of deployments/warrant-wasm.json (built from a commit of this repository)`) : fail(`the instance runs wasm ${short(w)}, which is not a pinned build of deployments/warrant-wasm.json: its code is not this repository's`)
+        w === void 0 ? fail("the wasm the instance runs could not be read") : !pinned.includes(w) ? fail(`the instance runs wasm ${short(w)}${file}, which is not a pinned build of deployments/warrant-wasm.json: its code is not this repository's`) : file ? warn(`the instance runs wasm ${short(w)}${file}, a pinned build of deployments/warrant-wasm.json: no ledger entry was read, so the code it runs now is not checked`) : ok(`the instance runs wasm ${short(w)}, a pinned build of deployments/warrant-wasm.json (built from a commit of this repository)`)
       );
     }
     const gk = s.groupKey;
@@ -4388,7 +4473,12 @@
     }
     const epoch = s.dkg.find((d2) => d2.epoch === gk.epoch);
     out.push(epoch?.phase === "Confirmed" ? ok(`DKG epoch ${gk.epoch} confirmed by guardians [${epoch.confirmed.join(",")}]`) : fail(`DKG epoch ${gk.epoch} is not confirmed`));
-    for (const d2 of s.dkg.filter((x) => x.phase === "Failed")) out.push(info(`DKG epoch ${d2.epoch} failed (complaints ${d2.complaints.map((c) => `${c.by} against ${c.against}`).join(", ")}) and was restarted`));
+    for (const d2 of s.dkg.filter((x) => x.phase === "Failed")) {
+      const qualified = [1, 2, 3].filter((j) => !(d2.disqualified ?? []).includes(j)).length;
+      const lone = qualified >= 2 ? loneKeyHolders(d2) : [];
+      const why = lone.length > 0 ? `: the shares revealed on chain would have let guardian(s) [${lone.join(",")}] compute k alone` : "";
+      out.push(info(`DKG epoch ${d2.epoch} failed (complaints ${d2.complaints.map((c) => `${c.by} against ${c.against}`).join(", ")})${why} and was restarted`));
+    }
     const dealings = publicDealings(s, gk.epoch);
     if (!dealings) {
       out.push(fail(`the dealings of epoch ${gk.epoch} (every dealer not disqualified) are not all readable`));
@@ -4410,6 +4500,7 @@
       const Ki = HexBuffer.from(pointToBytes(verificationKey(i, dealings))).toString("hex");
       out.push(Ki === gk.verification[i - 1] ? ok(`K_${i} recomputed from the commitments equals the contract's`) : fail(`K_${i} differs from the contract's`));
     }
+    if (epoch) out.push(...revealedShareChecks(epoch, gk));
     const keyTx = s.events.filter((e) => e.name === "key_set").pop()?.txHash;
     if (s.registryKey === null) out.push(fail(`registry ${short(s.registry)} has no key for auditor id ${s.auditorId}`));
     else if (s.registryKey === gk.key) out.push(ok(`registry get_key(${s.auditorId}) == K: every new transfer under auditor id ${s.auditorId} is encrypted to the quorum`, keyTx));

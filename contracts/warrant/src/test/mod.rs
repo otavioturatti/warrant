@@ -7,6 +7,7 @@ mod authority;
 mod challenge;
 mod cost;
 mod dkg;
+mod exposure;
 mod glv;
 mod kit;
 mod pop;

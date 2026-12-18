@@ -7,7 +7,9 @@ possession, sealed envelopes, delivery proofs) and one on the contract and the
 tools around it (votes, publication, the event archive, deployment). Each
 finding below came with a concrete scenario; most were reproduced as a failing
 test before anything changed. No external cryptographer or auditing firm has
-reviewed Warrant (see [SECURITY.md](../SECURITY.md)).
+reviewed Warrant (see [SECURITY.md](../SECURITY.md)). Finding C8 came from a
+later pass, on December 17, over the published build (`warrant-rfc9591`), and
+is recorded here in the same form.
 
 ## Scope
 
@@ -55,6 +57,7 @@ failed): the extra fact is the check that the instance runs a pinned build.
 | C1 | High | A sealed scope copied into another account's warrant was opened for that account | Fixed |
 | A1 | High | The event archive accepted a transfer that never entered a ledger | Fixed |
 | A2 | High | One silent guardian blocked the proof of possession, and the DKG, forever | Fixed |
+| C8 | High | Shares revealed in answer to complaints could leave the key to one guardian, and the contract still made it | Fixed (not pinned yet) |
 | C2 | Medium | A share of zero was valid on chain and refused by the guardian, which blocked the DKG | Fixed |
 | C3 | Medium | A guardian that disappears in the middle of the DKG blocked the key forever | Fixed |
 | A3 | Medium | The earlier vote of a guardian suspended later still decided a pending warrant | Fixed |
@@ -143,6 +146,66 @@ epoch, and the other two finish. For the DKG, see C3 (`dkg_timeout`).
 **Tests** `contracts/warrant/src/test/review.rs`
 (`a_signer_that_commits_and_never_answers_is_blamed_when_the_session_restarts`,
 `two_silent_signers_restart_without_blame`, and the DKG tests listed under C3).
+
+### C8. A share revealed in answer to a complaint left the key to one guardian (high): fixed
+
+Found on December 17, after this review, on the published build.
+
+**Scenario.** A share revealed by `answer_complaint` is public, and each
+guardian holds its own polynomial and the share every dealer sent it. Each
+polynomial is a line, so one revealed `f_j(i)` gives every guardian other
+than `i` the whole of `f_j`, and its `a_j0`. Guardian 3 complains against
+dealers 1 and 2, both reveal the right share, and guardian 3 is then
+disqualified (a wrong answer to a complaint against it, a day without
+answering, or no round 2). The contract made the key over dealers 1 and 2,
+and `k_3 = f_1(3) + f_2(3)` was public: guardian 1 or 2 alone computed `k`
+with Lagrange on {its own index, 3}. Writing the tests showed two more cases:
+one revealed share is enough (guardian 3 complains against dealer 1 only and
+is then disqualified: guardian 2 knows `f_2(3)` itself), and no
+disqualification is needed (guardians 2 and 3 complain against each other and
+both are answered: guardian 1 holds `k`, and the key came out with no sign).
+The usual argument for Joint-Feldman still holds against the adversary, which
+learns nothing it did not already know; what leaks goes to honest guardians,
+so one compromise, or a fault followed by one compromise, opened everything,
+against the two this scheme states.
+
+**Test that failed first.** `contracts/warrant/src/test/exposure.rs`, on the
+contract of the published build: seven of its eight tests failed with "the
+contract made the key of epoch 1 (in the registry: true), and guardian(s)
+[1, 2] compute its k alone from their own secrets and the shares revealed on
+chain" (guardian 2 alone with one revealed share, guardian 1 alone in the
+case of the two guardians that complained against each other). The eighth,
+an answered complaint whose complainer stays a dealer, passed before and
+after.
+
+**Fix.** Before making the key, `complete_dkg` (called by `confirm_dkg` and
+`dkg_timeout`; answering or resolving a complaint never makes the key) checks
+whether some guardian `m` knows `a_j0` for every qualified dealer `j != m`,
+that is, whether each such dealer has a `ShareRevealed` complaint against it
+by a guardian other than `m`. If so, no key is made: the epoch fails with
+`dkg_failed` and the next one starts. The in-memory contract mirrors the
+rule. `npm run verify` fails on a key made this way and names the guardian
+that could open it alone; a read-only scan on December 17 of every instance
+cited in [EVIDENCE.md](EVIDENCE.md), the ones with complaints being in
+sections 3, 12 and 13, found none affected. Liveness cost: one malicious
+guardian can force a failed epoch each time, visibly on chain; in the case of
+two guardians that complained against each other, the chain shows the pair
+but not which of the two lied. The contract change is not pinned yet: the
+deployed builds predate it.
+
+**Commits** `6fb4799` (the tests, failing), `c219cea`, `d518c8f`, `aaf9f5a`.
+**Tests** `contracts/warrant/src/test/exposure.rs`
+(`a_disqualified_guardian_whose_share_every_dealer_revealed_gets_no_key_made`,
+`the_same_when_the_guardian_is_disqualified_for_not_answering`,
+`the_same_when_the_guardian_is_disqualified_by_dkg_timeout`,
+`dkg_timeout_does_not_make_such_a_key_either`,
+`one_revealed_share_of_a_disqualified_guardian_lets_the_other_dealer_open_alone`,
+`two_guardians_that_complained_against_each_other_leave_the_key_to_the_third`,
+`the_same_through_dkg_timeout`,
+`an_answered_complaint_whose_complainer_stays_qualified_still_makes_the_key`),
+`packages/guardian/test/complaint.test.ts` ("guardians 2 and 3 cannot open
+each other's box") and `packages/tools/test/checks.test.ts` ("shares revealed
+in answer to complaints that leave k to one guardian fail").
 
 ### C2. A share of zero blocked the DKG (medium): fixed
 

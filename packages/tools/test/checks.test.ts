@@ -6,12 +6,27 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { groupKey, pointFromBytes, pointToBytes, proofFromBytes, toHex, verificationKey } from "@warrant/core";
+import { TESTNET } from "@warrant/chain";
+import {
+  deal,
+  dkgCtx,
+  groupKey,
+  instanceCtx,
+  networkId,
+  pointFromBytes,
+  pointToBytes,
+  proofFromBytes,
+  proofToBytes,
+  publicPart,
+  scalarToBytes,
+  toHex,
+  verificationKey,
+} from "@warrant/core";
 
 import { FAST_PROFILE } from "../../chain/testing/memory.js";
 import { openWarrant, requestExtension, scopeFromTransfers } from "../../cli/src/authority-core.js";
 import { classifyItem, computeState, evidenceChecks, setupChecks, warrantChecks, type CheckLine } from "../src/checks.js";
-import { unhex, type Snapshot, type WarrantRecordJson } from "../src/snapshot.js";
+import { parseSnapshot, toJsonText, unhex, type Snapshot, type WarrantRecordJson } from "../src/snapshot.js";
 import { sha256 } from "@noble/hashes/sha2";
 
 import { approveExtension, rejectWarrant } from "../../guardian/src/guardian.js";
@@ -238,6 +253,98 @@ test("setup: a key made without a disqualified dealer is recomputed over the dea
   assert.ok(has(lines, "info", /dealer 3 left the key/));
 });
 
+test("setup: shares revealed in answer to complaints that leave k to one guardian fail (review of Dec 17)", async () => {
+  const base = await (await scenario()).snapshot();
+  const ctx = dkgCtx(instanceCtx(networkId(TESTNET.passphrase), base.contract), base.groupKey!.epoch);
+  // Dealings whose shares the test knows (the scenario's guardians keep theirs secret).
+  const ds = [1, 2, 3].map((j) => deal(j, { n: 3, t: 2, ctx }));
+  /** The key epoch rebuilt with those dealings, these complaints (by, against, outcome) and disqualified dealers, and the key over the others. */
+  const variant = (complaints: [number, number, "ShareRevealed" | "DealerFault"][], disqualified: number[]): Snapshot => {
+    const s = clone(base);
+    const e = s.dkg.find((d) => d.epoch === s.groupKey!.epoch)!;
+    e.dealings = ds.map((d) => ({ dealer: d.dealer, a0: toHex(pointToBytes(d.commitments[0]!)), a1: toHex(pointToBytes(d.commitments[1]!)), pok: toHex(proofToBytes(d.pok)), shares: 2 }));
+    e.disqualified = disqualified;
+    e.complaints = complaints.map(([by, against, outcome]) => ({
+      by,
+      against,
+      filedAt: 0,
+      outcome,
+      share: scalarToBytes(outcome === "ShareRevealed" ? ds[against - 1]!.shares.get(by)! : 1n),
+    }));
+    const used = ds.filter((d) => !disqualified.includes(d.dealer)).map(publicPart);
+    s.groupKey!.key = toHex(pointToBytes(groupKey(used)));
+    s.groupKey!.verification = [1, 2, 3].map((i) => toHex(pointToBytes(verificationKey(i, used))));
+    s.registryKey = s.groupKey!.key;
+    return s;
+  };
+
+  // The case of the review: guardian 3 complained against dealers 1 and 2, both revealed the right share, then guardian 3 was disqualified.
+  const exposed = variant(
+    [
+      [3, 1, "ShareRevealed"],
+      [3, 2, "ShareRevealed"],
+      [1, 3, "DealerFault"],
+    ],
+    [3],
+  );
+  // Read from the chain (bytes) and from a snapshot file (hex).
+  for (const s of [exposed, parseSnapshot(toJsonText(exposed))]) {
+    const lines = setupChecks(s);
+    assert.ok(has(lines, "fail", /share k_3 of disqualified guardian 3 is public: .* k_3·H equals K_3/), JSON.stringify(fails(lines)));
+    assert.ok(has(lines, "fail", /key of epoch 1 is not 2-of-3: guardian\(s\) \[1,2\] can compute k alone .*complaints 3 against 1, 3 against 2/));
+    assert.ok(has(lines, "ok", /group key K = A_10 \+ A_20 = /), "the rest of the setup still checks");
+    assert.equal(fails(lines).length, 2);
+  }
+
+  // The same pattern in an epoch the contract refused: the note on the failed epoch says why.
+  const refused = clone(base);
+  refused.dkg.push({ ...exposed.dkg.find((d) => d.epoch === exposed.groupKey!.epoch)!, epoch: 7, phase: "Failed" });
+  assert.ok(
+    has(setupChecks(refused), "info", /DKG epoch 7 failed \(complaints 3 against 1, 3 against 2, 1 against 3\): the shares revealed on chain would have let guardian\(s\) \[1,2\] compute k alone/),
+  );
+
+  // One revealed share of the disqualified guardian: k_3 is not public, but guardian 2 knows f_2(3) itself.
+  const one = setupChecks(
+    variant(
+      [
+        [3, 1, "ShareRevealed"],
+        [2, 3, "DealerFault"],
+      ],
+      [3],
+    ),
+  );
+  assert.ok(!has(one, "fail", /share k_3/));
+  assert.ok(has(one, "fail", /guardian\(s\) \[2\] can compute k alone/));
+
+  // Guardians 2 and 3 complained against each other, nobody is disqualified: guardian 1 holds k.
+  const mutual = variant(
+    [
+      [2, 3, "ShareRevealed"],
+      [3, 2, "ShareRevealed"],
+    ],
+    [],
+  );
+  assert.ok(has(setupChecks(mutual), "fail", /guardian\(s\) \[1\] can compute k alone/));
+
+  // Guardian 3 complained against both dealers and stays a dealer: k_3 also holds f_3(3), which nobody revealed.
+  const fine = setupChecks(
+    variant(
+      [
+        [3, 1, "ShareRevealed"],
+        [3, 2, "ShareRevealed"],
+      ],
+      [],
+    ),
+  );
+  assert.deepEqual(fails(fine), []);
+  assert.ok(has(fine, "ok", /no guardian can compute k alone from the shares revealed on chain in answer to complaints \(3 against 1, 3 against 2\)/));
+
+  // A share marked ShareRevealed that does not match the dealer's commitments is inconsistent.
+  const forged = variant([[3, 1, "ShareRevealed"]], []);
+  forged.dkg.find((d) => d.epoch === forged.groupKey!.epoch)!.complaints[0]!.share = scalarToBytes(5n);
+  assert.ok(has(setupChecks(forged), "fail", /guardian 3 against dealer 1: decided ShareRevealed, but the revealed share does not match/));
+});
+
 test("warrant: the earlier approval of a guardian suspended since does not count, and verify agrees with the pending decision (review A3)", async () => {
   const sc = await scenario();
   const items = await scopeFromTransfers(sc.transfers, [{ txHash: sc.t2.event.txHash }]);
@@ -260,6 +367,34 @@ test("setup: verify reads the instance's wasm from the chain and fails when it i
   assert.equal(s.wasmSha256, "cc".repeat(32), "the executable of the instance, read from the chain");
   assert.ok(has(setupChecks(s, ["aa".repeat(32)]), "fail", /not a pinned build/));
   assert.ok(has(setupChecks(s, ["aa".repeat(32), "cc".repeat(32)]), "ok", /pinned build/));
+});
+
+test("setup: an instance whose executable is not a plain Wasm hash fails; the instance file stands in only when no ledger entry was read, and the line says so (CAP-85)", async () => {
+  const sc = await scenario();
+  const pins = ["aa".repeat(32)];
+  // The instance file says a pinned build was deployed; the ledger says the instance runs a CAP-85 external reference.
+  sc.info.wasmSha256 = pins[0];
+  sc.chain.exe = { kind: "external-ref" };
+  const ext = parseSnapshot(toJsonText(await sc.snapshot()));
+  assert.equal(ext.wasmSha256, undefined, "the instance file does not stand in for an executable that was read");
+  const named = /the instance's executable is not a plain Wasm hash \(a CAP-85 external reference can be repointed by its owner\): it is a CAP-85 external reference/;
+  assert.ok(has(setupChecks(ext, pins), "fail", named));
+  assert.ok(has(setupChecks(ext), "fail", named), "with or without pins");
+  assert.ok(!has(setupChecks(ext, pins), "ok", /pinned build/));
+  sc.chain.exe = { kind: "not-live" };
+  assert.ok(has(setupChecks(await sc.snapshot(), pins), "fail", /not a plain Wasm hash .*: it is missing from the ledger/));
+  // No ledger entry read at all (the in-memory contract): the instance file stands in, and the check says so.
+  sc.chain.exe = null;
+  const file = parseSnapshot(toJsonText(await sc.snapshot()));
+  assert.equal(file.wasmSha256, pins[0]);
+  assert.equal(file.wasmFrom, "instance-file");
+  assert.ok(has(setupChecks(file, pins), "warn", /from the instance file, not read from the ledger/));
+  assert.ok(has(setupChecks(file, ["bb".repeat(32)]), "fail", /from the instance file, not read from the ledger.*not a pinned build/));
+  // Read from the ledger: no note.
+  sc.chain.wasm = pins[0]!;
+  const live = await sc.snapshot();
+  assert.equal(live.wasmFrom, undefined);
+  assert.ok(has(setupChecks(live, pins), "ok", /^the instance runs wasm .*, a pinned build/));
 });
 
 test("warrant: the legal basis is sealed until the notice date; then its published text and salt open the commitment", async () => {

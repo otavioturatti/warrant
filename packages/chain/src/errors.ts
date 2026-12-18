@@ -4,6 +4,8 @@
  * worth trying again.
  */
 
+import { NOT_PLAIN_WASM } from "./executable.js";
+
 export const ERROR_NAMES: Readonly<Record<number, string>> = {
   1: "NotGuardian",
   2: "AlreadyPosted",
@@ -182,6 +184,12 @@ export function errorMessage(err: unknown): string {
 
 /** An Error for anything thrown: Errors stay as they are; anything else becomes an RpcError with a readable message. */
 export function toError(err: unknown, label?: string): Error {
+  // stellar-sdk 14.6.1 decodes only executable types 0 (Wasm) and 1 (Stellar asset): name the newer one it met.
+  const exe = /unknown ContractExecutableType member for value (-?\d+)/.exec(errorMessage(err));
+  if (exe) {
+    const text = `the RPC returned a contract instance whose executable has type ${exe[1]}, which stellar-sdk does not decode: it ${NOT_PLAIN_WASM}, so its code cannot be pinned`;
+    return new Error(label ? `${label}: ${text}` : text, { cause: err });
+  }
   if (err instanceof Error) return err;
   const text = errorMessage(err);
   const code = err !== null && typeof err === "object" && typeof (err as { code?: unknown }).code === "number" ? (err as { code: number }).code : undefined;

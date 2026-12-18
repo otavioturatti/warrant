@@ -164,7 +164,7 @@ function instanceSection(s: Snapshot): string {
   const dur = (sec: number) => (sec % 86400 === 0 ? `${sec / 86400} days` : sec % 3600 === 0 ? `${sec / 3600} h` : `${sec} s`);
   const rows: [string, string][] = [
     ["Warrant contract", `${acctLink(s.contract, s.contract)}`],
-    ["Wasm (sha256)", s.wasmSha256 ? mono(s.wasmSha256) : "not recorded"],
+    ["Wasm (sha256)", s.executable ? esc(`not a plain Wasm hash: it is ${s.executable}`) : s.wasmSha256 ? `${mono(s.wasmSha256)}${s.wasmFrom ? " (from the instance file, not read from the ledger)" : ""}` : "not recorded"],
     ["Deployed", s.deployTx ? `ledger ${s.deployedLedger ?? "?"}, ${txLink(s.deployTx)}` : s.deployedLedger ? `ledger ${s.deployedLedger}` : "not recorded"],
     ["Auditor registry", `${acctLink(s.registry, s.registry)}, auditor id ${s.auditorId}`],
     ["Confidential token", acctLink(s.token, s.token)],

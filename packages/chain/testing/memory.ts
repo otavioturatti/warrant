@@ -55,6 +55,7 @@ import {
 import { DOMAIN, commit, frMod, poseidonWithDomain, spongeSqueeze2, spongeSqueeze3, type TransferEvent } from "@warrant/confidential-token-sdk";
 
 import { ContractError } from "../src/errors.js";
+import type { Executable } from "../src/executable.js";
 import { TESTNET } from "../src/network.js";
 import { DKG_ANSWER_WINDOW, DKG_STEP_WINDOW, POP_SESSION_TIMEOUT } from "../src/types.js";
 import type {
@@ -239,10 +240,12 @@ export class MemoryWarrant implements WarrantApi {
   async keySetTx(): Promise<string | null> {
     return this.keyTx;
   }
-  /** The wasm hash the in-memory instance reports (tests set it; null by default). */
+  /** The wasm hash the in-memory instance reports (tests set it; null by default: no ledger entry is read). */
   wasm: string | null = null;
-  async wasmHash(): Promise<string | null> {
-    return this.wasm;
+  /** What the instance runs instead, when a test sets it (a CAP-85 external reference, say). */
+  exe: Executable | null = null;
+  async executable(): Promise<Executable> {
+    return this.exe ?? (this.wasm !== null ? { kind: "wasm", sha256: this.wasm } : { kind: "not-read" });
   }
   async authority(address: string): Promise<Authority | null> {
     const a = this.authorities.get(address);
@@ -353,7 +356,23 @@ export class MemoryWarrant implements WarrantApi {
     return [1, 2, 3].filter((j) => !d.disqualified.includes(j) && !done.has(j));
   }
 
+  /**
+   * As the contract's `one_guardian_holds_k`: guardian m holds its own polynomial and f_j(m) from every
+   * dealer, so a share f_j(i) revealed in answer to a complaint by i != m gives it a_j0; when that holds for
+   * every qualified dealer j != m, m alone holds k.
+   */
+  private oneGuardianHoldsK(d: DkgRec): boolean {
+    const qualified = [1, 2, 3].filter((j) => !d.disqualified.includes(j));
+    return [1, 2, 3].some((m) => qualified.filter((j) => j !== m).every((j) => d.complaints.some((c) => c.against === j && c.by !== m && c.outcome === "ShareRevealed")));
+  }
+
   private completeDkg(d: DkgRec, epoch: number, txHash: string): void {
+    if (this.oneGuardianHoldsK(d)) {
+      // As the contract: such a key is not made; the epoch fails and the next one starts.
+      d.phase = "Failed";
+      this.newEpoch(epoch + 1);
+      return;
+    }
     d.phase = "Confirmed";
     const ds = [1, 2, 3].filter((j) => !d.disqualified.includes(j)).map((j) => d.dealings.get(j)!);
     const K = ds.reduce((acc, x) => acc.add(pointFromBytes(x.a0)), IDENTITY);

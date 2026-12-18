@@ -311,3 +311,18 @@ test("offline: a guardian refuses an instance whose contract runs a wasm that is
   chain.wasm = "bb".repeat(32);
   assert.equal((await guardianContext({ home: homes[0]!, identity: ids[0]!.identity, instance, chain, transfers, pinnedWasm: pinned })).index, 1);
 });
+
+test("offline: a guardian refuses an instance whose executable is not a plain Wasm hash, or was not read (CAP-85)", async () => {
+  const { ids, chain, transfers, instance, homes } = await setup();
+  const ctx = () => guardianContext({ home: homes[0]!, identity: ids[0]!.identity, instance, chain, transfers, pinnedWasm: ["bb".repeat(32)] });
+  chain.wasm = "bb".repeat(32);
+  chain.exe = { kind: "external-ref" };
+  await assert.rejects(ctx(), /the executable of contract \S+ is not a plain Wasm hash \(a CAP-85 external reference can be repointed by its owner\): it is a CAP-85 external reference/);
+  chain.exe = { kind: "unknown", detail: "executable type 7" };
+  await assert.rejects(ctx(), /not a plain Wasm hash .*executable type 7/);
+  chain.exe = null;
+  chain.wasm = null;
+  await assert.rejects(ctx(), /not a plain Wasm hash .*: it is not read/, "no ledger entry read: refused, as before");
+  chain.wasm = "bb".repeat(32);
+  assert.equal((await ctx()).index, 1);
+});

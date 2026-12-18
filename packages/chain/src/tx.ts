@@ -80,6 +80,7 @@ const READS = new Set([
   "getNetwork",
   "getLatestLedger",
   "getLedgerEntries",
+  "_getLedgerEntries",
   "getLedgerEntry",
   "getEvents",
   "getTransaction",

@@ -31,7 +31,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { sha256 } from "@noble/hashes/sha2";
-import { WarrantClient, registryKey } from "@warrant/chain";
+import { WarrantClient, registryKey, wasmOf } from "@warrant/chain";
 import { fromHex, publishedOrderMatches, toHex } from "@warrant/core";
 
 import { chainClient, closeProvers, confidentialTransfer, engine, ensureRegistered, participant } from "../../../../examples/gate/src/confidential.js";
@@ -242,7 +242,7 @@ async function main(): Promise<void> {
   const contract = /deployed (C[A-Z2-7]{55}) \(mode Bound\)/.exec(dep.text)![1]!;
   const deployTx = run.txs.find((t) => t.what.includes(`deployed ${contract}`))?.hash ?? "";
   const chain = new WarrantClient(contract);
-  check(`the instance runs the last pin ${last.name}`, (await chain.wasmHash()) === last.sha256);
+  check(`the instance runs the last pin ${last.name}`, wasmOf(await chain.executable()) === last.sha256);
 
   // Step 2: status, then the key ceremony with the commands of the guides.
   const st = await guardian("g1", ["status"]);
