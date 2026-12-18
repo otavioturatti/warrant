@@ -16,7 +16,7 @@
  *                   approved warrant
  */
 
-import { TESTNET } from "@warrant/chain";
+import { NOT_PLAIN_WASM, TESTNET } from "@warrant/chain";
 import type { Profile, WarrantState } from "@warrant/chain";
 import { sha256 } from "@noble/hashes/sha2";
 import {
@@ -177,14 +177,20 @@ export function setupChecks(s: Snapshot, pinned?: readonly string[]): CheckLine[
       : fail(`expected 3 distinct guardians, found ${s.guardians.length}`),
   );
   for (const g of s.guardians.filter((x) => x.suspended)) out.push(warn(`guardian ${g.index} is suspended (violation in warrant ${g.suspendedIn ?? "?"})`));
-  if (pinned) {
+  if (s.executable !== undefined) {
+    // Only a plain Wasm hash pins the code (the Stellar security notice on CAP-85 cited in docs/THREAT_MODEL.md).
+    out.push(fail(`the instance's executable ${NOT_PLAIN_WASM}: it is ${s.executable}`));
+  } else if (pinned) {
     const w = s.wasmSha256;
+    const file = s.wasmFrom === "instance-file" ? " (from the instance file, not read from the ledger)" : "";
     out.push(
       w === undefined
         ? fail("the wasm the instance runs could not be read")
-        : pinned.includes(w)
-          ? ok(`the instance runs wasm ${short(w)}, a pinned build of deployments/warrant-wasm.json (built from a commit of this repository)`)
-          : fail(`the instance runs wasm ${short(w)}, which is not a pinned build of deployments/warrant-wasm.json: its code is not this repository's`),
+        : !pinned.includes(w)
+          ? fail(`the instance runs wasm ${short(w)}${file}, which is not a pinned build of deployments/warrant-wasm.json: its code is not this repository's`)
+          : file
+            ? warn(`the instance runs wasm ${short(w)}${file}, a pinned build of deployments/warrant-wasm.json: no ledger entry was read, so the code it runs now is not checked`)
+            : ok(`the instance runs wasm ${short(w)}, a pinned build of deployments/warrant-wasm.json (built from a commit of this repository)`),
     );
   }
 

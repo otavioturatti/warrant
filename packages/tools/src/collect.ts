@@ -3,7 +3,7 @@
  * testnet (live.ts) or, in the tests, the in-memory contract. Only reads.
  */
 
-import type { DeliveryItem, EventRef, PublishedDocument, SealedDocument, WarrantApi } from "@warrant/chain";
+import { notPlainWasm, type DeliveryItem, type EventRef, type PublishedDocument, type SealedDocument, type WarrantApi } from "@warrant/chain";
 
 import {
   SNAPSHOT_VERSION,
@@ -109,8 +109,11 @@ export async function collect(reader: InstanceReader, info: InstanceInfo, opts: 
   const chain = reader.chain;
   const gaps: string[] = [];
   const { sequence, closeTime } = await reader.ledger();
-  // The code the instance runs, from its ledger entry (the instance file only says what was deployed).
-  const wasm = (await chain.wasmHash()) ?? info.wasmSha256;
+  // The code the instance runs, from its ledger entry (the instance file only says what was deployed). The file
+  // stands in only when no ledger entry was read at all (the in-memory contract), and the snapshot says so.
+  const exe = await chain.executable();
+  const fromFile = exe.kind === "not-read" && info.wasmSha256 !== undefined;
+  const wasm = exe.kind === "wasm" ? exe.sha256 : fromFile ? info.wasmSha256 : undefined;
   const config = await chain.config();
   const guardians = (await chain.guardians()).map((g) => guardianJson(g, info.guardianLabels?.[g.index]));
   const epoch = await chain.epoch();
@@ -209,6 +212,8 @@ export async function collect(reader: InstanceReader, info: InstanceInfo, opts: 
     ...(info.deployedLedger !== undefined ? { deployedLedger: info.deployedLedger } : {}),
     ...(info.deployTx ? { deployTx: info.deployTx } : {}),
     ...(wasm ? { wasmSha256: wasm } : {}),
+    ...(fromFile ? { wasmFrom: "instance-file" as const } : {}),
+    ...(exe.kind !== "wasm" && exe.kind !== "not-read" ? { executable: notPlainWasm(exe) } : {}),
     ...(info.sealedDocuments !== undefined ? { sealedOrders: true } : {}),
     registry: info.registry,
     auditorId: info.auditorId,

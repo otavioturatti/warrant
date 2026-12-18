@@ -55,6 +55,7 @@ import {
 import { DOMAIN, commit, frMod, poseidonWithDomain, spongeSqueeze2, spongeSqueeze3, type TransferEvent } from "@warrant/confidential-token-sdk";
 
 import { ContractError } from "../src/errors.js";
+import type { Executable } from "../src/executable.js";
 import { TESTNET } from "../src/network.js";
 import { DKG_ANSWER_WINDOW, DKG_STEP_WINDOW, POP_SESSION_TIMEOUT } from "../src/types.js";
 import type {
@@ -239,10 +240,12 @@ export class MemoryWarrant implements WarrantApi {
   async keySetTx(): Promise<string | null> {
     return this.keyTx;
   }
-  /** The wasm hash the in-memory instance reports (tests set it; null by default). */
+  /** The wasm hash the in-memory instance reports (tests set it; null by default: no ledger entry is read). */
   wasm: string | null = null;
-  async wasmHash(): Promise<string | null> {
-    return this.wasm;
+  /** What the instance runs instead, when a test sets it (a CAP-85 external reference, say). */
+  exe: Executable | null = null;
+  async executable(): Promise<Executable> {
+    return this.exe ?? (this.wasm !== null ? { kind: "wasm", sha256: this.wasm } : { kind: "not-read" });
   }
   async authority(address: string): Promise<Authority | null> {
     const a = this.authorities.get(address);

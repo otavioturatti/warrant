@@ -328,6 +328,8 @@ export function readScVal(r: XdrReader): ScVal {
       return { t, v: readAddress(r) };
     case "instance": {
       const exe = r.i32();
+      // 0 is a Wasm hash, 1 a Stellar asset (no body); any other type (a CAP-85 external reference is 2) has a body this reader does not know.
+      if (exe !== 0 && exe !== 1) throw new Error(`contract executable type ${exe} is not one this reader decodes: not a plain Wasm hash`);
       const wasm = exe === 0 ? r.fixed(32) : null;
       return { t, wasm, storage: r.bool() ? readMap(r) : null };
     }

@@ -183,6 +183,10 @@ export interface Snapshot {
   deployedLedger?: number;
   deployTx?: string;
   wasmSha256?: string;
+  /** Set when no ledger entry was read (the in-memory contract): wasmSha256 is what the instance file says was deployed, not what the instance runs. */
+  wasmFrom?: "instance-file";
+  /** Set when the instance's executable is not a plain Wasm hash: what it is, in words (a CAP-85 external reference, say). */
+  executable?: string;
   registry: string;
   auditorId: number;
   token: string;

@@ -10,6 +10,7 @@
  */
 
 import { ERROR_NAMES } from "../../packages/chain/src/errors.js";
+import { NOT_PLAIN_WASM, executableOf, notPlainWasm, wasmOf, type Executable } from "../../packages/chain/src/executable.js";
 import {
   toAuthority,
   toConfig,
@@ -31,7 +32,7 @@ import type { EventJson, ExtensionJson, TransferJson, TxJson, ViolationJson } fr
 
 import type { InstanceRecord, Mode, OlderState, OlderWarrant } from "./archive.js";
 import { RpcError, pool, type Rpc } from "./rpc.js";
-import { addr, contractInstanceKey, decodeContractData, decodeScVal, invokeEnvelope, jsonSafe, toHex, toNative, u32, type ScVal } from "./xdr.js";
+import { addr, contractInstanceKey, decodeScVal, fromBase64, invokeEnvelope, jsonSafe, toHex, toNative, u32, type ScVal } from "./xdr.js";
 
 /** A read the contract refused with one of its own errors. */
 export class ContractFailure extends Error {
@@ -82,14 +83,14 @@ async function orNull<T>(p: Promise<T>, notFound: string[]): Promise<T | null> {
 }
 
 /** The instance entry of a contract: the wasm it runs and the last ledger it lives to, or null when it is not live. */
-export async function instanceEntry(rpc: Rpc, contract: string): Promise<{ wasm: string | null; liveUntil: number | null; latest: number } | null> {
+export async function instanceEntry(rpc: Rpc, contract: string): Promise<{ wasm: string | null; executable: Executable; liveUntil: number | null; latest: number } | null> {
   const res = (await rpc("getLedgerEntries", { keys: [contractInstanceKey(contract)] })) as { entries?: { xdr: string; liveUntilLedgerSeq?: number }[]; latestLedger: number };
   const e = res.entries?.[0];
   if (!e) return null;
   if (e.liveUntilLedgerSeq !== undefined && e.liveUntilLedgerSeq < res.latestLedger) return null;
-  const d = decodeContractData(e.xdr);
-  const wasm = d.val.t === "instance" && d.val.wasm ? toHex(d.val.wasm) : null;
-  return { wasm, liveUntil: e.liveUntilLedgerSeq ?? null, latest: res.latestLedger };
+  // The executable's type from the bytes: a CAP-85 external reference (type 2) is named, not misread.
+  const executable = executableOf(fromBase64(e.xdr));
+  return { wasm: wasmOf(executable), executable, liveUntil: e.liveUntilLedgerSeq ?? null, latest: res.latestLedger };
 }
 
 /** The latest ledger and its close time. */
@@ -195,7 +196,7 @@ async function scanOnce(rpc: Rpc, contracts: string[], fromLedger: number | null
 }
 
 /** The reads collect() makes (packages/tools/src/collect.ts). */
-export type CollectReads = Pick<WarrantApi, "contractId" | "now" | "wasmHash" | "config" | "guardians" | "epoch" | "dkgStatus" | "dealing" | "groupKey" | "authority" | "warrantCount" | "warrant" | "status" | "delivery" | "scope" | "violations">;
+export type CollectReads = Pick<WarrantApi, "contractId" | "now" | "executable" | "config" | "guardians" | "epoch" | "dkgStatus" | "dealing" | "groupKey" | "authority" | "warrantCount" | "warrant" | "status" | "delivery" | "scope" | "violations">;
 
 /** The read functions of a Warrant instance that the collector uses, through simulation. */
 export class SimChain implements CollectReads {
@@ -208,8 +209,8 @@ export class SimChain implements CollectReads {
     return simulateRead(this.rpc, this.contractId, fn, args);
   }
 
-  async wasmHash(): Promise<string | null> {
-    return (await instanceEntry(this.rpc, this.contractId))?.wasm ?? null;
+  async executable(): Promise<Executable> {
+    return (await instanceEntry(this.rpc, this.contractId))?.executable ?? { kind: "not-live" };
   }
   async now(): Promise<number> {
     return (await latestLedger(this.rpc)).closeTime;
@@ -432,6 +433,7 @@ export async function readInstance(rpc: Rpc, contract: string, o: ReadOptions = 
   if (!entry) {
     return { contract, readAt, format: "unreadable", wasmSha256: null, liveUntilLedger: null, mode: null, events, eventsFrom, gaps: [...gaps, "the instance entry is not live on the ledger (archived or expired): its state cannot be read now"] };
   }
+  if (entry.executable.kind !== "wasm") gaps.push(`the instance's executable ${NOT_PLAIN_WASM}: it is ${notPlainWasm(entry.executable)}`);
   const base = { contract, readAt, wasmSha256: entry.wasm, liveUntilLedger: entry.liveUntil, eventsFrom };
   try {
     const config = await new SimChain(rpc, contract).config();

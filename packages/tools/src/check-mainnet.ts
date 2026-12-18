@@ -16,7 +16,7 @@ import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { Account, Address, Contract, StrKey, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
-import { errorMessage, retrying } from "@warrant/chain";
+import { errorMessage, executableLabel, readExecutable, retrying } from "@warrant/chain";
 
 import { wasmBytes } from "./infra.js";
 import { bold, dim, green, red, yellow, type Sink } from "./ui.js";
@@ -109,9 +109,8 @@ export class LivePort implements MainnetPort {
   }
   async wasmSha256(contract: string): Promise<string | null> {
     const k = xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({ contract: new Address(contract).toScAddress(), key: xdr.ScVal.scvLedgerKeyContractInstance(), durability: xdr.ContractDataDurability.persistent() }));
-    const e = (await this.server.getLedgerEntries(k)).entries[0];
-    const exe = e?.val.contractData().val().instance().executable();
-    return this.keep(key.wasm(contract), exe && exe.switch().name === "contractExecutableWasm" ? Buffer.from(exe.wasmHash()).toString("hex") : null);
+    // From the raw entry: a CAP-85 external reference is named ("external-ref"), not a decode error.
+    return this.keep(key.wasm(contract), executableLabel(await readExecutable(this.server, k)));
   }
   private unsigned(source: string, op: xdr.Operation) {
     return new TransactionBuilder(new Account(source, "0"), { fee: "100", networkPassphrase: MAINNET }).addOperation(op).setTimeout(60).build();

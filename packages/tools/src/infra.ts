@@ -12,7 +12,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { Address, Keypair, Operation, SorobanDataBuilder, TransactionBuilder, BASE_FEE, rpc, xdr, type Transaction } from "@stellar/stellar-sdk";
-import { TESTNET, addrVal, invokeContract, rpcServer, simulateRead, submitOp, u32Val, waitForTx, bytesVal, symVal } from "@warrant/chain";
+import { TESTNET, addrVal, executableLabel, invokeContract, readExecutable, rpcServer, simulateRead, submitOp, u32Val, waitForTx, bytesVal, symVal } from "@warrant/chain";
 import { CIRCUIT_TYPE } from "@warrant/confidential-token-sdk";
 
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -130,14 +130,12 @@ export async function entryLives(keys: xdr.LedgerKey[]): Promise<{ latest: numbe
   return { latest, lives };
 }
 
-/** The executable wasm hash of a contract instance, or null when the instance is not live. */
+/**
+ * The wasm hash of a contract instance, or what runs instead: "stellar-asset", "external-ref" (CAP-85, which its
+ * owner can repoint) or "unknown"; null when the instance is not live. Read from the raw entry (executable.ts).
+ */
 export async function contractWasmHash(contractId: string): Promise<string | null> {
-  const res = await rpcServer().getLedgerEntries(instanceKey(contractId));
-  const e = res.entries[0];
-  if (!e) return null;
-  const inst = e.val.contractData().val().instance();
-  const exe = inst.executable();
-  return exe.switch().name === "contractExecutableWasm" ? Buffer.from(exe.wasmHash()).toString("hex") : "stellar-asset";
+  return executableLabel(await readExecutable(rpcServer(), instanceKey(contractId)));
 }
 
 /** Sends one footprint operation (extend or restore) with its footprint set before simulation. */
