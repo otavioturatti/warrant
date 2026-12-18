@@ -412,3 +412,49 @@ that the trail can show refused requests too.
   run the guardians.
 - The OpenZeppelin v0.8.0 stack and the #983 registry patches beyond the calls
   Warrant makes.
+
+## Designs reviewed and dropped (Dec 17, 2026)
+
+Two mechanisms designed for the next version were dropped on Dec 17, 2026,
+after an internal adversarial review of the idea, before any code reached the
+main branch. Neither is in the contract.
+
+**Bonded share reports** (planned as "provable share compromise"). Each
+guardian would lock a bond, and anyone who proved knowledge of a guardian's
+share, with a Schnorr proof bound to the reporter's address, would have that
+guardian suspended and collect its bond. Dropped because:
+
+- a report cannot attribute a leak: in 2-of-3, any two shares interpolate the
+  third, so two guardians can report the honest one and take its bond;
+- a guardian that means to leave or sell its share reports itself through a
+  friend's address and gets its bond back at once, and the share still works;
+- selling the whole key goes unpunished: two guardians who compute `k`
+  jointly and sell it lose nothing, and a report of the whole key names
+  nobody;
+- a buyer's counter-bond neutralizes it: "any whistleblowing mechanism that
+  collects a whistleblowing deposit D can be rendered ineffective by some
+  retaliation mechanism collecting a deposit (t - 1) D" (Kelkar, Ganesh,
+  Partap, Bonneau and Weinberg, "Breaking Omertà", ACM CCS 2025,
+  [eprint 2025/1582](https://eprint.iacr.org/2025/1582));
+- the mechanism is folklore: Chiang, David, Frederiksen, Mondal and Yeniaras
+  ([eprint 2024/794](https://eprint.iacr.org/2024/794), note 5) describe the
+  "folk-lore approach of an 'ante-contract'", a stake that can be "partially
+  retrieved through proving knowledge of the party's secret key share".
+
+**Tripwire transfers.** A named watchdog would make real confidential
+transfers and publish a hash of each one's opening secret, and whoever
+revealed such an opening outside every published warrant would trigger an
+on-chain alarm and collect a bounty. Dropped because:
+
+- whoever decrypts a transfer can recompute the public tripwire hash from its
+  own opening, recognize the tripwire and withhold it;
+- any account can void an alarm with a sham warrant: it proposes itself as an
+  authority, opens a warrant whose scope covers the tripwire, and reveals that
+  scope at the notice date, which needs no approval (M4 above);
+- the watchdog knows each tripwire's secret by construction, so an alarm is
+  only as credible as the watchdog's word;
+- the idea exists as the Sting Framework (Kelkar, Li, Jean-Louis, Ortega
+  Pérez, Babel, Miller and Juels,
+  [eprint 2024/1676](https://eprint.iacr.org/2024/1676)), which uses a trusted
+  enclave to make its bait because a verifier that makes the bait itself
+  "only convinces V, and not any public party".

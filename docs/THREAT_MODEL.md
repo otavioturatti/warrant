@@ -126,8 +126,9 @@ than the warrant names, and they expose a guardian whose software or key is
 wrong. They do not catch a guardian that leaks through a side channel. With at
 most one malicious guardian, such a leak opens nothing on its own; with two,
 nothing on chain can see it. The mitigation is organizational: guardians in different
-organizations, jurisdictions and machines, with no reporting line between
-them (`docs/ADOPTION.md`). The demo and the recorded runs use three accounts on
+organizations and on different machines, with no reporting line between
+them (`docs/ADOPTION.md`; `docs/ISSUERS.md` says why at least two seats should
+be within reach of the issuer's courts, and what that costs). The demo and the recorded runs use three accounts on
 one machine; they show the protocol, not that separation.
 
 ## Tipping off

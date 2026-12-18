@@ -90,7 +90,7 @@ test("the README and ADOPTION say what an opening reveals beyond the amount, and
   assert.doesNotMatch(read("packages/tools/src/demo/plan.ts"), /and only transfer 1/, "the demo step title promises only the transfer");
 });
 
-test("the key is described as designed never to be assembled, not as never assembled", () => {
+test("the key is described as designed never to be assembled, and novelty is claimed for the deployment, not the cryptography", () => {
   const readme = flat("README.md");
   assert.doesNotMatch(readme, /key that is never assembled/);
   assert.match(readme, /designed never to be assembled/);
@@ -100,6 +100,23 @@ test("the key is described as designed never to be assembled, not as never assem
     assert.doesNotMatch(src, /code search|source scan/i, `${path} presents a source search as evidence`);
   }
   for (const doc of PROSE) assert.doesNotMatch(flat(doc), /source scan|code search|scans the source/i, `${doc} presents a source search as evidence`);
+  // What is new is the deployment, not the cryptography (adversarial review of Dec 17, 2026):
+  // these claims are contradicted by Concordium, Silent Protocol, ARLEAS, eprint 2024/794,
+  // the Sting Framework and verifiable redistribution.
+  const overclaims = [
+    /first (threshold auditor key|warrant-gated threshold decryption|on-chain verified resharing|deployable self-incriminating)/i,
+    /novel (mechanism|cryptograph|primitive)/i,
+    /provable compromise of a guardian|proves that guardian \w+ leaked/i,
+    /closes the side channel|side-channel leaks are now detectable/i,
+    /public proof that the key was misused|unforgeable alarm/i,
+    /where tracing fails, tripwires succeed/i,
+    /as strong as snitching|snitching-style/i,
+    /proactive refresh makes old shares useless/i,
+  ];
+  for (const doc of [...PROSE, "docs/sep/sep-draft-quorum-auditor-key.md"].filter(exists)) {
+    for (const re of overclaims) assert.doesNotMatch(flat(doc), re, `${doc} overclaims novelty`);
+  }
+  assert.match(flat("README.md"), /What is new in Warrant is the deployment, not the cryptography/);
 });
 
 test("on-chain violations are described by what they deter and what they cannot catch", () => {
