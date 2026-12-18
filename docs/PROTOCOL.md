@@ -72,8 +72,8 @@ evaluations that is `2^-64`. For proofs of knowledge, an extractor follows
 from special soundness by the forking lemma (Pointcheval and Stern), with the
 usual loss in tightness. The 128-bit challenge is a deliberate trade. It gives
 128-bit security in the usual sense of time over success probability, as a
-128-bit key does: `T` hash evaluations succeed with probability about
-`T·2^-128`, while Pollard's rho, about `2^126.6` operations for a discrete log
+128-bit key does: a cheating prover with `T` hash evaluations succeeds with
+probability about `T·2^-128`, while Pollard's rho, about `2^126.6` operations for a discrete log
 on this curve of prime order near `2^254`, succeeds with about `T^2/q` after
 `T` steps. It also keeps the challenge below `2^128`: with the responses split
 by GLV, the on-chain delivery check is then a set of multi-scalar
@@ -231,8 +231,8 @@ cryptographic guarantee: nothing public can show that no one assembled `k`
 
 **Known bias.** Pedersen's DKG (1991), which Gennaro, Jarecki, Krawczyk and
 Rabin call Joint-Feldman, lets a participant bias the distribution of `K`, as
-they showed. Here the dealer that posts round 1 last has seen the others'
-`A_j0` (event `DkgRound1`) and can try values of its own `a_j0` until `K`
+they showed. Here a malicious guardian that posts round 1 last has seen the
+others' `A_j0` (event `DkgRound1`) and can try values of its own `a_j0` until `K`
 falls in a set of its choice; it can leave `K` without its contribution by not
 posting round 2 (`dkg_timeout`); and, through the check on revealed shares
 above, it can make an epoch fail and start again with fresh contributions. It
