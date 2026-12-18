@@ -70,9 +70,15 @@ probability at most about `Q·2^-128`; `2^-128` is the soundness error of the
 interactive protocol with a uniform 128-bit challenge. With `Q = 2^64` hash
 evaluations that is `2^-64`. For proofs of knowledge, an extractor follows
 from special soundness by the forking lemma (Pointcheval and Stern), with the
-usual loss in tightness. The 128-bit challenge is a deliberate trade: it
-matches the security of the group itself, about `2^127` operations for a
-discrete log on a curve of prime order near `2^254` (Pollard's rho).
+usual loss in tightness. The 128-bit challenge is a deliberate trade. It gives
+128-bit security in the usual sense of time over success probability, as a
+128-bit key does: `T` hash evaluations succeed with probability about
+`T·2^-128`, while Pollard's rho, about `2^126.6` operations for a discrete log
+on this curve of prime order near `2^254`, succeeds with about `T^2/q` after
+`T` steps. It also keeps the challenge below `2^128`: with the responses split
+by GLV, the on-chain delivery check is then a set of multi-scalar
+multiplications over 128-bit scalars, which stays under the 400M instruction
+limit (`proofs.rs`).
 
 Domains in use: `WARRANT_DKG_POK_V1`, `WARRANT_AUTHORITY_POP_V1`,
 `WARRANT_DLEQ_V1` and `WARRANT_DELIVERY_V1`. The threshold proof of possession
@@ -223,10 +229,15 @@ named `...TestOnly`. That is a property of the code we wrote, not a
 cryptographic guarantee: nothing public can show that no one assembled `k`
 (section 13).
 
-**Known bias.** Joint-Feldman lets a participant bias the distribution of `K`
-(Gennaro, Jarecki, Krawczyk and Rabin), here by forcing restarts until `K` has
-some property; the check on revealed shares gives a malicious guardian one
-more way to force a restart. It does not reveal `k`. We accept it and state it.
+**Known bias.** Pedersen's DKG (1991), which Gennaro, Jarecki, Krawczyk and
+Rabin call Joint-Feldman, lets a participant bias the distribution of `K`, as
+they showed. Here the dealer that posts round 1 last has seen the others'
+`A_j0` (event `DkgRound1`) and can try values of its own `a_j0` until `K`
+falls in a set of its choice; it can leave `K` without its contribution by not
+posting round 2 (`dkg_timeout`); and, through the check on revealed shares
+above, it can make an epoch fail and start again with fresh contributions. It
+cannot set `K` to a chosen value, cancel the others' contributions (the proof
+of knowledge of `a_j0`) or learn `k`. We accept it and state it.
 
 **After the key.** The key is fixed for the life of an instance; the guardians can change, keeping it, by a redistribution of the shares (section 15). Replacing a guardian, a lost share and a suspension are in [KEY_LIFECYCLE.md](KEY_LIFECYCLE.md).
 
@@ -576,24 +587,35 @@ RFC 9591 specifies it, with this contract as the Coordinator: commitment
 list (section 4.3), binding factors (section 4.4), group commitment
 (section 4.5), signature shares (section 5.2), aggregation (section 5.3) and
 the check of each share with identifiable abort (section 5.4). The
-ciphersuite follows section 6.6: a prime-order group (Grumpkin, order `q`),
-the hashes of section 6.5 with a context string of its own, and `H1` mapping
-to the scalar field with RFC 9380's `hash_to_field` and 128 bits of extra
-length, so the bias of `rho_i` modulo `q` is below `2^-128`. RFC 9591,
-section 7, rests the security of FROST on the published proofs (Komlo and
-Goldberg, 2020; Bellare, Crites, Komlo, Maller, Tessaro and Zhu, 2022), in
-the random oracle model, under the one-more discrete logarithm assumption.
-One difference remains, outside what those proofs state:
+ciphersuite follows section 6.6 except in the challenge: a prime-order group
+(Grumpkin, order `q`), the hashes of section 6.5 with a context string of its
+own, and `H1` mapping to the scalar field with RFC 9380's `hash_to_field` and
+128 bits of extra length, so the bias of `rho_i` modulo `q` is below
+`2^-128`; the registry's challenge, used in place of `H2`, does not meet the
+first requirement of section 6.6 (outputs "close to (indistinguishable from)
+the uniform distribution"), see below. RFC 9591 (sections 3.2 and 7) points to
+the published analyses of FROST (Komlo and Goldberg, 2020; Bellare, Crites,
+Komlo, Maller, Tessaro and Zhu, 2022), with the hash modeled as a random
+oracle. Komlo and Goldberg prove an interactive variant under the discrete
+logarithm assumption and extend the argument to FROST heuristically; the 2022
+analysis proves FROST under the algebraic one-more discrete logarithm
+assumption (AOMDL), as Crites, Komlo and Maller (2023) summarize it. One
+difference remains, outside what those proofs state:
 
 - The challenge `c` is the registry's own Schnorr challenge from our #983
   patch, not RFC 9591's `H2`, because the registry, not Warrant, checks the
   final proof. Like `H2`, it is SHA-256 over an injective encoding of the
-  message, the group key and `R` (fixed-length fields), so it plays the same
-  role in the random oracle model. Unlike `H2`, it is not reduced to a uniform
-  scalar: the registry reads the 32 bytes as an integer, and since `2^256` is
-  about `5.3·q`, `c mod q` is not uniform; each value modulo `q` has at most 6
-  preimages, so it keeps at least `256 - log2(6)`, about 253.4, bits of
-  min-entropy.
+  message, the group key and `R` (fixed-length fields). Unlike `H2`, it is not
+  reduced to a uniform scalar: the registry reads the 32 bytes as an integer,
+  and since `2^256` is about `5.3·q`, `c mod q` is not uniform. Each value
+  modulo `q` has at most 6 preimages, so it keeps at least `256 - log2(6)`,
+  about 253.4, bits of min-entropy, but it is at statistical distance about
+  0.039 from uniform, so it cannot simply replace `H2` in a proof. Our
+  argument: model SHA-256 as a random oracle onto 256-bit strings and use
+  `c mod q` in the algebra. The signing simulation of Komlo and Goldberg's
+  proof is then unchanged, because the values it programs are fresh oracle
+  outputs, and the fork loses at most `5·2^-256` more, since at most 6 strings
+  share a value modulo `q`. We have not checked every step of the 2022 proof.
 
 We have not written a proof that covers this adaptation, and no one outside
 the project has reviewed the construction (section 13). The contract cannot
@@ -746,18 +768,30 @@ arkworks), pass the contract's verifiers and fail when altered. Run: `cargo test
   `warrant-phase4` keep their 128-bit binding factors, which no proof covers.
 - The static Diffie-Hellman oracle a guardian offers. A partial is `k_i·X` for
   a point `X`, and someone who could obtain `k_i·X` for points of its choice
-  would hold a static Diffie-Hellman oracle on `k_i`, which in some groups
-  helps compute the discrete log faster than generic attacks (Brown and
-  Gallant, 2004; Cheon, 2006). Two facts limit it here. First, a guardian
-  answers only for an `X` that is the `R_e` of a real transfer named in an
-  approved warrant, checked against the chain by `review`, at most 8 per
-  warrant. Second, every such `R_e` comes from a transfer that the token's
-  verifier accepted, and the transfer circuit takes `r_e` as a private input
-  and proves `R_e = r_e·H`; so its sender knows `r_e` and can already compute
-  the answer, `k_i·R_e = r_e·K_i`, from the public `K_i`. An answer gives the
-  sender nothing it could not compute alone, and a sender cannot get a
-  transfer accepted with an `R_e` whose logarithm it does not know. This is an
-  argument from the soundness of the transfer proof, not a proof.
+  would hold a static Diffie-Hellman oracle on `k_i`, which helps compute the
+  discrete log faster than generic attacks when `q - 1` has a divisor of the
+  right size, best near `q^(1/3)` (Brown and Gallant, 2004; Cheon, 2006).
+  Grumpkin's `q - 1` has such divisors (its smooth part has about 120 bits),
+  so the protection is which `X` a guardian answers for. Two facts limit it
+  here. First, a guardian answers only for an `X` that is the `R_e` of a real
+  transfer named in an approved warrant, checked against the chain by
+  `review`, at most 8 per warrant. Second, every such `R_e` comes from a
+  transfer that the token's verifier accepted, and the transfer circuit takes
+  `r_e` as a private input and proves `R_e = r_e·H`; so its sender knows `r_e`
+  and can already compute the answer, `k_i·R_e = r_e·K_i`, from the public
+  `K_i`. An answer gives the sender nothing it could not compute alone, and a
+  sender cannot get a transfer accepted with an `R_e` whose logarithm it does
+  not know. This is an argument from the knowledge soundness (extractability)
+  of the transfer proof and the correctness of the on-chain verifier, not a
+  proof: every point has a logarithm, so plain soundness would not be enough.
+  It holds on the RPC path. For a transfer read from the archive, the guardian
+  checks the sender's signature and the signed `r_e_point` but neither the
+  transaction's result nor its proof, so there the bound rests on whoever
+  wrote the archive; the sealed-records example has no proof of knowledge of
+  `r` either. Even then, these attacks need chained queries, one approved
+  warrant per step: with `d` chained steps, `d` dividing `q - 1`, the discrete
+  log costs about `sqrt(q/d)`, `2^121.8` with 1,000 warrants (`d = 983`)
+  against `2^126.6` for rho.
 - The security of the sealed boxes and envelopes (section 8) rests on X25519,
   HKDF-SHA256 and ChaCha20-Poly1305 as standard primitives. ChaCha20-Poly1305
   is not key-committing: a sender can build an envelope that opens to

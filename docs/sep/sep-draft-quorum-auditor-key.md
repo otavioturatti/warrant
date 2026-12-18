@@ -1666,8 +1666,11 @@ guardian can refuse and one can fail. Fixing `n` and `t` keeps the contract's
 loops and storage bounded; a `t`-of-`n` version is a natural extension.
 
 **128-bit challenges and explicit byte strings.** A 128-bit challenge halves
-the cost of the `c*X` multiplications on chain and matches the roughly
-`2^127` security of the group. With GLV and a Straus multi-scalar
+the cost of the `c*X` multiplications on chain and gives 128-bit security in
+the usual time-over-success measure, as a 128-bit key does; Pollard's rho on
+the group costs about `2^126.6` operations, but at a fixed budget its success
+grows with the square of the work, while guessing a challenge grows linearly.
+With GLV and a Straus multi-scalar
 multiplication, the reference contract checks a delivery proof on chain in
 253.7M of the 400M instruction limit (testnet, recorded); the first attempt,
 before the GLV split, asked for 412,693,039 instructions in simulation and was
@@ -1705,14 +1708,18 @@ one session at a time and refuses reused nonce points, which excludes the
 concurrent-session attacks (Drijvers et al., 2019; Benhamouda et al., 2021).
 The commitment list, binding factors, group commitment, signature shares,
 aggregation and share checks are those of RFC 9591 (sections 4.3 to 4.5 and
-5.2 to 5.4), with a ciphersuite built as its section 6.6 asks: Grumpkin, and
-the hashes of FROST(secp256k1, SHA-256) under a context string of its own;
+5.2 to 5.4), with a ciphersuite built as its section 6.6 asks, except for the
+challenge (below): Grumpkin, and the hashes of FROST(secp256k1, SHA-256) under
+a context string of its own;
 the contract is the Coordinator and blames a wrong or silent signer, as
 identifiable abort allows. The one change to the protocol is the challenge:
 the registry's own, because the registry checks the final proof. It hashes
 an injective encoding of the message, `K` and `R`, as `H2` does, but it is
 read as a 256-bit integer rather than reduced to a uniform scalar: since
-`2^256` is about `5.3*q`, `c mod q` keeps about 253.4 bits of min-entropy.
+`2^256` is about `5.3*q`, `c mod q` keeps about 253.4 bits of min-entropy but
+is at statistical distance about 0.039 from uniform, so it does not meet the
+first requirement of RFC 9591's section 6.6 (outputs close to uniform), and
+no published proof covers it (Security Concerns).
 
 **Related work.** [CipherProtocol](https://github.com/CiipherProtocol/CipherProtocol)
 already runs a Joint-Feldman DKG with Chaum-Pedersen proofs and threshold
@@ -1826,7 +1833,15 @@ proof binds `R_e = r_e*H` to an `r_e` its sender knows.
   Guardians answer only for the `R_e` of real transfers named in an approved
   warrant, at most 8 per warrant, and the sender of each such transfer knows
   `r_e` and could compute `k_i*R_e = r_e*K_i` alone. This is an argument from
-  the soundness of the transfer proof, not a proof.
+  the knowledge soundness (extractability) of the transfer proof and the
+  correctness of the on-chain verifier, not a proof: every point has a
+  logarithm, so plain soundness would not be enough. It holds when the
+  transfer is read from the RPC; a transfer read from an archive is checked
+  for the sender's signature and `r_e_point` but not for its proof or result.
+  Grumpkin's `q - 1` has divisors that help the attacks of Brown and Gallant
+  (2004) and Cheon (2006), but they need chained queries, one approved
+  warrant per step: about `2^121.8` operations with 1,000 warrants, against
+  `2^126.6` for Pollard's rho.
 - **Registry admin.** With the v0.8.0 registry the admin can re-grant
   `manager` and rotate the key away from the quorum, unless it renounces; the
   rotation is a public event, and a verifier MUST report a registry key that
@@ -1834,9 +1849,10 @@ proof binds `R_e = r_e*H` to an `r_e` its sender knows.
   OpenZeppelin release. Transfers made before adoption stay readable by the
   old key.
 - **Threshold proof of possession.** Its rounds and binding factors are those
-  of RFC 9591, whose security rests on the published proofs of FROST, in the
-  random oracle model under the one-more discrete logarithm assumption (RFC
-  9591, section 7); no proof covers the registry's challenge in place of `H2`,
+  of RFC 9591, whose security rests on the published analyses of FROST (RFC
+  9591, section 7), in the random oracle model, the 2022 one under the
+  algebraic one-more discrete logarithm assumption; no proof covers the
+  registry's challenge in place of `H2`,
   and instances of builds before this version keep 128-bit binding factors,
   which no proof covers. A nonce used twice reveals the share.
 - **Sealed boxes.** ChaCha20-Poly1305 is not key-committing; every reader

@@ -122,7 +122,12 @@ from the RPC. The review says when a transfer came from the archive.
 
 **Residual.** The archive still cannot prove inclusion in a ledger: a sender
 could sign a second copy of its own transfer. The sender already knows its own
-amounts, so this does not open anything the sender could not disclose itself.
+amounts, so such a copy does not open anything the sender could not disclose
+itself. With an archive written by someone working with the sender, though,
+the signed transfer need not copy anything: it can carry any `r_e_point`,
+since the guardian checks neither its proof nor its result, and the answer is
+then a static Diffie-Hellman query on a point of the sender's choice
+(`docs/PROTOCOL.md`, section 13).
 
 **Commit** `7a5de7a`. **Tests** `packages/guardian/test/archive.test.ts`
 (four "review A1" cases: a copy that never entered a ledger, a copy re-signed
