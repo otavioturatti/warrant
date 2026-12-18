@@ -1,12 +1,42 @@
 # Warrant for a regulated issuer
 
-**The short answer.** For the accounts under the Warrant key, the issuer no
-longer reads the amounts and balances of their confidential transfers, so it
-cannot monitor those transfers continuously. That is what Warrant is for, not
-a gap a later version will close. What an issuer can choose is which accounts
-sit under the quorum, a standing reader of its own for the others (mixed
-mode), and how it asks for openings. Testnet only; this page is not legal
-advice.
+**The short answer.** Anti-money-laundering monitoring of a customer's
+transfers is done by the regulated intermediary that builds them: the
+exchange, bank or custodian that runs the customer's wallet knows the amounts
+whatever the auditor key. Warrant removes the issuer's own reading of the
+amounts and balances of confidential transfers for the accounts under the
+quorum, so the issuer cannot monitor those transfers continuously; it does not
+remove the intermediary's monitoring. So put under the quorum the accounts
+such an intermediary serves, and keep a standing reader of the issuer's own
+for self-custodied accounts (mixed mode). That loss of the issuer's view is
+what Warrant is for, not a gap a later version will close. Testnet only; this
+page is not legal advice.
+
+## Which accounts go under the quorum
+
+| | Accounts a regulated intermediary serves | Self-custodied accounts |
+|---|---|---|
+| Who builds the transfers, and so knows the amounts | The intermediary, which has its own anti-money-laundering duties | The holder only |
+| Who monitors them if the issuer cannot | The intermediary | Nobody: the auditor key is the only other reader |
+| Suggested auditor id | The Warrant id | The issuer's own id, with a standing reader |
+
+This inverts the split this page suggested before (retail under the quorum,
+institutions under the issuer's key). A risk-based approach keeps the standing
+reader where nobody else watches, and an intermediary's customers, including
+retail ones, are watched by the intermediary. The recorded runs still label
+the account under the issuer's key "institutional" (Carol) and the accounts
+under the quorum "retail" (Alice, Bob), from the earlier split; the mechanism
+is the same, only the choice of accounts changes.
+
+The token lets each account choose its id when it registers, and
+OpenZeppelin's specification says a deployment that must restrict that choice
+does it in its `Hooks::on_register`
+([register](https://github.com/OpenZeppelin/stellar-contracts/blob/v0.8.0/packages/confidential/docs/protocol/operations/register.md)).
+A rule that only intermediary-served accounts may pick the Warrant id needs
+such a hook, reading a list the issuer keeps; Warrant ships no hook. An
+account's id is fixed when it registers (v0.8.0 refuses a second `register`),
+so an account that leaves its intermediary for self-custody opens a new
+account under the issuer's id.
 
 ## What mixed mode keeps, and what it loses
 
@@ -18,6 +48,7 @@ the quorum.
 |---|---|---|
 | Amounts and balances of every confidential transfer, continuously | Yes | No: only the transfers a warrant names, up to 8 per warrant, with two guardians' approval |
 | Clawback and the auditor-side disclosure proofs (D-auditor) | Yes: they need one prover holding the whole key | No ([PROTOCOL.md](PROTOCOL.md), section 11) |
+| Freezing the account | Yes | Yes: a token role, no auditor key (below) |
 | Who transacts, when, and the amounts of deposits and withdrawals | Yes: public on chain | Yes: public on chain |
 | Who else can read | Whoever holds the issuer's key | Nobody alone; two colluding guardians can |
 
@@ -38,23 +69,64 @@ and the test "testnet mixed transfer" in
 [packages/core/test/testnet-vectors.test.ts](../packages/core/test/testnet-vectors.test.ts)
 checks it on the recorded transfer.
 
-**What it loses:** transfers where both sides are under the Warrant id.
-Monitoring there is case by case, by design.
+**What it loses:** the issuer's own view of transfers where both sides are
+under the Warrant id. There the issuer asks case by case, by design, and the
+intermediaries keep monitoring their customers.
+
+## Freeze yes, seize no
+
+What a lawful order can still get from the token for an account under the
+Warrant id, read in OpenZeppelin's
+[compliance specification](https://github.com/OpenZeppelin/stellar-contracts/blob/a3725b841f2209cb686e7597258b71e852c928f1/packages/confidential/docs/compliance.md)
+(commit `a3725b8`, read on Dec 17, 2026):
+
+| The order asks to | Under the Warrant id | Why |
+|---|---|---|
+| Freeze an account | Yes | `freeze` and `unfreeze` are gated by the token's access control and name only the account; a frozen account "cannot send, receive, deposit, or withdraw". No auditor key is involved |
+| Screen addresses (sanctions lists) | Yes | The optional policy contract is asked `is_authorized` for each named account; addresses are public |
+| Read the account's transfers | Per warrant | Up to 8 transfers per warrant, two guardians approve (next section) |
+| Seize from one account (clawback), or burn its balance | No | Clawback needs a proof made with the auditor's secret key (the circuit's constraint CB1, "auditor key ownership"): "Neither party can act alone: the admin cannot produce the proof, and the auditor cannot pass the admin gate." Nobody holds the quorum's key, and a clawback at the underlying asset "drains the pool as a whole and debits every holder" |
+
+Freezing needs the compliance configuration set at deployment and a holder of
+the freezer role; Remura's mainnet token lists the roles `freezer` and
+`config_manager` in the read `npm run check-mainnet` recorded on Dec 16, 2026
+([fixtures/mainnet/remura.json](../fixtures/mainnet/remura.json)). In the
+United States, the FinCEN and OFAC
+[proposed rule of Apr 10, 2026](https://www.govinfo.gov/content/pkg/FR-2026-04-10/html/2026-06963.htm)
+for payment stablecoin issuers asks for "the technological capability to
+comply" with lawful orders "to seize, freeze, burn, or prevent the transfer of
+payment stablecoins". If the final rule keeps seizure, an issuer under it
+cannot put accounts it may have to seize from under the quorum.
+
+## Orders name an account and a period
+
+An order for financial records usually names an account and a period, not a
+list of transfers. A warrant names up to 8 transfers (`MAX_ITEMS` in
+[types.rs](../contracts/warrant/src/types.rs)). What works today: who
+transacts and when is public, so the authority lists that account's transfers
+in the period from the token's events (the daily archive keeps them past the
+RPC's 7 days) and opens one warrant per 8 of them
+(`npm run authority -- open --tx <hash> --tx ...`), each with the same order
+text sealed to the guardians. Two guardians review and approve each one, and
+each costs its own fees (one transfer: an estimated 1.85 to 1.95 XLM on the
+mainnet), so six months of an active account can mean dozens of warrants. In
+`review` a guardian sees each scoped transfer's ledger, sender and recipient
+next to the order text; nothing checks automatically that the scope is
+exactly that account's transfers in that period.
+
+Not built: a command that splits an order by account and period into
+warrants, and a review check that the scope matches the order. A later
+contract version could take a scope defined by account and period, which the
+guardians would check against the archive; that is a new build and a new
+instance.
 
 ## Options, and what each changes
 
-1. **Split by tier.** Retail accounts under the Warrant id; institutional,
-   high-volume or higher-risk accounts under the issuer's id. The token lets
-   each account choose its id at registration, and OpenZeppelin's
-   specification says a deployment that must restrict that choice does it in
-   its `Hooks::on_register`
-   ([register](https://github.com/OpenZeppelin/stellar-contracts/blob/v0.8.0/packages/confidential/docs/protocol/operations/register.md)).
-   Warrant ships no such hook. Two limits: a threshold can only use what the
-   issuer sees (the customer's tier at onboarding, public deposits and
-   withdrawals), since the confidential volume of a retail account is hidden
-   from it; and an account's id is fixed when it registers (v0.8.0 refuses a
-   second `register`), so an account that outgrows retail opens a new account
-   under the issuer's id.
+1. **Split by who monitors**, as above: accounts a regulated intermediary
+   serves under the Warrant id, self-custodied accounts under the issuer's id.
+   A threshold can only use what the issuer sees (the customer's
+   intermediary at onboarding, public deposits and withdrawals), since the
+   confidential volume of an account under the quorum is hidden from it.
 2. **The issuer takes one of the three seats**, as seat 1 in
    [ADOPTION.md](ADOPTION.md). It votes on every warrant and, like every
    guardian, reads each scope before approving. It does not get continuous
@@ -80,6 +152,19 @@ Monitoring there is case by case, by design.
    (`a_profile_without_public_trail_keeps_everything_off_chain`,
    [src/test/trail.rs](../contracts/warrant/src/test/trail.rs)); not run on
    testnet.
+5. **A seat for the supervisor.** The three guardian cards are chosen at
+   deployment, so an instance can seat the issuer's compliance officer, the
+   supervisor and one independent organization, with the default profile and
+   no code change; it was not run. Neither the issuer nor the supervisor alone
+   opens anything; the two together open a transfer through a warrant, which
+   matches access the law may already give a supervisor (in Brazil, bank
+   secrecy "não pode ser oposto ao Banco Central do Brasil", cannot be
+   invoked against the central bank, when it supervises:
+   [Complementary Law 105 of 2001](https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp105.htm),
+   art. 2, paragraph 1). The independent seat reads every warrant filed
+   through the contract and its trail. What it cannot see: like any two
+   guardians, the issuer and the supervisor can also combine their shares off
+   chain and read everything without a trace.
 
 **Tipping off, in either profile.** With the default profile the scope stays
 sealed until the notice date, which the authority can move under a new order
@@ -90,6 +175,30 @@ can narrow the candidates. The guardians read the scope before approving, so
 they know which transfers are under investigation, and nothing in the
 protocol stops one from warning the target: that duty has to be in each
 guardian's contract.
+
+## What a guardian checks, and where guardians sit
+
+**A guardian checks an order; it does not overrule a judge.** Its `review`
+shows who asks, the order text sealed to it, the scoped transfers and the
+dates, and it should refuse what is not a valid order: an authority it cannot
+identify, a text that does not match its commitment, a scope beyond the order,
+dates outside it. Refusing a valid order is not its role, and in many places
+it is an offence (in Brazil, disobeying a legal order of a public official,
+[Penal Code](https://www.planalto.gov.br/ccivil_03/decreto-lei/del2848compilado.htm),
+art. 330). Two guardians who refuse a valid order block it on chain, and that
+refusal is public.
+
+**Seats within reach of the issuer's courts.** Guardians in different
+jurisdictions are harder to compel together, but then every valid order needs
+cooperation between courts; Concordium's documentation, for example, has the
+authority obtain "a court order from the legal jurisdiction of the Privacy
+Guardian"
+([identity disclosure](https://web.archive.org/web/20260313175822/https://docs.concordium.com/en/mainnet/docs/protocol/identity-disclosure-processes.html)).
+Independence comes from separate organizations with no reporting line between
+them. Keep at least two seats within reach of the courts of the issuer's
+country, so that two guardians can answer an order there, and say the cost:
+two guardians under one jurisdiction can be compelled together, and can also
+collude.
 
 ## What regulation usually asks
 
@@ -102,10 +211,12 @@ on whether the issuer is itself a virtual asset service provider (VASP).
   Recommendation 15 and its interpretive note put VASPs under the preventive
   measures of Recommendations 10 to 21.
 - **Recommendation 10, customer due diligence**, includes ongoing due
-  diligence: scrutiny of transactions over the business relationship. That is
-  the continuous monitoring Warrant removes for accounts under the quorum. An
-  issuer would rely on mixed mode, onboarding checks and public data for
-  those accounts, a risk-based choice it has to justify to its supervisor.
+  diligence: scrutiny of transactions over the business relationship. For an
+  account an intermediary serves, that scrutiny is the intermediary's, and it
+  continues under Warrant; what Warrant removes is the issuer's own
+  continuous view. For self-custodied accounts, keep the issuer's reader:
+  nobody else sees their amounts. The split is a risk-based choice the issuer
+  has to justify to its supervisor.
 - **Recommendations 20 and 21**: suspicious transaction reports, and the ban
   on tipping off the customer about them. Hence the notice date, extensions
   and `br_judicial` above.

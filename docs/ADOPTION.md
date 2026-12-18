@@ -25,14 +25,17 @@ Any two guardians open one transfer under a warrant; one alone opens nothing.
 Two guardians who collude outside the contract can read everything without a
 trace (`docs/THREAT_MODEL.md`), so the three seats are worth exactly as much as
 their independence. Choose three organizations with no reporting line between
-them, ideally under different jurisdictions, each on its own computer. One
-illustrative arrangement:
+them, each on its own computer, and at least two within reach of the issuer's
+courts, so a valid order needs no foreign court; two seats under one
+jurisdiction can also be compelled, or collude, together. A guardian checks an
+order's authenticity; it does not overrule a judge ([ISSUERS.md](ISSUERS.md)).
+For example:
 
 | Seat | Example profile | Why this seat |
 |---|---|---|
 | 1 | The issuer's compliance officer | Knows the accounts and the regulator; alone it opens nothing |
 | 2 | An independent custodian or external audit firm | Runs key ceremonies professionally; answers to its own auditors, not to the issuer |
-| 3 | A seat on the users' side: a law firm, a digital-rights organization or a university security lab | No commercial interest in opening; checks the legal basis and the dates before approving |
+| 3 | A seat on the users' side: a law firm, a digital-rights organization or a university security lab | No commercial interest in opening; checks the order's authenticity, scope and dates |
 
 What a guardian does: creates its card once (`npm run guardian -- init`),
 takes part in the key ceremony, and for each warrant reviews it
@@ -49,8 +52,7 @@ is not seen. The share is a file on the guardian's computer
 
 Testnet fees paid on Dec 16, 2026, and the mainnet estimate of
 `npm run costs` for that day, signing nothing ([docs/COSTS.md](COSTS.md)).
-Most of each fee is storage rent, whose rate follows each network's state, so
-these are ranges.
+Most of each fee is storage rent, whose rate follows each network's state.
 
 | What | Who pays | Testnet, XLM | Mainnet, XLM |
 |---|---|---|---|
@@ -64,8 +66,7 @@ these are ranges.
 | Wasm alive 30 more days, shared by every instance | anyone | 89.03 to 100.13 | about 21.5 |
 
 Per honest warrant on the testnet, the authority paid about 3.02 XLM and each
-guardian about 0.55 XLM. Anyone may renew the wasm; otherwise the first write
-with under 15 days left pays its rent.
+guardian about 0.55 XLM.
 
 ## Clawback and mixed mode
 
@@ -73,9 +74,10 @@ Accounts under a Warrant key lose clawback and the auditor-side disclosure
 proofs (D-auditor), whose circuits need one prover holding the whole key, and
 continuous monitoring, which needs a standing reader. An issuer that needs
 them registers those accounts under another auditor id of the same token,
-with a standing key: **mixed mode**. Institutional accounts keep a compliance reader; retail
-accounts sit behind warrants. `npm run demo` shows it with a compliance
-desk ([ISSUERS.md](ISSUERS.md)).
+with a standing key: **mixed mode**. Self-custodied accounts keep a compliance reader;
+accounts that a regulated intermediary serves and monitors sit behind
+warrants. Freezing needs no auditor key. `npm run demo` shows it
+with a compliance desk ([ISSUERS.md](ISSUERS.md)).
 
 ## Judicial secrecy: notice date and extension
 
@@ -99,12 +101,11 @@ The contract then refuses scope reveals, published deliveries, challenges and
 ## The daily archive
 
 Guardians check each scoped transfer against the token's events, and the
-testnet RPC keeps events for about 7 days. Run `npm run archive` daily
-(from cron): it appends the token's new events, with the signed
-envelope of each transfer, to a file chained by SHA-256 (for the reference
-instance, `reference/archive/<token>.json`, fetched by `git pull`). The guardian's `review` and `npm run verify -- --archive` read it for
-older transfers and check each one against its signed transaction. A day
-missed more than a week back is a gap the archive reports and cannot fill.
+testnet RPC keeps events for about 7 days. Run `npm run archive` daily (from
+cron): it appends the token's new events, each with its signed envelope, to a
+file chained by SHA-256 (`reference/archive/<token>.json` for the reference
+instance), which `review` and `npm run verify -- --archive` read for older
+transfers. A day missed more than a week back is a gap it cannot fill.
 
 ## Adopting on an existing deployment (the Remura example)
 
@@ -130,8 +131,7 @@ registry's 2-of-3 multisig admin, and a simulated `grant_role`.
 With the v0.8.0 registry the admin can still re-grant `manager` and rotate the
 key back; `npm run verify -- --watch` reports it, and the admin can renounce ([KEY_LIFECYCLE.md](KEY_LIFECYCLE.md)).
 With the registry from our fix for OpenZeppelin #983
-([upstream/openzeppelin-983](../upstream/openzeppelin-983/README.md)), the
-manager instead binds the id to the Warrant contract once (`bind_auditor`),
-and the guardians prove possession of the key without assembling it, with
-the same `npm run guardian` commands. That fix is a proposal, not an
-OpenZeppelin release.
+([upstream/openzeppelin-983](../upstream/openzeppelin-983/README.md)), a
+proposal, not an OpenZeppelin release, the manager instead binds the id to the
+Warrant contract once (`bind_auditor`) and the guardians prove possession of
+the key without assembling it.

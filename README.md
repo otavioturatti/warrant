@@ -18,13 +18,14 @@ and every testnet run, oldest first, is in [docs/EVIDENCE.md](docs/EVIDENCE.md).
 - **A regulated issuer of a confidential stablecoin** on Stellar, such as
   Remura's confidential USDC pilot, that must answer court orders and
   anti-money-laundering requests without a key that reads every customer's
-  transfers. It adopts Warrant with one role grant on its live registry.
+  transfers. It adopts Warrant with one role grant, for the accounts a
+  regulated intermediary already monitors.
 - **A law firm or an audit firm as a guardian.** It reviews each warrant (who
   asks, the legal basis sealed to it, how many transfers, the dates), votes on
   chain, and its share answers only for the transfers a warrant names.
-- **An NGO or a university as the independent guardian**, such as a
-  digital-rights group or a cryptography lab: with one other guardian it can
-  refuse a warrant, and every vote, delivery and refusal is public.
+- **A university lab or a digital-rights group as the independent seat.** It
+  checks that each order is authentic and within its terms and refuses what is
+  not a valid order; every vote, delivery and refusal is public.
 
 ## What is new
 
@@ -225,7 +226,7 @@ instances refuse a sunset.
 | Deviations in a delivery become on-chain violations | `WrongPoint` above; `OutOfScope` and `BadProof` in [docs/EVIDENCE.md](docs/EVIDENCE.md); `npm run demo -- --rogue label`; contract tests | Works |
 | A silent trail shows on chain as `LATE`; notice moves only by a new order two guardians approve | Transactions above; `npm run demo -- --full` | Works |
 | Until the notice date a court order's text is sealed to each guardian, and only a salted commitment is public | `npm run verify` shows it sealed, then checks the published text and salt against the commitment; `orders.test.ts`, `sealed-order.test.ts`; the guide cycle on testnet ([docs/EVIDENCE.md](docs/EVIDENCE.md)) | Works; a guardian can still warn the target ([docs/THREAT_MODEL.md](docs/THREAT_MODEL.md)) |
-| Institutional accounts keep a standing compliance key while retail accounts sit behind warrants, in one token | `npm run demo` (Carol under the compliance desk); `testnet-mixed` test | Works |
+| Some accounts keep a standing compliance key while others sit behind warrants, in one token | `npm run demo` (Carol under the compliance desk); `testnet-mixed` test | Works |
 | The quorum passes the proof of possession of our #983 fix without assembling the key | `npm run demo:pop`; three `npm run guardian` processes on testnet ([docs/EVIDENCE.md](docs/EVIDENCE.md)); `src/test/pop.rs`, `src/test/rfc9591.rs`, `packages/core/test/pop.test.ts`, `packages/guardian/test/pop.test.ts`, vectors `pop-v2.json`, `pop-v1.json` and RFC 9591's own (`rfc9591-e5.json`) | Works |
 | A signer that goes silent in the proof of possession is blamed, and the other two finish | `pop_restart` on testnet ([docs/EVIDENCE.md](docs/EVIDENCE.md)); `src/test/review.rs`, `packages/guardian/test/pop.test.ts` | Works |
 | A bad or silent DKG dealer is disqualified; the other two make the key | `src/test/dkg.rs`, `src/test/review.rs`, `complaint.test.ts`, `dkg-timeout.test.ts`, `dkg-deadlines.test.ts`; `npm run dkg-failures` on testnet ([docs/EVIDENCE.md](docs/EVIDENCE.md)) | Works (on testnet: a complaint answered and decided, and both one-day deadlines called on Dec 17) |
@@ -234,20 +235,16 @@ instances refuse a sunset.
 
 ## For a regulated issuer
 
-**Mixed mode.** One token can have several auditor ids. The issuer keeps a
-standing compliance key for institutional accounts, with continuous
-monitoring, clawback and the auditor-side disclosure proofs (D-auditor), and
-puts retail accounts under the Warrant key: there it sees what the chain shows
-everyone, but the amounts and balances of confidential transfers only through
-a warrant. Continuous monitoring of retail transfers is therefore not available, by design; the options, what regulators usually ask and the mainnet costs are in [docs/ISSUERS.md](docs/ISSUERS.md).
+**Who monitors.** Anti-money-laundering monitoring is done by the regulated intermediary that builds a customer's transfer (an exchange, a bank, a custodian), which knows the amount whatever the auditor key. Warrant removes the issuer's own reading of amounts and balances, not that monitoring.
 
-**Tipping off.** Anti-money-laundering rules in many jurisdictions forbid
-telling a customer that an investigation concerns them. The scope and the court order's text stay sealed until the **notice date**: each guardian gets the order sealed to its own key, and the chain and the public instance file hold only a salted commitment, checked when the text is published at that date. The authority can move the date under a new order that two guardians approve, up to a cap fixed at deployment.
-A guardian must read the order, so a dishonest one can still warn the target: that limit is contractual, not cryptographic ([docs/THREAT_MODEL.md](docs/THREAT_MODEL.md)). A regime
-that forbids ever telling the customer needs an instance without a public
-trail (`public_trail: false`, `npm run operator -- deploy ... --profile br_judicial`):
-the contract then refuses scope reveals, published deliveries, challenges and
-`LATE` flags. More in [docs/ADOPTION.md](docs/ADOPTION.md) (not legal advice).
+**Mixed mode.** One token can have several auditor ids. Accounts a regulated intermediary serves go under the Warrant key; self-custodied accounts, which nobody else monitors, stay under a standing compliance key of the issuer, with continuous monitoring, clawback and the auditor-side disclosure proofs (D-auditor). Under the Warrant key the issuer sees what the chain shows everyone, and the amounts and balances of confidential transfers only through a warrant: continuous monitoring there is not available, by design.
+
+- **Freeze yes, seize no.** Freezing an account is a token role that needs no auditor key; seizing from one account (clawback) needs a proof made with the whole key, so it is not available under the quorum.
+- **Orders name an account and a period.** A warrant names up to 8 transfers, so today such an order becomes one warrant per 8 of the account's transfers, each approved by two guardians; no command splits it yet.
+- **A guardian checks the order; it does not overrule the judge.** At least two seats should be within reach of the issuer's courts, and a profile can seat the supervisor. All of it, with the options and mainnet costs: [docs/ISSUERS.md](docs/ISSUERS.md).
+
+**Tipping off.** Anti-money-laundering rules in many jurisdictions forbid telling a customer that an investigation concerns them. The scope and the court order's text stay sealed until the **notice date**: each guardian gets the order sealed to its own key, and the chain and the public instance file hold only a salted commitment, checked when the text is published at that date. The authority can move the date under a new order that two guardians approve, up to a cap fixed at deployment.
+A guardian must read the order, so a dishonest one can still warn the target: that limit is contractual, not cryptographic ([docs/THREAT_MODEL.md](docs/THREAT_MODEL.md)). A regime that forbids ever telling the customer needs an instance without a public trail (`public_trail: false`, `npm run operator -- deploy ... --profile br_judicial`): the contract then refuses scope reveals, published deliveries, challenges and `LATE` flags. More in [docs/ADOPTION.md](docs/ADOPTION.md) (not legal advice).
 
 ## Terms used here
 

@@ -1393,9 +1393,11 @@ A verifier MUST be able to check, from chain data alone:
 - **`Bound` mode** needs a registry with the #983 fix; `V080` mode works with
   the unmodified OpenZeppelin v0.8.0 registry.
 - **DLEQ form** of a partial, for tests and audits only.
-- **Mixed mode.** A token can bind institutional accounts to an `auditor_id`
-  with a standing key and retail accounts to an `auditor_id` held by a quorum;
-  nothing in this SEP changes for either.
+- **Mixed mode.** A token can bind some accounts to an `auditor_id` with a
+  standing key (for example self-custodied accounts, which no regulated
+  intermediary monitors) and others to an `auditor_id` held by a quorum (for
+  example accounts whose transfers a regulated intermediary builds); nothing
+  in this SEP changes for either.
 
 ## Design Rationale
 
@@ -1551,7 +1553,10 @@ proof binds `R_e = r_e*H` to an `r_e` its sender knows.
 - **Collusion.** Two guardians who exchange shares or partials outside the
   contract can open every event under the key, and nothing on chain can see
   it; this SEP has no tracing (see Related work). Guardians SHOULD be separate
-  organizations, in separate jurisdictions, on separate machines.
+  organizations, with no reporting line between them, on separate machines.
+  Guardians in different jurisdictions are harder to compel together, but
+  every valid order then needs cooperation between courts; a deployment
+  chooses which of the two risks it prefers.
 - **Nobody holding the whole key cannot be proven from outside.** The protocol
   never needs `k`, but no public data shows that two guardians did not
   combine their shares.
