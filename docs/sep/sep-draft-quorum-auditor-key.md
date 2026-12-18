@@ -6,7 +6,7 @@ Title: Quorum-Held Auditor Keys for Confidential Tokens
 Author: @otavioturatti
 Status: Draft
 Created: 2026-12-16
-Updated: 2026-12-17
+Updated: 2026-12-18
 Version: 0.0.4
 Discussion: TBA
 ```
@@ -1017,7 +1017,7 @@ cannot check the sealed shares.
 
 - Auth: `guardian`.
 - Errors, in order: `NotGuardian`, `WrongEpoch`, `DkgClosed`, `DkgIncomplete`, `AlreadyConfirmed`, `ComplaintOpen`.
-- Events: `dkg_confirmed`; on the last confirmation, `key_set` or `key_pending` in V080 mode, or `pop_session` in Bound mode.
+- Events: `dkg_confirmed`; on the last confirmation, `key_set` or `key_pending` in V080 mode, or `pop_session` in Bound mode, or `dkg_failed` when the key is refused.
 
 `DkgIncomplete` when a guardian not disqualified has not posted both rounds.
 Once every guardian that is not a disqualified dealer has confirmed, the phase
@@ -1027,6 +1027,16 @@ QUAL, `K = sum A_j0` and `K_i = K + i * sum A_j1`. In `V080` mode it writes
 otherwise, naming itself as operator; if the registry refuses, nothing in the
 registry changes, it emits `key_pending`, and `finalize_key` retries. In
 `Bound` mode it stores `K` and opens proof-of-possession session 1.
+
+A revealed share is public, and guardian `m` holds its own polynomial and
+`f_j(m)` from every dealer `j`: one revealed `f_j(i)` with `i != m` gives it
+the line `f_j`, hence `a_j0`. Before making the key the contract MUST refuse
+it when, for some guardian `m`, every qualified dealer `j != m` has a
+`ShareRevealed` complaint against it by a guardian other than `m` (then `m`
+alone holds `k`). The phase becomes `Failed`, it emits `dkg_failed`, and
+epoch + 1 starts. With three guardians this happens when a disqualified
+guardian's complaint was answered by a qualified dealer, or when two guardians
+complained against each other and both were answered.
 
 #### `complain`
 
@@ -1065,7 +1075,7 @@ the complaint as `DealerFault`, with the effects of `answer_complaint`.
 #### `dkg_timeout`
 
 - Errors, in order: `WrongEpoch`, `DkgClosed`, `DkgActive`, `ComplaintOpen`.
-- Events: `dkg_timeout`, `dkg_failed` when fewer than 2 dealers stay qualified, and, when the key is made, the events of the last confirmation.
+- Events: `dkg_timeout`, `dkg_failed` when fewer than 2 dealers stay qualified or the key is refused, and, when the key is made, the events of the last confirmation.
 
 No auth. When the epoch has not changed for `DKG_STEP_WINDOW` seconds
 (measured from `DkgStatus.updated_at`) and no complaint is open, the contract
@@ -1073,7 +1083,7 @@ disqualifies the guardians holding the ceremony up and returns them: the
 guardians not disqualified that have not posted round 1; if all posted, those
 that have not posted round 2; if both rounds are complete, those that have
 not confirmed, unless two confirmed already, in which case the key is made
-from the confirmations there are.
+from the confirmations there are, or refused as in `confirm_dkg`.
 
 #### `finalize_key`
 
@@ -1559,7 +1569,9 @@ commitment.
 A verifier MUST be able to check, from chain data alone:
 
 1. every dealing's proof of knowledge, `K = sum A_j0` and every `K_i` over
-   QUAL, and that the registry's key for `auditor_id` equals `K`;
+   QUAL, that every share revealed in answer to a complaint matches its
+   dealer's commitments and leaves `k` to no single guardian, and that the
+   registry's key for `auditor_id` equals `K`;
 2. in `Bound` mode, that `KeyProof` passes the registry's check;
 3. every authority's proof of possession;
 4. after publication, every published bundle against its `bundle_hash`,
@@ -1643,7 +1655,10 @@ chain.** Without the check, the last dealer could choose
 distribution of `K` (Gennaro, Jarecki, Krawczyk and Rabin) does not reveal
 `k` and is accepted. Complaints are answered by revealing the share in clear,
 which the contract checks against the commitments; a matching share blames
-nobody, because the contract cannot see inside a sealed box. A silent
+nobody, because the contract cannot see inside a sealed box. A key that the
+revealed shares would leave to one guardian is refused and the epoch
+restarts; the cost is that one malicious guardian can force a failed epoch
+each time, and every step of it is a public complaint. A silent
 guardian cannot hold the ceremony back past `DKG_STEP_WINDOW`.
 
 **Three guardians, threshold two.** It is the smallest quorum where one
@@ -2004,4 +2019,7 @@ R of the proof of possession
   from a list written at the approval; `RESHARE_COOLDOWN` after a proposal
   cancelled with one approval; suspensions kept by address, with an event
   for an address that left; extensions record their generation; errors 63
-  to 75 (59 to 62 are left for another extension).
+  to 75 (59 to 62 are left for another extension). `confirm_dkg` and
+  `dkg_timeout` refuse a key that the shares revealed in answer to
+  complaints would leave to one guardian (`dkg_failed`, and epoch + 1
+  starts), and a verifier checks the revealed shares.
