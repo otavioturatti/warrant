@@ -60,19 +60,28 @@ new set opens every transfer made before.
 2. A current guardian proposes, with the cards of the three guardians it
    wants (the two that stay and the new one):
    `npm run guardian -- reshare --cards <card> --cards <card> --cards <new card>`.
-   Its approval counts. The contract refuses while an approved warrant still
-   waits for a delivery before its expiry. Until the redistribution ends, no
-   warrant opens and nobody votes on a warrant, endorses an authority or
-   extends a notice date; a warrant left undecided when it completes is not
-   decided by the new set, and the authority opens it again.
-3. The operator writes the new guardians into the instance file and publishes
-   it (`git pull` for the reference instance):
+   Its approval counts, and on its own it holds nothing: warrants open and
+   are voted on as usual. The contract refuses while an approved warrant still
+   waits for a delivery before its expiry. If nobody approves within a day,
+   anyone cancels the proposal, and its proposer cannot propose again for 7
+   days (the other two can).
+3. The operator may write the new guardians into the instance file and
+   publish it (`git pull` for the reference instance):
    `npm run operator -- update-guardians --cards <new card>` (labels from the
-   cards given, else from the file).
+   cards given, else from the file). The commands work with the old file
+   until the redistribution completes, and with the new one meanwhile; if the
+   redistribution is cancelled, the commands keep working and say so, and the
+   operator runs `update-guardians` again, which writes the current guardians
+   back.
 4. A second current guardian runs `npm run guardian`, which shows who stays,
    leaves and joins and asks "Approve replacing the guardians? (y/n)"
    (`npm run guardian -- reshare <id>` approves without asking). Its share is
-   dealt to the new guardians right away.
+   dealt to the new guardians right away. From this approval until the
+   redistribution ends, no warrant opens and nobody votes on a warrant
+   (extensions and endorsements go on); a warrant left undecided when it
+   completes is not decided by the new set, and the authority opens it
+   again. The hold lasts minutes in practice, and at most about six days if
+   each step comes just before its one-day window closes.
 5. The other current guardians deal on their next `npm run guardian -- next`
    (the contract checks that each dealer redistributes its own share). Each
    new guardian, with its identity and the instance file, runs
@@ -82,14 +91,23 @@ new set opens every transfer made before.
    starts the next generation of shares, and each guardian's command then
    replaces its old share with the new one: "guardians replaced, same key".
 6. The guardian that left is told so on its next run, and its old share is
-   erased from its computer (exit code 3).
+   erased from its computer (exit code 3). Its `npm run guardian -- next`
+   still publishes the trail of the warrants it delivered in its generation
+   at their notice date, and says "there is nothing more for you to do on
+   this instance" only when no such trail is left.
 7. `npm run verify` shows each generation, checks each dealer's `b0` against
    its `K_j` and recomputes every new `K_i` from the dealings.
 
 If the redistribution stands still for a day (a guardian does not deal, a
 subshare does not check out, or a new guardian does not confirm: all three
 must), anyone cancels it (`reshare_timeout`, done by the guardian command)
-and the current shares keep working.
+and the current shares keep working. Each command erases the new share it
+computed for a cancelled redistribution, and a new guardian it would have
+added is told so. A cancellation revokes nothing, though: two new guardians
+that already received good subshares from two dealers hold shares of the
+same `k` on a new line, and together they open everything under `K`. Cancel
+because of a doubt about a new guardian only before it confirmed, and do not
+name the same doubtful card again.
 
 **What stays behind.** The contract cannot erase a share. A guardian that left
 and kept its share, together with any other share of the same generation
@@ -158,7 +176,12 @@ Tested offline in
 [packages/guardian/test/backup.test.ts](../packages/guardian/test/backup.test.ts)
 (restore on another simulated computer, a wrong passphrase, a newer share
 never replaced); no restore on a second machine is recorded. After a
-redistribution, a backup made before it holds the old share: make a new one.
+redistribution, a backup made before it holds the old share: make a new one
+and destroy the old one (with its passphrase), since the old share it holds,
+with one other old share, still opens everything under `K`; the guardian
+command cannot erase a copy it does not know about. A restored old backup
+does not match the new `K_i`: the command refuses to deliver with it, so it
+cannot get its guardian suspended.
 
 - **Both files matter.** `identity.json` holds the account secret, which signs
   as the guardian's address, and the X25519 secret, which opens the sealed
@@ -187,7 +210,13 @@ alone, and one more loss stops openings.
 What to do: `restore` the backup if there is one. Otherwise the two guardians
 that still hold shares redistribute to three again (above), with a new card
 for the third guardian, or with its old card if its identity survived; they
-are the dealers, and the lost share is simply not used.
+are the dealers, and the lost share is simply not used. With the old card,
+the guardian that lost its share runs `npm run guardian -- next` as usual:
+its command says it has no share to deal, confirms as a new guardian, and
+keeps the new share once the redistribution completes (tested offline,
+`a guardian that lost its share, named again with its own card, gets a new
+share` in
+[packages/guardian/test/reshare.test.ts](../packages/guardian/test/reshare.test.ts)).
 
 ## Lose two shares
 

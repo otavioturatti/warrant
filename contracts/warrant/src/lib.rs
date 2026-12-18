@@ -477,11 +477,13 @@ fn is_pending(e: &Env, w: &Warrant, t: u64) -> bool {
     }
 }
 
+/// Working data: an archived list is restored with the transaction that reads
+/// it, never read as empty.
 fn save_due(e: &Env, due: &Vec<(u32, u64)>) {
     if due.is_empty() {
         e.storage().persistent().remove(&DataKey::DueWarrants);
     } else {
-        pset(e, &DataKey::DueWarrants, due);
+        wset(e, &DataKey::DueWarrants, due);
     }
 }
 

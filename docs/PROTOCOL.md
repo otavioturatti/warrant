@@ -835,6 +835,9 @@ third confirmation   generation g + 1 starts with K'_1, K'_2, K'_3
 reshare_timeout      anyone, after one day (DKG_STEP_WINDOW) without progress: cancelled
 ```
 
+The dealings (`b0_j`, `b1_j` and the boxes) are kept with the trail, so anyone
+can recompute each generation's `K'_i` for as long as the trail lives.
+
 `lambda_j` are the Lagrange coefficients at 0 over the dealer set `D`, two
 or three of `{1, 2, 3}`: `(2, -1)` for `{1, 2}`, `(3/2, -1/2)` for
 `{1, 3}`, `(3, -2)` for `{2, 3}`, `(3, -3, 1)` for `{1, 2, 3}`, all
@@ -882,22 +885,35 @@ auditor id. With the proof, the next generation starts only once all three
 new guardians showed that they hold a share of it, and the old shares are
 erased only then. Measured in the wasm
 (`redistribution_fits_the_transaction_limit_in_wasm`): the first
-confirmation costs 130M instructions with `D = {1, 2}`, 132M with
-`{1, 2, 3}` and 194M with `{1, 3}` (the scalar multiplication by
-`(q + 1)/2`); the second and the third about 125M each (the proof); a
-proposal 1.5M, an approval 1.2M, a dealing 1.6M, all below the 400M limit.
-On the testnet, over `{1, 2}`: 139.4M, 133.0M and 137.1M declared.
+confirmation costs 130M instructions with `D = {1, 2}`, 129M with `{2, 3}`,
+132M with `{1, 2, 3}` and 194M with `{1, 3}` (the scalar multiplication by
+`(q + 1)/2`); the second and the third 124M to 130M each (the proof); a
+proposal 1.6M, an approval 1.2M, a dealing 1.6M, all below the 400M limit.
 
 **What the contract checks.** The proposer and the approver are current,
-non-suspended guardians (approvals of guardians suspended since do not count);
-the three cards are valid and distinct, as for the constructor; no approved
-warrant still waits for a delivery before its expiry from an approver not
-suspended (`WarrantsPending`). An undecided warrant does not block: any
-account can propose itself as an authority and open one, so counting them
-would let anyone block every redistribution. While a redistribution runs,
-`open_warrant`, `approve`, `reject`, `approve_authority`,
-`request_extension` and `extend` are refused (`ReshareActive`), so that
-nothing stored by guardian index crosses the change. Each dealer deals once,
+non-suspended guardians (the proposer's approval counts at the second vote
+only if it is not suspended then; once dealing started, a later suspension
+does not undo an approval); the three cards are valid and distinct, as for
+the constructor; no approved warrant still waits for a delivery before its
+expiry from an approver not suspended (`WarrantsPending`), checked at the
+proposal and again at the second approval. The contract reads for this only
+the warrants two guardians approved: a persistent list written when a warrant
+reaches two approvals and emptied by its deliveries, where an expired entry
+never counts. An undecided warrant does not block and is not read: any
+account can register as an authority and open warrants, so counting them, or
+keeping a list of them in the contract's instance, would let anyone block
+every redistribution and, past about 2,000 warrants, every new warrant.
+
+A proposal with one approval holds nothing. Once a second guardian approved,
+`open_warrant`, `approve` and `reject` are refused (`ReshareActive`) until the
+redistribution completes or is cancelled, so that no warrant vote crosses the
+change and no approval leaves a delivery the old set could no longer make.
+Extension requests, extension votes and endorsements are never held: a
+judge's extension order stays effective during a redistribution; their votes
+carry the generation, and votes of an earlier generation are dropped. A
+proposal cancelled with one approval keeps its proposer from proposing again
+for `RESHARE_COOLDOWN` (7 days; `ReshareCooldown`), so one guardian cannot
+keep a proposal open to stop the other two from proposing. Each dealer deals once,
 with valid points, `b0 == K_j` and one box of at most 256 bytes for each new
 guardian; only the three new guardians confirm, each once, over a set of at
 least two dealers that dealt, every confirmation names the set the first one
@@ -913,11 +929,17 @@ fixed (`BadDealerSet`) and proves possession of its share. At completion:
 - endorsements of authorities still pending and extension votes of the old
   set no longer count (each carries its generation). An extension of a warrant
   of an earlier generation needs two current guardians, and its order text is
-  sealed to the old set: in practice the guardians who stayed;
+  sealed to the old set: in practice the guardians who stayed. An applied
+  extension records the generation of its approvers' indices;
 - a suspension is kept by address: a suspended guardian that stays, or that
   leaves and is later named again, is suspended in the new set (a
   redistribution is not a way to lift a suspension). A violation published
-  after its guardian left marks the address the same way.
+  after its guardian left marks the address the same way, with a
+  `guardian_suspended` event (index 0, the address);
+- a guardian that left keeps the trail duties of its generations: its command
+  still reveals the scope and publishes the deliveries of those warrants at
+  their notice date, and says there is nothing more to do only when no such
+  trail is left.
 
 **Limits.**
 
@@ -940,6 +962,17 @@ fixed (`BadDealerSet`) and proves possession of its share. At completion:
   (`reshare_proposed`, `reshare_approved`), but dealing starts at once: this
   version has no public delay between the approval and the dealings in which
   the guardian being removed, or the issuer, could react off chain.
+- **An approved redistribution holds new warrants and warrant votes for up to
+  six days.** From the second approval to completion or cancellation, no
+  warrant opens and nobody votes on one. Each step renews the one-day window,
+  so with every step coming just before the window closes (the approval, up to
+  three dealings, the first two confirmations, then a day) the hold lasts
+  about six days; in practice it is minutes. Extensions are not held.
+- **A cancelled redistribution revokes nothing.** Two new guardians that
+  received good subshares from two dealers hold shares on a new line through
+  the same `k`, and the two together give `k`, cancelled or not. The guardian
+  command erases every new share it sees cancelled (and a guardian it would
+  have added is told so), which only narrows this on honest computers.
 - **A bad subshare stalls but cannot corrupt.** `K'_i` comes from public
   points the contract checked, so a dealer cannot make the new guardians hold
   shares of another key. A box that does not open, or a subshare that does not

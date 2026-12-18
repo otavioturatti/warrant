@@ -437,19 +437,22 @@ pub const MIN_WORKING_TTL: u32 = 17_280;
 pub const DKG_ANSWER_WINDOW: u64 = 86_400;
 pub const POP_SESSION_TIMEOUT: u64 = 3_600;
 pub const DKG_STEP_WINDOW: u64 = 86_400;
+pub const RESHARE_COOLDOWN: u64 = 7 * 86_400;
 ```
 
 `GUARDIANS`, `THRESHOLD`, `MAX_ITEMS`, `MAX_ENVELOPE`, `MAX_SHARE_CIPHERTEXT`,
-`MIN_WORKING_TTL`, `DKG_ANSWER_WINDOW`, `POP_SESSION_TIMEOUT` and
-`DKG_STEP_WINDOW` are REQUIRED values. The other TTL constants are the
+`MIN_WORKING_TTL`, `DKG_ANSWER_WINDOW`, `POP_SESSION_TIMEOUT`,
+`DKG_STEP_WINDOW` and `RESHARE_COOLDOWN` are REQUIRED values. The other TTL constants are the
 reference implementation's storage policy, which a conforming contract SHOULD
 follow:
 
 - **trail** entries (`TtlConfig.trail`, default the network maximum): the DKG
-  record, the group key and its proof of possession, authorities, warrants,
+  record, the group key and its proof of possession, the generations of
+  shares, the redistributions and their dealings, authorities, warrants,
   revealed scopes, published deliveries, violations and applied extensions;
 - **working** entries (`TtlConfig.working`, default 518,400 ledgers, at least
-  `MIN_WORKING_TTL`): dealings with their sealed shares, the scope envelope,
+  `MIN_WORKING_TTL`): DKG dealings with their sealed shares, the list of
+  approved warrants with deliveries due, the scope envelope,
   delivery envelopes before publication, extension requests and pending votes,
   proof-of-possession sessions and the nonce points they used. Every read or
   write that uses a working entry renews it.
@@ -569,7 +572,7 @@ pub enum ViolationKind { OutOfScope, WrongPoint, BadProof }
 pub struct Violation { pub guardian: u32, pub kind: ViolationKind, pub event: EventRef, pub slot: u32, pub recorded_at: u64 }
 
 #[contracttype]
-pub struct Extension { pub order_hash: BytesN<32>, pub previous_notice_at: u64, pub new_notice_at: u64, pub approvers: Vec<u32>, pub recorded_at: u64 }
+pub struct Extension { pub order_hash: BytesN<32>, pub previous_notice_at: u64, pub new_notice_at: u64, pub approvers: Vec<u32>, pub recorded_at: u64, pub generation: u32 }
 
 #[contracttype]
 pub struct ExtensionVote { pub guardian: u32, pub new_notice_at: u64, pub order_hash: BytesN<32>, pub generation: u32 }
@@ -841,7 +844,7 @@ pub struct DeliveryPublished { #[topic] pub id: u32, pub guardian: u32, pub item
 pub struct ScopeViolation { #[topic] pub id: u32, pub guardian: u32, pub kind: ViolationKind, pub event: EventRef, pub slot: u32 }
 
 #[contractevent(topics = ["guardian_suspended"])]
-pub struct GuardianSuspended { #[topic] pub guardian: u32, pub warrant: u32 }
+pub struct GuardianSuspended { #[topic] pub guardian: u32, pub address: Address, pub warrant: u32 }
 
 #[contractevent(topics = ["item_checked"])]
 pub struct ItemChecked { #[topic] pub id: u32, pub guardian: u32, pub slot: u32, pub valid: bool }
@@ -961,6 +964,7 @@ pub enum Error {
     KeyMismatch = 72,
     ReshareNotApproved = 73,
     EarlierGeneration = 74,
+    ReshareCooldown = 75,
 }
 ```
 
@@ -1133,11 +1137,11 @@ chain.
 #### `approve_authority`
 
 - Auth: `guardian`, not suspended.
-- Errors, in order: `NotGuardian`, `Suspended`, `UnknownAuthority`, `ReshareActive`, `AuthorityActive`, `AlreadyVoted`.
+- Errors, in order: `NotGuardian`, `Suspended`, `UnknownAuthority`, `AuthorityActive`, `AlreadyVoted`.
 - Events: `authority_approval`, and on the second counted endorsement `authority_active`.
 
 Endorsements carry the generation of shares; those of an earlier set MUST NOT
-count. None while a redistribution is in progress (`ReshareActive`).
+count. A redistribution MUST NOT hold them.
 
 #### `open_warrant`
 
@@ -1146,8 +1150,10 @@ count. None while a redistribution is in progress (`ReshareActive`).
 - Events: `warrant_opened`.
 
 Returns the warrant id (1, 2, ...). `KeyNotSet` until the group key is in the
-registry, and `ReshareActive` while a redistribution of the shares is in
-progress. The times MUST satisfy `now < expires_at <= notice_at` and
+registry, and `ReshareActive` while a redistribution approved by two
+guardians is in progress (a proposal with one approval MUST NOT hold
+anything). The contract MUST NOT keep, outside the warrant's own entries,
+anything that grows with the warrants an authority opens. The times MUST satisfy `now < expires_at <= notice_at` and
 `min_notice <= notice_at - now <= max_notice`. The warrant is bound to the
 key epoch and the generation of shares current at opening.
 
@@ -1160,9 +1166,11 @@ key epoch and the generation of shares current at opening.
 The guardian MUST have endorsed the authority, unless the authority is
 already `Active`. `Expired` when `now > expires_at`. Votes are stored by
 index and MUST NOT cross a change of the guardian set: `ReshareActive` while
-a redistribution is in progress, and `EarlierGeneration` for a warrant
-opened in an earlier generation (it is no longer decided; the authority
-opens it again for the new set).
+an approved redistribution is in progress, and `EarlierGeneration` for a
+warrant opened in an earlier generation (it is no longer decided; the
+authority opens it again for the new set). The second counted approval puts
+the warrant in a persistent list of approved warrants with deliveries due,
+which the last delivery due empties; an expired entry MUST NOT count.
 
 #### `reject`
 
@@ -1186,8 +1194,11 @@ them would put the event and its `R_e` on chain before the notice date.
 #### `request_extension`
 
 - Auth: the warrant's `authority`.
-- Errors, in order: `UnknownWarrant`, `ReshareActive`, `AlreadyDecided`, `Expired`, `ExtensionNotAllowed`.
+- Errors, in order: `UnknownWarrant`, `AlreadyDecided`, `Expired`, `ExtensionNotAllowed`.
 - Events: `extension_requested`.
+
+A redistribution MUST NOT hold an extension request or vote: a court's order
+to move the notice date stays effective during one.
 
 `order_hash` is the order commitment of the new order's text, which stays
 off chain, sealed to each guardian, until the notice date. The bounds are
@@ -1197,8 +1208,12 @@ pending one and clears its votes; the same request again keeps them.
 #### `extend`
 
 - Auth: `guardian`, not suspended.
-- Errors, in order: `NotGuardian`, `Suspended`, `UnknownWarrant`, `ReshareActive`, `AlreadyDecided`, `Expired`, `ExtensionNotAllowed`, `ExtensionNotRequested`.
+- Errors, in order: `NotGuardian`, `Suspended`, `UnknownWarrant`, `AlreadyDecided`, `Expired`, `ExtensionNotAllowed`, `ExtensionNotRequested`.
 - Events: `extension_vote` for a first vote, or `notice_extended` for the second matching vote.
+
+Votes carry the generation of shares; a vote of an earlier generation MUST NOT
+pair with one of the current set and is dropped. An applied `Extension`
+records the generation of its approvers' indices.
 
 A vote repeats the pending request's `new_notice_at` and `order_hash`.
 `AlreadyDecided` for a rejected warrant and `Expired` for a pending one past
@@ -1256,26 +1271,32 @@ guardians whose bundles are unpublished.
 #### `propose_reshare`
 
 - Auth: `guardian`, a current guardian, not suspended.
-- Errors, in order: `NotGuardian`, `Suspended`, `KeyNotSet`, `ReshareActive`, `BadGuardians`, `WarrantsPending`.
+- Errors, in order: `NotGuardian`, `Suspended`, `KeyNotSet`, `ReshareActive`, `ReshareCooldown`, `BadGuardians`, `WarrantsPending`.
 - Events: `reshare_proposed`.
 
 Proposes to redistribute the shares of `K` to `new_cards`, which MUST be
 valid as the constructor's cards (the same three cards make a proactive
 refresh). `KeyNotSet` until the key is in the registry; `ReshareActive`
-while another redistribution is in progress; `WarrantsPending` while a
-warrant is approved, not expired, with a delivery still due from an approver
-not suspended. An undecided warrant MUST NOT block: any account can open
-one. The proposal counts as the proposer's approval. Returns the
-redistribution id (1, 2, ...).
+while another redistribution is in progress; `ReshareCooldown` within
+`RESHARE_COOLDOWN` of this guardian's last proposal cancelled with one
+approval; `WarrantsPending` while a warrant is approved, not expired, with a
+delivery still due from an approver not suspended. An undecided warrant MUST
+NOT block, and the check MUST read only the warrants two guardians approved:
+any account can open warrants. The proposal counts as the proposer's
+approval and holds nothing on its own. Returns the redistribution id (1, 2,
+...).
 
 #### `vote_reshare`
 
 - Auth: `guardian`, a current guardian, not suspended.
-- Errors, in order: `NotGuardian`, `Suspended`, `UnknownReshare`, `AlreadyDecided`, `ReshareClosed`, `AlreadyVoted`.
+- Errors, in order: `NotGuardian`, `Suspended`, `UnknownReshare`, `AlreadyDecided`, `ReshareClosed`, `AlreadyVoted`, `WarrantsPending`.
 - Events: `reshare_approved` on the second counted approval.
 
 `AlreadyDecided` once approved, `ReshareClosed` once completed or
-cancelled. Two counted approvals move the redistribution to `Dealing`.
+cancelled. Two counted approvals move the redistribution to `Dealing`, after
+the `WarrantsPending` check of `propose_reshare`; from then on `open_warrant`,
+`approve` and `reject` MUST refuse with `ReshareActive` until it completes or
+is cancelled. Approvals are counted at this vote.
 
 #### `post_reshare_dealing`
 
@@ -1316,7 +1337,9 @@ left), and leave `K` and the registry unchanged.
 - Events: `reshare_cancelled`.
 
 No auth. Once the redistribution has not changed for `DKG_STEP_WINDOW`
-seconds, it is cancelled and the current generation stays as it is.
+seconds, it is cancelled and the current generation stays as it is. A
+proposal cancelled with one approval MUST keep its proposer from proposing
+again for `RESHARE_COOLDOWN` seconds.
 
 ### Read functions
 
@@ -1376,6 +1399,7 @@ seconds, it is cancelled and the current generation stays as it is.
 | `DKG_STEP_WINDOW` after the last ceremony change | 86,400 s | `dkg_timeout` |
 | `POP_SESSION_TIMEOUT` after a session opened or its signers were fixed | 3,600 s | `pop_restart` |
 | `DKG_STEP_WINDOW` after the last change of a redistribution | 86,400 s | `reshare_timeout` |
+| `RESHARE_COOLDOWN` after a proposal cancelled with one approval | 604,800 s | its proposer proposes again |
 
 ### Protocol
 
@@ -1554,8 +1578,8 @@ every transfer made before.
 
 1. A current guardian calls `propose_reshare` with three cards; a second
    approves with `vote_reshare`. No approved warrant may wait for a
-   delivery, and until the redistribution ends no warrant opens and nobody
-   votes, endorses or extends.
+   delivery. From the second approval until the redistribution ends, no
+   warrant opens and nobody votes on one; endorsements and extensions go on.
 2. Each current guardian `j` that deals draws a fresh `c_j`, posts
    `b0 = K_j` and `b1 = c_j*H`, and seals `s_j(i) = k_j + c_j*i` to each
    new guardian under `WARRANT_RESHARE_V1`. It MUST keep its current share
@@ -1563,12 +1587,14 @@ every transfer made before.
 3. Each new guardian `i` opens its subshares and MUST check
    `s_j(i)*H == b0_j + i*b1_j` for each dealer it uses; it computes
    `k'_i = sum lambda_j*s_j(i) mod q` over the dealer set `D` and confirms
-   naming `D`, with its proof of possession of `k'_i`. It SHOULD keep `k'_i` apart from its current share until
-   the third confirmation, so that a cancelled redistribution leaves the
-   current share in place.
+   naming `D`, with its proof of possession of `k'_i`. It SHOULD keep
+   `k'_i` apart from its current share until the third confirmation, so that
+   a cancelled redistribution leaves the current share in place, and MUST
+   erase `k'_i` once it sees the redistribution cancelled.
 4. The third confirmation starts the next generation. Every guardian SHOULD
    then erase its share of the generation before, and a guardian that left
-   SHOULD erase its share.
+   SHOULD erase its share; it keeps publishing the trail of the warrants of
+   its generations at their notice date.
 5. A redistribution that stands still for `DKG_STEP_WINDOW` can be cancelled
    by anyone with `reshare_timeout`; nothing changes.
 
@@ -1788,8 +1814,12 @@ proof binds `R_e = r_e*H` to an `r_e` its sender knows.
   future, since `K` does not change; the protocol only asks guardians to
   erase old shares. Any two current guardians can replace the third without
   its consent or the issuer's; the proposal and the approval are public
-  events, but this version has no public delay before the dealings. With two
-  guardians suspended nothing can be redistributed. The first confirmation
+  events, but this version has no public delay before the dealings. A
+  cancelled redistribution revokes nothing: two new guardians that received
+  good subshares from two dealers hold `k` between them. An approved
+  redistribution holds new warrants and warrant votes until it ends, at most
+  about six windows of `DKG_STEP_WINDOW`. With two guardians suspended
+  nothing can be redistributed. The first confirmation
   fixes `D`, so one dealer with an accomplice among the new guardians can
   stall each attempt, and all three new guardians must confirm. A wrong
   subshare stalls a redistribution and cannot change `K`, since the contract
@@ -1916,8 +1946,12 @@ R of the proof of possession
   `generation_info`, `departed_at`), warrants, endorsements and extension
   votes bound to their generation; subshares sealed under
   `WARRANT_RESHARE_V1`, bound to the new generation; each confirmation
-  proves possession of the new share (`WARRANT_RESHARE_POK_V1`); no vote,
-  endorsement or extension while a redistribution runs, and a warrant of an
-  earlier generation is no longer decided; only approved warrants with a
-  delivery due block a proposal; suspensions kept by address; errors 63 to
-  74 (59 to 62 are left for another extension).
+  proves possession of the new share (`WARRANT_RESHARE_POK_V1`); no warrant
+  opening or vote once a redistribution is approved (a proposal with one
+  approval holds nothing; extensions and endorsements are never held), and a
+  warrant of an earlier generation is no longer decided; only approved
+  warrants with a delivery due block a proposal or its second approval, read
+  from a list written at the approval; `RESHARE_COOLDOWN` after a proposal
+  cancelled with one approval; suspensions kept by address, with an event
+  for an address that left; extensions record their generation; errors 63
+  to 75 (59 to 62 are left for another extension).
