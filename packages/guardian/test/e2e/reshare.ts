@@ -308,7 +308,7 @@ async function main(): Promise<void> {
   // Guardian 3, gone: its next run erases its old share.
   check("guardian 3's old share is on its computer before its next run", existsSync(sharePath("g3", contract)));
   const g3 = await guardian("g3", ["next"], { expect: "fail" });
-  check("guardian 3: told it left, its old share erased (exit 3)", g3.code === 3 && /left the guardians of the instance/.test(g3.text) && /your old share was erased from this computer/.test(g3.text) && !existsSync(sharePath("g3", contract)));
+  check("guardian 3: told it left, its old share erased, no trail left for it to publish (exit 3)", g3.code === 3 && /left the guardians of the instance/.test(g3.text) && /your old share was erased from this computer/.test(g3.text) && /nothing more for you to do on this instance/.test(g3.text) && !existsSync(sharePath("g3", contract)));
 
   // A warrant on the transfer from before, approved and delivered by guardians 1 and 4.
   await authority(["init", "--label", "Example Court, testnet fiction"]);

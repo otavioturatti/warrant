@@ -120,6 +120,8 @@ import {
   coefficientsFor,
   deleteCoefficients,
   deletePendingShare,
+  erasePendingShares,
+  listPendingShares,
   deletePopNonces,
   eraseShare,
   loadCoefficients,
@@ -160,6 +162,19 @@ export class NotAGuardianError extends Error {
   }
 }
 
+/** A redistribution that would have made this address a guardian was cancelled; any share it gave is erased. */
+export class CancelledJoinError extends Error {
+  constructor(
+    readonly address: string,
+    readonly contract: string,
+    readonly reshare: number,
+    readonly erased: boolean,
+  ) {
+    super(`redistribution ${reshare} of the instance ${contract}, which would have made your address ${address} a guardian, was cancelled; you are not a guardian of this instance${erased ? "; the share it gave you was erased from this computer" : ""}`);
+    this.name = "CancelledJoinError";
+  }
+}
+
 /** The address left the guardian set in a completed redistribution; the old share on this computer is erased. */
 export class DepartedError extends Error {
   constructor(
@@ -183,6 +198,10 @@ export interface GuardianContext {
   index: number;
   /** A new guardian of the redistribution in progress, not in the current set: its index in the new set. */
   joining: { id: number; index: number } | null;
+  /** The address left the guardian set (with ContextInput.allowDeparted): only the trail of its earlier generations' warrants is left for it. */
+  departed: { at: number; erased: boolean } | null;
+  /** The instance file names the new guardians of redistribution `reshare`, which was cancelled: the contract's guardians are used, and the operator writes the file again. */
+  staleInstance: { reshare: number } | null;
   guardians: GuardianInfo[];
   /** network id || contract strkey: the prefix of every context and seal. */
   instanceBytes: Uint8Array;
@@ -206,35 +225,56 @@ export interface ContextInput {
   pinnedWasm?: readonly string[];
   /** wasm SHA-256 to the binding factors of that build (popBindings of deployments/warrant-wasm.json). */
   popBindings?: Readonly<Record<string, PopBinding>>;
+  /** A guardian that left still gets a context (index 0, `departed` set) for the trail of its earlier warrants, instead of DepartedError. */
+  allowDeparted?: boolean;
 }
 
 /** Finds this guardian in the instance and cross-checks the instance file against the chain (and, with `pinnedWasm`, the contract's code against the pins). */
 export async function guardianContext(i: ContextInput): Promise<GuardianContext> {
+  const contract = i.chain.contractId;
+  const address = i.identity.address;
   const guardians = await i.chain.guardians();
-  const me = guardians.find((g) => g.address === i.identity.address);
+  const me = guardians.find((g) => g.address === address);
   const active = await i.chain.activeReshare();
+  // A share from a redistribution that was cancelled (or is already adopted) never stays on this computer.
+  const swept = await sweepPendingShares(i.chain, i.home);
   let joining: GuardianContext["joining"] = null;
+  let departed: GuardianContext["departed"] = null;
   if (!me) {
-    const k = active ? active.newGuardians.findIndex((c) => c.address === i.identity.address) : -1;
+    const k = active ? active.newGuardians.findIndex((c) => c.address === address) : -1;
     if (active && k >= 0) joining = { id: active.id, index: k + 1 };
     else {
-      const at = await i.chain.departedAt(i.identity.address);
-      if (at !== null) throw new DepartedError(i.identity.address, i.chain.contractId, at, eraseShare(i.home, i.chain.contractId));
-      throw new NotAGuardianError(i.identity.address, i.chain.contractId);
+      const at = await i.chain.departedAt(address);
+      if (at !== null) {
+        const erased = eraseShare(i.home, contract);
+        erasePendingShares(i.home, contract);
+        if (!i.allowDeparted) throw new DepartedError(address, contract, at, erased);
+        departed = { at, erased };
+      } else {
+        const last = await latestReshare(i.chain);
+        if (last && last.phase === "Cancelled" && last.newGuardians.some((c) => c.address === address)) throw new CancelledJoinError(address, contract, last.id, swept.includes(last.id));
+        throw new NotAGuardianError(address, contract);
+      }
     }
   }
-  // The instance file lists the current guardians or, during a redistribution, the new ones (the operator may update it early).
-  const mismatch = (set: { address: string; x25519: Uint8Array }[]) =>
-    set.findIndex((g, k) => {
-      const f = i.instance.guardians[k];
-      return !f || f.address !== g.address || !same(x25519FromText(f.x25519), g.x25519);
-    });
-  const bad = mismatch(guardians);
-  if (bad >= 0 && (!active || mismatch(active.newGuardians) >= 0)) {
-    throw new Error(`the instance file ${i.instance.source} does not match the contract's guardian ${bad + 1}; run git pull`);
+  let staleInstance: GuardianContext["staleInstance"] = null;
+  if (!departed) {
+    // The instance file lists the current guardians or, during a redistribution, the new ones (the operator may
+    // update it early); after a cancelled redistribution it may still list that one's new guardians.
+    const mismatch = (set: { address: string; x25519: Uint8Array }[]) =>
+      set.findIndex((g, k) => {
+        const f = i.instance.guardians[k];
+        return !f || f.address !== g.address || !same(x25519FromText(f.x25519), g.x25519);
+      });
+    const bad = mismatch(guardians);
+    if (bad >= 0 && (!active || mismatch(active.newGuardians) >= 0)) {
+      const last = active ? null : await latestReshare(i.chain);
+      if (last && last.phase === "Cancelled" && mismatch(last.newGuardians) < 0) staleInstance = { reshare: last.id };
+      else throw new Error(`the instance file ${i.instance.source} does not match the contract's guardian ${bad + 1}; run git pull`);
+    }
+    const myKey = me ? me.x25519 : active!.newGuardians[joining!.index - 1]!.x25519;
+    if (!same(myKey, i.identity.box.publicKey)) throw new Error("the x25519 key on chain for your address is not the one in your ~/.warrant identity");
   }
-  const myKey = me ? me.x25519 : active!.newGuardians[joining!.index - 1]!.x25519;
-  if (!same(myKey, i.identity.box.publicKey)) throw new Error("the x25519 key on chain for your address is not the one in your ~/.warrant identity");
   const wasm = i.pinnedWasm || i.popBindings ? await i.chain.wasmHash() : null;
   if (i.pinnedWasm) {
     if (wasm === null || !i.pinnedWasm.includes(wasm)) {
@@ -243,9 +283,15 @@ export async function guardianContext(i: ContextInput): Promise<GuardianContext>
   }
   const cfg = await i.chain.config();
   const ctx: GuardianContext = {
-    ...i,
+    home: i.home,
+    identity: i.identity,
+    instance: i.instance,
+    chain: i.chain,
+    transfers: i.transfers,
     index: me ? me.index : 0,
     joining,
+    departed,
+    staleInstance,
     guardians,
     instanceBytes: instanceCtx(networkId(TESTNET.passphrase), i.chain.contractId),
     publicTrail: cfg.profile.publicTrail,
@@ -254,8 +300,46 @@ export async function guardianContext(i: ContextInput): Promise<GuardianContext>
     auditorId: cfg.auditorId,
     popBinding: (wasm !== null && i.popBindings?.[wasm]) || "rfc9591",
   };
-  await adoptGeneration(ctx);
+  if (!departed) await adoptGeneration(ctx);
   return ctx;
+}
+
+/** The latest redistribution ever proposed on this instance, if any. */
+async function latestReshare(chain: WarrantApi): Promise<ReshareState | null> {
+  let last: ReshareState | null = null;
+  for (let id = 1; ; id += 1) {
+    const r = await chain.reshareState(id);
+    if (!r) return last;
+    last = r;
+  }
+}
+
+/**
+ * Erases every reshare<id>.json no redistribution can still use: one that
+ * was cancelled (or is unknown), and one that completed and is already
+ * adopted, or did not make the current generation. A new share of a
+ * cancelled redistribution lies on a line of its own: two of them give k, so
+ * none stays on disk. Returns the ids erased.
+ */
+export async function sweepPendingShares(chain: WarrantApi, home: string): Promise<number[]> {
+  const contract = chain.contractId;
+  const ids = listPendingShares(home, contract);
+  if (ids.length === 0) return [];
+  const cur = await chain.generation();
+  const made = cur > 1 ? ((await chain.generationInfo(cur))?.reshare ?? null) : null;
+  const stored = loadShare(home, contract);
+  const adopted = stored !== null && (stored.generation ?? 1) >= cur;
+  const out: number[] = [];
+  for (const id of ids) {
+    const r = await chain.reshareState(id);
+    const live = r !== null && (r.phase === "Voting" || r.phase === "Dealing");
+    const toAdopt = r !== null && r.phase === "Completed" && id === made && !adopted;
+    if (!live && !toAdopt) {
+      deletePendingShare(home, contract, id);
+      out.push(id);
+    }
+  }
+  return out;
 }
 
 const signer = (ctx: GuardianContext): Keypair => ctx.identity.keypair;
@@ -354,8 +438,11 @@ export async function dkgStep(ctx: GuardianContext): Promise<DkgOutcome> {
       // that changed after the share was computed: the share is computed again over the final dealer set.
       const again = await shareOverQual(ctx, st, loadCoefficients(home, contract, epoch)).catch(() => null);
       if (again?.kind === "ok" && fits(again.share)) saveShare(home, contract, { epoch, index: me, share: again.share });
-      else if (!stored || stored.epoch !== epoch) throw new Error("the group key was created, but this computer has no share for it. Tell the operator of the instance; 2 of 3 guardians still work.");
-      else throw new Error("your stored share does not match K_i on chain. Tell the operator of the instance.");
+      else if (!stored || stored.epoch !== epoch) {
+        // A redistribution in progress names this guardian again: it gets a new share there (KEY_LIFECYCLE, a lost share).
+        const r = await chain.activeReshare();
+        if (!r || !r.newGuardians.some((c) => c.address === ctx.identity.address)) throw new Error("the group key was created, but this computer has no share for it. Tell the operator of the instance; 2 of 3 guardians still work.");
+      } else throw new Error("your stored share does not match K_i on chain. Tell the operator of the instance.");
     }
     deleteCoefficients(home, contract, epoch);
     const tx = await chain.keySetTx();
@@ -1074,11 +1161,11 @@ export interface Work {
 
 export async function warrantWork(ctx: GuardianContext): Promise<Work> {
   const out: Work = { decide: [], extend: [], deliver: [], publish: [], waitingApproval: [], publishLater: [], published: [] };
-  if (ctx.index === 0) return out; // joining: no warrant work before the redistribution completes
+  if (ctx.index === 0 && !ctx.departed) return out; // joining: no warrant work before the redistribution completes
   const n = await ctx.chain.warrantCount();
   const now = await ctx.chain.now();
   const cur = await ctx.chain.generation();
-  const suspended = (await ctx.chain.guardians())[ctx.index - 1]!.suspended;
+  const suspended = ctx.index > 0 && (await ctx.chain.guardians())[ctx.index - 1]!.suspended;
   // Once a redistribution is approved, warrant votes wait (the contract refuses them: ReshareActive); extensions go on.
   const active = await ctx.chain.activeReshare();
   const resharing = active !== null && active.phase === "Dealing";
@@ -1086,7 +1173,7 @@ export async function warrantWork(ctx: GuardianContext): Promise<Work> {
   for (let id = 1; id <= n; id += 1) {
     const w = (await ctx.chain.warrant(id))!;
     const live = w.decision === "Approved" || (w.decision === "Pending" && now <= w.expiresAt);
-    if (live && now < w.noticeAt && !suspended) {
+    if (ctx.index > 0 && live && now < w.noticeAt && !suspended) {
       const req = await ctx.chain.extensionRequest(id);
       if (req && !(await ctx.chain.extensionVotes(id)).some((v) => v.guardian === ctx.index && v.generation === Math.max(cur, 1))) out.extend.push(id);
     }
@@ -1099,7 +1186,7 @@ export async function warrantWork(ctx: GuardianContext): Promise<Work> {
       if (now > w.expiresAt) continue;
       if (!w.approvals.includes(me) && !w.rejections.includes(me)) {
         if (!suspended && current && !resharing) out.decide.push(id);
-      } else if (w.approvals.includes(me)) out.waitingApproval.push(id);
+      } else if (w.approvals.includes(me) && current) out.waitingApproval.push(id);
     } else if (w.decision === "Approved") {
       if (w.approvals.includes(me) && !w.delivered.includes(me) && now <= w.expiresAt && !suspended && current) out.deliver.push(id);
       const unpublished = w.delivered.filter((g) => !w.published.includes(g));
@@ -1117,7 +1204,9 @@ export async function runNext(ctx: GuardianContext, o: RunOptions): Promise<void
   const started = Date.now();
   const sleep = o.sleep ?? realSleep;
   const remaining = () => o.waitSeconds - (Date.now() - started) / 1000;
-  if (ctx.joining) {
+  if (ctx.departed) {
+    // A guardian that left: no share any more; the trail of its earlier generations' warrants is still its to publish.
+  } else if (ctx.joining) {
     // A new guardian: its share comes from the redistribution, then it works as any guardian.
     if ((await runReshare(ctx, o)) !== "done" || ctx.index === 0) return;
   } else {
@@ -1159,7 +1248,9 @@ export async function runNext(ctx: GuardianContext, o: RunOptions): Promise<void
     const now = await ctx.chain.now();
     const soon = work.waitingApproval.length > 0 || work.publishLater.some((p) => p.at - now <= remaining());
     if (!soon || remaining() <= 0) {
-      if (told.size === 0) o.emit({ kind: "nothing-to-do" });
+      // A guardian that left has nothing more to do only once no trail of its warrants is left to publish.
+      if (ctx.departed && work.publish.length === 0 && work.publishLater.length === 0) o.emit({ kind: "departed-done" });
+      else if (told.size === 0) o.emit({ kind: "nothing-to-do" });
       return;
     }
     await sleep(Math.min(POLL_SECONDS, Math.max(1, remaining())));
@@ -1301,6 +1392,8 @@ export async function reshareStep(ctx: GuardianContext): Promise<ReshareOutcome>
   if (adopted !== null) return { kind: "done", id: (await chain.generationInfo(cur))!.reshare!, generation: cur, left: false };
   const r = await chain.activeReshare();
   if (!r) {
+    // A cancelled redistribution leaves no new share on this computer.
+    await sweepPendingShares(chain, home);
     // A redistribution this guardian confirmed may have ended while it was away: completed without it (it left), or cancelled.
     if (cur > 1 && ctx.index > 0 && !(await chain.guardians()).some((g) => g.address === ctx.identity.address)) {
       eraseShare(home, contract);
@@ -1317,11 +1410,10 @@ export async function reshareStep(ctx: GuardianContext): Promise<ReshareOutcome>
     return reshareWaitOrTimeout(ctx, r, "vote");
   }
   // Dealing: a current guardian deals its own share k_j (b0 = K_j on chain).
-  if (current && !r.dealt.includes(me)) {
-    const share = loadShare(home, contract);
-    const Kj = (await chain.groupKey())!.verification[me - 1]!;
-    if (!share || !same(pointToBytes(mul(share.share, H)), Kj)) throw new Error("this computer has no share matching your K_i on chain, so it cannot deal it to the new guardians. Tell the operator of the instance; 2 of 3 guardians still work.");
-    const d = dealReshare(me, share.share);
+  // Without a share matching K_i (lost), it does not deal: two other guardians do, and as a new guardian it still confirms below.
+  const share = current && !r.dealt.includes(me) ? await currentShare(ctx) : null;
+  if (share !== null) {
+    const d = dealReshare(me, share);
     const boxes = r.newGuardians.map((c, k) => ({ to: k + 1, ciphertext: sealTo(c.x25519, scalarToBytes(d.subshares.get(k + 1)!), subshareInfo(ctx, r, me, k + 1)) }));
     const tx = await chain.postReshareDealing(signer(ctx), r.id, pointToBytes(d.b0), pointToBytes(d.b1), boxes);
     return { kind: "acted", step: "deal", id: r.id, tx };
@@ -1373,6 +1465,10 @@ export async function runReshare(ctx: GuardianContext, o: RunOptions): Promise<"
   const deadline = Date.now() + o.waitSeconds * 1000;
   const sleep = o.sleep ?? realSleep;
   let lastWait = "";
+  const a = ctx.index > 0 ? await ctx.chain.activeReshare() : null;
+  if (a && a.phase === "Dealing" && !a.dealt.includes(ctx.index) && !ctx.guardians[ctx.index - 1]!.suspended && (await currentShare(ctx)) === null) {
+    o.emit({ kind: "reshare-no-share", id: a.id, joining: a.newGuardians.some((c) => c.address === ctx.identity.address) });
+  }
   for (;;) {
     const r = await reshareStep(ctx);
     if (r.kind === "acted") {
@@ -1399,6 +1495,14 @@ export async function runReshare(ctx: GuardianContext, o: RunOptions): Promise<"
     if (Date.now() >= deadline) return "waiting";
     await sleep(POLL_SECONDS);
   }
+}
+
+/** This guardian's share of the current generation, if this computer holds one that matches K_i on chain. */
+async function currentShare(ctx: GuardianContext): Promise<bigint | null> {
+  const share = loadShare(ctx.home, ctx.chain.contractId);
+  const gk = await ctx.chain.groupKey();
+  if (!share || !gk || ctx.index === 0) return null;
+  return same(pointToBytes(mul(share.share, H)), gk.verification[ctx.index - 1]!) ? share.share : null;
 }
 
 /** "guardians replaced, same key": in the run that saw the generation start, or else in the next one; not again. */

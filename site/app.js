@@ -3250,7 +3250,8 @@
     71: "ReshareWindowOpen",
     72: "KeyMismatch",
     73: "ReshareNotApproved",
-    74: "EarlierGeneration"
+    74: "EarlierGeneration",
+    75: "ReshareCooldown"
   };
 
   // site/src/shim/stellar-sdk.ts

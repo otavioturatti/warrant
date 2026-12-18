@@ -46,6 +46,10 @@ export type GuardianEvent =
   | { kind: "reshare-acted"; step: ReshareStep; id: number; link: string }
   | { kind: "reshare-waiting"; step: ReshareStep; id: number }
   | { kind: "reshare-done"; generation: number; left: boolean; index: number; joined?: boolean }
+  /** A current guardian without a share matching K_i: it does not deal; `joining`: it is one of the new guardians and gets a new share. */
+  | { kind: "reshare-no-share"; id: number; joining: boolean }
+  /** A guardian that left: no trail of its warrants is left to publish. */
+  | { kind: "departed-done" }
   | { kind: "nothing-to-do" };
 
 /** Wraps an emitter so that one run of the command never says the same thing twice. */
@@ -224,6 +228,18 @@ export function render(lang: Lang, ev: GuardianEvent, contact: string | null = n
       return pt
         ? `guardiões trocados, mesma chave (guardians replaced, same key): geração ${ev.generation}; você é o guardião ${ev.index}, e a sua parte antiga foi apagada deste computador.`
         : `guardians replaced, same key: generation ${ev.generation}; you are guardian ${ev.index}, and your old share was erased from this computer.`;
+    case "reshare-no-share":
+      if (ev.joining)
+        return pt
+          ? `Troca de guardiões ${ev.id}: este computador não tem uma parte que confira com a sua K_i, então não redistribui nada; os outros dois guardiões redistribuem, e você recebe uma parte nova como guardião novo.`
+          : `redistribution ${ev.id}: this computer has no share matching your K_i, so it deals nothing; the other two guardians deal, and you receive a new share as a new guardian.`;
+      return pt
+        ? `Troca de guardiões ${ev.id}: este computador não tem uma parte que confira com a sua K_i, então não redistribui nada; os outros dois guardiões redistribuem (2 de 3 ainda funcionam). Avise o operador da instância.`
+        : `redistribution ${ev.id}: this computer has no share matching your K_i, so it deals nothing; the other two guardians deal (2 of 3 still work). Tell the operator of the instance.`;
+    case "departed-done":
+      return pt
+        ? "A chave do grupo continua a mesma, com os guardiões novos. Nenhuma trilha das ordens da sua geração falta publicar: não há mais nada para você fazer nesta instância."
+        : "The group key stays the same, with the new guardians. No trail of your generation's warrants is left to publish: there is nothing more for you to do on this instance.";
     case "nothing-to-do":
       return pt ? `Nada pendente agora. Rode o mesmo comando quando ${contactFor(lang, contact)} avisar.` : `nothing to do now. Run the same command when ${contactFor(lang, contact)} says so.`;
   }
@@ -265,8 +281,8 @@ const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
     (m) => `o seu endereço ${m[1]} saiu dos guardiões da instância ${m[2]} em ${m[3]} (as partes foram redistribuídas sem ele)${m[4] ? "; a sua parte antiga foi apagada deste computador" : ""}`,
   ],
   [
-    /^this computer has no share matching your K_i on chain, so it cannot deal it to the new guardians\. Tell the operator of the instance; 2 of 3 guardians still work\.$/,
-    () => "este computador não tem uma parte que confira com a sua K_i na rede, então não consegue redistribuí-la aos guardiões novos. Avise o operador da instância; 2 de 3 guardiões ainda funcionam.",
+    /^redistribution (\d+) of the instance (\S+), which would have made your address (\S+) a guardian, was cancelled; you are not a guardian of this instance(; the share it gave you was erased from this computer)?$/,
+    (m) => `a troca de guardiões ${m[1]} da instância ${m[2]}, que faria do seu endereço ${m[3]} um guardião, foi cancelada; você não é guardião desta instância${m[4] ? "; a parte que ela deu a você foi apagada deste computador" : ""}`,
   ],
   [
     /^the subshare guardian (\d+) dealt to you in redistribution (\d+) does not verify; the redistribution cannot complete and is cancelled after a day without progress\. Tell the operator of the instance\.$/,

@@ -10,7 +10,9 @@
  *                       erased when this guardian leaves the set
  *   reshare<id>.json    k'_i, the share computed from redistribution <id>,
  *                       kept apart until the redistribution completes (then
- *                       it becomes share.json) or is cancelled (deleted)
+ *                       it becomes share.json); erased as soon as the command
+ *                       sees the redistribution cancelled, and when this
+ *                       guardian leaves the set
  *   pop-epoch<e>.json   bound mode: the secret nonces (d, e) of this guardian's
  *                       commitment to the proof of possession of epoch e,
  *                       written before the commitment is sent; replaced by
@@ -20,11 +22,12 @@
  * Nothing here adds or interpolates shares of different guardians.
  */
 
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { H, bytesToBigInt, fromHex, mul, popNonces, scalarHex, secureScalar, type ByteSource, type PopNonces } from "@warrant/core";
 
-import { readSecretJson, removeFile, writeSecretJson } from "./home.js";
+import { readSecretJson, removeFile, removeSecretFile, writeSecretJson } from "./home.js";
 
 const dir = (home: string, contract: string) => join(home, "instances", contract);
 
@@ -91,7 +94,7 @@ export function saveShare(home: string, contract: string, s: StoredShare): void 
 export function eraseShare(home: string, contract: string): boolean {
   const p = join(dir(home, contract), "share.json");
   const had = readSecretJson<ShareFile>(p) !== null;
-  removeFile(p);
+  removeSecretFile(p);
   return had;
 }
 
@@ -123,7 +126,22 @@ export function savePendingShare(home: string, contract: string, s: PendingShare
 }
 
 export function deletePendingShare(home: string, contract: string, id: number): void {
-  removeFile(pendingPath(home, contract, id));
+  removeSecretFile(pendingPath(home, contract, id));
+}
+
+/** The ids of the reshare<id>.json files on this computer. */
+export function listPendingShares(home: string, contract: string): number[] {
+  const d = dir(home, contract);
+  if (!existsSync(d)) return [];
+  return readdirSync(d)
+    .map((f) => /^reshare(\d+)\.json$/.exec(f))
+    .filter((m): m is RegExpExecArray => m !== null)
+    .map((m) => Number(m[1]));
+}
+
+/** Erases every reshare<id>.json (this guardian left the set). */
+export function erasePendingShares(home: string, contract: string): void {
+  for (const id of listPendingShares(home, contract)) deletePendingShare(home, contract, id);
 }
 
 interface PopNoncesFile {

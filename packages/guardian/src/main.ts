@@ -31,6 +31,7 @@ import {
 import { parseArgs, type Command } from "./args.js";
 import { formatDuration } from "./duration.js";
 import {
+  CancelledJoinError,
   DepartedError,
   NotAGuardianError,
   approveAndDeliver,
@@ -157,8 +158,12 @@ interface Session {
   archive: ArchiveTransferLookup | null;
 }
 
-/** Loads identity and instance and finds this guardian; prints why not and returns null otherwise. */
-async function connect(lang: Lang): Promise<Session | null> {
+/**
+ * Loads identity and instance and finds this guardian; prints why not and
+ * returns null otherwise. With `allowDeparted` (next and the plain command), a
+ * guardian that left gets a session for the trail of its earlier warrants.
+ */
+async function connect(lang: Lang, allowDeparted = false): Promise<Session | null> {
   const pt = lang === "pt";
   const home = warrantHome();
   const identity = loadIdentity(home);
@@ -179,12 +184,26 @@ async function connect(lang: Lang): Promise<Session | null> {
     const rpcTransfers = new RpcTransferLookup(instance.token);
     const transfers = archive ? new FallbackTransferLookup(rpcTransfers, archive, rpcOldestLedger) : rpcTransfers;
     const pins = warrantPins(REPO_ROOT);
-    const ctx = await guardianContext({ home, identity, instance, chain, transfers, pinnedWasm: pins.map((p) => p.sha256), popBindings: popBindings(pins) });
+    const ctx = await guardianContext({ home, identity, instance, chain, transfers, pinnedWasm: pins.map((p) => p.sha256), popBindings: popBindings(pins), allowDeparted });
+    if (ctx.staleInstance) {
+      const id = ctx.staleInstance.reshare;
+      say(yellow(pt ? `A troca de guardiões ${id} foi cancelada, e o arquivo da instância ainda lista os guardiões novos dela. Este comando usa os guardiões do contrato. Avise ${operator(lang)}: npm run operator -- update-guardians grava de novo os guardiões de agora.` : `redistribution ${id} was cancelled, and the instance file still lists its new guardians. This command uses the contract's guardians. Tell ${operator(lang)}: npm run operator -- update-guardians writes the current guardians again.`));
+    }
+    if (ctx.departed) {
+      say(yellow(errorText(lang, new DepartedError(identity.address, instance.contract, ctx.departed.at, ctx.departed.erased).message)));
+      process.exitCode = 3;
+    }
     return { home, identity, instance, ctx, archive };
   } catch (err) {
     if (err instanceof DepartedError) {
       say(yellow(errorText(lang, err.message)));
-      say(pt ? `A chave do grupo continua a mesma, com os guardiões novos. Não há mais nada para você fazer nesta instância.` : `The group key stays the same, with the new guardians. There is nothing more for you to do on this instance.`);
+      say(pt ? `A chave do grupo continua a mesma, com os guardiões novos. Se uma ordem da sua geração ainda tem trilha a publicar, npm run guardian -- next a publica e diz quando não resta mais nada.` : `The group key stays the same, with the new guardians. If a warrant of your generation still has a trail to publish, npm run guardian -- next publishes it and says when nothing more is left.`);
+      process.exitCode = 3;
+      return null;
+    }
+    if (err instanceof CancelledJoinError) {
+      say(yellow(errorText(lang, err.message)));
+      say(pt ? `Não há nada para você fazer nesta instância, a não ser que uma troca nova o inclua. Avise ${operator(lang)}.` : `There is nothing for you to do on this instance unless a new redistribution names you. Tell ${operator(lang)}.`);
       process.exitCode = 3;
       return null;
     }
@@ -408,7 +427,7 @@ async function cmdReview(id: number, lang: Lang): Promise<Review | null> {
 }
 
 async function cmdNext(wait: number, lang: Lang): Promise<void> {
-  const s = await connect(lang);
+  const s = await connect(lang, true);
   if (!s) return;
   await runNext(s.ctx, { waitSeconds: wait, emit: emitter(lang) });
 }
@@ -462,12 +481,17 @@ async function interactive(lang: Lang): Promise<void> {
     await cmdInit(label, lang);
     return;
   }
-  const s = await connect(lang);
+  const s = await connect(lang, true);
   if (!s) {
     const id = loadIdentity(home)!;
     say("");
     say(t("Seu cartão de guardião (público):", "Your guardian card (public):"));
     say(bold(cardOf(id)));
+    return;
+  }
+  if (s.ctx.departed) {
+    // A guardian that left: only the trail of its earlier warrants, then it is told nothing more is left.
+    await runNext(s.ctx, { waitSeconds: 0, emit: emitter(lang) });
     return;
   }
   printStatusHeader(s, lang);
