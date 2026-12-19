@@ -54,7 +54,8 @@ import {
   type Review,
 } from "./guardian.js";
 import { lockHome, warrantHome } from "./home.js";
-import { approveQuestion, printArchive, printExtension, printReview } from "./screens.js";
+import { decideApproval, decideExtension, reviewFooter, terminalAsker } from "./decide.js";
+import { approveQuestion, printArchive, printReview } from "./screens.js";
 import { FallbackTransferLookup, archiveFor, rpcOldestLedger, type ArchiveTransferLookup } from "./archive.js";
 import { initIdentity, loadIdentity, cardOf, type Identity } from "./identity.js";
 import { contactFor, operatorContact, pickLang } from "./lang.js";
@@ -79,11 +80,14 @@ const HELP_EN = `Warrant guardian (Stellar testnet only)
                                         delivery after an approval, the trail at the notice date
   npm run guardian -- review <id>       who asks, legal basis hash, scope size, dates and
                                         the automatic checks (each ok or FAIL)
-  npm run guardian -- approve <id>      vote yes, then deliver your encrypted partial
-                                        (waits up to 15 min for a second approval; --wait)
+  npm run guardian -- approve <id>      shows the review and asks; then votes yes and delivers your
+                                        encrypted partial (waits up to 15 min for a second approval;
+                                        --wait). Without a terminal it only shows the review and the
+                                        code to run approve <id> --confirm <code> with
   npm run guardian -- reject <id>       vote no
-  npm run guardian -- extend <id>       approve the authority's request to move the notice
-                                        date under a new order (review <id> shows it)
+  npm run guardian -- extend <id>       shows the authority's request to move the notice date
+                                        under a new order and asks before approving it (without
+                                        a terminal: extend <id> --confirm <code>, as for approve)
   npm run guardian -- reshare --cards <file> --cards <file> --cards <file>
                                         propose replacing the guardians by these three cards
                                         (the same three: a refresh of the shares); the key stays
@@ -112,11 +116,14 @@ const HELP_PT = `Warrant: guardião (só na testnet da Stellar)
                                         depois de uma aprovação, a trilha na data de aviso
   npm run guardian -- review <id>       quem pede, hash da base legal, tamanho do escopo, datas
                                         e as conferências automáticas (cada uma ok ou FALHOU)
-  npm run guardian -- approve <id>      vota sim e entrega a sua parcial cifrada
-                                        (espera até 15 min por uma segunda aprovação; --wait)
+  npm run guardian -- approve <id>      mostra a revisão e pergunta; depois vota sim e entrega a sua
+                                        parcial cifrada (espera até 15 min por uma segunda aprovação;
+                                        --wait). Sem terminal, só mostra a revisão e o código para
+                                        rodar approve <id> --confirm <código>
   npm run guardian -- reject <id>       vota não
-  npm run guardian -- extend <id>       aprova o pedido da autoridade de mudar a data de aviso
-                                        com uma nova ordem (review <id> mostra o pedido)
+  npm run guardian -- extend <id>       mostra o pedido da autoridade de mudar a data de aviso
+                                        com uma nova ordem e pergunta antes de aprovar (sem
+                                        terminal: extend <id> --confirm <código>, como no approve)
   npm run guardian -- reshare --cards <arquivo> --cards <arquivo> --cards <arquivo>
                                         propõe trocar os guardiões por estes três cartões
                                         (os mesmos três: renova as partes); a chave não muda
@@ -371,6 +378,8 @@ async function cmdReview(id: number, lang: Lang): Promise<Review | null> {
     say(red(lang === "pt" ? `  Alguma conferência falhou. Recomendação: recusar. Mande esta tela para ${operator(lang)} antes de decidir.` : `  Some check FAILED. Recommendation: reject. Send this output to ${operator(lang)} before deciding.`));
     process.exitCode = 2;
   }
+  // How to approve by command after reading this, with the code bound to this screen (audit G7).
+  for (const line of reviewFooter(s.ctx, rv, lang)) say(dim(line));
   return rv;
 }
 
@@ -380,17 +389,27 @@ async function cmdNext(wait: number, lang: Lang): Promise<void> {
   if ((await runNext(s.ctx, { waitSeconds: wait, emit: emitter(lang) })) === "nothing-left") process.exitCode = 3;
 }
 
-async function cmdApprove(id: number, wait: number, lang: Lang): Promise<void> {
+/** approve <id>: the review, then the guardian's yes (the question, or --confirm with the review's code), then the vote (audit G7). */
+async function cmdApprove(id: number, wait: number, confirm: string | undefined, lang: Lang): Promise<void> {
   const s = await connect(lang);
   if (!s) return;
-  await approveAndDeliver(s.ctx, id, { waitSeconds: wait, emit: emitter(lang) });
+  const d = await decideApproval(s.ctx, id, lang, terminalAsker(lang, operator(lang)), confirm, s.archive);
+  if (!d.act) {
+    process.exitCode = d.exitCode;
+    return;
+  }
+  await approveAndDeliver(s.ctx, id, { waitSeconds: wait, emit: emitter(lang), endorse: d.endorse });
 }
 
-async function cmdExtend(id: number, lang: Lang): Promise<void> {
+/** extend <id>: the review with the extension, then the guardian's yes, then the vote (audit G7). */
+async function cmdExtend(id: number, confirm: string | undefined, lang: Lang): Promise<void> {
   const s = await connect(lang);
   if (!s) return;
-  const rv = await reviewWarrant(s.ctx, id);
-  if (rv.extension) printExtension(rv, lang);
+  const d = await decideExtension(s.ctx, id, lang, terminalAsker(lang, operator(lang)), confirm);
+  if (!d.act) {
+    process.exitCode = d.exitCode;
+    return;
+  }
   await approveExtension(s.ctx, id, emitter(lang));
 }
 
@@ -536,11 +555,11 @@ async function dispatch(cmd: Command, lang: Lang): Promise<void> {
       await cmdReview(cmd.id, lang);
       return;
     case "approve":
-      return cmdApprove(cmd.id, cmd.wait, lang);
+      return cmdApprove(cmd.id, cmd.wait, cmd.confirm, lang);
     case "reject":
       return cmdReject(cmd.id, lang);
     case "extend":
-      return cmdExtend(cmd.id, lang);
+      return cmdExtend(cmd.id, cmd.confirm, lang);
     case "reshare":
       return cmdReshare(cmd, lang);
     case "backup":

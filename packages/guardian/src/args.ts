@@ -9,9 +9,10 @@ export type Command =
   | { command: "status" }
   | { command: "next"; wait: number }
   | { command: "review"; id: number }
-  | { command: "approve"; id: number; wait: number }
+  /** confirm: the code the review shows; without a terminal, approve and extend act only with it (audit G7). */
+  | { command: "approve"; id: number; wait: number; confirm?: string }
   | { command: "reject"; id: number }
-  | { command: "extend"; id: number }
+  | { command: "extend"; id: number; confirm?: string }
   | { command: "reshare"; cards: string[] }
   | { command: "reshare"; id: number }
   | { command: "backup"; file: string }
@@ -22,6 +23,13 @@ export type Env = Record<string, string | undefined>;
 
 /** How long `approve` waits by default for a second approval before giving up (it resumes with `next`). */
 export const APPROVE_WAIT = 15 * 60;
+
+/** --confirm: the 8 hex characters a review shows for that decision. */
+function confirmCode(v: string | undefined, cmd: string): { confirm?: string } {
+  if (v === undefined) return {};
+  if (!/^[0-9a-fA-F]{8}$/.test(v)) throw new Error(`--confirm needs the 8-character code that npm run guardian -- review <warrantId> shows (or ${cmd} <warrantId> without --confirm)`);
+  return { confirm: v.toLowerCase() };
+}
 
 function warrantId(v: string | undefined, cmd: string): number {
   if (v === undefined || !/^\d+$/.test(v) || Number(v) < 1) throw new Error(`${cmd} needs a warrant id (a number such as 1): npm run guardian -- ${cmd} <warrantId>`);
@@ -95,16 +103,16 @@ export function parseArgs(argv: string[], env: Env = {}): Command {
       return { command: "review", id: warrantId(pos[0], "review") };
     }
     case "approve": {
-      const { pos, opts } = options(rest, ["wait"], 1, env);
-      return { command: "approve", id: warrantId(pos[0], "approve"), wait: opts.wait === undefined ? APPROVE_WAIT : parseDuration(opts.wait) };
+      const { pos, opts } = options(rest, ["wait", "confirm"], 1, env);
+      return { command: "approve", id: warrantId(pos[0], "approve"), wait: opts.wait === undefined ? APPROVE_WAIT : parseDuration(opts.wait), ...confirmCode(opts.confirm, "approve") };
     }
     case "reject": {
       const { pos } = options(rest, [], 1, env);
       return { command: "reject", id: warrantId(pos[0], "reject") };
     }
     case "extend": {
-      const { pos } = options(rest, [], 1, env);
-      return { command: "extend", id: warrantId(pos[0], "extend") };
+      const { pos, opts } = options(rest, ["confirm"], 1, env);
+      return { command: "extend", id: warrantId(pos[0], "extend"), ...confirmCode(opts.confirm, "extend") };
     }
     case "reshare": {
       // --cards <file> three times proposes; a number approves that redistribution.

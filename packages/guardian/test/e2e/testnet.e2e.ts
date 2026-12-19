@@ -185,12 +185,17 @@ test("testnet: three guardian processes, authority and operator, from init to LA
   assert.match(rv, /R_e matches the transfer on chain/);
 
   // 8. Guardians 1 and 2 approve warrant 1 (1 endorses the new authority first), and deliver.
-  const ap1 = await Promise.all([run("guardian", "g1", ["approve", String(w1), "--wait", "5m"]), run("guardian", "g2", ["approve", String(w1), "--wait", "5m"])]);
+  // Without a terminal, approve votes only with the code its review shows (audit G7).
+  const approve = async (who: string, id: number) => {
+    const code = /approve \d+ --confirm ([0-9a-f]{8})/.exec(await run("guardian", who, ["review", String(id)]))![1]!;
+    return run("guardian", who, ["approve", String(id), "--wait", "5m", "--confirm", code]);
+  };
+  const ap1 = await Promise.all([approve("g1", w1), approve("g2", w1)]);
   for (const out of ap1) assert.match(out, /delivery recorded: warrant/);
   assert.ok(ap1.some((o) => /Authority of warrant \d+ endorsed/.test(o)));
 
   // 9. Guardians 1 and 3 approve warrant 2; guardians 2 and 3 reject warrant 3.
-  const ap2 = await Promise.all([run("guardian", "g1", ["approve", String(w2), "--wait", "5m"]), run("guardian", "g3", ["approve", String(w2), "--wait", "5m"])]);
+  const ap2 = await Promise.all([approve("g1", w2), approve("g3", w2)]);
   for (const out of ap2) assert.match(out, /delivery recorded: warrant/);
   await Promise.all([run("guardian", "g2", ["reject", String(w3)]), run("guardian", "g3", ["reject", String(w3)])]);
   assert.equal((await chain.status(w3)).state, "Rejected");

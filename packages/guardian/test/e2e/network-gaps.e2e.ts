@@ -281,9 +281,11 @@ test("testnet phase 2: complaint, finalize_key, extension, OutOfScope, challenge
   const rv = await run("guardian", "g3", ["review", String(w1.id)], [0, 2]);
   assert.match(rv, /Extension requested by the authority/);
   assert.match(rv, /the text of the new order matches its hash on chain/);
-  const v1 = await run("guardian", "g3", ["extend", String(w1.id)]);
+  // Without a terminal, extend votes only with the code its review shows (audit G7).
+  const extendCode = (review: string) => /extend \d+ --confirm ([0-9a-f]{8})/.exec(review)![1]!;
+  const v1 = await run("guardian", "g3", ["extend", String(w1.id), "--confirm", extendCode(rv)]);
   assert.match(v1, new RegExp(`Extension vote for warrant ${w1.id} recorded`));
-  const v2 = await run("guardian", "g1", ["extend", String(w1.id)]);
+  const v2 = await run("guardian", "g1", ["extend", String(w1.id), "--confirm", extendCode(await run("guardian", "g1", ["review", String(w1.id)], [0, 2]))]);
   assert.match(v2, /extension applied: notice date moved to/);
   const ext = await chain.extensions(w1.id);
   assert.equal(ext.length, 1);

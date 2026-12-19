@@ -317,7 +317,7 @@ The same steps, one at a time:
 npm run guardian -- status                  # the instance, the three guardians, the current stage
 npm run guardian -- next --wait 15m         # DKG rounds, then the next step that is due
 npm run guardian -- review <warrantId>      # who asked, the legal basis sealed to you, how many transfers, dates, checks
-npm run guardian -- approve <warrantId>     # vote and deliver your encrypted partial
+npm run guardian -- approve <warrantId>     # shows the review, asks, then votes and delivers your encrypted partial
 npm run guardian -- reject <warrantId>
 npm run guardian -- next                    # at the notice date: publish what you delivered
 npm run guardian -- --help
@@ -328,6 +328,11 @@ request, with the new order (sealed to you) checked against its hash on chain, a
 "Approve this extension? (y/n)". One step at a time, the same is
 `npm run guardian -- review <warrantId>`, then
 `npm run guardian -- extend <warrantId>`.
+
+`approve` and `extend` show what they decide on and ask before writing
+anything. Without a terminal (an AI assistant's shell, a script) they write
+nothing unless `--confirm <code>` carries the code that the review shows:
+`npm run guardian -- approve <warrantId> --confirm <code>`.
 
 On Windows, if PowerShell refuses to run `npm`, use `npm.cmd` instead of `npm`
 in every command; [packages/guardian](packages/guardian/README.md) explains

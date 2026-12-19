@@ -330,7 +330,8 @@ async function main(): Promise<void> {
   const rj = await guardian("g1", ["review", "1"], { env: { WARRANT_INSTANCE: junk } });
   check("an entry that does not open the commitment is set aside with a note; the review reads the own box (exit 0)", rj.code === 0 && /aviso\s+uma entrada sob [0-9a-f.]+ no arquivo da instância não abre o compromisso/.test(rj.text) && !/FALHOU/.test(rj.text));
 
-  const approver = guardian("g1", ["approve", "1"]);
+  // approve shows the review and asks (audit G7): guardian 1 answers yes in its terminal.
+  const approver = guardian("g1", ["approve", "1"], { policy: () => "s" });
   await sleep(12_000);
   const g2policy: Policy = (prompt, since) => {
     if (/RECUSA/.test(prompt)) return "s";
@@ -358,7 +359,7 @@ async function main(): Promise<void> {
   const f1 = instanceFile();
   check("--order-file: the extension order is not on the command line", !run.procs.some((p) => (p as { command: string }).command.includes("extension of the notice date")));
   check("the extension order is filed sealed (boxes 0 to 3), not in the clear", f1.sealedDocuments?.[cx]?.kind === "extension-order" && Object.keys(f1.sealedDocuments[cx]!.boxes).length === 4 && !readFileSync(run.instance, "utf8").includes(ORDER1X));
-  const e1 = await guardian("g1", ["extend", "1"]);
+  const e1 = await guardian("g1", ["extend", "1"], { policy: () => "s" });
   const e2 = await guardian("g2", [], { policy: () => "s" });
   check("guardians 1 and 2 read the new order from their sealed copies", e1.text.includes(`"${ORDER1X}"`) && e2.text.includes(`"${ORDER1X}"`));
   check("the extension applied: notice date moved by 120 s", (await chain.warrant(1))!.noticeAt === newNotice && (await chain.extensions(1)).some((e) => toHex(e.orderHash) === cx));
