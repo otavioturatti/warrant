@@ -4743,6 +4743,20 @@
   };
   var isoTime = (t) => new Date(t * 1e3).toISOString().replace(".000Z", "Z");
   var instanceBytes = (s) => instanceCtx(networkId(TESTNET.passphrase), s.contract);
+  function tryPoint(b) {
+    try {
+      return pointFromBytes(b);
+    } catch {
+      return null;
+    }
+  }
+  function tryDelivery(index, it) {
+    try {
+      return { index, U: pointFromBytes(it.u), V: pointFromBytes(it.v), proof: deliveryProofFromBytes(it.proof) };
+    } catch {
+      return null;
+    }
+  }
   function publicDealings(s, epoch) {
     const d2 = s.dkg.find((x) => x.epoch === epoch);
     if (!d2) return null;
@@ -5094,7 +5108,9 @@
         const cls = classifyItem(scope.items, it);
         if (cls !== "in-scope") recomputed.push({ guardian: d2.guardian, kind: cls, event: eventKey(it.event), slot });
         const item = deliveryItemOf(it);
-        const proofOk = Ki !== null && A !== null && verifyDelivery({ index: d2.guardian, U: pointFromBytes(item.u), V: pointFromBytes(item.v), proof: deliveryProofFromBytes(item.proof) }, Ki, pointFromBytes(item.rE), A, deliveryCtx(inst, id, item.event, item.rE));
+        const del = tryDelivery(d2.guardian, item);
+        const rE = tryPoint(item.rE);
+        const proofOk = Ki !== null && A !== null && del !== null && rE !== null && verifyDelivery(del, Ki, rE, A, deliveryCtx(inst, id, item.event, item.rE));
         proofs.set(`${d2.guardian}/${slot}`, proofOk);
         const label = eventName(s, it.event);
         if (cls === "in-scope") {

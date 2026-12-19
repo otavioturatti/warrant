@@ -24,7 +24,7 @@ import {
 } from "@warrant/core";
 
 import { FAST_PROFILE } from "../../chain/testing/memory.js";
-import { openWarrant, requestExtension, scopeFromTransfers } from "../../cli/src/authority-core.js";
+import { openResult, openWarrant, requestExtension, scopeFromTransfers } from "../../cli/src/authority-core.js";
 import { classifyItem, computeState, evidenceChecks, setupChecks, warrantChecks, type CheckLine } from "../src/checks.js";
 import { pinnedBuilds } from "../src/facts.js";
 import { parseSnapshot, toJsonText, unhex, type Snapshot, type WarrantRecordJson } from "../src/snapshot.js";
@@ -583,4 +583,29 @@ test("setup: only the builds with the internal review's fixes are an ok; superse
     assert.equal(l.verdict, "ok", `${name}: ${l.verdict} ${l.text}`);
     assert.match(l.text, new RegExp(`a pinned build of deployments/warrant-wasm\\.json \\(${name}, built from commit [0-9a-f]{7}`));
   }
+});
+
+// Audit of Dec 18 (cryptography), K4: a published item whose U is not a canonical point threw inside warrantChecks and stopped verify.
+test("warrant: a published item with a point that is not canonical is a VIOLATION (BadProof), not an exception", async () => {
+  const sc = await scenario();
+  await approveWith(sc, "disguise");
+  passNotice(sc);
+  await publish(sc);
+  const b = clone(await sc.snapshot());
+  const it = b.warrants[0]!.published.find((p) => p.guardian === 1)!.items[0]!;
+  it.u = "ff".repeat(64);
+  const lines = warrantChecks(b, sc.id);
+  assert.ok(has(lines, "warn", /VIOLATION guardian 1, slot 0: .*delivery proof does NOT verify \(BadProof/), lines.map((l) => `${l.verdict} ${l.text}`).join("\n"));
+  const ev = await evidence(sc);
+  const e = clone(await sc.snapshot());
+  for (const p of e.warrants[0]!.published) for (const x of p.items) x.v = "ff".repeat(64);
+  const r = evidenceChecks(e, ev);
+  assert.equal(r.verdict, "REJECTED");
+  assert.ok(has(r.lines, "fail", /no valid published item for this event/));
+});
+
+test("authority: a delivered item whose point is not canonical goes to the invalid items, it does not stop the opening with an exception", async () => {
+  const sc = await scenario();
+  await approveWith(sc, "noncanonical");
+  await assert.rejects(openResult(sc.chain, sc.auth, sc.transfers, sc.id), /need 2 valid deliveries, have 1/);
 });

@@ -95,6 +95,26 @@ export const isoTime = (t: number): string => new Date(t * 1000).toISOString().r
 
 const instanceBytes = (s: Snapshot) => instanceCtx(networkId(TESTNET.passphrase), s.contract);
 
+/**
+ * A point or a delivery proof from bytes a guardian chose (a published item): null when they do not decode (a
+ * coordinate past the field, not on the curve, cut short). The contract stores published items without decoding
+ * them, so such an item is a failed proof (BadProof), never an exception that stops the run (audit K4).
+ */
+function tryPoint(b: Uint8Array): Point | null {
+  try {
+    return pointFromBytes(b);
+  } catch {
+    return null;
+  }
+}
+function tryDelivery(index: number, it: { u: Uint8Array; v: Uint8Array; proof: Uint8Array }): Parameters<typeof verifyDelivery>[0] | null {
+  try {
+    return { index, U: pointFromBytes(it.u), V: pointFromBytes(it.v), proof: deliveryProofFromBytes(it.proof) };
+  } catch {
+    return null;
+  }
+}
+
 /** The dealings that make the key of `epoch`: every dealer not disqualified (at least two), or null if one is missing. */
 export function publicDealings(s: Snapshot, epoch: number): PublicDealing[] | null {
   const d = s.dkg.find((x) => x.epoch === epoch);
@@ -593,8 +613,9 @@ export function warrantChecks(s: Snapshot, id: number): CheckLine[] {
       const cls = classifyItem(scope.items, it);
       if (cls !== "in-scope") recomputed.push({ guardian: d.guardian, kind: cls, event: eventKey(it.event), slot });
       const item = deliveryItemOf(it);
-      const proofOk =
-        Ki !== null && A !== null && verifyDelivery({ index: d.guardian, U: pointFromBytes(item.u), V: pointFromBytes(item.v), proof: deliveryProofFromBytes(item.proof) }, Ki, pointFromBytes(item.rE), A, deliveryCtx(inst, id, item.event, item.rE));
+      const del = tryDelivery(d.guardian, item);
+      const rE = tryPoint(item.rE);
+      const proofOk = Ki !== null && A !== null && del !== null && rE !== null && verifyDelivery(del, Ki, rE, A, deliveryCtx(inst, id, item.event, item.rE));
       proofs.set(`${d.guardian}/${slot}`, proofOk);
       const label = eventName(s, it.event);
       if (cls === "in-scope") {
@@ -728,17 +749,10 @@ export function evidenceChecks(s: Snapshot, e: Evidence): EvidenceResult {
       }
       const it = pub.items.find((x) => eventKey(x.event) === eventKey(e.event) && inScope && x.rE === inScope.rE);
       const Ki = verificationKeyOf(s, w.epoch, g, w.generation ?? 1);
-      const good =
-        it !== undefined &&
-        Ki !== null &&
-        auth !== undefined &&
-        verifyDelivery(
-          { index: g, U: pointFromBytes(unhex(it.u)), V: pointFromBytes(unhex(it.v)), proof: deliveryProofFromBytes(unhex(it.proof)) },
-          Ki,
-          pointFromBytes(unhex(it.rE)),
-          pointFromBytes(unhex(auth.key)),
-          deliveryCtx(instanceBytes(s), e.warrant, deliveryItemOf(it).event, unhex(it.rE)),
-        );
+      const item = it !== undefined ? deliveryItemOf(it) : null;
+      const del = item ? tryDelivery(g, item) : null;
+      const rE = item ? tryPoint(item.rE) : null;
+      const good = item !== null && del !== null && rE !== null && Ki !== null && auth !== undefined && verifyDelivery(del, Ki, rE, pointFromBytes(unhex(auth.key)), deliveryCtx(instanceBytes(s), e.warrant, item.event, item.rE));
       out.push(good ? ok(`guardian ${g}: its published item for this event has the scope's point and a valid delivery proof bound to warrant ${e.warrant}`) : fail(`guardian ${g}: no valid published item for this event`));
     }
   }
