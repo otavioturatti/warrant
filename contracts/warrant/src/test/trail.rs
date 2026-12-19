@@ -5,11 +5,63 @@
 extern crate std;
 
 use num_bigint::BigUint;
-use soroban_sdk::Vec;
+use soroban_sdk::{BytesN, Vec};
 
 use super::kit::*;
 use crate::proofs;
 use crate::types::*;
+
+#[test]
+fn an_oversized_bundle_is_recorded_as_a_violation() {
+    // Audit C5: guardian 2 commits to 9 items, the 8 of the scope and one outside it.
+    let k = Kit::ready();
+    let e = &k.e;
+    let all = [1u8, 2, 3, 4, 5, 6, 7, 8];
+    // As Kit::open does, with the eight points made outside the contract (one call would exceed the test budget).
+    let items = scope(e, &all);
+    let sh = e.as_contract(&k.c.address, || proofs::scope_hash(e, &items, &salt(e, 8)));
+    let id =
+        k.c.open_warrant(&k.authority, &sh, &BytesN::from_array(e, &[0x1b; 32]), &envelope(e, 600), &(k.now() + DAY), &(k.now() + HOUR));
+    k.c.approve(&id, &k.g[0]);
+    k.c.approve(&id, &k.g[1]);
+    let mine = honest_items(e, &all, 1);
+    k.deliver(id, 1, &mine);
+    let mut nine = honest_items(e, &all, 2);
+    nine.push_back(filler_item(e, ev(e, 9), r_e(e, 9), 2));
+    k.deliver(id, 2, &nine);
+    k.advance(DAY);
+    k.reveal(id, &all);
+    k.c.publish_delivery(&id, &1, &mine);
+    k.c.publish_delivery(&id, &2, &nine);
+    let v = k.c.violations(&id);
+    assert_eq!(v.len(), 1);
+    let x = v.get(0).unwrap();
+    assert_eq!((x.guardian, x.kind, x.slot, x.event), (2, ViolationKind::OutOfScope, 8, ev(e, 9)));
+    assert!(k.c.guardians().get(1).unwrap().suspended);
+    assert_eq!(k.c.published(&id, &2).len(), 9, "the whole bundle is on the trail");
+    assert_eq!(k.c.status(&id).state, WarrantState::Published);
+}
+
+#[test]
+fn the_largest_bundle_an_envelope_holds_is_published_within_the_test_limits() {
+    // Every item out of scope: the most violations and events one publication can make.
+    let k = Kit::ready();
+    let e = &k.e;
+    let id = k.open(&[1], DAY, HOUR);
+    k.c.approve(&id, &k.g[0]);
+    k.c.approve(&id, &k.g[1]);
+    let mut big = Vec::new(e);
+    for n in 0..MAX_BUNDLE_ITEMS {
+        let b = 100 + n as u8;
+        big.push_back(filler_item(e, ev(e, b), BytesN::from_array(e, &[b; 64]), 2));
+    }
+    k.deliver(id, 2, &big);
+    k.advance(DAY);
+    k.reveal(id, &[1]);
+    k.c.publish_delivery(&id, &2, &big);
+    assert_eq!(k.c.violations(&id).len(), MAX_BUNDLE_ITEMS);
+    assert!(k.c.guardians().get(1).unwrap().suspended);
+}
 
 #[test]
 fn no_reveal_before_the_notice_date() {

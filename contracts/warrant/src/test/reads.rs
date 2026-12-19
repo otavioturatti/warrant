@@ -27,15 +27,19 @@ fn the_hash_reads_return_the_commitments_the_contract_stores() {
 }
 
 #[test]
-fn publication_refuses_more_than_eight_items_before_hashing_them() {
+fn publication_refuses_more_items_than_an_envelope_holds_before_hashing_them() {
     let k = Kit::ready();
     let e = &k.e;
     let id = k.open(&[1, 2], DAY, HOUR);
     k.approve_and_deliver(id, &[1, 2]);
     k.advance(DAY);
     k.reveal(id, &[1, 2]);
+    let events: std::vec::Vec<u8> = (1..=MAX_BUNDLE_ITEMS as u8 + 1).collect();
+    let too_many = honest_items(e, &events, 1);
+    assert_eq!(k.c.try_publish_delivery(&id, &1, &too_many).unwrap_err(), err(Error::TooManyItems));
+    // Nine items fit an envelope: they are hashed, and do not match this commitment.
     let nine = honest_items(e, &[1, 2, 3, 4, 5, 6, 7, 8, 9], 1);
-    assert_eq!(k.c.try_publish_delivery(&id, &1, &nine).unwrap_err(), err(Error::TooManyItems));
+    assert_eq!(k.c.try_publish_delivery(&id, &1, &nine).unwrap_err(), err(Error::BundleMismatch));
     k.c.publish_delivery(&id, &1, &honest_items(e, &[1, 2], 1));
 }
 

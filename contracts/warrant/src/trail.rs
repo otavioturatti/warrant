@@ -71,7 +71,10 @@ impl WarrantContract {
     /// revealed. It must hash to the guardian's commitment. Items are never
     /// refused for their content: an item whose event is not in the scope
     /// (OutOfScope) or whose point differs from the scope's R_e for that event
-    /// (WrongPoint) is recorded as a violation and suspends the guardian.
+    /// (WrongPoint) is recorded as a violation and suspends the guardian. Nor
+    /// for their number, up to what an envelope can carry (MAX_BUNDLE_ITEMS):
+    /// a bundle larger than any scope is checked item by item, so a guardian
+    /// cannot make its own bundle unpublishable by committing to more items.
     pub fn publish_delivery(e: Env, id: u32, guardian: u32, items: Vec<DeliveryItem>) {
         Self::require_public_trail(&e);
         let mut w = load_warrant(&e, id);
@@ -80,7 +83,7 @@ impl WarrantContract {
         if w.published.contains(guardian) {
             panic_with_error!(&e, Error::AlreadyPublished);
         }
-        if items.len() > MAX_ITEMS {
+        if items.len() > MAX_BUNDLE_ITEMS {
             panic_with_error!(&e, Error::TooManyItems);
         }
         if proofs::bundle_hash(&e, id, guardian, &items) != d.bundle_hash {
