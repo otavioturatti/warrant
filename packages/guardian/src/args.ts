@@ -14,7 +14,7 @@ export type Command =
   | { command: "reject"; id: number }
   | { command: "extend"; id: number; confirm?: string }
   | { command: "reshare"; cards: string[]; allowKeyChange?: true }
-  | { command: "reshare"; id: number; allowKeyChange?: true }
+  | { command: "reshare"; id: number; allowKeyChange?: true; confirm?: string }
   | { command: "backup"; file: string }
   | { command: "restore"; file: string };
 
@@ -24,10 +24,10 @@ export type Env = Record<string, string | undefined>;
 /** How long `approve` waits by default for a second approval before giving up (it resumes with `next`). */
 export const APPROVE_WAIT = 15 * 60;
 
-/** --confirm: the 8 hex characters a review shows for that decision. */
+/** --confirm: the 8 hex characters shown with that decision (audit G7). */
 function confirmCode(v: string | undefined, cmd: string): { confirm?: string } {
   if (v === undefined) return {};
-  if (!/^[0-9a-fA-F]{8}$/.test(v)) throw new Error(`--confirm needs the 8-character code that npm run guardian -- review <warrantId> shows (or ${cmd} <warrantId> without --confirm)`);
+  if (!/^[0-9a-fA-F]{8}$/.test(v)) throw new Error(`--confirm needs the 8-character code shown with the decision (by review <id> for approve and extend, by status for reshare); or run ${cmd} <id> without --confirm`);
   return { confirm: v.toLowerCase() };
 }
 
@@ -115,26 +115,34 @@ export function parseArgs(argv: string[], env: Env = {}): Command {
       return { command: "extend", id: warrantId(pos[0], "extend"), ...confirmCode(opts.confirm, "extend") };
     }
     case "reshare": {
-      // --cards <file> three times proposes; a number approves that redistribution. --allow-key-change (no value)
-      // accepts a card that carries another x25519 key for an address that has one.
+      // --cards <file> three times proposes; a number approves that redistribution (without a terminal, only with
+      // --confirm <code>, the code its screen shows: audit G7). --allow-key-change (no value) accepts a card that
+      // carries another x25519 key for an address that has one.
       const cards: string[] = [];
       const pos: string[] = [];
       let allow = env.npm_config_allow_key_change !== undefined;
+      let confirm: string | undefined;
       for (let i = 0; i < rest.length; i += 1) {
         const a = rest[i]!;
         if (a === "--allow-key-change") allow = true;
-        else if (a === "--cards") {
+        else if (a === "--cards" || a === "--confirm") {
           const v = rest[i + 1];
-          if (v === undefined || v.startsWith("--")) throw new Error("--cards needs a value");
-          cards.push(v);
+          if (v === undefined || v.startsWith("--")) throw new Error(`${a} needs a value`);
+          if (a === "--cards") cards.push(v);
+          else confirm = v;
           i += 1;
         } else if (a.startsWith("--cards=")) cards.push(a.slice("--cards=".length));
+        else if (a.startsWith("--confirm=")) confirm = a.slice("--confirm=".length);
         else if (a.startsWith("--")) throw new Error(`unknown option ${a.split("=")[0]} (see npm run guardian -- --help)`);
         else pos.push(a);
       }
+      // PowerShell's npm.ps1 drops the --: npm keeps --confirm as its own setting and hands the code on as a word.
+      if (confirm === undefined && env.npm_config_confirm !== undefined && cards.length === 0) {
+        confirm = env.npm_config_confirm !== "true" && env.npm_config_confirm !== "" ? env.npm_config_confirm : pos.splice(1, 1)[0];
+      }
       const flag = allow ? { allowKeyChange: true as const } : {};
-      if (cards.length === 3 && pos.length === 0) return { command: "reshare", cards, ...flag };
-      if (cards.length === 0 && pos.length === 1 && /^\d+$/.test(pos[0]!) && Number(pos[0]) >= 1) return { command: "reshare", id: Number(pos[0]), ...flag };
+      if (cards.length === 3 && pos.length === 0 && confirm === undefined) return { command: "reshare", cards, ...flag };
+      if (cards.length === 0 && pos.length === 1 && /^\d+$/.test(pos[0]!) && Number(pos[0]) >= 1) return { command: "reshare", id: Number(pos[0]), ...flag, ...confirmCode(confirm, "reshare") };
       throw new Error("reshare needs three guardian cards (--cards <file> three times) or a redistribution id: npm run guardian -- reshare <id>");
     }
     case "backup":

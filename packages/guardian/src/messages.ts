@@ -374,8 +374,8 @@ const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
   [/^internal error: a delivery proof did not verify$/, () => "erro interno: uma prova de entrega não conferiu"],
   [/^(\w+) needs a warrant id \(a number such as 1\): npm run guardian -- \w+ <warrantId>$/, (m) => `${m[1]} precisa do número da ordem (por exemplo 1): npm run guardian -- ${m[1]} <número>`],
   [
-    /^--confirm needs the 8-character code that npm run guardian -- review <warrantId> shows \(or (\w+) <warrantId> without --confirm\)$/,
-    (m) => `--confirm precisa do código de 8 caracteres que npm run guardian -- review <número> mostra (ou ${m[1]} <número> sem --confirm)`,
+    /^--confirm needs the 8-character code shown with the decision \(by review <id> for approve and extend, by status for reshare\); or run (\w+) <id> without --confirm$/,
+    (m) => `--confirm precisa do código de 8 caracteres mostrado com a decisão (por review <número> para approve e extend, por status para reshare); ou rode ${m[1]} <número> sem --confirm`,
   ],
   [/^unknown command "(.*)" \(see npm run guardian -- --help\)$/, (m) => `comando desconhecido "${m[1]}" (veja npm run guardian -- --help)`],
   [/^unknown option --(\S+) \(see npm run guardian -- --help\)$/, (m) => `opção desconhecida --${m[1]} (veja npm run guardian -- --help)`],
