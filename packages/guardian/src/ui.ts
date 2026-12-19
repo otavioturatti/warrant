@@ -51,13 +51,46 @@ export function parseYesNo(answer: string): boolean | null {
 /** The line a question becomes without a terminal: the answer is no, said in the run's language. */
 export const noTerminalLine = (question: string, lang: "en" | "pt"): string => `${question} ${lang === "pt" ? "(sem terminal: respondo n)" : "(no terminal: answering n)"}`;
 
-/** Asks until the answer is yes or no. Without a terminal it answers no (never approves by accident). */
-export async function askYesNo(question: string, lang: "en" | "pt"): Promise<boolean> {
-  if (!process.stdin.isTTY) {
+/** Where a question is asked: the process's terminal, or one a test makes. */
+export interface Terminal {
+  input: NodeJS.ReadableStream & { isTTY?: boolean; isRaw?: boolean; setRawMode?: (on: boolean) => unknown };
+  output: NodeJS.WritableStream;
+}
+
+const stdio = (): Terminal => ({ input: process.stdin, output: process.stdout });
+
+/**
+ * Drops whatever was typed before a question appears (audit G7): keys pressed
+ * while the program worked ("is it stuck?") wait in the terminal's buffer and
+ * would otherwise answer the next question the instant it is shown. The
+ * terminal is put in raw mode, so a line not yet ended with Enter is dropped
+ * too, read for `ms`, and put back as it was. Same calls on Windows, macOS
+ * and Linux (Node's TTY stream).
+ */
+export async function discardTyped(input: Terminal["input"], ms = 60): Promise<void> {
+  if (!input.isTTY) return;
+  const wasRaw = input.isRaw === true;
+  input.setRawMode?.(true);
+  const drop = (): void => {};
+  input.on("data", drop);
+  input.resume();
+  await new Promise((done) => setTimeout(done, ms));
+  input.removeListener("data", drop);
+  input.pause();
+  input.setRawMode?.(wasRaw);
+}
+
+/**
+ * Asks until the answer is yes or no, counting only what is typed after the
+ * question appears. Without a terminal it answers no (never approves by accident).
+ */
+export async function askYesNo(question: string, lang: "en" | "pt", term: Terminal = stdio()): Promise<boolean> {
+  if (!term.input.isTTY) {
     say(noTerminalLine(question, lang));
     return false;
   }
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  await discardTyped(term.input);
+  const rl = createInterface({ input: term.input, output: term.output });
   try {
     for (;;) {
       const v = parseYesNo(await rl.question(`${question} `));
@@ -68,9 +101,10 @@ export async function askYesNo(question: string, lang: "en" | "pt"): Promise<boo
   }
 }
 
-export async function askText(question: string): Promise<string> {
-  if (!process.stdin.isTTY) return "";
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
+export async function askText(question: string, term: Terminal = stdio()): Promise<string> {
+  if (!term.input.isTTY) return "";
+  await discardTyped(term.input);
+  const rl = createInterface({ input: term.input, output: term.output });
   try {
     return (await rl.question(`${question} `)).trim();
   } finally {
