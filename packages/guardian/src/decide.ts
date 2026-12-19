@@ -1,16 +1,18 @@
 /**
- * A decision taken by command (audit G7): `approve <id>` and `extend <id>`
- * show what they decide on and ask before writing anything. At a terminal
+ * A decision taken by command (audit G7): `approve <id>`, `extend <id>` and
+ * `reshare <id>` show what they decide on and ask before writing anything. At a terminal
  * the question comes after the screen; without one (an AI assistant's shell,
  * a script) nothing is written unless `--confirm <code>` carries the code
  * that this screen, or `review <id>`, shows. The code is bound to what was
  * shown (instance, warrant, scope and legal basis commitments, authority,
  * dates, whether approving also endorses; for an extension its new date and
- * order), so `approve 8` typed instead of `approve 7`, or a code read before
- * the warrant changed, does nothing.
+ * order; for a redistribution the new guardians' cards), so `approve 8` typed
+ * instead of `approve 7`, or a code read before the warrant changed, does
+ * nothing.
  */
 
 import { sha256 } from "@noble/hashes/sha2";
+import type { ReshareState } from "@warrant/chain";
 import { be32, concat, fromHex, toHex } from "@warrant/core";
 
 import { reviewWarrant, type GuardianContext, type Review } from "./guardian.js";
@@ -35,6 +37,11 @@ export function extensionCode(ctx: GuardianContext, rv: Review): string | null {
   return x ? code(field("extend"), ctx.instanceBytes, be32(rv.id), field(String(x.newNoticeAt)), fromHex(x.orderHash)) : null;
 }
 
+/** The code of an approval of a redistribution: its id, the generation it replaces, and the new guardians' cards. */
+export function reshareCode(ctx: GuardianContext, r: ReshareState): string {
+  return code(field("reshare"), ctx.instanceBytes, be32(r.id), field(String(r.generation)), ...r.newGuardians.map((g) => concat(field(g.address), g.x25519)));
+}
+
 /** How the guardian is asked: a terminal, or a test. */
 export interface Asker {
   tty: boolean;
@@ -54,23 +61,32 @@ export type Decision = { act: true; endorse: boolean } | { act: false; exitCode:
 
 const normalize = (s: string) => s.trim().toLowerCase();
 
+type Command = "approve" | "extend" | "reshare";
+
+const WHAT: Record<Command, { en: string; pt: string; enOf: string; ptOf: string }> = {
+  approve: { en: "approve this warrant", pt: "aprovar esta ordem", enOf: "the warrant", ptOf: "a ordem" },
+  extend: { en: "approve this extension", pt: "aprovar esta prorrogação", enOf: "the warrant", ptOf: "a ordem" },
+  reshare: { en: "approve this redistribution", pt: "aprovar esta troca de guardiões", enOf: "the redistribution", ptOf: "a troca" },
+};
+
 /** The line that tells how to confirm without a terminal. */
-export function confirmLine(command: string, id: number, c: string, lang: Lang): string {
+export function confirmLine(command: Command, id: number, c: string, lang: Lang): string {
+  const w = WHAT[command];
   return lang === "pt"
-    ? `Para ${command === "approve" ? "aprovar esta ordem" : "aprovar esta prorrogação"} depois de ler esta tela, rode: npm run guardian -- ${command} ${id} --confirm ${c} (o código muda se a ordem mudar)`
-    : `To ${command === "approve" ? "approve this warrant" : "approve this extension"} after reading this screen, run: npm run guardian -- ${command} ${id} --confirm ${c} (the code changes if the warrant does)`;
+    ? `Para ${w.pt} depois de ler esta tela, rode: npm run guardian -- ${command} ${id} --confirm ${c} (o código muda se ${w.ptOf} mudar)`
+    : `To ${w.en} after reading this screen, run: npm run guardian -- ${command} ${id} --confirm ${c} (the code changes if ${w.enOf} does)`;
 }
 
 /** The answer to a decision shown on screen: the code, else the question at a terminal, else nothing is done. */
-async function confirm(o: { command: "approve" | "extend"; id: number; code: string; given: string | undefined; question: string; lang: Lang; io: Asker }): Promise<boolean | number> {
+async function confirm(o: { command: Command; id: number; code: string; given: string | undefined; question: string; lang: Lang; io: Asker }): Promise<boolean | number> {
   const pt = o.lang === "pt";
   if (o.given !== undefined) {
     if (normalize(o.given) === o.code) return true;
     o.io.say(
       red(
         pt
-          ? `O código de confirmação não é o desta tela: a ordem mudou desde que você a leu, ou é outra ordem. Nada foi feito. Leia a tela acima; para seguir, use o código dela.`
-          : `The confirmation code is not this screen's: the warrant changed since you read it, or it is another warrant. Nothing was done. Read the screen above; to go on, use its code.`,
+          ? `O código de confirmação não é o desta tela: ${WHAT[o.command].ptOf} mudou desde que você a leu, ou é outra. Nada foi feito. Leia a tela acima; para seguir, use o código dela.`
+          : `The confirmation code is not this screen's: ${WHAT[o.command].enOf} changed since you read it, or it is another one. Nothing was done. Read the screen above; to go on, use its code.`,
       ),
     );
     o.io.say(confirmLine(o.command, o.id, o.code, o.lang));
@@ -126,5 +142,20 @@ export async function decideExtension(ctx: GuardianContext, id: number, lang: La
     return { act: false, exitCode: 2 };
   }
   const answer = await confirm({ command: "extend", id, code: extensionCode(ctx, rv)!, given, question: render(lang, { kind: "ask-extend", id }), lang, io });
+  return answer === true ? { act: true, endorse: false } : { act: false, exitCode: answer as number };
+}
+
+/** status and reshare <id>: how to approve the redistribution by command, while this current guardian has not. */
+export function reshareFooter(ctx: GuardianContext, r: ReshareState, lang: Lang): string[] {
+  return r.phase === "Voting" && ctx.index > 0 && !r.approvals.includes(ctx.index) ? [confirmLine("reshare", r.id, reshareCode(ctx, r), lang)] : [];
+}
+
+/**
+ * `reshare <id>`: after the screen of the redistribution (printed by the
+ * caller), the guardian's yes; without a terminal, only with that screen's code.
+ */
+export async function decideReshare(ctx: GuardianContext, r: ReshareState, lang: Lang, io: Asker, given?: string): Promise<Decision> {
+  if (r.approvals.includes(ctx.index)) return { act: true, endorse: false }; // the contract says it was already approved
+  const answer = await confirm({ command: "reshare", id: r.id, code: reshareCode(ctx, r), given, question: render(lang, { kind: "ask-reshare", id: r.id }), lang, io });
   return answer === true ? { act: true, endorse: false } : { act: false, exitCode: answer as number };
 }

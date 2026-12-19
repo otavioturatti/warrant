@@ -54,7 +54,7 @@ import {
   type Review,
 } from "./guardian.js";
 import { lockHome, warrantHome } from "./home.js";
-import { decideApproval, decideExtension, reviewFooter, terminalAsker } from "./decide.js";
+import { decideApproval, decideExtension, decideReshare, reshareFooter, reviewFooter, terminalAsker } from "./decide.js";
 import { approveQuestion, printArchive, printReview } from "./screens.js";
 import { FallbackTransferLookup, archiveFor, rpcOldestLedger, type ArchiveTransferLookup } from "./archive.js";
 import { initIdentity, loadIdentity, cardOf, type Identity } from "./identity.js";
@@ -91,8 +91,9 @@ const HELP_EN = `Warrant guardian (Stellar testnet only)
   npm run guardian -- reshare --cards <file> --cards <file> --cards <file>
                                         propose replacing the guardians by these three cards
                                         (the same three: a refresh of the shares); the key stays
-  npm run guardian -- reshare <id>      approve that replacement (status shows it); your share is
-                                        then dealt to the new guardians automatically
+  npm run guardian -- reshare <id>      shows that replacement and asks before approving it (without a
+                                        terminal: reshare <id> --confirm <code>, the code status shows);
+                                        your share is then dealt to the new guardians automatically
   npm run guardian -- backup <file>     optional: a copy of your secret sealed with a passphrase,
                                         to restore on another computer or account
   npm run guardian -- restore <file>    put that copy back into ~/.warrant
@@ -127,8 +128,9 @@ const HELP_PT = `Warrant: guardião (só na testnet da Stellar)
   npm run guardian -- reshare --cards <arquivo> --cards <arquivo> --cards <arquivo>
                                         propõe trocar os guardiões por estes três cartões
                                         (os mesmos três: renova as partes); a chave não muda
-  npm run guardian -- reshare <id>      aprova essa troca (status mostra); a sua parte é então
-                                        redistribuída aos guardiões novos automaticamente
+  npm run guardian -- reshare <id>      mostra essa troca e pergunta antes de aprovar (sem terminal:
+                                        reshare <id> --confirm <código>, o código que status mostra);
+                                        a sua parte é então redistribuída aos guardiões novos
   npm run guardian -- backup <arquivo>  opcional: uma cópia do seu segredo cifrada com uma senha,
                                         para restaurar em outro computador ou conta
   npm run guardian -- restore <arquivo> põe essa cópia de volta em ~/.warrant
@@ -313,7 +315,10 @@ async function cmdStatus(lang: Lang): Promise<void> {
   const gen = await s.ctx.chain.generation();
   if (gen > 1) row(pt ? "geração" : "generation", pt ? `${gen} (guardiões trocados, mesma chave)` : `${gen} (guardians replaced, same key)`);
   const active = await s.ctx.chain.activeReshare();
-  if (active) printReshare(s, active, lang);
+  if (active) {
+    printReshare(s, active, lang);
+    for (const line of reshareFooter(s.ctx, active, lang)) say(dim(`  ${line}`));
+  }
   if (s.ctx.joining) return;
   const r = await statusReport(s.ctx);
   if (r.suspended) say(red(pt ? "  SUSPENSO: uma violação sua foi gravada na rede." : "  SUSPENDED: a violation of yours is recorded on chain."));
@@ -413,7 +418,7 @@ async function cmdExtend(id: number, confirm: string | undefined, lang: Lang): P
   await approveExtension(s.ctx, id, emitter(lang));
 }
 
-async function cmdReshare(cmd: { cards: string[] } | { id: number }, lang: Lang): Promise<void> {
+async function cmdReshare(cmd: { cards: string[] } | { id: number; confirm?: string }, lang: Lang): Promise<void> {
   const s = await connect(lang);
   if (!s) return;
   const emit = emitter(lang);
@@ -425,6 +430,12 @@ async function cmdReshare(cmd: { cards: string[] } | { id: number }, lang: Lang)
     const r = await s.ctx.chain.activeReshare();
     if (!r || r.id !== cmd.id || r.phase !== "Voting") throw new Error(`there is no redistribution ${cmd.id} waiting for approval (see npm run guardian -- status)`);
     printReshare(s, r, lang);
+    // Asks after the screen; without a terminal, only with that screen's --confirm code (audit G7).
+    const d = await decideReshare(s.ctx, r, lang, terminalAsker(lang, operator(lang)), cmd.confirm);
+    if (!d.act) {
+      process.exitCode = d.exitCode;
+      return;
+    }
     await approveReshare(s.ctx, cmd.id, emit);
   }
   // The dealing of this guardian's share follows at once.

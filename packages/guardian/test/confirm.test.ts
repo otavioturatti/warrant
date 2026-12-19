@@ -16,7 +16,7 @@ import { pointFromBytes, toHex } from "@warrant/core";
 import { MemoryTransfers, MemoryWarrant, syntheticTransfer } from "../../chain/testing/memory.js";
 import { createAuthority, openWarrant, registerAuthority, requestExtension, scopeFromTransfers } from "../../cli/src/authority-core.js";
 import { parseArgs } from "../src/args.js";
-import { approveAndDeliver, approveExtension, dkgStep, guardianContext, reviewWarrant, type GuardianContext } from "../src/guardian.js";
+import { approveAndDeliver, approveExtension, approveReshare, dkgStep, guardianContext, proposeReshare, reviewWarrant, type GuardianContext } from "../src/guardian.js";
 import { initIdentity } from "../src/identity.js";
 
 const made: string[] = [];
@@ -64,7 +64,7 @@ async function setup() {
     instance.sealedDocuments[toHex(w.legalHash)] = w.legalDocument;
     return w.id;
   };
-  return { chain, instance, ctxs, auth, open };
+  return { chain, instance, ctxs, auth, open, ids };
 }
 
 /** A guardian's terminal in a test: the lines shown, the questions asked and the answers given. */
@@ -93,7 +93,7 @@ const codeIn = (text: string, command: string, id: number): string => {
   return m[1]!;
 };
 
-test("args: approve and extend take --confirm with the 8-character code; anything else is refused", () => {
+test("args: approve, extend and reshare <id> take --confirm with the 8-character code; anything else is refused", () => {
   assert.deepEqual(parseArgs(["approve", "3", "--confirm", "AB12cd34"]), { command: "approve", id: 3, wait: 900, confirm: "ab12cd34" });
   assert.deepEqual(parseArgs(["approve", "3", "--confirm=ab12cd34", "--wait", "1m"]), { command: "approve", id: 3, wait: 60, confirm: "ab12cd34" });
   assert.deepEqual(parseArgs(["extend", "4", "--confirm", "0011aabb"]), { command: "extend", id: 4, confirm: "0011aabb" });
@@ -102,6 +102,11 @@ test("args: approve and extend take --confirm with the 8-character code; anythin
   assert.deepEqual(parseArgs(["extend", "4"]), { command: "extend", id: 4 });
   // PowerShell's npm.ps1 drops the --: npm keeps --confirm as its own setting and hands the code on as a word.
   assert.deepEqual(parseArgs(["approve", "3", "ab12cd34"], { npm_config_confirm: "true" }), { command: "approve", id: 3, wait: 900, confirm: "ab12cd34" });
+  assert.deepEqual(parseArgs(["reshare", "2", "--confirm", "ab12cd34"]), { command: "reshare", id: 2, confirm: "ab12cd34" });
+  assert.deepEqual(parseArgs(["reshare", "2", "ab12cd34"], { npm_config_confirm: "true" }), { command: "reshare", id: 2, confirm: "ab12cd34" });
+  assert.deepEqual(parseArgs(["reshare", "2"]), { command: "reshare", id: 2 });
+  assert.throws(() => parseArgs(["reshare", "--cards", "a", "--cards", "b", "--cards", "c", "--confirm", "ab12cd34"]), /reshare needs three guardian cards/);
+  assert.throws(() => parseArgs(["reshare", "2", "--confirm", "x"]), /--confirm needs the 8-character code/);
   assert.throws(() => parseArgs(["approve", "3", "--confirm", "yes"]), /--confirm needs the 8-character code/);
   assert.throws(() => parseArgs(["extend", "4", "--confirm", "ab12cd3"]), /--confirm needs the 8-character code/);
 });
@@ -200,3 +205,28 @@ test("review shows the code to approve by command only while this guardian still
   const g2 = await reviewWarrant(ctxs[1]!, id);
   assert.equal(g2.endorses, true);
 });
+
+test("reshare <id> asks after the screen of the redistribution; without a terminal it approves only with that screen's code (audit G7)", async () => {
+  const { chain, ctxs, ids } = await setup();
+  const { decideReshare, reshareFooter } = await import("../src/decide.js");
+  // Guardian 1 proposes a refresh of the shares (the same three cards).
+  const id = await proposeReshare(ctxs[0]!, ids.map((r) => ({ address: r.identity.address, x25519: r.identity.box.publicKey })), () => {});
+  const r = (await chain.activeReshare())!;
+
+  const blind = asker({ tty: false });
+  assert.deepEqual(await decideReshare(ctxs[1]!, r, "en", blind.io), { act: false, exitCode: 2 });
+  const code = codeIn(blind.text(), "reshare", id);
+  assert.deepEqual(reshareFooter(ctxs[1]!, r, "en"), [blind.lines.at(-1)], "status shows the same line");
+  assert.deepEqual(reshareFooter(ctxs[0]!, r, "en"), [], "nothing left to decide for the proposer");
+  assert.deepEqual((await chain.activeReshare())!.approvals, [1], "not approved");
+  assert.deepEqual(await decideReshare(ctxs[1]!, r, "en", asker({ tty: false }).io, "00000000"), { act: false, exitCode: 2 });
+
+  const tty = asker({ tty: true, answers: [false] });
+  assert.deepEqual(await decideReshare(ctxs[1]!, r, "pt", tty.io), { act: false, exitCode: 0 });
+  assert.deepEqual(tty.asked, ["Aprovar a troca dos guardiões? (s/n)"]);
+
+  assert.deepEqual(await decideReshare(ctxs[1]!, r, "en", asker({ tty: false }).io, code), { act: true, endorse: false });
+  await approveReshare(ctxs[1]!, id, () => {});
+  assert.deepEqual((await chain.activeReshare())!.approvals, [1, 2]);
+});
+
