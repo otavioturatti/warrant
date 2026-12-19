@@ -53,7 +53,7 @@ import {
   type GuardianContext,
   type Review,
 } from "./guardian.js";
-import { warrantHome } from "./home.js";
+import { lockHome, warrantHome } from "./home.js";
 import { FallbackTransferLookup, archiveFor, rpcOldestLedger, type ArchiveTransferLookup } from "./archive.js";
 import { initIdentity, loadIdentity, cardOf, type Identity } from "./identity.js";
 import { contactFor, operatorContact, pickLang } from "./lang.js";
@@ -563,6 +563,16 @@ async function interactive(lang: Lang): Promise<void> {
 }
 
 async function run(cmd: Command, lang: Lang): Promise<void> {
+  // One guardian command at a time on a folder (audit G9); help reads nothing.
+  const release = cmd.command === "help" ? () => {} : lockHome(warrantHome());
+  try {
+    await dispatch(cmd, lang);
+  } finally {
+    release();
+  }
+}
+
+async function dispatch(cmd: Command, lang: Lang): Promise<void> {
   // Opens the encrypted secret files (and migrates a folder in clear text) before anything else.
   await openKeystore(warrantHome(), lang, cmd.command);
   switch (cmd.command) {
