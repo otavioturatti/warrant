@@ -20,6 +20,7 @@ import { MemoryTransfers, MemoryWarrant, syntheticTransfer } from "../../chain/t
 import { createAuthority, openWarrant, recordOpened, registerAuthority, scopeFromTransfers, type AuthorityIdentity } from "../../cli/src/authority-core.js";
 import { approveAndDeliver, dkgStep, guardianContext, reviewWarrant, type GuardianContext } from "../src/guardian.js";
 import { initIdentity } from "../src/identity.js";
+import { render } from "../src/messages.js";
 import { printReview } from "../src/screens.js";
 
 const made: string[] = [];
@@ -120,4 +121,32 @@ test("approve: a library caller that says nothing about the endorsement keeps th
   const { a, id } = await selfNamed(s, "Example Court, testnet fiction");
   await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {} });
   assert.deepEqual((await s.chain.authority(a.address))!.approvals, [1]);
+});
+
+test("the question says when approving also endorses a pending authority, and whom (audit G8)", async () => {
+  const address = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
+  const pt = render("pt", { kind: "ask-approve", id: 3, endorses: { label: "Tribunal X", address } });
+  const en = render("en", { kind: "ask-approve", id: 3, endorses: { label: "Tribunal X", address } });
+  assert.match(pt, /também endossa a autoridade "Tribunal X"/);
+  assert.match(en, /also endorses the authority "Tribunal X"/);
+  for (const q of [pt, en]) {
+    assert.ok(q.includes(address), "with its address");
+    assert.doesNotMatch(q, /[\u2013\u2014]/);
+  }
+  assert.match(pt, /\(s\/n\)$/);
+  assert.match(en, /\(y\/n\)$/);
+  // Without an endorsement the question is the one the guides quote.
+  assert.equal(render("pt", { kind: "ask-approve", id: 3 }), "Aprovar esta ordem? (s/n)");
+  assert.equal(render("en", { kind: "ask-approve", id: 3 }), "Approve this warrant? (y/n)");
+
+  // The question built from a review: it names the authority while it is pending and this guardian has not endorsed it.
+  const { approveQuestion } = await import("../src/screens.js");
+  const s = await setup();
+  const { a, id } = await selfNamed(s, "Tribunal \u001b[2KY");
+  const first = approveQuestion(await reviewWarrant(s.ctxs[0]!, id), "pt");
+  assert.match(first, /também endossa a autoridade "Tribunal \\x1b\[2KY"/, "named, its control characters written out (audit G5)");
+  assert.ok(first.includes(a.address));
+  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
+  await approveAndDeliver(s.ctxs[1]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
+  assert.equal(approveQuestion(await reviewWarrant(s.ctxs[2]!, id), "en"), "Approve this warrant? (y/n)", "an active authority: nothing more to say");
 });

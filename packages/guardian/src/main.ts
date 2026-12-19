@@ -54,7 +54,7 @@ import {
   type Review,
 } from "./guardian.js";
 import { lockHome, warrantHome } from "./home.js";
-import { printArchive, printExtension, printReview } from "./screens.js";
+import { approveQuestion, printArchive, printExtension, printReview } from "./screens.js";
 import { FallbackTransferLookup, archiveFor, rpcOldestLedger, type ArchiveTransferLookup } from "./archive.js";
 import { initIdentity, loadIdentity, cardOf, type Identity } from "./identity.js";
 import { contactFor, operatorContact, pickLang } from "./lang.js";
@@ -472,8 +472,9 @@ async function interactive(lang: Lang): Promise<void> {
     printReview(rv, lang);
     say("");
     if (rv.allOk) {
-      if (await askYesNo(render(lang, { kind: "ask-approve", id }), lang)) {
-        await approveAndDeliver(s.ctx, id, { waitSeconds: INTERACTIVE_WAIT, emit });
+      // The question says when approving also endorses the authority, and the approval endorses only then (audit G4, G8).
+      if (await askYesNo(approveQuestion(rv, lang), lang)) {
+        await approveAndDeliver(s.ctx, id, { waitSeconds: INTERACTIVE_WAIT, emit, endorse: rv.endorses });
       } else if (await askYesNo(t("Registrar a RECUSA desta ordem na rede? (s/n)", "Record a REJECTION of this warrant on chain? (y/n)"), lang)) {
         await rejectWarrant(s.ctx, id, emit);
       } else {

@@ -9,7 +9,7 @@
 import type { ArchiveTransferLookup } from "./archive.js";
 import { formatDuration } from "./duration.js";
 import type { Review } from "./guardian.js";
-import { when, type Lang } from "./messages.js";
+import { render, when, type Lang } from "./messages.js";
 import { bold, dim, okFail, red, say as sayLine, terminalText } from "./ui.js";
 
 /** Where a screen's lines go (the terminal, or a test). */
@@ -102,4 +102,10 @@ export function printExtension(rv: Review, lang: Lang, say: Say = sayLine): void
   row(pt ? "votos" : "votes", `[${x.votes.join(",")}]${x.myVote ? (pt ? " (você já votou)" : " (you voted)") : ""}; ${pt ? "2 votos aplicam" : "2 votes apply it"}`);
   for (const c of x.checks) say(checkLine(okFail(c.ok, lang), pt ? c.pt : c.en));
   for (const n of x.notes) say(checkLine(pt ? "aviso" : "note", pt ? n.pt : n.en));
+}
+
+/** The question before approving a warrant; it says when approving also endorses its pending authority, and names it (audit G8). */
+export function approveQuestion(rv: Review, lang: Lang): string {
+  const endorses = rv.endorses ? { endorses: { label: rv.authority.label, address: rv.authority.address } } : {};
+  return terminalText(render(lang, { kind: "ask-approve", id: rv.id, ...endorses }));
 }
