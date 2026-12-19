@@ -73,7 +73,7 @@ npm run test:site         # the page's tests, and its archive compared with the 
 `npm run doctor -- --fix` extends what is about to expire. Times on Linux and
 Windows 11: [docs/EVIDENCE.md](docs/EVIDENCE.md), section 10; macOS was not tried.
 
-On Dec 18, 2026, `npm test` runs 457 tests and `npm run test:repo` runs 61
+On Dec 19, 2026, `npm test` runs 492 tests and `npm run test:repo` runs 61
 repository checks, all passing on Linux and on Windows 11; 4 skip where they need another system's keystore or Unix file modes;
 `cargo test --release` runs 109 contract tests and ignores 5 (the four cost runs in wasm and the vector writer).
 
@@ -82,7 +82,8 @@ browser, no command needed: every instance this repository ran on the testnet
 and every warrant (who asked, each guardian's vote, delivery and publication,
 violations and `LATE`), each step linked to stellar.expert. It reads the
 testnet from your browser and an archive kept in `site/data/` (the RPC forgets
-events after about 7 days), and rechecks the proofs `npm run verify` checks.
+events after about 7 days), and rechecks what `npm run verify` checks; a fact it
+could not check shows "Not fully checked" ([docs/THREAT_MODEL.md](docs/THREAT_MODEL.md)).
 
 `npm run demo` tells the story in numbered steps, each transaction linked to
 stellar.expert: adoption with one role grant while three guardians run the DKG

@@ -248,6 +248,80 @@ holds, was refused (`npm run demo:pop`): the registry asks for the bound
 contract's authorization, which the manager cannot give. Until OpenZeppelin ships such a fix,
 the v0.8.0 limit applies to every live deployment. What renouncing costs in recovery, and what each lost share leaves: [KEY_LIFECYCLE.md](KEY_LIFECYCLE.md).
 
+## What the verifier and the page trust
+
+`npm run verify` and the transparency page recompute what can be recomputed:
+every proof of knowledge, `K` as the sum of the dealers' commitments, each
+`K_i`, each delivery proof against the revealed scope. Everything else they
+read from the contract's storage through one RPC, the public testnet RPC
+(`https://soroban-testnet.stellar.org`, the page and the command alike):
+votes, deliveries, violations, the group key, the registry's key, the events,
+the hash of the wasm, and the time of the latest ledger. An RPC that answers
+with a whole, coherent and false instance passes the recomputation, which only
+shows that the data agree with each other. This version has no option to read
+a second provider and compare; for a decision that matters, read the same
+contract through another RPC or a node of your own.
+
+What a dishonest or broken RPC can no longer turn into an `ok` (audit of Dec
+18, 2026, fixed on Dec 19):
+
+- **The code.** The executable is read only from a persistent instance entry
+  of the contract asked for; an entry of another contract is an unknown
+  executable, which fails. Only a build of `deployments/warrant-wasm.json` for
+  an instance that no later build superseded is an `ok`; an earlier build
+  gives a warning that names what it lacks, and the gate skeleton or a cost
+  bench fails. The page carries the pins it was built with, so it fails an
+  unpinned build even when the archive it reads has no pin list.
+- **The time.** The states (Approved, Delivered, `LATE`, the notice date) are
+  recomputed from the close time of the latest ledger. With no close time from
+  the RPC the read fails; the local clock is never used.
+- **What it could not read.** A fact the verifier had to check and could not
+  (a scope's `R_e` whose transfer it cannot read, the code compared with no
+  pin, a bundle listed as published whose items did not come back, the
+  redistributions with no event to date them) is a SKIP line, never an `ok`:
+  `npm run verify` then exits with 3, and the page says "Not fully checked"
+  instead of "Rechecked here". With `--evidence` the setup and the warrant are
+  checked too: a failure gives REJECTED, a SKIP at most PENDING. Without
+  `--token` (or `--instance`) the transfer behind an `R_e` is read from
+  whatever contract its transaction called, so that check is a SKIP.
+- **The instance file.** The registry and the auditor id come from the
+  contract's `config()`; a file that names another registry, id, guardian
+  address or X25519 key fails, and a guardian's label is shown only on the
+  chain's guardian with that address.
+- **A sponsored transfer.** A transfer sent inside a fee-bump envelope is read
+  from its inner transaction, and a transfer that cannot be read is a gap with
+  its reason; one such transfer no longer stops the run. The guardian's event
+  archive (`packages/guardian/src/archive.ts`) still refuses a fee-bump
+  transaction, so a sponsored transfer older than the RPC's window cannot be
+  read from the archive.
+- **A malformed published item.** A point a guardian published that does not
+  decode is a failed delivery proof (`BadProof`), in the verifier, the page
+  and the authority's opening, not an exception that stops them.
+- **The event archive.** `npm run archive` asks again for a transfer whose
+  transaction the RPC did not return, ends with a WARNING and exit code 1 when
+  one is still missing, and asks for it again on every later run.
+
+**The secrets of the authority and the operator are not encrypted.** The
+guardian's keystore covers only the guardian's folder. The authority's and
+the operator's files under `~/.warrant` (or `WARRANT_HOME`) are plain JSON
+with mode 600 on Linux and macOS and no protection of their own on Windows:
+`authority.json` (the Grumpkin secret `a`, which opens every partial the
+guardians deliver to it, and the X25519 secret that opens the sealed scope and
+the order texts before the notice date), `operator.json` (a Stellar secret,
+which with `--import-secret-env` can be the registry admin's), `warrants/`
+(the order texts and their salts, secret until the notice date) and
+`results/` (the amounts opened). A copy of that folder (a backup, a synced
+folder, a disk image) gives all of it. Keep it out of synced folders, on an
+encrypted disk, and on testnet only; moving these files into the guardian's
+keystore is planned, not built.
+
+**The operator's deploy.** `npm run operator -- deploy` checks its options,
+shows what it will do (wasm and pin, registry, auditor id, token, guardians,
+profile, the registry role it gives, the file it writes) and asks before it
+touches the network (`--yes` in a script). It does not replace an instance
+file that names a deployed contract without `--force`, and gives the
+registry's role only to the current pinned build unless `--grant-unpinned`.
+
 ## Known limits
 
 Found in the internal review of December 2026 ([INTERNAL_REVIEW.md](INTERNAL_REVIEW.md))
