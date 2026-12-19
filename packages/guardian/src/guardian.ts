@@ -1880,7 +1880,7 @@ export function reviewReshare(ctx: GuardianContext, r: ReshareState): ReshareRev
 }
 
 /** A card that carries another x25519 key for an address that has one: whoever holds that key would open the subshares. */
-function keyChangeRefusal(action: string, cards: ReshareCardView[], retry: string): Error {
+export function keyChangeRefusal(action: string, cards: ReshareCardView[], retry: string): Error {
   const c = cards.find((x) => x.keyChangedFrom !== null)!;
   const where = c.now !== null ? `guardian ${c.now} now` : "in the instance file";
   const than = c.now !== null ? "the one on chain" : "the one in the instance file";

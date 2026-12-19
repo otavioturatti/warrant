@@ -1,25 +1,27 @@
 /**
- * A decision taken by command (audit G7): `approve <id>` and `extend <id>`
- * show what they decide on and ask before writing anything. decideReshare
- * does the same for `reshare <id>`; it is wired in when this branch joins the
- * one that reworks the redistribution screen (audit G6). At a terminal
- * the question comes after the screen; without one (an AI assistant's shell,
- * a script) nothing is written unless `--confirm <code>` carries the code
- * that this screen, or `review <id>`, shows. The code is bound to what was
- * shown (instance, warrant, scope and legal basis commitments, authority,
- * dates, whether approving also endorses; for an extension its new date and
- * order; for a redistribution the new guardians' cards), so `approve 8` typed
- * instead of `approve 7`, or a code read before the warrant changed, does
- * nothing.
+ * A decision taken by command (audit G7): `approve <id>`, `extend <id>` and
+ * `reshare <id>` show what they decide on and ask before writing anything
+ * (`reshare <id>` in both phases of a redistribution: the vote while it is
+ * voting, the agreement to deal this guardian's share while it is dealing,
+ * audit G6). At a terminal the question comes after the screen; without one
+ * (an AI assistant's shell, a script) nothing is written unless
+ * `--confirm <code>` carries the code that this screen shows (`review <id>`
+ * shows it for a warrant, `status` for a redistribution). The code is bound
+ * to what was shown (instance, warrant, scope and legal basis commitments,
+ * authority, dates, whether approving also endorses; for an extension its
+ * new date and order; for a redistribution everything its screen shows), so
+ * `approve 8` typed instead of `approve 7`, or a code read before the warrant
+ * changed, does nothing.
  */
 
 import { sha256 } from "@noble/hashes/sha2";
 import type { ReshareState } from "@warrant/chain";
 import { be32, concat, fromHex, toHex } from "@warrant/core";
 
-import { reviewWarrant, type GuardianContext, type Review } from "./guardian.js";
-import { render, type Lang } from "./messages.js";
+import { approveReshare, consentReshare, keyChangeRefusal, reviewReshare, reviewWarrant, type GuardianContext, type Review } from "./guardian.js";
+import { render, type GuardianEvent, type Lang } from "./messages.js";
 import type { ArchiveTransferLookup } from "./archive.js";
+import { reshareScreen } from "./reshare-view.js";
 import { approveQuestion, printArchive, printReview, type Say } from "./screens.js";
 import { askYesNo, red, say as sayLine } from "./ui.js";
 
@@ -182,10 +184,38 @@ export function reshareFooter(ctx: GuardianContext, r: ReshareState, lang: Lang)
 
 /**
  * `reshare <id>`: after the screen of the redistribution (printed by the
- * caller), the guardian's yes; without a terminal, only with that screen's code.
+ * caller), the guardian's yes; without a terminal, only with that screen's
+ * code. Nothing is asked only when this computer already agreed to exactly
+ * these cards (it proposed, approved or agreed to deal with them).
  */
 export async function decideReshare(ctx: GuardianContext, r: ReshareState, lang: Lang, io: Asker, given?: string): Promise<Decision> {
-  if (r.approvals.includes(ctx.index)) return { act: true, endorse: false }; // the contract says it was already approved
+  // Being among the approvals on chain is not enough: this computer may have agreed to other cards than the ones
+  // shown now (a lying RPC), and going on would record and deal to these without a question.
+  if (reviewReshare(ctx, r).consent === "yes") return { act: true, endorse: false };
   const answer = await confirm({ command: "reshare", id: r.id, code: reshareCode(ctx, r), given, question: render(lang, { kind: "ask-reshare", id: r.id }), lang, io });
   return answer === true ? { act: true, endorse: false } : { act: false, exitCode: answer as number };
+}
+
+/**
+ * `reshare <id>`: the screen of the redistribution, then the guardian's yes
+ * (decideReshare), then what that yes authorizes. While voting it is the
+ * vote (approveReshare); while dealing, for a current guardian, the
+ * agreement to deal its share (consentReshare). Both record the cards on the
+ * screen before anything else. The dealing itself follows in runReshare,
+ * which the caller runs when this returns `act`.
+ */
+export async function reshareById(ctx: GuardianContext, id: number, lang: Lang, io: Asker, emit: (e: GuardianEvent) => void, o: { confirm?: string; allowKeyChange?: boolean } = {}): Promise<Decision> {
+  const r = await ctx.chain.activeReshare();
+  const dealing = r !== null && r.id === id && r.phase === "Dealing" && ctx.index > 0;
+  if (!r || (!dealing && (r.id !== id || r.phase !== "Voting"))) throw new Error(`there is no redistribution ${id} waiting for approval (see npm run guardian -- status)`);
+  const v = reviewReshare(ctx, r);
+  for (const line of reshareScreen(v, lang)) io.say(line);
+  const allowKeyChange = o.allowKeyChange === true;
+  // A card that gives an address another x25519 key: refused before any question, as approveReshare and consentReshare refuse it.
+  if (v.keyChanged && !allowKeyChange) throw keyChangeRefusal(dealing ? `refusing to deal in redistribution ${id}` : `refusing to approve redistribution ${id}`, v.cards, `run npm run guardian -- reshare ${id}`);
+  const d = await decideReshare(ctx, r, lang, io, o.confirm);
+  if (!d.act) return d;
+  if (dealing) await consentReshare(ctx, id, emit, { seen: r, allowKeyChange });
+  else await approveReshare(ctx, id, emit, { seen: r, allowKeyChange });
+  return d;
 }

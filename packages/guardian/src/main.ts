@@ -41,7 +41,6 @@ import {
   approveAndDeliver,
   approveExtension,
   approveReshare,
-  consentReshare,
   guardianContext,
   proposeReshare,
   runReshare,
@@ -58,7 +57,7 @@ import {
 } from "./guardian.js";
 import { reshareScreen } from "./reshare-view.js";
 import { lockHome, warrantHome } from "./home.js";
-import { decideApproval, decideExtension, reviewFooter, terminalAsker } from "./decide.js";
+import { decideApproval, decideExtension, reshareById, reshareFooter, reviewFooter, terminalAsker } from "./decide.js";
 import { approveQuestion, printArchive, printReview } from "./screens.js";
 import { FallbackTransferLookup, archiveFor, rpcOldestLedger, type ArchiveTransferLookup } from "./archive.js";
 import { initIdentity, loadIdentity, cardOf, type Identity } from "./identity.js";
@@ -95,11 +94,13 @@ const HELP_EN = `Warrant guardian (Stellar testnet only)
   npm run guardian -- reshare --cards <file> --cards <file> --cards <file>
                                         propose replacing the guardians by these three cards
                                         (the same three: a refresh of the shares); the key stays
-  npm run guardian -- reshare <id>      approve that replacement (status shows it); your share is
-                                        then dealt to the new guardians automatically, and only to
-                                        the cards shown; a card that carries another x25519 key for
-                                        an address that has one is refused (add --allow-key-change
-                                        only once that guardian confirmed it by another channel)
+  npm run guardian -- reshare <id>      shows that replacement and asks before approving it (without
+                                        a terminal: reshare <id> --confirm <code>, the code its screen
+                                        and status show); your share is then dealt to the new
+                                        guardians automatically, and only to the cards shown; a card
+                                        that carries another x25519 key for an address that has one
+                                        is refused (add --allow-key-change only once that guardian
+                                        confirmed it by another channel)
   npm run guardian -- backup <file>     optional: a copy of your secret sealed with a passphrase,
                                         to restore on another computer or account
   npm run guardian -- restore <file>    put that copy back into ~/.warrant
@@ -134,12 +135,13 @@ const HELP_PT = `Warrant: guardião (só na testnet da Stellar)
   npm run guardian -- reshare --cards <arquivo> --cards <arquivo> --cards <arquivo>
                                         propõe trocar os guardiões por estes três cartões
                                         (os mesmos três: renova as partes); a chave não muda
-  npm run guardian -- reshare <id>      aprova essa troca (status mostra); a sua parte é então
-                                        redistribuída aos guardiões novos automaticamente, e só
-                                        para os cartões mostrados; um cartão que traz outra chave
-                                        x25519 para um endereço que já tem uma é recusado (use
-                                        --allow-key-change só depois que esse guardião confirmar
-                                        a chave por outro canal)
+  npm run guardian -- reshare <id>      mostra essa troca e pergunta antes de aprovar (sem terminal:
+                                        reshare <id> --confirm <código>, o código que a tela dela e
+                                        o status mostram); a sua parte é então redistribuída aos
+                                        guardiões novos automaticamente, e só para os cartões
+                                        mostrados; um cartão que traz outra chave x25519 para um
+                                        endereço que já tem uma é recusado (use --allow-key-change
+                                        só depois que esse guardião confirmar a chave por outro canal)
   npm run guardian -- backup <arquivo>  opcional: uma cópia do seu segredo cifrada com uma senha,
                                         para restaurar em outro computador ou conta
   npm run guardian -- restore <arquivo> põe essa cópia de volta em ~/.warrant
@@ -314,7 +316,10 @@ async function cmdStatus(lang: Lang): Promise<void> {
   const gen = await s.ctx.chain.generation();
   if (gen > 1) row(pt ? "geração" : "generation", pt ? `${gen} (guardiões trocados, mesma chave)` : `${gen} (guardians replaced, same key)`);
   const active = await s.ctx.chain.activeReshare();
-  if (active) printReshare(s, active, lang);
+  if (active) {
+    printReshare(s, active, lang);
+    for (const line of reshareFooter(s.ctx, active, lang)) say(dim(`  ${line}`));
+  }
   if (s.ctx.joining) return;
   const r = await statusReport(s.ctx);
   if (r.suspended) say(red(pt ? "  SUSPENSO: uma violação sua foi gravada na rede." : "  SUSPENDED: a violation of yours is recorded on chain."));
@@ -414,7 +419,7 @@ async function cmdExtend(id: number, confirm: string | undefined, lang: Lang): P
   await approveExtension(s.ctx, id, emitter(lang));
 }
 
-async function cmdReshare(cmd: ({ cards: string[] } | { id: number }) & { allowKeyChange?: boolean }, lang: Lang): Promise<void> {
+async function cmdReshare(cmd: ({ cards: string[] } | { id: number; confirm?: string }) & { allowKeyChange?: boolean }, lang: Lang): Promise<void> {
   const s = await connect(lang);
   if (!s) return;
   const emit = emitter(lang);
@@ -424,15 +429,12 @@ async function cmdReshare(cmd: ({ cards: string[] } | { id: number }) & { allowK
     if (cards.length !== 3) throw new Error(`need exactly 3 guardian cards, found ${cards.length}`);
     await proposeReshare(s.ctx, cards, emit, { allowKeyChange });
   } else {
-    const r = await s.ctx.chain.activeReshare();
-    if (r && r.id === cmd.id && r.phase === "Dealing" && s.ctx.index > 0) {
-      // Dealing already approved by two others: this guardian deals only once the person saw the cards and said so.
-      printReshare(s, r, lang);
-      await consentReshare(s.ctx, cmd.id, emit, { seen: r, allowKeyChange });
-    } else {
-      if (!r || r.id !== cmd.id || r.phase !== "Voting") throw new Error(`there is no redistribution ${cmd.id} waiting for approval (see npm run guardian -- status)`);
-      printReshare(s, r, lang);
-      await approveReshare(s.ctx, cmd.id, emit, { seen: r, allowKeyChange });
+    // The screen, then the guardian's yes (audit G7); without a terminal, only with that screen's --confirm code.
+    // While voting the yes is the vote; while dealing, the agreement to deal this guardian's share (audit G6).
+    const d = await reshareById(s.ctx, cmd.id, lang, terminalAsker(lang, operator(lang)), emit, { confirm: cmd.confirm, allowKeyChange });
+    if (!d.act) {
+      process.exitCode = d.exitCode;
+      return;
     }
   }
   // The dealing of this guardian's share follows at once.

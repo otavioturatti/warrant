@@ -201,7 +201,7 @@ test("review shows the code to approve by command only while this guardian still
   assert.equal(g2.endorses, true);
 });
 
-test("decideReshare, for reshare <id> once joined with the G6 branch: asks after the screen; without a terminal, only with that screen's code (audit G7)", async () => {
+test("decideReshare: asks after the screen of the redistribution; without a terminal, only with that screen's code (audit G7)", async () => {
   const { chain, ctxs, ids } = await setup();
   const { decideReshare, reshareFooter } = await import("../src/decide.js");
   // Guardian 1 proposes a refresh of the shares (the same three cards).

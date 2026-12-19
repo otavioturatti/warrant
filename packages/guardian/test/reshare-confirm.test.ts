@@ -143,3 +143,110 @@ test("the code of reshare <id> changes with anything its screen shows: the propo
   }
   assert.equal(new Set(codes.values()).size, codes.size, "every change gives its own code");
 });
+
+test("reshare <id> in the voting phase: the screen, then nothing without that screen's code or a yes; with the code it approves (audit G7)", async () => {
+  const { chain, ctxs, refresh } = await setup();
+  const { reshareById } = await import("../src/decide.js");
+  const id = await proposeReshare(ctxs[0]!, refresh, () => {});
+  const r = (await chain.activeReshare())!;
+
+  const blind = asker({ tty: false });
+  assert.deepEqual(await reshareById(ctxs[1]!, id, "en", blind.io, () => {}), { act: false, exitCode: 2 });
+  assert.match(blind.log[0]!, new RegExp(`Redistribution ${id} \\(phase Voting\\)`), "the screen comes first");
+  assert.match(blind.text(), /proposed by:\s+guardian 1/);
+  const code = codeIn(blind.text(), id);
+  assert.deepEqual(blind.asked, [], "no terminal: no question");
+  assert.deepEqual((await chain.activeReshare())!.approvals, [1], "not approved");
+  assert.equal(reviewReshare(ctxs[1]!, r).consent, "no", "no cards recorded on this computer");
+
+  const tty = asker({ tty: true, answers: [false] });
+  assert.deepEqual(await reshareById(ctxs[1]!, id, "pt", tty.io, () => {}), { act: false, exitCode: 0 });
+  assert.deepEqual(tty.asked, ["Aprovar a troca dos guardiões? (s/n)"]);
+  const asked = tty.log.indexOf("? Aprovar a troca dos guardiões? (s/n)");
+  assert.ok(asked > tty.log.findIndex((l) => /Troca de guardiões \d+ \(fase Voting\)/.test(l)), "the question comes after the screen");
+  assert.ok(asked > tty.log.findIndex((l) => /x25519:/.test(l)), "after the cards and their keys");
+
+  const wrong = asker({ tty: false });
+  assert.deepEqual(await reshareById(ctxs[1]!, id, "en", wrong.io, () => {}, { confirm: code === "00000000" ? "11111111" : "00000000" }), { act: false, exitCode: 2 });
+  assert.match(wrong.text(), /The confirmation code is not this screen's/);
+  assert.deepEqual((await chain.activeReshare())!.approvals, [1], "still not approved");
+
+  const yes = collect();
+  assert.deepEqual(await reshareById(ctxs[1]!, id, "en", asker({ tty: false }).io, yes.emit, { confirm: code }), { act: true, endorse: false });
+  assert.deepEqual((await chain.activeReshare())!.approvals, [1, 2]);
+  assert.ok(yes.events.some((e) => e.kind === "reshare-voted"), JSON.stringify(yes.events));
+});
+
+test("reshare <id> in the dealing phase: agreeing to deal needs the same yes; without it nothing is recorded and nothing is dealt (audit G7 and G6)", async () => {
+  const { chain, ctxs, refresh } = await setup();
+  const { reshareById } = await import("../src/decide.js");
+  const id = await proposeReshare(ctxs[0]!, refresh, () => {});
+  await approveReshare(ctxs[1]!, id, () => {});
+  const r = (await chain.activeReshare())!;
+  assert.equal(r.phase, "Dealing");
+
+  // Guardian 3 did not approve: its command shows the screen and stops.
+  const blind = asker({ tty: false });
+  assert.deepEqual(await reshareById(ctxs[2]!, id, "en", blind.io, () => {}), { act: false, exitCode: 2 });
+  assert.match(blind.log[0]!, new RegExp(`Redistribution ${id} \\(phase Dealing\\)`));
+  const code = codeIn(blind.text(), id);
+  const tty = asker({ tty: true, answers: [false] });
+  assert.deepEqual(await reshareById(ctxs[2]!, id, "en", tty.io, () => {}), { act: false, exitCode: 0 });
+  assert.deepEqual(tty.asked, ["Approve replacing the guardians? (y/n)"]);
+  assert.equal(reviewReshare(ctxs[2]!, r).consent, "no", "nothing recorded");
+  await runNext(ctxs[2]!, { waitSeconds: 0, emit: () => {} });
+  assert.ok(!(await chain.activeReshare())!.dealt.includes(3), "guardian 3 did not deal");
+
+  // With that screen's code it records the cards and deals.
+  const yes = collect();
+  assert.deepEqual(await reshareById(ctxs[2]!, id, "en", asker({ tty: false }).io, yes.emit, { confirm: code }), { act: true, endorse: false });
+  assert.equal(reviewReshare(ctxs[2]!, r).consent, "yes");
+  assert.ok(yes.events.some((e) => e.kind === "reshare-consented"), JSON.stringify(yes.events));
+  await runNext(ctxs[2]!, { waitSeconds: 0, emit: () => {} });
+  assert.ok((await chain.activeReshare())!.dealt.includes(3), "guardian 3 dealt once it said yes");
+});
+
+test("reshare <id> by a guardian that agreed on this computer to other cards asks again; without a yes it keeps what it agreed to (audit G7)", async () => {
+  const { homes, chain, ctxs, refresh } = await setup();
+  const { reshareById } = await import("../src/decide.js");
+  const id = await proposeReshare(ctxs[0]!, refresh, () => {});
+  await approveReshare(ctxs[1]!, id, () => {});
+  const r = (await chain.activeReshare())!;
+  // What guardian 1 agreed to on its computer is not what the chain (or the RPC) now shows.
+  const other = [refresh[0]!, refresh[1]!, { address: refresh[2]!.address, x25519: x25519Keypair().publicKey }];
+  saveConsent(homes[0]!, chain.contractId, { reshare: id, generation: r.generation, cards: other, how: "proposed", allowKeyChange: false });
+  assert.equal(reviewReshare(ctxs[0]!, r).consent, "other-cards");
+
+  const blind = asker({ tty: false });
+  assert.deepEqual(await reshareById(ctxs[0]!, id, "en", blind.io, () => {}), { act: false, exitCode: 2 });
+  assert.match(blind.text(), /The cards on chain are NOT the ones you approved on this computer/);
+  assert.equal(reviewReshare(ctxs[0]!, r).consent, "other-cards", "what it agreed to is kept");
+  const tty = asker({ tty: true, answers: [false] });
+  assert.deepEqual(await reshareById(ctxs[0]!, id, "en", tty.io, () => {}), { act: false, exitCode: 0 });
+  assert.deepEqual(tty.asked, ["Approve replacing the guardians? (y/n)"]);
+  assert.equal(reviewReshare(ctxs[0]!, r).consent, "other-cards");
+
+  // A guardian whose computer already agreed to exactly these cards is not asked again.
+  const g2 = asker({ tty: false });
+  assert.deepEqual(await reshareById(ctxs[1]!, id, "en", g2.io, () => {}), { act: true, endorse: false });
+  assert.deepEqual(g2.asked, []);
+});
+
+test("reshare <id> refuses a card that carries another x25519 key before asking anything, unless --allow-key-change", async () => {
+  const { ids, chain, ctxs, refresh } = await setup();
+  const { reshareById } = await import("../src/decide.js");
+  // Guardian 3 proposes a "refresh" that gives guardian 1's address a key of its own.
+  const tampered = [{ address: refresh[0]!.address, x25519: x25519Keypair().publicKey }, refresh[1]!, refresh[2]!];
+  const { id } = await chain.proposeReshare(ids[2]!.keypair, tampered);
+
+  const tty = asker({ tty: true, answers: [true] });
+  await assert.rejects(reshareById(ctxs[1]!, id, "en", tty.io, () => {}), /refusing to approve redistribution \d+: the card of new guardian 1 \(guardian 1 now\) carries another x25519 key/);
+  assert.match(tty.text(), /DIFFERENT ENCRYPTION KEY/, "the screen was shown");
+  assert.deepEqual(tty.asked, [], "nothing asked");
+  assert.deepEqual((await chain.activeReshare())!.approvals, [3]);
+
+  // With --allow-key-change the decision is asked for as for any other redistribution.
+  const allowed = asker({ tty: true, answers: [false] });
+  assert.deepEqual(await reshareById(ctxs[1]!, id, "en", allowed.io, () => {}, { allowKeyChange: true }), { act: false, exitCode: 0 });
+  assert.deepEqual(allowed.asked, ["Approve replacing the guardians? (y/n)"]);
+});
