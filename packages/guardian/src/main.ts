@@ -37,18 +37,22 @@ import {
   approveAndDeliver,
   approveExtension,
   approveReshare,
+  consentReshare,
   guardianContext,
   proposeReshare,
   runReshare,
   rejectWarrant,
+  reviewReshare,
   reviewWarrant,
   runNext,
   runPending,
   statusReport,
   warrantWork,
   type GuardianContext,
+  type ReshareReview,
   type Review,
 } from "./guardian.js";
+import { reshareScreen } from "./reshare-view.js";
 import { warrantHome } from "./home.js";
 import { FallbackTransferLookup, archiveFor, rpcOldestLedger, type ArchiveTransferLookup } from "./archive.js";
 import { initIdentity, loadIdentity, cardOf, type Identity } from "./identity.js";
@@ -83,7 +87,10 @@ const HELP_EN = `Warrant guardian (Stellar testnet only)
                                         propose replacing the guardians by these three cards
                                         (the same three: a refresh of the shares); the key stays
   npm run guardian -- reshare <id>      approve that replacement (status shows it); your share is
-                                        then dealt to the new guardians automatically
+                                        then dealt to the new guardians automatically, and only to
+                                        the cards shown; a card that carries another x25519 key for
+                                        an address that has one is refused (add --allow-key-change
+                                        only once that guardian confirmed it by another channel)
   npm run guardian -- backup <file>     optional: a copy of your secret sealed with a passphrase,
                                         to restore on another computer or account
   npm run guardian -- restore <file>    put that copy back into ~/.warrant
@@ -116,7 +123,11 @@ const HELP_PT = `Warrant: guardião (só na testnet da Stellar)
                                         propõe trocar os guardiões por estes três cartões
                                         (os mesmos três: renova as partes); a chave não muda
   npm run guardian -- reshare <id>      aprova essa troca (status mostra); a sua parte é então
-                                        redistribuída aos guardiões novos automaticamente
+                                        redistribuída aos guardiões novos automaticamente, e só
+                                        para os cartões mostrados; um cartão que traz outra chave
+                                        x25519 para um endereço que já tem uma é recusado (use
+                                        --allow-key-change só depois que esse guardião confirmar
+                                        a chave por outro canal)
   npm run guardian -- backup <arquivo>  opcional: uma cópia do seu segredo cifrada com uma senha,
                                         para restaurar em outro computador ou conta
   npm run guardian -- restore <arquivo> põe essa cópia de volta em ~/.warrant
@@ -259,29 +270,20 @@ function printStatusHeader(s: Session, lang: Lang): void {
   if (kept) row(pt ? "segredo" : "secret", keystoreLabel(kept, lang));
 }
 
-/** A redistribution of the shares: who stays, who leaves, who joins; the key does not change. */
-function printReshare(s: Session, r: ReshareState, lang: Lang): void {
-  const pt = lang === "pt";
-  const label = (address: string) => s.instance.guardians.find((g) => g.address === address)?.label;
-  const cur = s.ctx.guardians;
-  say(bold(pt ? `Troca de guardiões ${r.id} (fase ${r.phase})` : `Redistribution ${r.id} (phase ${r.phase})`));
-  row(pt ? "proposta em" : "proposed", `${when(r.proposedAt, lang)}, ${pt ? "aprovações" : "approvals"} [${r.approvals.join(",")}]`);
-  for (const g of cur) {
-    const stays = r.newGuardians.some((c) => c.address === g.address);
-    row(pt ? `atual ${g.index}` : `current ${g.index}`, `${g.address}${label(g.address) ? ` (${label(g.address)})` : ""} ${stays ? (pt ? "fica" : "stays") : red(pt ? "SAI" : "LEAVES")}`);
-  }
-  r.newGuardians.forEach((c, k) => {
-    const was = cur.find((g) => g.address === c.address);
-    row(pt ? `novo ${k + 1}` : `new ${k + 1}`, `${c.address}${label(c.address) ? ` (${label(c.address)})` : ""} ${was ? dim(pt ? `(hoje guardião ${was.index})` : `(guardian ${was.index} now)`) : yellow(pt ? "ENTRA" : "JOINS")}`);
-  });
-  say(
-    dim(
-      pt
-        ? "  A chave do grupo não muda: o registro continua com a mesma chave, e as transferências antigas continuam abríveis pelos guardiões novos. Cada parte antiga é apagada pelo comando de quem a guarda."
-        : "  The group key does not change: the registry keeps the same key, and earlier transfers stay openable by the new guardians. Each old share is erased by its holder's command.",
-    ),
-  );
+/** A redistribution of the shares: who proposed and approved, who stays, leaves and joins, each new card with its x25519 key; the key does not change. */
+function printReshare(s: Session, r: ReshareState, lang: Lang): ReshareReview {
+  const v = reviewReshare(s.ctx, r);
+  for (const line of reshareScreen(v, lang)) say(line);
+  return v;
 }
+
+/** What to do when a card carries another x25519 key for an address that has one. */
+const keyChangeAdvice = (id: number, lang: Lang): string =>
+  red(
+    lang === "pt"
+      ? `Um cartão traz outra chave de cifra para um endereço que já tem uma: esta troca não é aprovada aqui. Só se o próprio guardião desse endereço confirmar a chave nova por outro canal: npm run guardian -- reshare ${id} --allow-key-change. Senão, avise ${operator(lang)}.`
+      : `A card carries another encryption key for an address that already has one: this redistribution is not approved here. Only if that address's guardian confirms the new key by another channel: npm run guardian -- reshare ${id} --allow-key-change. Otherwise tell ${operator(lang)}.`,
+  );
 
 async function cmdStatus(lang: Lang): Promise<void> {
   const pt = lang === "pt";
@@ -444,19 +446,26 @@ async function cmdExtend(id: number, lang: Lang): Promise<void> {
   await approveExtension(s.ctx, id, emitter(lang));
 }
 
-async function cmdReshare(cmd: { cards: string[] } | { id: number }, lang: Lang): Promise<void> {
+async function cmdReshare(cmd: ({ cards: string[] } | { id: number }) & { allowKeyChange?: boolean }, lang: Lang): Promise<void> {
   const s = await connect(lang);
   if (!s) return;
   const emit = emitter(lang);
+  const allowKeyChange = cmd.allowKeyChange === true;
   if ("cards" in cmd) {
     const cards = parseCards(cmd.cards.map((f) => readFileSync(f, "utf8")).join("\n"));
     if (cards.length !== 3) throw new Error(`need exactly 3 guardian cards, found ${cards.length}`);
-    await proposeReshare(s.ctx, cards, emit);
+    await proposeReshare(s.ctx, cards, emit, { allowKeyChange });
   } else {
     const r = await s.ctx.chain.activeReshare();
-    if (!r || r.id !== cmd.id || r.phase !== "Voting") throw new Error(`there is no redistribution ${cmd.id} waiting for approval (see npm run guardian -- status)`);
-    printReshare(s, r, lang);
-    await approveReshare(s.ctx, cmd.id, emit);
+    if (r && r.id === cmd.id && r.phase === "Dealing" && s.ctx.index > 0) {
+      // Dealing already approved by two others: this guardian deals only once the person saw the cards and said so.
+      printReshare(s, r, lang);
+      await consentReshare(s.ctx, cmd.id, emit, { seen: r, allowKeyChange });
+    } else {
+      if (!r || r.id !== cmd.id || r.phase !== "Voting") throw new Error(`there is no redistribution ${cmd.id} waiting for approval (see npm run guardian -- status)`);
+      printReshare(s, r, lang);
+      await approveReshare(s.ctx, cmd.id, emit, { seen: r, allowKeyChange });
+    }
   }
   // The dealing of this guardian's share follows at once.
   await runReshare(s.ctx, { waitSeconds: 0, emit });
@@ -507,10 +516,11 @@ async function interactive(lang: Lang): Promise<void> {
   if (r && r.phase === "Voting" && !r.approvals.includes(s.ctx.index) && !s.ctx.guardians[s.ctx.index - 1]!.suspended) {
     reshareAsked = true;
     say("");
-    printReshare(s, r, lang);
+    const v = printReshare(s, r, lang);
     say("");
-    if (await askYesNo(render(lang, { kind: "ask-reshare", id: r.id }), lang)) {
-      await approveReshare(s.ctx, r.id, emit);
+    if (v.keyChanged) say(keyChangeAdvice(r.id, lang));
+    else if (await askYesNo(render(lang, { kind: "ask-reshare", id: r.id }), lang)) {
+      await approveReshare(s.ctx, r.id, emit, { seen: r });
       await runReshare(s.ctx, { waitSeconds: 0, emit });
     } else say(t("Nada foi feito. Rode o mesmo comando quando decidir.", "Nothing was done. Run the same command when you decide."));
   }

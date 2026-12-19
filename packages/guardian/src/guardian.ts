@@ -59,6 +59,7 @@ import {
   type WarrantApi,
   type WarrantStatus,
   x25519FromText,
+  x25519ToText,
 } from "@warrant/chain";
 import {
   H,
@@ -122,8 +123,13 @@ import { when, type DkgStep, type GuardianEvent, type PopStepName } from "./mess
 import {
   coefficientsFor,
   deleteCoefficients,
+  deleteConsent,
   deletePendingShare,
+  eraseDkgPolynomials,
   erasePendingShares,
+  listConsents,
+  loadConsent,
+  saveConsent,
   eraseUnmatchedShares,
   listPendingShares,
   deletePopNonces,
@@ -132,7 +138,10 @@ import {
   loadPendingShare,
   loadPopNonces,
   loadShare,
+  markPopAnswered,
+  markRevealed,
   popNoncesFor,
+  revealedTo,
   savePendingShare,
   saveShare,
   setAsideShare,
@@ -244,6 +253,7 @@ export async function guardianContext(i: ContextInput): Promise<GuardianContext>
   const active = await i.chain.activeReshare();
   // A share from a redistribution that was cancelled (or is already adopted) never stays on this computer.
   const swept = await sweepPendingShares(i.chain, i.home);
+  await sweepConsents(i.chain, i.home);
   let joining: GuardianContext["joining"] = null;
   let departed: GuardianContext["departed"] = null;
   if (!me) {
@@ -256,6 +266,9 @@ export async function guardianContext(i: ContextInput): Promise<GuardianContext>
         const share = eraseShare(i.home, contract);
         const erased = eraseUnmatchedShares(i.home, contract) > 0 || share;
         erasePendingShares(i.home, contract);
+        // A guardian silent at the confirmation never stored share.json: its DKG polynomial is that share (P5).
+        eraseDkgPolynomials(i.home, contract);
+        for (const id of listConsents(i.home, contract)) deleteConsent(i.home, contract, id);
         if (!i.allowDeparted) throw new DepartedError(address, contract, at, erased);
         departed = { at, erased };
       } else {
@@ -355,6 +368,15 @@ export async function sweepPendingShares(chain: WarrantApi, home: string): Promi
   return out;
 }
 
+/** Deletes the consent record of every redistribution no longer voting or dealing. */
+export async function sweepConsents(chain: WarrantApi, home: string): Promise<void> {
+  const contract = chain.contractId;
+  for (const id of listConsents(home, contract)) {
+    const r = await chain.reshareState(id);
+    if (r === null || (r.phase !== "Voting" && r.phase !== "Dealing")) deleteConsent(home, contract, id);
+  }
+}
+
 const signer = (ctx: GuardianContext): Keypair => ctx.identity.keypair;
 const link = (tx: TxResult) => explorerTx(tx.hash);
 
@@ -363,7 +385,8 @@ const link = (tx: TxResult) => explorerTx(tx.hash);
 export type DkgOutcome =
   | { kind: "acted"; step: DkgStep; tx: TxResult }
   | { kind: "complained"; against: number; tx: TxResult }
-  | { kind: "waiting"; step: DkgStep }
+  /** `refused`: a complaint by `by` is left unanswered, a point was already revealed to `revealed` this epoch. */
+  | { kind: "waiting"; step: DkgStep; refused?: { by: number; revealed: number } }
   /** `setAside`: a stored share that did not match K_i was moved aside, and this guardian gets a new share in redistribution `reshare`. */
   | { kind: "done"; key: string; link: string; setAside?: { file: string; reshare: number; index: number } };
 
@@ -446,6 +469,8 @@ export async function dkgStep(ctx: GuardianContext): Promise<DkgOutcome> {
   if (st.phase === "Confirmed") {
     const gk = await chain.groupKey();
     if (!gk) throw new Error("the DKG is confirmed but the contract has no group key");
+    // The polynomials of epochs that failed are of no use any more; the key's own goes once the share is stored.
+    eraseDkgPolynomials(home, contract, epoch);
     const fits = (k: bigint) => same(pointToBytes(mul(k, H)), gk.verification[me - 1]!);
     const stored = loadShare(home, contract);
     const named = async () => {
@@ -503,13 +528,33 @@ export async function dkgStep(ctx: GuardianContext): Promise<DkgOutcome> {
 
   // Accused: answer by revealing f_me(by); the contract checks it against round 1. Also after this
   // guardian's own confirmation: a complaint can land after it, and an unanswered one disqualifies the dealer.
+  // The complaint comes from the RPC: never one "by" this guardian (the contract refuses those), and at most one
+  // point of the polynomial per epoch, written down before it goes out. One point of a line says nothing about
+  // a_me0 to anyone who does not hold a second one; a second point would make the line public. A second
+  // complaint is left unanswered (the contract then leaves this dealer out of the key, the other two make it).
   const coeffs = loadCoefficients(home, contract, epoch);
-  const accused = st.complaints.find((c) => c.against === me && c.outcome === "Open");
+  const accused = st.complaints.find((c) => c.against === me && c.outcome === "Open" && c.by !== me && c.by >= 1 && c.by <= 3);
+  let refused: { by: number; revealed: number } | null = null;
   if (accused && coeffs) {
-    const share = dealingOf(me, coeffs, params).shares.get(accused.by)!;
-    const tx = await chain.answerComplaint(signer(ctx), epoch, accused.by, scalarToBytes(share));
-    return { kind: "acted", step: "answer", tx };
+    const before = revealedTo(home, contract, epoch);
+    if (before !== null && before !== accused.by) refused = { by: accused.by, revealed: before };
+    else {
+      markRevealed(home, contract, epoch, accused.by);
+      const share = dealingOf(me, coeffs, params).shares.get(accused.by)!;
+      const tx = await chain.answerComplaint(signer(ctx), epoch, accused.by, scalarToBytes(share));
+      return { kind: "acted", step: "answer", tx };
+    }
   }
+  const next = await afterAnswers(ctx, st, coeffs);
+  return refused && next.kind === "waiting" ? { ...next, refused } : next;
+}
+
+/** The rest of a DKG step once complaints against this guardian are answered (or refused). */
+async function afterAnswers(ctx: GuardianContext, st: DkgStatus, coeffs: bigint[] | null): Promise<DkgOutcome> {
+  const { chain, home, index: me } = ctx;
+  const contract = chain.contractId;
+  const epoch = st.epoch;
+  const out = st.disqualified.includes(me);
 
   if (!st.confirmed.includes(me)) {
     if (missing(st, st.posted).length > 0) return waitOrTimeout(ctx, st, "round1");
@@ -550,6 +595,7 @@ export async function runDkg(ctx: GuardianContext, o: RunOptions): Promise<"done
   let lastWait = "";
   let acted = false;
   let blamedTold = false;
+  let refusedTold = 0;
   for (;;) {
     const r = await dkgStep(ctx);
     if (r.kind === "acted") {
@@ -599,6 +645,8 @@ export async function runDkg(ctx: GuardianContext, o: RunOptions): Promise<"done
       }
       return "done";
     }
+    if (r.refused && refusedTold !== r.refused.by) o.emit({ kind: "dkg-answer-refused", epoch: (await ctx.chain.epoch()), by: r.refused.by, revealed: r.refused.revealed });
+    if (r.refused) refusedTold = r.refused.by;
     if (lastWait !== r.step) o.emit({ kind: "dkg-waiting", step: r.step });
     lastWait = r.step;
     if (Date.now() >= deadline) return "waiting";
@@ -632,8 +680,9 @@ const popSet = (ps: PopState): [PopCommitment, PopCommitment] => signerSet(ps.co
  * One step of the threshold proof of possession of the group key (FROST
  * style, two rounds, the contract as message board), or what it waits for.
  * The nonces of a commitment are written to ~/.warrant before it is sent and
- * answer only the session in which that commitment stands on chain; a
- * response is checked here against K_i before it is sent. A session whose
+ * answer only the session in which that commitment stands on chain, and one
+ * challenge ever: the response is checked here against K_i and written down,
+ * with the nonces erased, before it is sent. A session whose
  * signer set has stood still for POP_SESSION_TIMEOUT is restarted by whoever
  * runs next (the contract blames a signer that committed and stayed silent
  * while the other answered).
@@ -690,12 +739,25 @@ export async function popStep(ctx: GuardianContext): Promise<PopOutcome> {
     // never answer with other nonces; once the window passes the session restarts.
     return (await restart()) ?? { kind: "waiting", step: "pop2", session: ps.session };
   }
-  const share = loadShare(home, contract);
-  if (!share || share.epoch !== epoch) throw new Error(`this computer has no share for key epoch ${epoch}`);
-  const pctx = popCtx(ctx, epoch, ps.session, gk.key);
   const set = popSet(ps);
-  const s = popRespond(pctx, me, share.share, stored.nonces, set);
-  if (!verifyPopPartial(pctx, me, s, pointFromBytes(gk.verification[me - 1]!), set)) throw new Error("internal error: a proof-of-possession response did not verify");
+  const setBytes = set.map((c) => ({ guardian: c.guardian, D: pointToBytes(c.D), E: pointToBytes(c.E) }));
+  let s: bigint;
+  if (stored.answered) {
+    // This pair answered once. The same session and signer set: the same response again (the first may not have
+    // landed). Any other set would be a second challenge for the same nonces, which gives the share away: never.
+    const a = stored.answered;
+    const sameSet = a.session === ps.session && a.set.length === setBytes.length && a.set.every((x, k) => x.guardian === setBytes[k]!.guardian && same(x.D, setBytes[k]!.D) && same(x.E, setBytes[k]!.E));
+    if (!sameSet) return (await restart()) ?? { kind: "waiting", step: "pop2", session: ps.session };
+    s = a.s;
+  } else {
+    const share = loadShare(home, contract);
+    if (!share || share.epoch !== epoch) throw new Error(`this computer has no share for key epoch ${epoch}`);
+    const pctx = popCtx(ctx, epoch, ps.session, gk.key);
+    s = popRespond(pctx, me, share.share, stored.nonces, set);
+    if (!verifyPopPartial(pctx, me, s, pointFromBytes(gk.verification[me - 1]!), set)) throw new Error("internal error: a proof-of-possession response did not verify");
+    // Written down, with d and e erased, before it goes out.
+    markPopAnswered(home, contract, epoch, { session: ps.session, set: setBytes, s });
+  }
   const tx = await chain.popRespond(signer(ctx), epoch, scalarToBytes(s));
   if (!tx.accepted) throw new Error(`the contract refused this guardian's proof-of-possession response in session ${ps.session}. Tell the operator of the instance.`);
   return { kind: "acted", step: "respond", session: ps.session, tx, silent: [] };
@@ -1397,8 +1459,9 @@ export async function adoptGeneration(ctx: GuardianContext): Promise<number | nu
   if (!same(pointToBytes(mul(pending.share, H)), info.verification[pending.index - 1]!)) throw new Error(`the share this computer computed in redistribution ${info.reshare} does not match K_${pending.index} on chain. Tell the operator of the instance.`);
   saveShare(home, contract, { epoch: gk.epoch, index: pending.index, share: pending.share, generation: cur });
   deletePendingShare(home, contract, info.reshare);
-  // The new share is on chain: a share kept aside because it did not match K_i goes now.
+  // The new share is on chain: a share kept aside because it did not match K_i goes now, and so does any DKG polynomial.
   eraseUnmatchedShares(home, contract);
+  eraseDkgPolynomials(home, contract);
   ctx.index = pending.index;
   ctx.joining = null;
   ctx.guardians = await chain.guardians();
@@ -1435,12 +1498,14 @@ export async function reshareStep(ctx: GuardianContext): Promise<ReshareOutcome>
   if (adopted !== null) return { kind: "done", id: (await chain.generationInfo(cur))!.reshare!, generation: cur, left: false };
   const r = await chain.activeReshare();
   if (!r) {
-    // A cancelled redistribution leaves no new share on this computer.
+    // A cancelled redistribution leaves no new share on this computer, and no consent to deal.
     await sweepPendingShares(chain, home);
+    await sweepConsents(chain, home);
     // A redistribution this guardian confirmed may have ended while it was away: completed without it (it left), or cancelled.
     if (cur > 1 && ctx.index > 0 && !(await chain.guardians()).some((g) => g.address === ctx.identity.address)) {
       eraseShare(home, contract);
       eraseUnmatchedShares(home, contract);
+      eraseDkgPolynomials(home, contract);
       ctx.index = 0;
       return { kind: "done", id: (await chain.generationInfo(cur))!.reshare!, generation: cur, left: true };
     }
@@ -1455,10 +1520,14 @@ export async function reshareStep(ctx: GuardianContext): Promise<ReshareOutcome>
     if (current && !r.approvals.includes(me)) return { kind: "needs-vote", reshare: r };
     return reshareWaitOrTimeout(ctx, r, "vote");
   }
-  // Dealing: a current guardian deals its own share k_j (b0 = K_j on chain).
-  // Without a share matching K_i (lost), it does not deal: two other guardians do, and as a new guardian it still confirms below.
+  // Dealing: a current guardian deals its own share k_j (b0 = K_j on chain), only for a redistribution this
+  // computer agreed to (proposed, approved, or `reshare <id>` in this phase) with exactly the cards on chain:
+  // never on what the RPC alone says. Without a share matching K_i (lost), it does not deal: two other guardians
+  // do, and as a new guardian it still confirms below.
   const share = current && !r.dealt.includes(me) ? await currentShare(ctx) : null;
-  if (share !== null) {
+  const agreed = share !== null ? consentState(ctx, r) : "no";
+  if (agreed === "other-cards") throw new Error(`refusing to deal in redistribution ${r.id}: the new guardians' cards on chain are not the ones approved on this computer. Do not approve it again; tell the other guardians and the operator.`);
+  if (share !== null && agreed === "yes") {
     const d = dealReshare(me, share);
     const boxes = r.newGuardians.map((c, k) => ({ to: k + 1, ciphertext: sealTo(c.x25519, scalarToBytes(d.subshares.get(k + 1)!), subshareInfo(ctx, r, me, k + 1)) }));
     const tx = await chain.postReshareDealing(signer(ctx), r.id, pointToBytes(d.b0), pointToBytes(d.b1), boxes);
@@ -1466,8 +1535,9 @@ export async function reshareStep(ctx: GuardianContext): Promise<ReshareOutcome>
   }
   if (newIndex > 0 && !r.confirmed.includes(newIndex)) {
     // A new guardian: the subshares of the dealer set (fixed by the first confirmation, or every dealer so far), each checked against b0 + i*b1.
-    const candidates = r.dealers.length > 0 ? r.dealers : [...r.dealt].sort((a, b) => a - b);
-    const dealings = [];
+    const fixed = r.dealers.length > 0;
+    const candidates = fixed ? r.dealers : [...r.dealt].sort((a, b) => a - b);
+    let dealings = [];
     const received = new Map<number, bigint>();
     for (const j of candidates) {
       const rec = await chain.reshareDealing(r.id, j);
@@ -1485,6 +1555,22 @@ export async function reshareStep(ctx: GuardianContext): Promise<ReshareOutcome>
       }
       dealings.push(pub);
       received.set(j, s);
+    }
+    if (!fixed) {
+      // This confirmation fixes D, and every new guardian must then check out against all of D. A guardian that
+      // leaves could deal good subshares to some new guardians and a bad one to another, get into D here and stall
+      // its own removal, alone. So D is the dealers that stay in the new set when two of them check out; a dealer
+      // that leaves comes in only when the staying ones cannot deal (none of them still to deal, or half the
+      // window passed without them: one that lost its share never deals).
+      const stays = (j: number) => r.newGuardians.some((c) => c.address === ctx.guardians[j - 1]?.address);
+      const staying = dealings.filter((d) => stays(d.dealer));
+      if (staying.length >= 2) {
+        for (const d of dealings) if (!stays(d.dealer)) received.delete(d.dealer);
+        dealings = staying;
+      } else {
+        const awaited = [1, 2, 3].filter((j) => stays(j) && !r.dealt.includes(j) && ctx.guardians[j - 1] && !ctx.guardians[j - 1]!.suspended);
+        if (awaited.length > 0 && (await chain.now()) <= r.updatedAt + Math.floor(RESHARE_WINDOW / 2)) return reshareWaitOrTimeout(ctx, r, "deal");
+      }
     }
     if (dealings.length < 2) return reshareWaitOrTimeout(ctx, r, "deal");
     const share = combineSubshares(newIndex, dealings, received);
@@ -1512,8 +1598,12 @@ export async function runReshare(ctx: GuardianContext, o: RunOptions): Promise<"
   const sleep = o.sleep ?? realSleep;
   let lastWait = "";
   const a = ctx.index > 0 ? await ctx.chain.activeReshare() : null;
-  if (a && a.phase === "Dealing" && !a.dealt.includes(ctx.index) && !ctx.guardians[ctx.index - 1]!.suspended && (await currentShare(ctx)) === null) {
-    o.emit({ kind: "reshare-no-share", id: a.id, joining: a.newGuardians.some((c) => c.address === ctx.identity.address) });
+  // This guardian's own address among the new cards with a key that is not its own: someone else would open its subshares.
+  const k = a ? a.newGuardians.findIndex((c) => c.address === ctx.identity.address) : -1;
+  if (a && k >= 0 && !same(a.newGuardians[k]!.x25519, ctx.identity.box.publicKey)) o.emit({ kind: "reshare-wrong-key", id: a.id, index: k + 1 });
+  if (a && a.phase === "Dealing" && !a.dealt.includes(ctx.index) && !ctx.guardians[ctx.index - 1]!.suspended) {
+    if ((await currentShare(ctx)) === null) o.emit({ kind: "reshare-no-share", id: a.id, joining: k >= 0 });
+    else if (consentState(ctx, a) === "no") o.emit({ kind: "reshare-not-dealt", id: a.id });
   }
   for (;;) {
     const r = await reshareStep(ctx);
@@ -1564,16 +1654,145 @@ async function tellGeneration(ctx: GuardianContext, generation: number, left: bo
   saveTold(ctx.home, ctx.chain.contractId, { ...told, generation });
 }
 
-/** A current guardian approves redistribution `id` (the proposer's approval already counts); dealing follows in runReshare. */
-export async function approveReshare(ctx: GuardianContext, id: number, emit: (e: GuardianEvent) => void): Promise<TxResult> {
+// ---------------------------------------------------------------- what the person agrees to in a redistribution
+
+type Card = { address: string; x25519: Uint8Array };
+
+/** A guardian of the current generation as a person sees it. */
+export interface ReshareMember {
+  index: number;
+  address: string;
+  label: string | null;
+}
+
+export interface ReshareCardView {
+  /** Its index in the new set. */
+  index: number;
+  address: string;
+  x25519: Uint8Array;
+  label: string | null;
+  /** Its index among the current guardians, when the address is one. */
+  now: number | null;
+  /** The x25519 key this address has now (on chain, else in the instance file) when the card carries another one. */
+  keyChangedFrom: Uint8Array | null;
+  /** The instance file names this card, address and key. */
+  inInstance: boolean;
+  /** The card of this guardian's own address. */
+  mine: boolean;
+}
+
+/** What `npm run guardian` shows before approving a redistribution (or agreeing to deal in one). */
+export interface ReshareReview {
+  reshare: ReshareState;
+  proposer: ReshareMember;
+  approvals: ReshareMember[];
+  current: (ReshareMember & { stays: boolean })[];
+  cards: ReshareCardView[];
+  /** A card carries another x25519 key for an address that has one now: refused unless the person says otherwise. */
+  keyChanged: boolean;
+  /** This computer agreed to deal in it with these cards ("other-cards": with other cards). */
+  consent: "yes" | "no" | "other-cards";
+}
+
+function cardViews(ctx: GuardianContext, cards: Card[]): ReshareCardView[] {
+  return cards.map((c, k) => {
+    const cur = ctx.guardians.find((g) => g.address === c.address) ?? null;
+    const inFile = ctx.instance.guardians.find((f) => f.address === c.address) ?? null;
+    const fileKey = inFile ? x25519FromText(inFile.x25519) : null;
+    const before = cur ? cur.x25519 : fileKey;
+    return {
+      index: k + 1,
+      address: c.address,
+      x25519: new Uint8Array(c.x25519),
+      label: inFile?.label || null,
+      now: cur ? cur.index : null,
+      keyChangedFrom: before !== null && !same(before, c.x25519) ? new Uint8Array(before) : null,
+      inInstance: fileKey !== null && same(fileKey, c.x25519),
+      mine: c.address === ctx.identity.address,
+    };
+  });
+}
+
+/** Whether this computer agreed to redistribution `r` with exactly its cards on chain. */
+function consentState(ctx: GuardianContext, r: ReshareState): ReshareReview["consent"] {
+  const c = loadConsent(ctx.home, ctx.chain.contractId, r.id);
+  if (!c) return "no";
+  const sameCards = c.generation === r.generation && c.cards.length === r.newGuardians.length && c.cards.every((x, k) => x.address === r.newGuardians[k]!.address && same(x.x25519, r.newGuardians[k]!.x25519));
+  return sameCards ? "yes" : "other-cards";
+}
+
+/** Who proposed and approved redistribution `r`, who stays and leaves, and each new card with its x25519 key, checked against the chain and the instance file. */
+export function reviewReshare(ctx: GuardianContext, r: ReshareState): ReshareReview {
+  const member = (index: number): ReshareMember => {
+    const g = ctx.guardians[index - 1];
+    const f = g ? ctx.instance.guardians.find((x) => x.address === g.address) : undefined;
+    return { index, address: g?.address ?? "?", label: f?.label || null };
+  };
+  const cards = cardViews(ctx, r.newGuardians);
+  return {
+    reshare: r,
+    proposer: member(r.approvals[0]!),
+    approvals: r.approvals.map(member),
+    current: ctx.guardians.map((g) => ({ ...member(g.index), stays: r.newGuardians.some((c) => c.address === g.address) })),
+    cards,
+    keyChanged: cards.some((c) => c.keyChangedFrom !== null),
+    consent: consentState(ctx, r),
+  };
+}
+
+/** A card that carries another x25519 key for an address that has one: whoever holds that key would open the subshares. */
+function keyChangeRefusal(action: string, cards: ReshareCardView[], retry: string): Error {
+  const c = cards.find((x) => x.keyChangedFrom !== null)!;
+  const where = c.now !== null ? `guardian ${c.now} now` : "in the instance file";
+  const than = c.now !== null ? "the one on chain" : "the one in the instance file";
+  return new Error(`${action}: the card of new guardian ${c.index} (${where}) carries another x25519 key than ${than} (${x25519ToText(c.keyChangedFrom!)}); an address keeps its key in a redistribution unless its guardian confirms the new one by another channel, and only then ${retry} --allow-key-change`);
+}
+
+export interface ReshareConsentOptions {
+  /** The redistribution as the person saw it (default: read now). */
+  seen?: ReshareState;
+  /** Accept a card that carries another x25519 key for an address that has one (the person checked it with that guardian). */
+  allowKeyChange?: boolean;
+}
+
+/**
+ * A current guardian approves redistribution `id` (the proposer's approval
+ * already counts): the cards the person saw are recorded on this computer
+ * first, and this guardian deals (in runReshare) only to exactly those cards.
+ */
+export async function approveReshare(ctx: GuardianContext, id: number, emit: (e: GuardianEvent) => void, o: ReshareConsentOptions = {}): Promise<TxResult> {
+  const r = o.seen ?? (await ctx.chain.activeReshare());
+  if (!r || r.id !== id || r.phase !== "Voting") throw new Error(`there is no redistribution ${id} waiting for approval (see npm run guardian -- status)`);
+  const v = reviewReshare(ctx, r);
+  if (v.keyChanged && !o.allowKeyChange) throw keyChangeRefusal(`refusing to approve redistribution ${id}`, v.cards, `run npm run guardian -- reshare ${id}`);
+  saveConsent(ctx.home, ctx.chain.contractId, { reshare: id, generation: r.generation, cards: r.newGuardians, how: "approved", allowKeyChange: o.allowKeyChange === true });
   const tx = await ctx.chain.voteReshare(signer(ctx), id);
   emit({ kind: "reshare-voted", id, link: link(tx) });
   return tx;
 }
 
-/** A current guardian proposes to redistribute the shares to three guardian cards (the same three cards: a refresh). */
-export async function proposeReshare(ctx: GuardianContext, cards: { address: string; x25519: Uint8Array }[], emit: (e: GuardianEvent) => void): Promise<number> {
+/**
+ * A current guardian that did not approve redistribution `id` agrees to deal
+ * its share in it anyway (`npm run guardian -- reshare <id>` in the dealing
+ * phase: two approvers, one of which cannot deal). No vote; the cards the
+ * person saw are recorded, and runReshare deals to exactly those.
+ */
+export async function consentReshare(ctx: GuardianContext, id: number, emit: (e: GuardianEvent) => void, o: ReshareConsentOptions = {}): Promise<void> {
+  const r = o.seen ?? (await ctx.chain.activeReshare());
+  if (!r || r.id !== id || r.phase !== "Dealing") throw new Error(`there is no redistribution ${id} in its dealing phase (see npm run guardian -- status)`);
+  const v = reviewReshare(ctx, r);
+  if (v.keyChanged && !o.allowKeyChange) throw keyChangeRefusal(`refusing to deal in redistribution ${id}`, v.cards, `run npm run guardian -- reshare ${id}`);
+  saveConsent(ctx.home, ctx.chain.contractId, { reshare: id, generation: r.generation, cards: r.newGuardians, how: "consented", allowKeyChange: o.allowKeyChange === true });
+  emit({ kind: "reshare-consented", id });
+}
+
+/** A current guardian proposes to redistribute the shares to three guardian cards (the same three cards: a refresh); its approval counts and is recorded with these cards. */
+export async function proposeReshare(ctx: GuardianContext, cards: Card[], emit: (e: GuardianEvent) => void, o: { allowKeyChange?: boolean } = {}): Promise<number> {
+  const views = cardViews(ctx, cards);
+  if (views.some((c) => c.keyChangedFrom !== null) && !o.allowKeyChange) throw keyChangeRefusal("refusing to propose", views, "propose again with");
+  const generation = await ctx.chain.generation();
   const t = await ctx.chain.proposeReshare(signer(ctx), cards);
+  saveConsent(ctx.home, ctx.chain.contractId, { reshare: t.id, generation, cards, how: "proposed", allowKeyChange: o.allowKeyChange === true });
   emit({ kind: "reshare-proposed", id: t.id, link: link(t) });
   return t.id;
 }

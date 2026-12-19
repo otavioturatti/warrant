@@ -73,9 +73,9 @@ npm run test:site         # the page's tests, and its archive compared with the 
 `npm run doctor -- --fix` extends what is about to expire. Times on Linux and
 Windows 11: [docs/EVIDENCE.md](docs/EVIDENCE.md), section 10; macOS was not tried.
 
-On Dec 18, 2026, `npm test` runs 457 tests and `npm run test:repo` runs 61
-repository checks, all passing on Linux and on Windows 11; 4 skip where they need another system's keystore or Unix file modes;
-`cargo test --release` runs 109 contract tests and ignores 5 (the four cost runs in wasm and the vector writer).
+On Dec 19, 2026, `npm test` runs 473 tests and `npm run test:repo` runs 61
+repository checks, all passing on Linux (the Dec 18 set, 457 tests, also on Windows 11); 4 skip where they need another system's keystore or Unix file modes;
+`cargo test --release` runs 111 contract tests and ignores 5 (the four cost runs in wasm and the vector writer).
 
 **The transparency page.** Open [site/index.html](site/index.html) in a
 browser, no command needed: every instance this repository ran on the testnet
@@ -383,7 +383,7 @@ The first eight rows were read on Dec 17, 2026; quotes are from the linked page.
 5. **Delivery proofs are checked on chain only when challenged**, after
    publication; at delivery the scope is still sealed. The authority checks
    them off chain on receipt.
-6. **A silent DKG guardian costs a day per stalled step** before `dkg_timeout` (it ran on testnet on Dec 17, 2026). Any two guardians can replace the third, keeping the key; that cannot take the old share away: a guardian that left, with another old share, still opens everything under the key, past and future; a stalled redistribution blames nobody; a lost share and the admin's renunciation: [docs/KEY_LIFECYCLE.md](docs/KEY_LIFECYCLE.md).
+6. **A silent DKG guardian costs a day per stalled step** before `dkg_timeout` (it ran on testnet on Dec 17, 2026). Any two guardians can replace the third, keeping the key; that cannot take the old share away: a guardian that left, with another old share, still opens everything under the key, past and future; from generation 2 on, a share also comes back from the chain with the `identity.json` of its guardian, so a refresh that should outlive a stolen `identity.json` moves the guardians to new identities; a stalled redistribution blames nobody; a lost share and the admin's renunciation: [docs/KEY_LIFECYCLE.md](docs/KEY_LIFECYCLE.md).
 7. **No clawback, D-auditor or continuous monitoring** under a Warrant key:
    those circuits need one prover with the whole key (use mixed mode). Only
    `Transfer` events are opened.

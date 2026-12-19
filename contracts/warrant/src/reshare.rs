@@ -204,6 +204,8 @@ impl WarrantContract {
             panic_with_error!(&e, Error::AlreadyVoted);
         }
         r.approvals.push_back(i);
+        // Every vote is an event, also one that does not reach two counted approvals (the proposer suspended since).
+        ReshareVote { id, guardian: i }.publish(&e);
         if counted(&e, &r.approvals) >= THRESHOLD {
             // From here on new warrants and warrant votes wait: none may leave a delivery due.
             if warrants_pending(&e) {
@@ -307,7 +309,8 @@ impl WarrantContract {
     /// Anyone, once the redistribution has not changed for DKG_STEP_WINDOW
     /// seconds: it is cancelled and the current generation stays as it is. A
     /// proposal cancelled with one approval keeps its proposer from proposing
-    /// again for RESHARE_COOLDOWN seconds.
+    /// again for RESHARE_COOLDOWN seconds, unless a warrant with a delivery
+    /// due holds every second approval (and every proposal) at that moment.
     pub fn reshare_timeout(e: Env, id: u32) {
         let mut r = Self::load_reshare(&e, id);
         if !matches!(r.phase, ResharePhase::Voting | ResharePhase::Dealing) {
@@ -316,8 +319,10 @@ impl WarrantContract {
         if now(&e) <= r.updated_at.saturating_add(DKG_STEP_WINDOW) {
             panic_with_error!(&e, Error::ReshareWindowOpen);
         }
-        if r.phase == ResharePhase::Voting {
-            // Nobody seconded it: its proposer waits before proposing again.
+        if r.phase == ResharePhase::Voting && !warrants_pending(&e) {
+            // Nobody seconded it: its proposer waits before proposing again. Not when a warrant with a delivery due
+            // holds the second approval (WarrantsPending): the proposer is not the one keeping it open, and while
+            // the warrant holds, nobody can propose anyway.
             let proposer = generation_guardians(&e, r.generation).get(r.approvals.get(0).unwrap() - 1).unwrap().address;
             pset(&e, &DataKey::ReshareCooldown(proposer), &now(&e).saturating_add(RESHARE_COOLDOWN));
         }

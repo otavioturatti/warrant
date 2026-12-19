@@ -1055,8 +1055,8 @@ export class MemoryWarrant implements WarrantApi {
     const r = this.reshareRec(id, m);
     if (r.phase !== "Voting" && r.phase !== "Dealing") fail(67, m);
     if (this.clock <= r.updatedAt + DKG_STEP_WINDOW) fail(71, m);
-    // Nobody seconded it: its proposer waits before proposing again.
-    if (r.phase === "Voting") this.cooldown.set(this.genGuardians(r.generation)[r.approvals[0]! - 1]!.address, this.clock + RESHARE_COOLDOWN);
+    // Nobody seconded it: its proposer waits before proposing again; not while a warrant holds the second approval.
+    if (r.phase === "Voting" && !this.warrants.some((w) => this.pending(w))) this.cooldown.set(this.genGuardians(r.generation)[r.approvals[0]! - 1]!.address, this.clock + RESHARE_COOLDOWN);
     r.phase = "Cancelled";
     r.updatedAt = this.clock;
     this.activeId = null;

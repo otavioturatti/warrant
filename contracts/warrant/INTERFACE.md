@@ -284,13 +284,13 @@ The same `K` goes to a new set of three guardians (or new shares to the same thr
 
 `propose_reshare(guardian: Address, new_cards: Vec<GuardianCard>) -> u32`
 Auth `guardian`, a current guardian, not suspended. Three cards with the constructor's rules. Returns the redistribution id (1, 2, ...); the proposal counts as the proposer's approval and holds nothing until a second guardian approves.
-Errors: 1, 22, `KeyNotSet` 5 (no key in the registry yet), `ReshareActive` 64, `ReshareCooldown` 75 (this guardian's last proposal was cancelled with one approval less than `RESHARE_COOLDOWN`, 7 days, ago), `BadGuardians` 13, `WarrantsPending` 65 (an approved warrant, not expired, with a delivery still due from an approver not suspended). The contract reads only the warrants two guardians approved, from a persistent list written at the approval: an undecided warrant does not block and is not read, since any account can open one.
+Errors: 1, 22, `KeyNotSet` 5 (no key in the registry yet), `ReshareActive` 64, `ReshareCooldown` 75 (this guardian's last proposal was cancelled with one approval, while no warrant held, less than `RESHARE_COOLDOWN`, 7 days, ago), `BadGuardians` 13, `WarrantsPending` 65 (an approved warrant, not expired, with a delivery still due from an approver not suspended). The contract reads only the warrants two guardians approved, from a persistent list written at the approval: an undecided warrant does not block and is not read, since any account can open one.
 Event `reshare_proposed`.
 
 `vote_reshare(guardian: Address, id: u32)`
 Auth `guardian`, a current guardian, not suspended. Two approvals of guardians not suspended move the redistribution to `Dealing`; from then on `open_warrant`, `approve` and `reject` are refused (`ReshareActive`) until it completes or is cancelled. Approvals are counted at this vote: a later suspension does not undo them.
 Errors: 1, 22, `UnknownReshare` 66, `AlreadyDecided` 25, `ReshareClosed` 67, `AlreadyVoted` 7, `WarrantsPending` 65 (at the second approval, as in `propose_reshare`).
-Event `reshare_approved` on the second counted approval.
+Events `reshare_vote` on every vote; `reshare_approved` on the second counted approval.
 
 `post_reshare_dealing(id: u32, guardian: Address, b0: BytesN<64>, b1: BytesN<64>, shares: Vec<EncryptedShare>)`
 Auth `guardian`, a current guardian j, not suspended, once. The dealing is kept with the trail. `b0 = k_j*H` must be `K_j` of the current generation; `b1 = c_j*H`; `shares`: `s_j(i) = k_j + c_j*i mod q` sealed to new guardian i (section 6), one box for each of the three, at most `MAX_SHARE_CIPHERTEXT` bytes.
@@ -303,7 +303,7 @@ Errors: 66, 73, 67, `NotNewGuardian` 70, `AlreadyConfirmed` 17, `BadDealerSet` 6
 Events `reshare_confirmed`; on the third, `reshare_completed`.
 
 `reshare_timeout(id: u32)`
-No auth. Once the redistribution has not changed for `DKG_STEP_WINDOW` (86,400 s), it is cancelled; the current generation stays. A proposal cancelled with one approval keeps its proposer from proposing again for `RESHARE_COOLDOWN` (604,800 s).
+No auth. Once the redistribution has not changed for `DKG_STEP_WINDOW` (86,400 s), it is cancelled; the current generation stays. A proposal cancelled with one approval keeps its proposer from proposing again for `RESHARE_COOLDOWN` (604,800 s), unless an approved warrant with a delivery due (the `WarrantsPending` condition) holds at the cancellation: such a warrant refuses every second approval, so the proposer is not the one keeping the proposal open, and nobody can propose until it expires anyway.
 Errors: 66, 67, `ReshareWindowOpen` 71.
 Event `reshare_cancelled`.
 
@@ -443,6 +443,7 @@ Topics are `[Symbol(name), topic fields...]`; the data is a map of the remaining
 | `item_checked` | id | guardian, slot, valid: bool |
 | `guardian_suspended` | guardian: u32 (0: the address has left the set) | address: Address, warrant: u32 |
 | `reshare_proposed` | id: u32 | generation, proposer: u32, new_guardians: Vec<Address> |
+| `reshare_vote` | id | guardian: u32 |
 | `reshare_approved` | id | approvers: Vec<u32> |
 | `reshare_dealing` | id | dealer: u32, b0, b1, shares: Vec<EncryptedShare> |
 | `reshare_confirmed` | id | guardian: u32, dealers: Vec<u32> |

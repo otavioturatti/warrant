@@ -987,3 +987,60 @@ fn a_cancelled_lone_proposal_keeps_its_proposer_out_for_the_cooldown() {
     k.c.reshare_timeout(&again);
     assert_eq!(k.c.propose_reshare(&k.g[2], &re.cards), again + 1);
 }
+
+#[test]
+fn a_proposal_whose_second_approval_waits_for_a_warrant_does_not_put_its_proposer_in_cooldown() {
+    // Audit of Dec 18, P6: guardian 1 proposes to replace guardian 3; guardian 3 approves a warrant and never
+    // delivers, so guardian 2's approval of the redistribution is refused until the warrant expires.
+    let k = Kit::ready();
+    let e = &k.e;
+    let re = replace_third(&k, "p6");
+    let id = k.c.propose_reshare(&k.g[0], &re.cards);
+    let w = k.open(&[1], 3 * DAY, 2 * DAY);
+    k.c.approve(&w, &k.g[1]);
+    k.c.approve(&w, &k.g[2]);
+    k.deliver(w, 2, &honest_items(e, &[1], 2));
+    assert_eq!(k.c.try_vote_reshare(&k.g[1], &id).unwrap_err(), err(Error::WarrantsPending));
+    k.advance(DKG_STEP_WINDOW + 1);
+    k.c.reshare_timeout(&id);
+    // The warrant still holds every proposal; once it expires, guardian 1 proposes again at once.
+    assert_eq!(k.c.try_propose_reshare(&k.g[0], &re.cards).unwrap_err(), err(Error::WarrantsPending));
+    k.advance(DAY);
+    let again = k.c.propose_reshare(&k.g[0], &re.cards);
+    k.c.vote_reshare(&k.g[1], &again);
+    finish(&k, &re, again, &[1, 2]);
+    assert_eq!(k.c.generation(), 2);
+    // A lone proposal that nothing held still costs its proposer the cooldown.
+    let id3 = k.c.propose_reshare(&k.g[0], &re.cards);
+    k.advance(DKG_STEP_WINDOW + 1);
+    k.c.reshare_timeout(&id3);
+    assert_eq!(k.c.try_propose_reshare(&k.g[0], &re.cards).unwrap_err(), err(Error::ReshareCooldown));
+}
+
+#[test]
+fn every_reshare_vote_is_an_event() {
+    // Audit of Dec 18, C4: an approval that does not reach two counted ones (the proposer was suspended since)
+    // changed the state without an event.
+    let k = Kit::ready();
+    let e = &k.e;
+    let re = replace_third(&k, "c4");
+    let id = k.c.propose_reshare(&k.g[2], &re.cards);
+    let w = k.open(&[1], DAY, HOUR);
+    k.c.approve(&w, &k.g[0]);
+    k.c.approve(&w, &k.g[2]);
+    k.deliver(w, 1, &honest_items(e, &[1], 1));
+    let bad = honest_items(e, &[9], 3);
+    k.deliver(w, 3, &bad);
+    k.advance(DAY);
+    k.reveal(w, &[1]);
+    k.c.publish_delivery(&w, &3, &bad);
+    assert!(k.c.guardians().get(2).unwrap().suspended);
+    let votes = |k: &Kit| k.topics_seen().iter().filter(|t| t.as_str() == "reshare_vote").count();
+    k.c.vote_reshare(&k.g[1], &id);
+    assert_eq!(votes(&k), 1, "the vote that changed nothing but the approvals is an event");
+    assert_eq!(k.c.reshare_state(&id).phase, ResharePhase::Voting, "one counted approval besides the suspended proposer");
+    k.c.vote_reshare(&k.g[0], &id);
+    let seen = k.topics_seen();
+    assert_eq!(seen.iter().filter(|t| t.as_str() == "reshare_vote").count(), 1, "the approving vote is an event too");
+    assert!(seen.contains(&"reshare_approved".into()), "{seen:?}");
+}

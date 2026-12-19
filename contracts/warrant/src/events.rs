@@ -318,6 +318,15 @@ pub struct ReshareProposed {
     pub new_guardians: Vec<Address>,
 }
 
+/// Current guardian `guardian` approved redistribution `id` (every vote; the
+/// one that makes two counted approvals is followed by `reshare_approved`).
+#[contractevent(topics = ["reshare_vote"])]
+pub struct ReshareVote {
+    #[topic]
+    pub id: u32,
+    pub guardian: u32,
+}
+
 /// A second current guardian approved: the current guardians deal now.
 #[contractevent(topics = ["reshare_approved"])]
 pub struct ReshareApproved {
