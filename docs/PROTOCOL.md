@@ -196,6 +196,24 @@ each other, the chain shows the pair but not which one lied. The guardian
 command moves to the next epoch by itself. `npm run verify` fails on a key
 that an earlier build made under either pattern.
 
+**What the guardian command reveals (audit of Dec 18).** The command reads
+the complaints through an RPC it does not authenticate, and the answer goes
+out in a transaction that a lying RPC could keep to itself; two revealed
+points of one line give `a_j0`. So the command reveals at most one point of
+its polynomial per epoch, writes down whom it revealed to
+(`dkg-epoch<e>.json`) before the answer goes out, never answers a complaint
+whose complainer is itself or not one of 1, 2, 3, and only sends that same
+answer again (a send that did not land). A second complaint against it in the
+same epoch goes unanswered: the contract decides it against the dealer after
+a day (`DealerFault`), and the key comes out of the other two. That is the
+contract's rule above seen from the dealer: one revealed point teaches
+nothing about `a_j0` to a guardian that does not hold a second one. What
+remains: a lying RPC together with one malicious guardian still learns `k`
+during the ceremony, by inventing for each honest dealer a complaint by the
+other honest guardian (one point of each honest line) while the malicious
+guardian holds the other point of each (the share each dealer sealed to it).
+An RPC alone learns one point of each line, which says nothing about `k`.
+
 **Deadline, `dkg_timeout` (implemented and run on testnet: set up on Dec 16,
 called by guardian 1's command on Dec 17, [EVIDENCE.md](EVIDENCE.md), section 13).** A
 guardian that stops answering must not hold the key back. When the epoch has
@@ -577,8 +595,14 @@ its own nonces after seeing the first commitment, but any change to its
 `(D_i, E_i)` changes both `rho_a` and `rho_b`, and with them `R`, in a way it
 cannot predict, so choosing late gives it no control over `R`. In addition,
 the contract runs one session at a time and refuses any nonce point seen
-before in the epoch, and the TypeScript signer refuses to answer twice with
-the same nonces. Like RFC 9591, the transcript has no session number: each
+before in the epoch, and the guardian command answers one challenge per
+nonce pair, ever: before the response goes out it writes the response, with
+the session and the signer set it answers, into the nonce file and erases
+`d_i` and `e_i` in the same atomic write; afterwards it sends that same
+response again only for the same session and set, and never offers an
+answered pair for a new commitment, whatever the RPC shows (audit of Dec 18,
+K3: three answers to different challenges with one pair give the share).
+Like RFC 9591, the transcript has no session number: each
 session has fresh commitments, and `K` differs from one instance or epoch to
 the next.
 
@@ -983,7 +1007,10 @@ proposal 1.6M, an approval 1.2M, a dealing 1.6M, all below the 400M limit.
 non-suspended guardians (the proposer's approval counts at the second vote
 only if it is not suspended then; once dealing started, a later suspension
 does not undo an approval); the three cards are valid and distinct, as for
-the constructor; no approved warrant still waits for a delivery before its
+the constructor (nothing ties a card's X25519 key to the owner of its
+address: a proposal can name a guardian's address with another key, and
+whoever holds that key opens the subshares sealed to it; the guardian
+command refuses such a card, below); no approved warrant still waits for a delivery before its
 expiry from an approver not suspended (`WarrantsPending`), checked at the
 proposal and again at the second approval. The contract reads for this only
 the warrants two guardians approved: a persistent list written when a warrant
@@ -1035,6 +1062,35 @@ fixed (`BadDealerSet`) and proves possession of its share. At completion:
   their notice date, and says there is nothing more to do only when no such
   trail is left.
 
+**What the guardian command deals to (audit of Dec 18).** The command reads
+the redistribution through an RPC it does not authenticate, so it never deals
+on what the RPC says alone. Proposing, approving, or agreeing to deal
+(`npm run guardian -- reshare <id>` in the dealing phase) first records on
+that computer the cards the person saw (`consent-reshare<id>.json`); the
+command deals only in a redistribution with such a record whose cards on
+chain are exactly those (address and key, in order), and stops with an error
+when they differ. A guardian that did not approve does not deal unless it
+agrees that way; in the flows of [KEY_LIFECYCLE.md](KEY_LIFECYCLE.md) the
+two approvers are the dealers. The approval screen shows who proposed and who
+approved, who stays and who leaves, and each new card with its address and
+X25519 key, whether the instance file names it, and, in red, a card that
+carries another key for an address that has one now; such a card is refused
+for proposing, approving and dealing unless the person passes
+`--allow-key-change` after the guardian of that address confirmed the new
+key by another channel (a "refresh" with one key swapped would otherwise
+give the proposer two points of each honest dealer's line, after one honest
+approval). What stays with the person: a lying RPC can show a proposal that
+is not on chain, and the screen is what the person checks it against.
+
+The first new guardian to confirm fixes `D`, and every other one must then
+check out against all of `D`. The command builds `D` from the dealers that
+stay in the new set when two of them check out for it, and takes a dealer
+that leaves only when the staying ones cannot deal (none of them still to
+deal, or half the window, 12 hours, without them since the last step): a
+guardian being removed that deals good subshares to two new guardians and a
+bad one to the third cannot get into `D` through an honest first
+confirmation and stall its own removal.
+
 **Limits.**
 
 - **An old share kept by a departed guardian opens everything under `K`,
@@ -1055,10 +1111,33 @@ fixed (`BadDealerSet`) and proves possession of its share. At completion:
   command, it is never erased, and the safety of `K` rests on the two who
   stay erasing theirs. An old share and a new share do not combine: they lie
   on different lines.
+- **From generation 2 on, a share is not erasable while its guardian keeps
+  its X25519 key.** Each dealer seals `s_j(i)` to the X25519 key on new
+  guardian `i`'s card, its own included, and the boxes stay on chain with the
+  trail (event `reshare_dealing` and the `ReshareDealing` entry). A share of
+  generation 2 or later is `k'_i = sum lambda_j·s_j(i)` over those boxes, so
+  whoever holds guardian `i`'s `identity.json` (the X25519 secret), or any
+  backup of it, recomputes its share of every generation it held with that
+  key, whether `share.json` was erased or not; the same holds for the
+  subshares of a cancelled redistribution. The X25519 key is permanent
+  (`init` reuses the identity) and a refresh with the same cards keeps it, so
+  such a refresh gives no proactive security against a stolen
+  `identity.json`: two `identity.json` files of guardians that held shares of
+  a common generation from 2 on, taken at any two times, give `k`. A guardian
+  that left keeps its `identity.json` (it publishes its trails with it), and
+  with it its old shares. Generation 1 is not affected: a DKG share includes
+  the guardian's own term `f_i(i)`, which is never sealed. This version's
+  answer is a refresh to new identities (new addresses and keys), each old
+  folder destroyed once its command has nothing more to do
+  ([KEY_LIFECYCLE.md](KEY_LIFECYCLE.md), "Refresh the shares"). The fix is a
+  key per redistribution: each new guardian publishes on chain, signed by its
+  address, an X25519 key for that redistribution only, dealers seal to it,
+  and its command erases the secret at adoption or cancellation; that is a
+  new call and a new step in the contract, not in this version.
 - **Any two current guardians can replace the third**, without its consent or
   the issuer's. Before, the set was fixed for the life of the instance by
-  whoever deployed it. The proposal and the approval are public events
-  (`reshare_proposed`, `reshare_approved`), but dealing starts at once: this
+  whoever deployed it. The proposal and the approvals are public events
+  (`reshare_proposed`, `reshare_vote`, `reshare_approved`), but dealing starts at once: this
   version has no public delay between the approval and the dealings in which
   the guardian being removed, or the issuer, could react off chain.
 - **An approved redistribution holds new warrants and warrant votes for up to
@@ -1085,20 +1164,29 @@ fixed (`BadDealerSet`) and proves possession of its share. At completion:
   with that dealer; when the dealer set is already fixed, the redistribution
   stands still and `reshare_timeout` cancels it after a day; the old
   generation keeps working throughout.
-- **The first confirmation fixes `D`, so one dealer and one new guardian can
-  stall each attempt.** A dealer that sends good subshares only to an
-  accomplice among the new guardians, who confirms first naming that dealer,
-  keeps the other two from confirming until the timeout. This is denial of
-  service only; the proof of possession needs a fixed `D`. Using all three
-  dealers when they are available makes it harder.
+- **The first confirmation fixes `D`, so a dealer that stays can stall each
+  attempt.** A dealer that sends a good subshare to the first new guardian to
+  confirm and a bad one to another gets into `D` and keeps that other one
+  from confirming until the timeout; no accomplice is needed, an honest first
+  confirmer does it (audit of Dec 18, P3). The guardian command builds `D`
+  from the dealers that stay (above), so a guardian being removed cannot do
+  it; a malicious guardian that stays, as in a refresh or the replacement of
+  another guardian, still can. This is denial of service only; the proof of
+  possession needs a fixed `D`. The contract was not changed: letting a new
+  guardian object to a dealer and fix `D` again would not help when the
+  malicious guardian stays, since in a refresh it is also a new guardian and
+  could object to the honest dealers.
 - **All three new guardians must confirm.** One new guardian that stays
   offline vetoes the redistribution until the timeout; there is no completion
   with two, as there is in the DKG.
 - **No complaint round in this version.** A subshare is sealed, so the
   contract cannot tell an honest complaint from a false one, and nobody is
-  blamed for a stalled redistribution. A later version could reveal the
-  disputed subshare in clear, as `answer_complaint` does in the DKG
-  (section 3).
+  blamed for a stalled redistribution. Revealing the disputed subshare in
+  clear, as `answer_complaint` does in the DKG (section 3), would not do:
+  `s_j(i)` and the subshare `s_j(i')` any other new guardian `i'` received
+  are two points of dealer `j`'s line, so the reveal would give `i'` the
+  dealer's old share `k_j`, and a new guardian that is also an old one `k`.
+  A complaint round needs a proof about the sealed box that does not open it.
 - **No proof of knowledge of `c_j`.** `b1_j` changes only the slope: a
   dealer that posts a `b1` whose logarithm it does not know cannot open
   subshares that match it, so it only stalls the redistribution.

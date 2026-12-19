@@ -1449,7 +1449,12 @@ Each guardian `j`:
    not open or does not verify it calls `complain`; otherwise, and with no
    complaint open, it calls `confirm_dkg`;
 4. answers a complaint against it with `answer_complaint`, and MAY call
-   `resolve_complaint` and `dkg_timeout` when their windows pass;
+   `resolve_complaint` and `dkg_timeout` when their windows pass. Two revealed
+   points of its line give `a_j0`, and the complaints it reads may come from
+   an RPC it does not authenticate: it MUST NOT answer a complaint whose
+   complainer is itself, and SHOULD reveal at most one point per epoch,
+   recorded before the answer is sent (a second complaint then goes against
+   it after `DKG_ANSWER_WINDOW`);
 5. when the key is made, computes `k_j = sum f_dealer(j) mod q` over the
    dealers of the final QUAL and MUST check `k_j*H == K_j`.
 
@@ -1463,8 +1468,11 @@ In `Bound` mode, once the key is confirmed, two guardians that are not blamed:
 1. draw fresh nonces `d_i, e_i`, MUST store them before sending, and call
    `pop_commit`;
 2. when the signer set is fixed, compute `s_i` and call `pop_respond`. A
-   signer MUST NOT respond twice with the same nonces, and MUST delete them
-   once the proof exists;
+   signer MUST NOT respond to two different challenges with the same nonces,
+   also across restarts and whatever its view of the chain: it SHOULD write
+   the response, with the session and signer set it answers, and erase
+   `d_i, e_i` in one atomic write before sending, then send only that same
+   response again; it MUST delete the nonces once the proof exists;
 3. call `pop_restart` when a session is older than `POP_SESSION_TIMEOUT`.
 
 #### Authorities
@@ -1600,18 +1608,28 @@ every transfer made before.
 2. Each current guardian `j` that deals draws a fresh `c_j`, posts
    `b0 = K_j` and `b1 = c_j*H`, and seals `s_j(i) = k_j + c_j*i` to each
    new guardian under `WARRANT_RESHARE_V1`. It MUST keep its current share
-   until the redistribution completes.
+   until the redistribution completes. It SHOULD deal only in a
+   redistribution it proposed, approved or explicitly agreed to after its
+   operator saw the cards, and only to exactly those cards as they stand on
+   chain, and SHOULD refuse a card that names a current guardian's address
+   with another X25519 key unless that guardian confirmed the new key out of
+   band: whoever holds that key opens the subshares sealed to it.
 3. Each new guardian `i` opens its subshares and MUST check
    `s_j(i)*H == b0_j + i*b1_j` for each dealer it uses; it computes
    `k'_i = sum lambda_j*s_j(i) mod q` over the dealer set `D` and confirms
-   naming `D`, with its proof of possession of `k'_i`. It SHOULD keep
+   naming `D`, with its proof of possession of `k'_i`. The first to confirm
+   fixes `D`, and SHOULD choose the dealers that stay in the new set when two
+   of them check out, so that a dealer that leaves cannot stall its own
+   removal with one bad subshare. It SHOULD keep
    `k'_i` apart from its current share until the third confirmation, so that
    a cancelled redistribution leaves the current share in place, and MUST
    erase `k'_i` once it sees the redistribution cancelled.
 4. The third confirmation starts the next generation. Every guardian SHOULD
    then erase its share of the generation before, and a guardian that left
    SHOULD erase its share; it keeps publishing the trail of the warrants of
-   its generations at their notice date.
+   its generations at their notice date. From generation 2 on, erasing a
+   share does not erase it while its guardian keeps the X25519 key of its
+   card: the boxes stay on chain and that key opens them again.
 5. A redistribution that stands still for `DKG_STEP_WINDOW` can be cancelled
    by anyone with `reshare_timeout`; nothing changes.
 
@@ -1815,6 +1833,15 @@ broadcast channel and the clock; and the OpenZeppelin verifier is correct, so
 that the auditor ciphertexts of an accepted transfer are well formed and its
 proof binds `R_e = r_e*H` to an `r_e` its sender knows.
 
+- **The RPC.** A guardian client reads the ledger through an RPC it may not
+  authenticate. It MUST NOT release secret material (a dealing, a revealed
+  DKG point, a proof-of-possession response) on the RPC's word alone: a
+  lying RPC can show a redistribution, a complaint or a session that is not
+  on chain and keep the answer. The reference client records the operator's
+  approval with the cards it saw, reveals at most one point per epoch, and
+  records each response before sending it. A lying RPC together with one
+  malicious guardian can still learn `k` during the key ceremony through
+  invented complaints, one point of each honest line.
 - **Collusion.** Two guardians who exchange shares or partials outside the
   contract can open every event under the key, and nothing on chain can see
   it; this SEP has no tracing (see Related work). Guardians SHOULD be separate
@@ -1910,8 +1937,16 @@ proof binds `R_e = r_e*H` to an `r_e` its sender knows.
   (518,401 s) if someone calls `reshare_timeout` as soon as a window closes;
   a later step, before anyone has cancelled, is still accepted. With two guardians suspended
   nothing can be redistributed. The first confirmation
-  fixes `D`, so one dealer with an accomplice among the new guardians can
-  stall each attempt, and all three new guardians must confirm. A wrong
+  fixes `D`, so a dealer that sends a good subshare to the first new
+  guardian to confirm and a bad one to another can stall each attempt, with
+  no accomplice; choosing dealers that stay keeps a leaving dealer from
+  doing it, not a staying one; all three new guardians must confirm. The
+  contract does not tie a card's X25519 key to its address: a client that
+  deals to a card naming a current guardian with another key hands two
+  points of its line to whoever holds that key. The subshares stay on chain
+  sealed to the cards' keys, so from generation 2 on a guardian's X25519
+  secret recomputes its share of every generation it held with that key, and
+  a refresh with the same cards does not protect against its theft. A wrong
   subshare stalls a redistribution and cannot change `K`, since the contract
   computes every `K'_i` from the checked `b0` and the public `b1`; there
   is no complaint round, so a stalled redistribution blames nobody and ends by
@@ -2032,7 +2067,7 @@ R of the proof of possession
 - `v0.0.4`: Redistribution of the shares with the same key:
   `propose_reshare`, `vote_reshare`, `post_reshare_dealing` (with
   `b0` equal to the dealer's `K_j`), `confirm_reshare` and
-  `reshare_timeout`; generations of shares (`generation`,
+  `reshare_timeout`, with an event for every vote (`reshare_vote`); generations of shares (`generation`,
   `generation_info`, `departed_at`), warrants, endorsements and extension
   votes bound to their generation; subshares sealed under
   `WARRANT_RESHARE_V1`, bound to the new generation; each confirmation

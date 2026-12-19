@@ -39,8 +39,8 @@ and only the registry can point the auditor id at it.
 | Event | What works today | What does not |
 |---|---|---|
 | Replace a guardian | A redistribution of the shares, same key and instance: proposed with `npm run guardian -- reshare --cards ...`, approved by a second guardian, in both registry modes and after the admin renounced. Ran on testnet on Dec 18, 2026 | Taking the old share away from the guardian that left |
-| Refresh the shares | The same redistribution with the same three cards: new shares of the same key | Making a leaked old share useless unless every old share is erased |
-| Back up a share | `npm run guardian -- backup <file>` and `restore <file>`, tested offline | Rebuilding a share from the chain |
+| Refresh the shares | A redistribution to three new identities of the same guardians: new shares of the same key, out of reach of the old `identity.json` files (with the same three cards: new shares, but not against a stolen `identity.json`) | Making a leaked old share useless unless every old folder is destroyed |
+| Back up a share | `npm run guardian -- backup <file>` and `restore <file>`, tested offline | Rebuilding a share from the chain with the guardian command |
 | Lose one share | The other two still open every warrant, as 2 of 2, and can redistribute to three again | Getting the old share back without a backup |
 | Lose two shares | Nothing opens the old key again; new transfers become readable again only if the admin can still rotate the id | Any recovery of the old key |
 | A guardian is suspended | The other two act as 2 of 2, and can redistribute without it | Lifting it; revoking the share it holds |
@@ -64,7 +64,8 @@ new set opens every transfer made before.
    are voted on as usual. The contract refuses while an approved warrant still
    waits for a delivery before its expiry. If nobody approves within a day,
    anyone cancels the proposal, and its proposer cannot propose again for 7
-   days (the other two can).
+   days (the other two can), unless an approved warrant waiting for a
+   delivery kept the second approval out until then.
 3. The operator may write the new guardians into the instance file and
    publish it (`git pull` for the reference instance):
    `npm run operator -- update-guardians --cards <new card>` (labels from the
@@ -73,10 +74,17 @@ new set opens every transfer made before.
    redistribution is cancelled, the commands keep working and say so, and the
    operator runs `update-guardians` again, which writes the current guardians
    back.
-4. A second current guardian runs `npm run guardian`, which shows who stays,
-   leaves and joins and asks "Approve replacing the guardians? (y/n)"
-   (`npm run guardian -- reshare <id>` approves without asking). Its share is
-   dealt to the new guardians right away. From this approval until the
+4. A second current guardian runs `npm run guardian`, which shows who
+   proposed and who approved, who stays, leaves and joins, and each new card
+   with its address and X25519 key, whether the instance file names it, and,
+   in red, a card that carries another key for an address that has one now,
+   then asks "Approve replacing the guardians? (y/n)"
+   (`npm run guardian -- reshare <id>` shows the same and approves without
+   asking). Check each new key against the card its holder sent you. A card
+   in red is refused unless the guardian of that address confirmed its new
+   key by another channel and the command gets `--allow-key-change`. The
+   cards shown are recorded on this computer, and its share is dealt to
+   exactly those cards right away. From this approval until the
    redistribution ends, no warrant opens and nobody votes on a warrant
    (extensions and endorsements go on); a warrant left undecided when it
    completes is not decided by the new set, and the authority opens it
@@ -88,8 +96,16 @@ new set opens every transfer made before.
    window closes. A step that comes later, before anyone has cancelled, is
    still accepted and opens a new window; the guardian command calls
    `reshare_timeout` whenever it runs past a closed window.
-5. The other current guardians deal on their next `npm run guardian -- next`
-   (the contract checks that each dealer redistributes its own share). Each
+5. The proposer deals on its next `npm run guardian -- next` (the contract
+   checks that each dealer redistributes its own share); a guardian deals only
+   in a redistribution it proposed or approved on that computer, to the cards
+   it saw. The current guardian that did not approve does not deal: if one of
+   the two approvers cannot deal (it lost its share), that guardian runs
+   `npm run guardian -- reshare <id>`, which shows the same screen, records
+   its agreement and deals. When two dealers that stay in the new set check
+   out, the first new guardian to confirm leaves a dealer that is leaving out
+   of the dealer set, so a guardian being removed cannot stall its removal
+   with a bad subshare. Each
    new guardian, with its identity and the instance file, runs
    `npm run guardian -- next`: it checks its subshares, computes its share
    and confirms with a proof that it holds that share, which the contract
@@ -97,7 +113,8 @@ new set opens every transfer made before.
    starts the next generation of shares, and each guardian's command then
    replaces its old share with the new one: "guardians replaced, same key".
 6. The guardian that left is told so on its next run, and its old share is
-   erased from its computer. Its `npm run guardian -- next` still publishes
+   erased from its computer (from generation 2 on, its `identity.json` can
+   still recompute it: "What stays behind"). Its `npm run guardian -- next` still publishes
    the trail of the warrants it delivered in its generation at their notice
    date, and says "there is nothing more for you to do on this instance",
    with exit code 3, only when no such trail is left: a scheduler can stop
@@ -124,7 +141,12 @@ change. The guardian command erases old shares; nobody can check it did. With
 two dealers, the third old guardian's share is not used at all, so it is
 erased only if that guardian runs its command. An old share and a new share
 do not combine. What the departed guardian saw while it was a guardian stays
-known to it.
+known to it. From generation 2 on, erasing `share.json` is not enough: the
+subshares of every redistribution stay on chain sealed to the X25519 key of
+each card, so a guardian's `identity.json` (kept by a guardian that left, to
+publish its trails) recomputes its share of every generation it held with
+that key, and two such files of guardians of a common generation give `k`
+("Refresh the shares" says how to leave old identities behind).
 
 **What erasing means.** The guardian command overwrites a secret file with
 zeros, flushes it and removes it; replacing `share.json` with the new share
@@ -183,6 +205,42 @@ outside. Tested offline (contract test
 [src/test/reshare.rs](../contracts/warrant/src/test/reshare.rs)); not run on
 testnet.
 
+**The same cards do not cover `identity.json`.** Each subshare is sealed to
+the X25519 key of the new card and stays on chain with the trail, so from
+generation 2 on a guardian's `identity.json`, or a backup of it, recomputes
+its share of every generation it held with that key, erased or not. A
+refresh with the same cards keeps the same keys: an `identity.json` stolen
+before it opens the new subshares too. An address keeps its key (the command
+refuses a card with another key for a guardian's address), so a refresh
+that helps against that moves each guardian to a new identity, a new address
+and a new key, as a replacement of all three:
+
+1. Each guardian makes a new identity in a new folder and keeps the old one:
+   `npm run guardian -- init --label "<name>"` with `WARRANT_HOME` set to the
+   new folder ([packages/guardian](../packages/guardian/README.md)), and sends
+   the new `card.txt` by a channel the others recognize.
+2. With the old folders, as in "Replace a guardian": one guardian proposes the
+   three new cards, a second checks each new key against the card it
+   received and approves; the two deal. Each new identity, run with its
+   folder and the instance file, confirms, and adopts its share on its next
+   run.
+3. Each old folder's `npm run guardian -- next` says the guardian left and
+   erases the old share. Once it says "there is nothing more for you to do on
+   this instance" (exit code 3: no trail of the old generations left to
+   publish), destroy that old folder, `identity.json` included, and every
+   backup of it, unless that identity also guards another instance. Back up
+   the new folder.
+
+Tested offline: `P4: a refresh to new identities leaves the new shares out
+of reach of the old identity.json files`, in
+[packages/guardian/test/reshare-new-identities.test.ts](../packages/guardian/test/reshare-new-identities.test.ts);
+not run on testnet. What remains: the new `identity.json` holds every future
+share of its guardian until the next refresh of this kind, and destroying a
+folder is erasure by its owner, which nobody can check. A key per
+redistribution, published on chain by each new guardian and erased after
+it, would make the new identities unnecessary; it is a contract change
+(below).
+
 ## Back up a share
 
 `npm run guardian -- backup <file>`, run after `group key created`, writes
@@ -198,7 +256,9 @@ never replaced); no restore on a second machine is recorded. After a
 redistribution, a backup made before it holds the old share: make a new one
 and destroy the old one (with its passphrase), since the old share it holds,
 with one other old share, still opens everything under `K`; the guardian
-command cannot erase a copy it does not know about. A restored old backup
+command cannot erase a copy it does not know about. From generation 2 on,
+any backup, old or new, also recomputes its guardian's earlier shares, since
+it holds `identity.json` ("Refresh the shares"). A restored old backup
 does not match the new `K_i`: the command refuses it and never deals or
 delivers with it, so it cannot get its guardian suspended ("Lose one share"
 below says how to get a new share).
@@ -209,9 +269,12 @@ below says how to get a new share).
   cannot act.
 - **A backup is a second copy of the share.** Whoever holds the file and its
   passphrase holds the share: keep them in different places.
-- **Without a backup, a share cannot be rebuilt from the chain.** A share sums
-  the guardian's own term `f_i(i)`, which lives only in its polynomial file,
-  deleted once the key exists. The contract accepts a sealed copy for oneself
+- **Without a backup, the guardian command does not rebuild a share from the
+  chain.** A generation 1 share sums the guardian's own term `f_i(i)`, which
+  lives only in its polynomial file, deleted once the key exists. A share of
+  generation 2 or later could be recomputed from the boxes of the
+  redistribution with `identity.json`, which the command does not do (the
+  same fact is a limit: "Refresh the shares"). The contract accepts a sealed copy for oneself
   in `post_dkg_shares` (test `a_copy_for_oneself_does_not_replace_another_guardians_share`
   in [src/test/reads.rs](../contracts/warrant/src/test/reads.rs)), but the
   guardian command does not post one.
@@ -334,9 +397,17 @@ guardians no longer depends on it.
   the guardian being removed and the issuer react off chain; it needs a new
   field in the deployment profile.
 - **A complaint round in the redistribution.** Today a subshare that does
-  not check out stalls the redistribution for a day and nobody is blamed. The
-  disputed subshare could be revealed in clear and checked against `b0` and
-  `b1` on chain, as `answer_complaint` does in the key ceremony.
+  not check out stalls the redistribution for a day and nobody is blamed.
+  Revealing the disputed subshare in clear, as `answer_complaint` does in the
+  key ceremony, would give every other new guardian that received a subshare
+  from the same dealer that dealer's old share (two points of its line), and
+  a new guardian that is also an old one `k`; a complaint round needs a proof
+  about the sealed box that does not open it.
+- **A key per redistribution.** Each new guardian publishes on chain, signed
+  by its address, an X25519 key for one redistribution; dealers seal to it,
+  and its command erases the secret at adoption or cancellation. A share of
+  generation 2 or later would then leave the chain with that erasure, and a
+  refresh with the same cards would protect against a stolen `identity.json`.
 - **Re-key inside the instance.** A new key ceremony after a confirmed key,
   started by two guardians, with `rotate_key` sent by the contract itself; in
   `Bound` mode with a new proof of possession, which works because the
