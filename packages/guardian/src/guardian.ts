@@ -1528,8 +1528,9 @@ export async function reshareStep(ctx: GuardianContext): Promise<ReshareOutcome>
   }
   if (newIndex > 0 && !r.confirmed.includes(newIndex)) {
     // A new guardian: the subshares of the dealer set (fixed by the first confirmation, or every dealer so far), each checked against b0 + i*b1.
-    const candidates = r.dealers.length > 0 ? r.dealers : [...r.dealt].sort((a, b) => a - b);
-    const dealings = [];
+    const fixed = r.dealers.length > 0;
+    const candidates = fixed ? r.dealers : [...r.dealt].sort((a, b) => a - b);
+    let dealings = [];
     const received = new Map<number, bigint>();
     for (const j of candidates) {
       const rec = await chain.reshareDealing(r.id, j);
@@ -1547,6 +1548,22 @@ export async function reshareStep(ctx: GuardianContext): Promise<ReshareOutcome>
       }
       dealings.push(pub);
       received.set(j, s);
+    }
+    if (!fixed) {
+      // This confirmation fixes D, and every new guardian must then check out against all of D. A guardian that
+      // leaves could deal good subshares to some new guardians and a bad one to another, get into D here and stall
+      // its own removal, alone. So D is the dealers that stay in the new set when two of them check out; a dealer
+      // that leaves comes in only when the staying ones cannot deal (none of them still to deal, or half the
+      // window passed without them: one that lost its share never deals).
+      const stays = (j: number) => r.newGuardians.some((c) => c.address === ctx.guardians[j - 1]?.address);
+      const staying = dealings.filter((d) => stays(d.dealer));
+      if (staying.length >= 2) {
+        for (const d of dealings) if (!stays(d.dealer)) received.delete(d.dealer);
+        dealings = staying;
+      } else {
+        const awaited = [1, 2, 3].filter((j) => stays(j) && !r.dealt.includes(j) && ctx.guardians[j - 1] && !ctx.guardians[j - 1]!.suspended);
+        if (awaited.length > 0 && (await chain.now()) <= r.updatedAt + Math.floor(RESHARE_WINDOW / 2)) return reshareWaitOrTimeout(ctx, r, "deal");
+      }
     }
     if (dealings.length < 2) return reshareWaitOrTimeout(ctx, r, "deal");
     const share = combineSubshares(newIndex, dealings, received);
