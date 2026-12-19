@@ -110,3 +110,36 @@ test("args: reshare <id> takes --confirm with the 8-character code, alone or wit
   assert.throws(() => parseArgs(["reshare", "2", "--confirm", "x"]), /--confirm needs the 8-character code/);
   assert.throws(() => parseArgs(["reshare", "2", "--confirm"]), /--confirm needs a value/);
 });
+
+test("the code of reshare <id> changes with anything its screen shows: the proposal, the current guardians, the names and keys of the instance file", async () => {
+  const { chain, ctxs, refresh } = await setup();
+  const { reshareCode } = await import("../src/decide.js");
+  await proposeReshare(ctxs[0]!, refresh, () => {});
+  const r = (await chain.activeReshare())!;
+  const ctx = ctxs[2]!;
+  const base = reshareCode(ctx, r);
+  assert.equal(reshareCode(ctx, { ...r }), base, "the same proposal, the same code");
+  assert.equal(reshareCode(ctxs[1]!, r), base, "the same for every guardian of the instance");
+  const other = x25519Keypair().publicKey;
+  const variants: [string, ReshareState, GuardianContext?][] = [
+    ["another id", { ...r, id: r.id + 1 }],
+    ["another generation", { ...r, generation: r.generation + 1 }],
+    ["another phase", { ...r, phase: "Dealing" }],
+    ["proposed at another time", { ...r, proposedAt: r.proposedAt + 1 }],
+    ["another proposer", { ...r, approvals: [2] }],
+    ["one more approval", { ...r, approvals: [1, 3] }],
+    ["another key on a card", { ...r, newGuardians: r.newGuardians.map((c, k) => (k === 2 ? { ...c, x25519: other } : c)) }],
+    ["the cards in another order", { ...r, newGuardians: [r.newGuardians[1]!, r.newGuardians[0]!, r.newGuardians[2]!] }],
+    ["another guardian leaving", r, { ...ctx, guardians: ctx.guardians.map((g) => (g.index === 3 ? { ...g, address: "GLEAVESXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX" } : g)) }],
+    ["another key of a current guardian", r, { ...ctx, guardians: ctx.guardians.map((g) => (g.index === 1 ? { ...g, x25519: other } : g)) }],
+    ["another name in the instance file", r, { ...ctx, instance: { ...ctx.instance, guardians: ctx.instance.guardians.map((g) => (g.address === ctx.guardians[2]!.address ? { ...g, label: "someone else" } : g)) } }],
+    ["another key in the instance file", r, { ...ctx, instance: { ...ctx.instance, guardians: ctx.instance.guardians.map((g) => (g.address === ctx.guardians[2]!.address ? { ...g, x25519: x25519ToText(other) } : g)) } }],
+  ];
+  const codes = new Map<string, string>([["base", base]]);
+  for (const [what, v, c] of variants) {
+    const k = reshareCode(c ?? ctx, v);
+    assert.notEqual(k, base, `${what} changes the code`);
+    codes.set(what, k);
+  }
+  assert.equal(new Set(codes.values()).size, codes.size, "every change gives its own code");
+});

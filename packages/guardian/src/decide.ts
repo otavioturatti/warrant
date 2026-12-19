@@ -39,9 +39,37 @@ export function extensionCode(ctx: GuardianContext, rv: Review): string | null {
   return x ? code(field("extend"), ctx.instanceBytes, be32(rv.id), field(String(x.newNoticeAt)), fromHex(x.orderHash)) : null;
 }
 
-/** The code of an approval of a redistribution: its id, the generation it replaces, and the new guardians' cards. */
+/**
+ * The code of a decision on a redistribution: everything its screen shows
+ * (reshare-view.ts). From the chain: its id, the generation it replaces, the
+ * phase, when it was proposed, who proposed and who approved, the current
+ * guardians with their keys (so who stays and who leaves, and whether a card
+ * changes a key) and the new guardians' cards with their keys, in order. From
+ * the instance file: the name and the key it gives each of those addresses.
+ * Any change in what was shown changes the code.
+ */
 export function reshareCode(ctx: GuardianContext, r: ReshareState): string {
-  return code(field("reshare"), ctx.instanceBytes, be32(r.id), field(String(r.generation)), ...r.newGuardians.map((g) => concat(field(g.address), g.x25519)));
+  const text = (s: string) => sha256(utf8(s));
+  // An address as the screen names it: the address, and the instance file's name and x25519 key for it.
+  const named = (address: string) => {
+    const f = ctx.instance.guardians.find((x) => x.address === address);
+    return concat(text(address), text(f?.label ?? ""), text(f?.x25519 ?? ""));
+  };
+  const member = (i: number) => concat(be32(i), named(ctx.guardians[i - 1]?.address ?? "?"));
+  return code(
+    field("reshare"),
+    ctx.instanceBytes,
+    be32(r.id),
+    field(String(r.generation)),
+    field(r.phase),
+    field(String(r.proposedAt)),
+    be32(r.approvals.length),
+    ...r.approvals.map(member),
+    be32(ctx.guardians.length),
+    ...ctx.guardians.map((g) => concat(member(g.index), g.x25519)),
+    be32(r.newGuardians.length),
+    ...r.newGuardians.map((g) => concat(named(g.address), g.x25519)),
+  );
 }
 
 /** How the guardian is asked: a terminal, or a test. */
