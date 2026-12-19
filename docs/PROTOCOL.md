@@ -202,7 +202,9 @@ guardian that stops answering must not hold the key back. When the epoch has
 not changed for `DKG_STEP_WINDOW` (one day) and no complaint is open, anyone
 can call `dkg_timeout`: it disqualifies the guardians that have not posted
 round 1, or else round 2, or else (with both rounds complete) have not
-confirmed; with two confirmations already there, it makes the key from them.
+confirmed, all at once (so that, when the epoch fails, the record names every
+silent guardian whatever its index); with two confirmations already there, it
+makes the key from them.
 A dealer disqualified this way leaves the key as after `DealerFault`. The
 guardian command calls it by itself when the DKG has been stalled for a day,
 and it recomputes its share over the final dealer set when the key comes out.
@@ -390,7 +392,10 @@ Then, item by item, **without ever refusing the bundle for its content**:
   `r_e` for that event is a `WrongPoint` violation.
 
 Both are stored and suspend the guardian, who can no longer vote, endorse,
-extend or deliver. `WrongPoint` catches the realistic disguise: a guardian
+extend or deliver. A bundle is not refused for its size either, up to
+`MAX_BUNDLE_ITEMS` (53, what a 16 KB envelope carries): one with more items
+than any scope is checked item by item, so a guardian cannot make its own
+bundle unpublishable by committing to a ninth item outside the scope. `WrongPoint` catches the realistic disguise: a guardian
 labels an item as an event in scope but computes it on the point of another
 event, so the authority would open something the warrant does not name. On
 testnet, guardian 2 does exactly that in `npm run demo` and is suspended by
@@ -558,8 +563,8 @@ message board (`contracts/warrant/src/pop.rs` and `pop/frost.rs`, `packages/core
    `s_i·H == D_i + rho_i·E_i + c·λ_i·K_i` (verify_signature_share, section 5.4;
    multiplied through by `j - i` to keep every coefficient a small integer: one
    six-term multi-scalar multiplication over the GLV halves of `s_i`, `rho_i`
-   and `c`). A wrong partial is blamed on its guardian, and a new session
-   starts without it. With both partials, `s = s_a + s_b mod q` (aggregate,
+   and `c`). A wrong partial is blamed on its guardian (on record in
+   `faulted` for the rest of the epoch), and new sessions start without it. With both partials, `s = s_a + s_b mod q` (aggregate,
    section 5.3); the contract checks `s·H - c·K == R`, then calls
    `register_key` (or `rotate_key`) with `(c, s)`, and the registry runs its
    own check.
@@ -647,9 +652,16 @@ on testnet the same call declared 282.9M, 71% of the 400M limit
 (`contracts/warrant/evidence/testnet-pop-rfc9591.json`).
 
 A session nobody finishes within an hour can be restarted by anyone (`pop_restart`); when one signer responded and the
-other did not, the silent signer is blamed (`pop_silent`), so a guardian that
-commits and never answers cannot hold every session (run on testnet, see
-below). Shared vectors, checked by both test suites:
+other did not, the silent signer is blamed (`pop_silent`) and sits out the
+next session, so a guardian that commits and never answers cannot hold every
+session (run on testnet, see below). Silence keeps a guardian out of one
+session only: it proves nothing (an outage looks the same), and the second
+signer chooses when the set closes, so a saboteur could otherwise time its
+commitment after an honest guardian left, get it blamed, then stay silent
+itself and leave one guardian able to commit, for good (audit of Dec 18, C1).
+No session keeps out so many guardians that fewer than two may commit: the
+silence is dropped first, and when two wrong partials are on record (an
+honest guardian at fault, outside the threat model) nobody is kept out. Shared vectors, checked by both test suites:
 `packages/core/test/vectors/pop-v2.json` (this construction) and
 `pop-v1.json` (the 128-bit binding factors of `warrant-phase3` and
 `warrant-phase4`, whose instances keep them: the guardian reads which build
@@ -985,7 +997,8 @@ only if it is not suspended then; once dealing started, a later suspension
 does not undo an approval); the three cards are valid and distinct, as for
 the constructor; no approved warrant still waits for a delivery before its
 expiry from an approver not suspended (`WarrantsPending`), checked at the
-proposal and again at the second approval. The contract reads for this only
+proposal and again at the second approval; two deliveries serve a warrant,
+whoever made them. The contract reads for this only
 the warrants two guardians approved: a persistent list written when a warrant
 reaches two approvals and emptied by its deliveries, where an expired entry
 never counts. An undecided warrant does not block and is not read: any
@@ -1101,11 +1114,15 @@ fixed (`BadDealerSet`) and proves possession of its share. At completion:
   approving and dealing need guardians not suspended, so two suspensions (two
   violations, or one honest guardian blamed and one guilty) leave the instance
   without a way to change its set, even with the third guardian honest.
-- **An approver that does not deliver delays a redistribution.** An approved
-  warrant with a delivery due blocks a proposal until it is delivered or
-  expires, so a guardian that approves every legitimate warrant and does not
-  deliver can delay the redistribution that would remove it, up to each
-  warrant's `expires_at`.
+- **An approver that does not deliver no longer holds a warrant.** Two
+  approvals fix who must deliver only until someone else steps in: a guardian
+  that has not voted may join an approved warrant until two guardians
+  delivered, and two deliveries serve it, so the guardian that votes first and
+  never delivers neither vetoes the opening nor holds the redistribution that
+  would remove it (audit of Dec 18, C2). It still delays both until the third
+  guardian joins and delivers, and `warrant_late` names it if the trail is
+  late; if the third guardian refused the warrant, the warrant waits for its
+  approver or its `expires_at`, as before.
 - **What the old guardians knew stays known.** A guardian that left saw every
   warrant of its generations; a redistribution changes who can act from now
   on, not the past.

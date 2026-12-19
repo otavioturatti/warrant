@@ -114,6 +114,16 @@ test("every event of INTERFACE.md section 7 has its own sentence, and the warran
   assert.match(gone.text, /^A guardian that left, GLLLLLLL\.\.\.LLLLLL, is suspended by address for its violation in warrant 7/);
 });
 
+test("a LATE flag names the approvers that never delivered, when the contract records them (audit C2); an older event without the field reads as before", () => {
+  const late = (data: Record<string, unknown>) => describeEvent({ name: "warrant_late", txHash: "", ledger: 1, closedAt: "", topics: [4], data }, { authority: (a) => a }).text;
+  const now = late({ notice_at: 1, unpublished: [1, 3], undelivered: [2] });
+  assert.match(now, /unpublished deliveries of guardians 1 and 3/);
+  assert.match(now, /guardian 2 approved and never delivered/);
+  const before = late({ notice_at: 1, unpublished: [1, 2] });
+  assert.doesNotMatch(before, /never delivered/);
+  assert.equal(late({ notice_at: 1, unpublished: [], undelivered: [] }), "LATE recorded: nothing was published by the notice date plus its grace");
+});
+
 test("a legal basis reads as sealed before the notice date, then as published and checked against its commitment, and a text that does not open it is flagged", () => {
   const c = Object.keys(archive.records).find((k) => k.startsWith("CBIVJ4Q4"))!;
   const make = (edit: (r: InstanceRecord) => void) => {

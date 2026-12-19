@@ -146,6 +146,11 @@ before the DKG and cannot be bound again, so the id would stay without a key.
 **Fix.** `pop_restart` blames a signer that did not answer while the other
 signer did (event `pop_silent`); a blamed guardian cannot commit again in that
 epoch, and the other two finish. For the DKG, see C3 (`dkg_timeout`).
+Changed after the audit of Dec 18 (C1): when the blamed guardian was honest
+and the saboteur was one of the other two, the instance could not finish at
+all. Silence now keeps a guardian out of the next session only, a wrong
+partial still keeps it out for the epoch (`faulted`), and no session keeps
+out so many guardians that fewer than two may commit.
 
 **Commits** `ed0f3bf` (contract), `344d321` (guardian command).
 **Tests** `contracts/warrant/src/test/review.rs`

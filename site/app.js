@@ -2946,7 +2946,9 @@
         return { text: `Notice date moved from ${n(d2.previous_notice_at) !== null ? utc(n(d2.previous_notice_at)) : "?"} to ${n(d2.new_notice_at) !== null ? utc(n(d2.new_notice_at)) : "?"}, approved by ${guardians(list(d2.approvers))}`, tone: "neutral" };
       case "warrant_late": {
         const un = list(d2.unpublished);
-        return { text: `LATE recorded: nothing was published by the notice date plus its grace${un.length ? `; unpublished deliveries of ${guardians(un)}` : ""}`, tone: "warn" };
+        const nd = list(d2.undelivered);
+        const never = nd.length ? `; ${guardians(nd)} approved and never delivered` : "";
+        return { text: `LATE recorded: nothing was published by the notice date plus its grace${un.length ? `; unpublished deliveries of ${guardians(un)}` : ""}${never}`, tone: "warn" };
       }
       case "scope_revealed":
         return { text: `Scope revealed: ${n(d2.items) ?? "?"} transfer(s), accepted because it hashes to the scope hash committed at opening`, tone: "ok" };

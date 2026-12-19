@@ -24,8 +24,9 @@ A client can also ask the contract itself: `scope_hash(scope, salt)` and `bundle
 |---|---|---|
 | `GUARDIANS` | 3 | guardians per instance, indexed 1, 2, 3 in constructor order |
 | `THRESHOLD` | 2 | approvals, rejections, endorsements and extension votes needed |
-| `MAX_ITEMS` | 8 | items in a scope or in a delivery bundle |
+| `MAX_ITEMS` | 8 | items in a scope (an honest delivery bundle has one item per scope event) |
 | `MAX_ENVELOPE` | 16384 | bytes in a scope or delivery envelope |
+| `MAX_BUNDLE_ITEMS` | 53 | items in a published delivery bundle: as many 308-byte items as a `MAX_ENVELOPE` envelope carries, so that a bundle larger than any scope is still published and checked |
 | `MAX_SHARE_CIPHERTEXT` | 256 | bytes in one encrypted DKG share or redistribution subshare (a sealed 32-byte share is 92) |
 | `INSTANCE_TTL` | 518400 ledgers (about 30 days) | every write keeps the instance at least `INSTANCE_TTL_THRESHOLD` (259200, about 15 days) and extends it to this |
 
@@ -72,7 +73,8 @@ PopCommitment  { guardian: u32, d: BytesN<64>, e: BytesN<64> }
 PopResponse    { guardian: u32, s: BytesN<32> }
 PopState       { epoch: u32, session: u32, opened_at: u64, commitments: Vec<PopCommitment>,
                  signers: Vec<u32>, r: Option<BytesN<64>>, c: Option<BytesN<32>>,
-                 responses: Vec<PopResponse>, blamed: Vec<u32>, done: bool }
+                 responses: Vec<PopResponse>, blamed: Vec<u32>, faulted: Vec<u32>, done: bool }
+                 (blamed: kept out of this session; faulted: wrong partials on record for the epoch)
 KeyProof       { c: BytesN<32>, s: BytesN<32>, r: BytesN<64> }
 KeyPossessionProof { c: BytesN<32>, s: BytesN<32> }          (the #983 registry's type)
 
@@ -179,7 +181,7 @@ A dealer that sealed an unreadable or wrong share but reveals the right one is n
 A revealed share is public, and guardian `m` holds its own polynomial and `f_j(m)` from every dealer `j`: a revealed `f_j(i)` with `i != m` gives it the line `f_j`, hence `a_j0`. Before making the key, `confirm_dkg` and `dkg_timeout` refuse it when, for some guardian `m`, every qualified dealer `j != m` has a `ShareRevealed` complaint against it by a guardian other than `m` (then `m` alone holds `k`). With three guardians this happens when a disqualified guardian's complaint was answered by a qualified dealer (the other qualified dealer then holds that guardian's share), or when two guardians complained against each other and both were answered (the third holds `k`). `answer_complaint` and `resolve_complaint` never make the key. A malicious guardian can bring this about on purpose and so delay the key one epoch at a time; every step is a public complaint.
 
 `dkg_timeout(epoch: u32) -> Vec<u32>`
-No auth. A guardian that goes silent must not hold the key back forever: when the epoch has not changed for `DKG_STEP_WINDOW` (86,400 s, measured from `updated_at`) and no complaint is open, it disqualifies the guardians that are holding it up and returns them. Those are the guardians not disqualified that have not posted round 1; if all posted, those that have not posted round 2; if both rounds are complete, those that have not confirmed, unless two already confirmed, in which case the key is made from the confirmations there are (a disqualified dealer's commitments leave K and every K_i, as with `DealerFault`), or refused as in `confirm_dkg` when the revealed shares would let one guardian compute k alone. With fewer than 2 dealers left the epoch fails and epoch + 1 starts. A guardian disqualified this way can no longer post in that epoch.
+No auth. A guardian that goes silent must not hold the key back forever: when the epoch has not changed for `DKG_STEP_WINDOW` (86,400 s, measured from `updated_at`) and no complaint is open, it disqualifies the guardians that are holding it up, all at once, and returns them (when that fails the epoch, every one of them is on record in `dkg_status`, `dkg_timeout` and `dkg_failed`, whatever its index). Those are the guardians not disqualified that have not posted round 1; if all posted, those that have not posted round 2; if both rounds are complete, those that have not confirmed, unless two already confirmed, in which case the key is made from the confirmations there are (a disqualified dealer's commitments leave K and every K_i, as with `DealerFault`), or refused as in `confirm_dkg` when the revealed shares would let one guardian compute k alone. With fewer than 2 dealers left the epoch fails and epoch + 1 starts. A guardian disqualified this way can no longer post in that epoch.
 Errors: 14, 15, `DkgActive` 56 (the window has not passed), `ComplaintOpen` 48.
 Event `dkg_timeout` (silent, key_made); `dkg_failed` when fewer than 2 dealers stay qualified or the key is refused; on a key, the events of the last `confirm_dkg`.
 
@@ -195,17 +197,18 @@ Event `key_set`.
 The #983 registry accepts K only with a Schnorr proof `(c, s)`: `c = SHA-256("openzeppelin/confidential-token/v1:auditor-key-possession" || strkey(registry) || be32(auditor_id) || K || R)` and it recomputes `R = s*H - c*K` (c read as a 256-bit integer). Two guardians produce it in two rounds, FROST style, with this contract as the message board (section 5 has the transcript):
 
 `pop_commit(epoch: u32, guardian: Address, d: BytesN<64>, ee: BytesN<64>)`
-Auth `guardian`, not suspended and not blamed in this epoch. Round 1: `D_i = d_i*H` (`d`), `E_i = e_i*H` (`ee`, so named in the code because `e` is the contract's `Env`) with fresh secret nonces (the TypeScript signer draws them with `nonce_generate` of RFC 9591, section 4.1); `D_i` and `E_i` must differ. The second commitment fixes the signer set {a, b}, the binding factors `rho_i` of RFC 9591, section 4.4 (full-size scalars: `rho_i = H1(K || H4(msg) || H5(be256(a) || D_a || E_a || be256(b) || D_b || E_b) || be256(i))`, `msg = TAG || strkey(registry) || be32(auditor_id)`, contextString `WARRANT-FROST-grumpkin-SHA256-v1`; docs/PROTOCOL.md, section 9; `warrant-phase3` and `warrant-phase4` used 128-bit factors), `R = sum (D_i + rho_i*E_i)` and the registry challenge `c`; the signers, `R` and `c` are stored in `pop_state`. A nonce point used before (in any session) is refused.
+Auth `guardian`, not suspended and not kept out of the open session (`blamed`, see `pop_restart`). Round 1: `D_i = d_i*H` (`d`), `E_i = e_i*H` (`ee`, so named in the code because `e` is the contract's `Env`) with fresh secret nonces (the TypeScript signer draws them with `nonce_generate` of RFC 9591, section 4.1); `D_i` and `E_i` must differ. The second commitment fixes the signer set {a, b}, the binding factors `rho_i` of RFC 9591, section 4.4 (full-size scalars: `rho_i = H1(K || H4(msg) || H5(be256(a) || D_a || E_a || be256(b) || D_b || E_b) || be256(i))`, `msg = TAG || strkey(registry) || be32(auditor_id)`, contextString `WARRANT-FROST-grumpkin-SHA256-v1`; docs/PROTOCOL.md, section 9; `warrant-phase3` and `warrant-phase4` used 128-bit factors), `R = sum (D_i + rho_i*E_i)` and the registry challenge `c`; the signers, `R` and `c` are stored in `pop_state`. A nonce point used before (in any session) is refused.
 Errors, in the order the code checks them: 1, `Suspended` 22, `WrongMode` 49, `PopNotOpen` 50 (no open session), `Blamed` 53, `PopNotOpen` 50 (the signer set is already fixed), `NotSigner` 51 (this guardian already committed in the session), `InvalidPoint` 4, `NonceReused` 52.
 Events `pop_commit`; on the second, `pop_challenge` (signers, R, c).
 
 `pop_respond(epoch: u32, guardian: Address, s: BytesN<32>) -> bool`
-Auth `guardian`, one of the two signers. Round 2: `s_i = d_i + rho_i*e_i + lambda_i*c*k_i mod n`, `lambda_i = j/(j - i)`. The contract checks `s_i*H == D_i + rho_i*E_i + c*lambda_i*K_i` (one 6-term MSM over GLV halves). A wrong partial returns `false`, emits `pop_fault`, blames the guardian and opens a new session without it. The second valid partial gives `s = s_a + s_b mod n`; the contract checks `s*H - c*K == R`, stores the proof, and calls `register_key` (or `rotate_key` when the id has a key) on the registry with `KeyPossessionProof { c, s }`.
-Errors: 1, 49, 50, `NotSigner` 51, `AlreadyPosted` 2.
+Auth `guardian`, one of the two signers. Round 2: `s_i = d_i + rho_i*e_i + lambda_i*c*k_i mod n`, `lambda_i = j/(j - i)`. The contract checks `s_i*H == D_i + rho_i*E_i + c*lambda_i*K_i` (one 6-term MSM over GLV halves). A wrong partial returns `false`, emits `pop_fault`, puts the guardian in `faulted` for the rest of the epoch and opens a new session without it. The second valid partial gives `s = s_a + s_b mod n`; the contract checks `s*H - c*K == R`, stores the proof, and calls `register_key` (or `rotate_key` when the id has a key) on the registry with `KeyPossessionProof { c, s }`.
+Errors: 1, 22, 49, 50, `NotSigner` 51 (not a signer of this session, or already answered).
 Events `pop_response` or `pop_fault`; on success `pop_complete` and `key_set`.
 
 `pop_restart(epoch: u32)`
-No auth. A new session when the current one has not finished after `POP_SESSION_TIMEOUT` (3,600 s, from the moment the signer set was fixed), keeping the blamed list. When one signer responded in the session and the other did not, the silent one is blamed (event `pop_silent`): it fixed the signer set and then did not answer, so it cannot hold every session. With no response at all nobody is blamed.
+No auth. A new session when the current one has not finished after `POP_SESSION_TIMEOUT` (3,600 s, from the session's opening, or from the moment its signer set was fixed). When one signer responded in the session and the other did not, the silent one is blamed (event `pop_silent`) and sits out the next session only: it cannot hold every session, and silence proves nothing for good (it looks the same as an outage, and the second signer chose when the set closed). With no response at all nobody is blamed.
+Who may commit in a session (`blamed` lists the others): every guardian except those in `faulted` and a signer silent in the session before, but never so few that fewer than two remain: the silence is dropped first, and when the faults alone would leave one guardian (two wrong partials, so an honest guardian at fault, outside the threat model) nobody is kept out. `faulted` stays on record either way.
 Errors: 49, 50, `PopSessionActive` 54.
 Events `pop_silent` (per silent signer), `pop_session`.
 
@@ -233,16 +236,17 @@ Event `warrant_opened`.
 
 `approve(id: u32, guardian: Address)`
 Auth `guardian`, not suspended. The guardian must have endorsed the authority (in the current generation of shares), unless the authority is already `Active`. So a guardian's first approval of a new authority's warrant is two transactions: `approve_authority`, then `approve`. Two approvals of guardians not suspended set `decision = Approved`: the vote of a guardian suspended while the warrant was pending no longer counts, so the two guardians left still decide it.
+A guardian that has not voted may also approve a warrant that is already `Approved`, until two guardians delivered and before `expires_at`: it joins the approvers and may deliver. So an approver that never delivers cannot hold the warrant alone (the warrant was already authorized by two; each delivery still carries its commitment, its proof and its trail). A joining approval emits only `warrant_vote`, and puts the warrant back in the list of warrants with deliveries due until its delivery.
 Votes are stored by index and never cross a change of the guardian set: none while an approved redistribution runs (a proposal with one approval holds nothing), and a warrant still undecided when its generation ended is not decided (the authority opens it again for the new set). The second approval puts the warrant in the list of approved warrants with deliveries due; the last delivery due takes it out.
-Errors: 1, 22, `UnknownWarrant` 6, `ReshareActive` 64, `EarlierGeneration` 74, `AlreadyDecided` 25, `Expired` 24 (now > expires_at), `AlreadyVoted` 7 (approved or rejected before), `AuthorityNotApproved` 21.
+Errors: 1, 22, `UnknownWarrant` 6, `ReshareActive` 64, `EarlierGeneration` 74, `AlreadyDecided` 25 (rejected, or approved and delivered by two guardians), `Expired` 24 (now > expires_at), `AlreadyVoted` 7 (approved or rejected before), `AuthorityNotApproved` 21.
 Events `warrant_vote` (approve = true); on the second, `warrant_approved`.
 
 `reject(id: u32, guardian: Address)`
-Same checks as `approve` except the authority rule. Two rejections of guardians not suspended set `decision = Rejected`.
+Same checks as `approve` except the authority rule; a decided warrant takes no rejection (`AlreadyDecided`). Two rejections of guardians not suspended set `decision = Rejected`.
 Events `warrant_vote` (approve = false); on the second, `warrant_rejected`.
 
 `deliver(id: u32, guardian: Address, bundle_hash: BytesN<32>, envelope: Bytes)`
-Auth `guardian`, not suspended. Only a guardian that approved, once, on an approved warrant of the current generation of shares, not after `expires_at`. `bundle_hash` commits to the items (section 5); `envelope` is the sealed bundle (section 6). The contract does **not** check the delivery proofs here: the items are sealed, and checking them would need the event and its `R_e` in clear before the notice date. The authority checks them off chain at once; the commitment makes them public at notice, and from then on anyone can check each one on chain with `challenge_item`.
+Auth `guardian`, not suspended. Only a guardian that approved (before or after the decision), once, on an approved warrant of the current generation of shares, not after `expires_at`. Two deliveries serve the warrant: it no longer holds a redistribution, even if an approver never delivered. `bundle_hash` commits to the items (section 5); `envelope` is the sealed bundle (section 6). The contract does **not** check the delivery proofs here: the items are sealed, and checking them would need the event and its `R_e` in clear before the notice date. The authority checks them off chain at once; the commitment makes them public at notice, and from then on anyone can check each one on chain with `challenge_item`.
 Errors: 1, 22, 6, `NotApproved` 8, `EarlierGeneration` 74 (the warrant was opened in an earlier generation: the guardian now at that index holds a share of another one), `NotApprover` 9, `AlreadyDelivered` 10, `Expired` 24, `EnvelopeTooLarge` 36.
 Event `delivery_committed`.
 
@@ -264,8 +268,8 @@ Errors: `NoPublicTrail` 35, 6, `AlreadyRevealed` 28, `NoticeNotReached` 26, `Too
 Event `scope_revealed`.
 
 `publish_delivery(id: u32, guardian: u32, items: Vec<DeliveryItem>)`
-No auth; `guardian` is an index. After the reveal, once per delivered guardian. `items` must hash to that guardian's `bundle_hash`. Items are never refused for their content: an item whose `event` is not in the revealed scope is an `OutOfScope` violation; an item whose event is in the scope but whose `r_e` differs is a `WrongPoint` violation. Any violation is stored and suspends the guardian (it can no longer vote, endorse, extend or deliver; its votes already cast stand).
-Errors: 35, 6, `ScopeNotRevealed` 31, `NoDelivery` 32, `AlreadyPublished` 33, `TooManyItems` 30, `BundleMismatch` 34.
+No auth; `guardian` is an index. After the reveal, once per delivered guardian. `items` must hash to that guardian's `bundle_hash`. Items are never refused for their content: an item whose `event` is not in the revealed scope is an `OutOfScope` violation; an item whose event is in the scope but whose `r_e` differs is a `WrongPoint` violation. Any violation is stored and suspends the guardian (it can no longer vote, endorse, extend or deliver; its votes already cast stay on record but stop counting in decisions still pending). Nor is a bundle refused for its size, up to `MAX_BUNDLE_ITEMS` (what an envelope can carry): a guardian that commits to more items than any scope holds is published and checked item by item, so it cannot make its own bundle unpublishable.
+Errors: 35, 6, `ScopeNotRevealed` 31, `NoDelivery` 32, `AlreadyPublished` 33, `TooManyItems` 30 (more than `MAX_BUNDLE_ITEMS`), `BundleMismatch` 34.
 Events one `scope_violation` per bad item, `guardian_suspended` (first violation of that guardian), `delivery_published`.
 
 `challenge_item(id: u32, guardian: u32, slot: u32) -> bool`
@@ -276,7 +280,7 @@ Events `item_checked` (always); when invalid also `scope_violation` (kind `BadPr
 `flag_late(id: u32)`
 No auth. Records once that the warrant is LATE: public trail, approved, scope not revealed and `now > notice_at + grace`.
 Errors: 35, 6, `AlreadyFlagged` 40, `NotLate` 37.
-Event `warrant_late`.
+Event `warrant_late`: the guardians whose delivery is not published (`unpublished`) and the approvers that never delivered (`undelivered`).
 
 ### Redistribution of the shares (same key)
 
@@ -435,7 +439,7 @@ Topics are `[Symbol(name), topic fields...]`; the data is a map of the remaining
 | `delivery_committed` | id | guardian, bundle_hash |
 | `extension_vote` | id | guardian, new_notice_at, order_hash |
 | `notice_extended` | id | order_hash, previous_notice_at, new_notice_at, approvers |
-| `warrant_late` | id | notice_at, unpublished: Vec<u32> |
+| `warrant_late` | id | notice_at, unpublished: Vec<u32>, undelivered: Vec<u32> |
 | `scope_revealed` | id | items: u32 |
 | `delivery_published` | id | guardian, items: u32, violations: u32 |
 | `scope_violation` | id | guardian, kind: ViolationKind, event: EventRef, slot: u32 |
