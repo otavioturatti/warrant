@@ -125,6 +125,7 @@ import {
   deleteCoefficients,
   deleteConsent,
   deletePendingShare,
+  eraseDkgPolynomials,
   erasePendingShares,
   listConsents,
   loadConsent,
@@ -265,6 +266,8 @@ export async function guardianContext(i: ContextInput): Promise<GuardianContext>
         const share = eraseShare(i.home, contract);
         const erased = eraseUnmatchedShares(i.home, contract) > 0 || share;
         erasePendingShares(i.home, contract);
+        // A guardian silent at the confirmation never stored share.json: its DKG polynomial is that share (P5).
+        eraseDkgPolynomials(i.home, contract);
         for (const id of listConsents(i.home, contract)) deleteConsent(i.home, contract, id);
         if (!i.allowDeparted) throw new DepartedError(address, contract, at, erased);
         departed = { at, erased };
@@ -466,6 +469,8 @@ export async function dkgStep(ctx: GuardianContext): Promise<DkgOutcome> {
   if (st.phase === "Confirmed") {
     const gk = await chain.groupKey();
     if (!gk) throw new Error("the DKG is confirmed but the contract has no group key");
+    // The polynomials of epochs that failed are of no use any more; the key's own goes once the share is stored.
+    eraseDkgPolynomials(home, contract, epoch);
     const fits = (k: bigint) => same(pointToBytes(mul(k, H)), gk.verification[me - 1]!);
     const stored = loadShare(home, contract);
     const named = async () => {
@@ -1454,8 +1459,9 @@ export async function adoptGeneration(ctx: GuardianContext): Promise<number | nu
   if (!same(pointToBytes(mul(pending.share, H)), info.verification[pending.index - 1]!)) throw new Error(`the share this computer computed in redistribution ${info.reshare} does not match K_${pending.index} on chain. Tell the operator of the instance.`);
   saveShare(home, contract, { epoch: gk.epoch, index: pending.index, share: pending.share, generation: cur });
   deletePendingShare(home, contract, info.reshare);
-  // The new share is on chain: a share kept aside because it did not match K_i goes now.
+  // The new share is on chain: a share kept aside because it did not match K_i goes now, and so does any DKG polynomial.
   eraseUnmatchedShares(home, contract);
+  eraseDkgPolynomials(home, contract);
   ctx.index = pending.index;
   ctx.joining = null;
   ctx.guardians = await chain.guardians();
@@ -1499,6 +1505,7 @@ export async function reshareStep(ctx: GuardianContext): Promise<ReshareOutcome>
     if (cur > 1 && ctx.index > 0 && !(await chain.guardians()).some((g) => g.address === ctx.identity.address)) {
       eraseShare(home, contract);
       eraseUnmatchedShares(home, contract);
+      eraseDkgPolynomials(home, contract);
       ctx.index = 0;
       return { kind: "done", id: (await chain.generationInfo(cur))!.reshare!, generation: cur, left: true };
     }

@@ -3,7 +3,11 @@
  *
  *   dkg-epoch<e>.json   the guardian's polynomial f(x) = a0 + a1 x for DKG
  *                       epoch e, written before round 1 is sent so a crash
- *                       never strands a dealing; deleted once the key is set
+ *                       never strands a dealing; with the round 2 boxes it
+ *                       gives back the share, so it is erased once the key
+ *                       exists (every other epoch at once, the key's own once
+ *                       the share is stored), and every one of them when the
+ *                       guardian leaves or a new generation starts
  *   share.json          k_i, the guardian's share of the group key, for one
  *                       generation of shares; replaced (the old share erased)
  *                       when a redistribution starts the next generation, and
@@ -83,7 +87,24 @@ export function coefficientsFor(home: string, contract: string, epoch: number, i
 }
 
 export function deleteCoefficients(home: string, contract: string, epoch: number): void {
-  removeFile(join(dir(home, contract), `dkg-epoch${epoch}.json`));
+  removeSecretFile(join(dir(home, contract), `dkg-epoch${epoch}.json`));
+}
+
+/**
+ * Erases the DKG polynomial of every epoch but `keep`: with the round 2 boxes
+ * on chain, a polynomial gives back the share it made. Returns how many.
+ */
+export function eraseDkgPolynomials(home: string, contract: string, keep?: number): number {
+  const d = dir(home, contract);
+  if (!existsSync(d)) return 0;
+  let n = 0;
+  for (const f of readdirSync(d)) {
+    const m = /^dkg-epoch(\d+)\.json$/.exec(f);
+    if (!m || Number(m[1]) === keep) continue;
+    removeSecretFile(join(d, f));
+    n += 1;
+  }
+  return n;
 }
 
 interface ShareFile {
