@@ -145,7 +145,7 @@ test("testnet: a guardian commits to the proof of possession and disappears; an 
     assert.equal(g3b.code, 0, g3b.text);
     assert.equal(g1b.code, 0, g1b.text);
     const both = `${g3b.text}\n${g1b.text}`;
-    assert.match(both, /stood still for more than an hour: a new session is open\. Guardian 2 committed and did not answer, and sits out this proof\./);
+    assert.match(both, /stood still for more than an hour: a new session is open\. Guardian 2 committed and did not answer, and sits out this new session\./);
     assert.match(g3b.text, /group key created/);
     assert.match(g1b.text, /group key created/);
     const finishSeconds = Math.round((Date.now() - tFinish) / 1000);
@@ -159,7 +159,7 @@ test("testnet: a guardian commits to the proof of possession and disappears; an 
 
     // Guardian 2 comes back: left out of this proof, the key exists, its share still counts.
     const g2back = await run.run("guardian", "g2", ["next"]);
-    assert.match(g2back, /The contract left you out of this proof of possession/);
+    assert.match(g2back, /The contract left you out of the proof of possession for now/);
     assert.match(g2back, /group key created/);
 
     const facts = await run.facts();

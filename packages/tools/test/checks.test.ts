@@ -29,7 +29,7 @@ import { classifyItem, computeState, evidenceChecks, setupChecks, warrantChecks,
 import { parseSnapshot, toJsonText, unhex, type Snapshot, type WarrantRecordJson } from "../src/snapshot.js";
 import { sha256 } from "@noble/hashes/sha2";
 
-import { approveExtension, rejectWarrant } from "../../guardian/src/guardian.js";
+import { approveAndDeliver, approveExtension, rejectWarrant } from "../../guardian/src/guardian.js";
 import { LEGAL, approveWith, evidence, passNotice, publish, publishTexts, scenario } from "./helpers.js";
 
 const fails = (lines: CheckLine[]) => lines.filter((l) => l.verdict === "fail");
@@ -142,6 +142,27 @@ test("warrant: the label variant is OutOfScope", async () => {
   assert.deepEqual(fails(lines), []);
   assert.ok(has(lines, "warn", /VIOLATION guardian 2, slot 1: transfer 2 .*is not in the scope: OutOfScope/));
   assert.ok(has(lines, "ok", /violations recomputed here equal the contract's: OutOfScope by guardian 2/));
+});
+
+test("warrant: a third guardian that joined an approved warrant and delivered in place of an approver that never did is not a violation (audit C2)", async () => {
+  const sc = await scenario();
+  const silent = { waitSeconds: 0, emit: () => undefined };
+  // Guardian 2 votes first and never delivers; guardian 1 approves and delivers; guardian 3 joins and delivers.
+  const w = (await sc.chain.warrant(sc.id))!;
+  await sc.chain.approveAuthority(sc.ctxs[1]!.identity.keypair, w.authority);
+  await sc.chain.approve(sc.ctxs[1]!.identity.keypair, sc.id);
+  await approveAndDeliver(sc.ctxs[0]!, sc.id, silent);
+  await approveAndDeliver(sc.ctxs[2]!, sc.id, silent);
+  const ev = await evidence(sc);
+  assert.deepEqual(ev.guardians, [1, 3]);
+  passNotice(sc);
+  await publish(sc);
+  const s = await sc.snapshot();
+  const lines = warrantChecks(s, sc.id);
+  assert.deepEqual(fails(lines), []);
+  assert.ok(has(lines, "ok", /approvals \[2,1,3\]/));
+  assert.ok(has(lines, "ok", /guardian 3 delivered \(it approved; before expiry\)/));
+  assert.equal(evidenceChecks(s, ev).verdict, "ACCEPTED", JSON.stringify(evidenceChecks(s, ev).lines, null, 1));
 });
 
 test("warrant: honest guardians give zero violations", async () => {

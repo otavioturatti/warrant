@@ -231,10 +231,11 @@ export class MemoryWarrant implements WarrantApi {
     else if (!this.suspensions.has(who)) this.suspensions.set(who, id);
   }
 
-  /** Approved, not expired, with a delivery due from an approver not suspended (an undecided warrant does not block). */
+  /** Approved, not expired, delivered by fewer than two guardians, with a delivery due from an approver not suspended (an undecided warrant does not block). */
   private pending(w: WarrantRec): boolean {
     if (this.clock > w.expiresAt) return false;
     if (w.decision !== "Approved") return false;
+    if (w.delivered.length >= 2) return false;
     const gs = this.genGuardians(w.generation);
     return w.approvals.some((g) => !w.delivered.includes(g) && !gs[g - 1]!.suspended);
   }
@@ -440,7 +441,7 @@ export class MemoryWarrant implements WarrantApi {
       // As the contract: K is stored and session 1 of the proof of possession opens; the registry waits for the proof.
       this.gk = { epoch, key: pointToBytes(K), verification, inRegistry: false, rotated: false };
       this.startGeneration(verification);
-      this.openPopSession(epoch, 1, []);
+      this.openPopSession(epoch, 1, [], []);
       return;
     }
     const rotated = this.registry.has(this.auditorId);
@@ -458,8 +459,12 @@ export class MemoryWarrant implements WarrantApi {
 
   // ------------------------------------------------------------ proof of possession (bound mode)
 
-  private openPopSession(epoch: number, session: number, blamed: number[]): void {
-    this.pops.set(epoch, { epoch, session, openedAt: this.clock, commitments: [], signers: [], r: null, c: null, responses: [], blamed: [...blamed], done: false });
+  /** As the contract: keeps out the faulted guardians and the signers silent in the session before, never so many that fewer than two may commit. */
+  private openPopSession(epoch: number, session: number, faulted: number[], silent: number[]): void {
+    let blamed = [...faulted, ...silent.filter((g) => !faulted.includes(g))];
+    if (3 - blamed.length < 2) blamed = [...faulted];
+    if (3 - blamed.length < 2) blamed = [];
+    this.pops.set(epoch, { epoch, session, openedAt: this.clock, commitments: [], signers: [], r: null, c: null, responses: [], blamed, faulted: [...faulted], done: false });
   }
 
   private popOpen(epoch: number, m: string): PopState {
@@ -527,7 +532,7 @@ export class MemoryWarrant implements WarrantApi {
     const t = this.tx(m, signer.publicKey());
     const Ki = pointFromBytes(this.gk!.verification[i - 1]!);
     if (!verifyPopPartial(this.popCtx(epoch, ps.session), i, bytesToBigInt(s), Ki, this.popSet(ps))) {
-      this.openPopSession(epoch, ps.session + 1, [...ps.blamed, i]);
+      this.openPopSession(epoch, ps.session + 1, ps.faulted.includes(i) ? ps.faulted : [...ps.faulted, i], []);
       return { ...t, accepted: false };
     }
     ps.responses.push({ guardian: i, s: new Uint8Array(s) });
@@ -551,10 +556,9 @@ export class MemoryWarrant implements WarrantApi {
     const m = "pop_restart";
     const ps = this.popOpen(epoch, m);
     if (this.clock <= ps.openedAt + POP_SESSION_TIMEOUT) fail(54, m);
-    const blamed = [...ps.blamed];
-    if (ps.responses.length > 0) for (const g of ps.signers) if (!ps.responses.some((r) => r.guardian === g) && !blamed.includes(g)) blamed.push(g);
+    const silent = ps.responses.length > 0 ? ps.signers.filter((g) => !ps.responses.some((r) => r.guardian === g)) : [];
     const t = this.tx(m, signer.publicKey());
-    this.openPopSession(epoch, ps.session + 1, blamed);
+    this.openPopSession(epoch, ps.session + 1, ps.faulted, silent);
     return t;
   }
 
@@ -643,7 +647,15 @@ export class MemoryWarrant implements WarrantApi {
       if (d.confirmed.size >= 2) this.completeDkg(d, epoch, t.hash);
       else silent = this.missing(d, d.confirmed);
     }
-    for (const j of silent) this.disqualify(d, j, epoch);
+    // As the contract: every silent guardian at once, so the record does not depend on their order.
+    if (silent.length > 0 && d.phase === "Collecting") {
+      for (const j of silent) if (!d.disqualified.includes(j)) d.disqualified.push(j);
+      d.confirmed.clear();
+      if (3 - d.disqualified.length < 2) {
+        d.phase = "Failed";
+        this.newEpoch(epoch + 1);
+      }
+    }
     d.updatedAt = this.clock;
     return { ...t, disqualified: silent };
   }
@@ -732,14 +744,16 @@ export class MemoryWarrant implements WarrantApi {
     const w = this.rec(id, m);
     this.noReshare(m);
     if (w.generation !== this.curGeneration) fail(74, m);
-    if (w.decision !== "Pending") fail(25, m);
+    // As the contract: a guardian may also join an approved warrant that two guardians have not delivered yet.
+    const joining = approve && w.decision === "Approved" && w.delivered.length < 2;
+    if (w.decision !== "Pending" && !joining) fail(25, m);
     if (this.clock > w.expiresAt) fail(24, m);
     if (w.approvals.includes(i) || w.rejections.includes(i)) fail(7, m);
     if (approve) {
       const a = this.authorities.get(w.authority)!;
       if (a.state !== "Active" && !(a.generation === this.votingGeneration() && a.approvals.includes(i))) fail(21, m);
       w.approvals.push(i);
-      if (this.counted(w.approvals) >= 2) w.decision = "Approved";
+      if (!joining && this.counted(w.approvals) >= 2) w.decision = "Approved";
     } else {
       w.rejections.push(i);
       if (this.counted(w.rejections) >= 2) w.decision = "Rejected";
@@ -790,7 +804,8 @@ export class MemoryWarrant implements WarrantApi {
     if (!w.revealed) fail(31, m);
     const d = w.deliveries.get(guardian) ?? fail(32, m);
     if (w.published.includes(guardian)) fail(33, m);
-    if (items.length > 8) fail(30, m);
+    // MAX_BUNDLE_ITEMS: what a 16 KB envelope carries; a larger bundle than any scope is checked item by item.
+    if (items.length > 53) fail(30, m);
     if (!eq(bundleHash(id, guardian, items), d.bundleHash)) fail(34, m);
     items.forEach((it, slot) => {
       const inScope = w.revealed!.items.find((s) => eq(s.event.txHash, it.event.txHash) && s.event.eventIndex === it.event.eventIndex);

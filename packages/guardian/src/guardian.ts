@@ -611,7 +611,7 @@ export async function runDkg(ctx: GuardianContext, o: RunOptions): Promise<"done
 export type PopOutcome =
   | { kind: "acted"; step: PopStepName; session: number; tx: TxResult; silent: number[] }
   | { kind: "waiting"; step: "pop1" | "pop2"; session: number }
-  /** The contract left this guardian out of the current proof (a wrong partial, or silence after committing). */
+  /** The contract left this guardian out of the current session (a wrong partial in this epoch, or silence after committing in the session before). */
   | { kind: "blamed"; session: number }
   /** The proof exists; `leftOut` when the contract left this guardian out of it. */
   | { kind: "done"; inRegistry: boolean; leftOut: boolean };
@@ -1057,7 +1057,8 @@ export async function approveAndDeliver(ctx: GuardianContext, id: number, o: Run
   if (w.rejections.includes(ctx.index)) throw new Error(`you already rejected warrant ${id}`);
   if (w.decision === "Rejected") throw new Error(`warrant ${id} was rejected by two guardians`);
   if (!w.approvals.includes(ctx.index)) {
-    if (w.decision === "Approved") throw new Error(`warrant ${id} is already approved by two other guardians; there is nothing for you to deliver`);
+    // An approved warrant that two guardians have not delivered yet takes a third approver (the contract allows it), so an approver that never delivers cannot hold it.
+    if (w.decision === "Approved" && w.delivered.length >= 2) throw new Error(`warrant ${id} is already approved and delivered by two other guardians; there is nothing for you to deliver`);
     const auth = rv.authority.record!;
     if (auth.state === "Pending" && !auth.approvals.includes(ctx.index)) {
       // Another guardian may have endorsed it in the meantime: that is fine.
