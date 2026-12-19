@@ -170,7 +170,7 @@ fn complete_dkg(e: &Env, st: &mut DkgStatus) {
     iset(e, &DataKey::CurrentGeneration, &1u32);
     if config(e).mode == RegistryMode::Bound {
         pset(e, &DataKey::GroupKey(epoch), &gk);
-        WarrantContract::open_pop_session(e, epoch, 1, Vec::new(e));
+        WarrantContract::open_pop_session(e, epoch, 1, Vec::new(e), Vec::new(e));
     } else {
         match write_key(e, &gk.key, false) {
             Some(rotated) => {

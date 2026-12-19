@@ -290,3 +290,89 @@ fn low_order_x25519_keys_are_refused_for_guardians_and_authorities() {
         );
     }
 }
+
+// ------------------------------------------------------------------ audit C1: blame for silence is not forever
+
+fn wrong(k: &Kit, i: u32, nonces: &(BigUint, BigUint)) -> bool {
+    let s = (k.pop_partial(1, i, nonces) + 1u32) % n();
+    k.c.pop_respond(&1, &k.g[i as usize - 1], &BytesN::from_array(&k.e, &be32(&s)))
+}
+
+#[test]
+fn pop_survives_one_honest_blame_and_a_silent_saboteur() {
+    let k = bound();
+    let e = &k.e;
+    // Session 1: guardian 1 commits and leaves; guardian 2 (the saboteur) fixes the set after that and answers.
+    commit(&k, 1, "c1s1");
+    k.advance(1_000);
+    let n2 = commit(&k, 2, "c1s1");
+    assert!(respond(&k, 2, &n2));
+    k.advance(POP_SESSION_TIMEOUT + 1);
+    k.c.pop_restart(&1);
+    assert_eq!(k.c.pop_state(&1).blamed, Vec::from_array(e, [1u32]), "guardian 1 sits out the next session");
+    // Session 2: guardians 3 and 2 commit, 3 answers, 2 stays silent.
+    let n3 = commit(&k, 3, "c1s2");
+    commit(&k, 2, "c1s2");
+    assert!(respond(&k, 3, &n3));
+    k.advance(POP_SESSION_TIMEOUT + 1);
+    k.c.pop_restart(&1);
+    let ps = k.c.pop_state(&1);
+    assert_eq!((ps.session, ps.blamed.clone()), (3, Vec::from_array(e, [2u32])), "guardian 1 is back, guardian 2 sits out");
+    // Session 3: the two honest guardians finish.
+    let n1 = commit(&k, 1, "c1s3");
+    let n3 = commit(&k, 3, "c1s3");
+    assert!(respond(&k, 1, &n1));
+    assert!(respond(&k, 3, &n3));
+    assert_eq!(k.reg.get_key(&0), k.c.group_key().key);
+}
+
+#[test]
+fn silence_never_leaves_fewer_than_two_guardians_who_may_commit() {
+    let k = bound();
+    let e = &k.e;
+    // Session 1: guardian 2 answers wrong; the fault is on record for the epoch.
+    let n1 = commit(&k, 1, "c1f1");
+    let n2 = commit(&k, 2, "c1f1");
+    assert!(respond(&k, 1, &n1));
+    assert!(!wrong(&k, 2, &n2));
+    let ps = k.c.pop_state(&1);
+    assert_eq!((ps.blamed.clone(), ps.faulted.clone()), (Vec::from_array(e, [2u32]), Vec::from_array(e, [2u32])));
+    // Session 2: guardian 3 answers, guardian 1 stays silent. Keeping 1 out too would leave guardian 3 alone.
+    commit(&k, 1, "c1f2");
+    let n3 = commit(&k, 3, "c1f2");
+    assert!(respond(&k, 3, &n3));
+    k.advance(POP_SESSION_TIMEOUT + 1);
+    k.c.pop_restart(&1);
+    assert!(k.topics_seen().contains(&"pop_silent".into()), "the silence is on record");
+    let ps = k.c.pop_state(&1);
+    assert_eq!((ps.session, ps.blamed.clone(), ps.faulted.clone()), (3, Vec::from_array(e, [2u32]), Vec::from_array(e, [2u32])));
+    let (_, d, ee) = k.pop_nonces("c1f3/2");
+    assert_eq!(k.c.try_pop_commit(&1, &k.g[1], &d, &ee).unwrap_err(), err(Error::Blamed), "a wrong partial keeps its guardian out");
+    let n1 = commit(&k, 1, "c1f3");
+    let n3 = commit(&k, 3, "c1f3");
+    assert!(respond(&k, 1, &n1));
+    assert!(respond(&k, 3, &n3));
+    assert_eq!(k.reg.get_key(&0), k.c.group_key().key);
+}
+
+#[test]
+fn two_wrong_partials_keep_nobody_out() {
+    // Outside the threat model (one of the two is a faulty honest guardian): keeping both out would end the instance.
+    let k = bound();
+    let e = &k.e;
+    let n1 = commit(&k, 1, "c1w1");
+    let n2 = commit(&k, 2, "c1w1");
+    assert!(!wrong(&k, 2, &n2));
+    let _ = n1;
+    let n1 = commit(&k, 1, "c1w2");
+    commit(&k, 3, "c1w2");
+    assert!(!wrong(&k, 1, &n1));
+    let ps = k.c.pop_state(&1);
+    assert_eq!((ps.session, ps.blamed.len(), ps.faulted.clone()), (3, 0, Vec::from_array(e, [2u32, 1])));
+    let n2 = commit(&k, 2, "c1w3");
+    let n3 = commit(&k, 3, "c1w3");
+    assert!(respond(&k, 2, &n2));
+    assert!(respond(&k, 3, &n3));
+    assert_eq!(k.reg.get_key(&0), k.c.group_key().key);
+    assert_eq!(k.c.pop_state(&1).faulted, Vec::from_array(e, [2u32, 1]), "the faults stay on record");
+}

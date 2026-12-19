@@ -144,7 +144,8 @@ pub enum Error {
     NotSigner = 51,
     /// A nonce commitment was already used in an earlier session.
     NonceReused = 52,
-    /// The guardian was blamed for a wrong partial response in this epoch.
+    /// The guardian is kept out of this proof-of-possession session: a wrong
+    /// partial response in this epoch, or silence in the session before.
     Blamed = 53,
     /// The session is still within its timeout.
     PopSessionActive = 54,
@@ -597,9 +598,13 @@ pub struct PopState {
     /// SHA-256(tag || registry || be32(auditor_id) || K || R), as the #983 registry computes it.
     pub c: Option<BytesN<32>>,
     pub responses: Vec<PopResponse>,
-    /// Guardians whose partial response failed in this epoch, or who were
-    /// signers and stayed silent while the other signer answered.
+    /// Guardians kept out of this session: those in `faulted`, and the
+    /// signers that stayed silent in the session before while the other
+    /// signer answered; never so many that fewer than THRESHOLD may commit.
     pub blamed: Vec<u32>,
+    /// Guardians whose partial response failed in this epoch (pop_fault), on
+    /// record for the rest of the epoch.
+    pub faulted: Vec<u32>,
     pub done: bool,
 }
 
