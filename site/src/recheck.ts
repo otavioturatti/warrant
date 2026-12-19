@@ -15,6 +15,8 @@ export interface Recheck {
   ok: number;
   warn: number;
   fail: number;
+  /** Facts that could not be checked (data the page could not read): the page then never says "Rechecked here". */
+  unchecked: number;
   info: number;
   ms: number;
 }
@@ -23,5 +25,5 @@ export function recheck(s: Snapshot, pinned: readonly string[] | undefined): Rec
   const t0 = Date.now();
   const lines = [...setupChecks(s, pinned && pinned.length > 0 ? pinned : undefined), ...s.warrants.flatMap((w) => warrantChecks(s, w.id))];
   const count = (v: CheckLine["verdict"]) => lines.filter((l) => l.verdict === v).length;
-  return { lines, ok: count("ok"), warn: count("warn"), fail: count("fail"), info: count("info"), ms: Date.now() - t0 };
+  return { lines, ok: count("ok"), warn: count("warn"), fail: count("fail"), unchecked: count("unchecked"), info: count("info"), ms: Date.now() - t0 };
 }

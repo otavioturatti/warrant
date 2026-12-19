@@ -53,16 +53,17 @@ const STATE_TONE: Record<string, string> = {
 const badge = (text: string, tone: string) => `<span class="badge ${tone}">${esc(text)}</span>`;
 
 function verdictBlock(lines: CheckLine[]): string {
-  const n = { ok: 0, warn: 0, fail: 0, info: 0 };
+  const n = { ok: 0, warn: 0, fail: 0, unchecked: 0, info: 0 };
   for (const l of lines) n[l.verdict] += 1;
-  const facts = lines.length - n.info;
-  const tone = n.fail > 0 ? "fail" : n.warn > 0 ? "warn" : "ok";
-  const head = n.fail > 0 ? "Inconsistent records found" : n.warn > 0 ? "Records consistent; misbehaviour on record" : "Records consistent";
-  return `<div class="verdict ${tone}"><div class="verdict-head">${esc(head)}</div><div class="verdict-body"><strong>${facts} facts checked</strong> from public chain data: ${n.ok} ok, ${n.warn} ${n.warn === 1 ? "warning" : "warnings"} (misbehaviour or lateness, correctly recorded by the contract), ${n.fail} failed.</div></div>`;
+  const facts = lines.length - n.info - n.unchecked;
+  const tone = n.fail > 0 ? "fail" : n.warn > 0 || n.unchecked > 0 ? "warn" : "ok";
+  const head = n.fail > 0 ? "Inconsistent records found" : n.unchecked > 0 ? "Not fully checked" : n.warn > 0 ? "Records consistent; misbehaviour on record" : "Records consistent";
+  const skipped = n.unchecked > 0 ? ` ${n.unchecked} NOT checked (data that could not be read; the lines marked SKIP say what): this is not a success.` : "";
+  return `<div class="verdict ${tone}"><div class="verdict-head">${esc(head)}</div><div class="verdict-body"><strong>${facts} facts checked</strong> from public chain data: ${n.ok} ok, ${n.warn} ${n.warn === 1 ? "warning" : "warnings"} (misbehaviour or lateness, correctly recorded by the contract), ${n.fail} failed.${esc(skipped)}</div></div>`;
 }
 
 function checkList(lines: CheckLine[]): string {
-  const mark: Record<CheckLine["verdict"], string> = { ok: "ok", fail: "FAIL", warn: "WARN", info: "note" };
+  const mark: Record<CheckLine["verdict"], string> = { ok: "ok", fail: "FAIL", warn: "WARN", unchecked: "SKIP", info: "note" };
   return `<ul class="checks">${lines.map((l) => `<li class="${l.verdict}"><span class="mark">${mark[l.verdict]}</span><span>${esc(l.text)}${l.tx ? ` ${txLink(l.tx)}` : ""}</span></li>`).join("")}</ul>`;
 }
 

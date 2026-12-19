@@ -284,14 +284,16 @@ function provenance(e: Entry): HTMLElement {
       h(
         "summary",
         null,
-        stamp(r.fail ? "Check failed" : "Rechecked here", r.fail ? "bad" : "ok"),
-        ` In your browser, the checks of npm run verify: ${r.ok} ok, ${r.warn} warning(s) (misbehaviour the contract recorded), ${r.fail} failed, in ${r.ms} ms.`,
+        stamp(r.fail ? "Check failed" : r.unchecked ? "Not fully checked" : "Rechecked here", r.fail ? "bad" : r.unchecked ? "warn" : "ok"),
+        ` In your browser, the checks of npm run verify: ${r.ok} ok, ${r.warn} warning(s) (misbehaviour the contract recorded), ${r.fail} failed${r.unchecked ? `, ${r.unchecked} not checked (data the page could not read: npm run verify checks them)` : ""}, in ${r.ms} ms.`,
         e.recheckTransfersFromArchive ? " The transfers' points come from the archive: the browser does not read the token." : "",
       ),
       h(
         "ul",
         { class: "check-lines" },
-        r.lines.map((l) => h("li", { class: `check check-${l.verdict}` }, h("span", { class: "verdict" }, l.verdict === "ok" ? "ok" : l.verdict === "warn" ? "warning" : l.verdict === "fail" ? "failed" : "note"), " ", l.text, " ", l.tx && /^[0-9a-f]{64}$/.test(l.tx) ? tx(l.tx) : null)),
+        r.lines.map((l) =>
+          h("li", { class: `check check-${l.verdict}` }, h("span", { class: "verdict" }, l.verdict === "ok" ? "ok" : l.verdict === "warn" ? "warning" : l.verdict === "fail" ? "failed" : l.verdict === "unchecked" ? "not checked" : "note"), " ", l.text, " ", l.tx && /^[0-9a-f]{64}$/.test(l.tx) ? tx(l.tx) : null),
+        ),
       ),
     );
   } else if (v.format === "older")

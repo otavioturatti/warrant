@@ -59,15 +59,15 @@ export async function replay(o: ReplayOptions): Promise<number> {
   const s = parseSnapshot(readFileSync(join(dir, "snapshot.json"), "utf8"), "snapshot.json");
   const pinned = "pinned" in o ? o.pinned : pinnedBuilds();
   const lines = factLines(s, pinned);
-  for (const l of lines) if (l.verdict === "fail" || l.verdict === "warn") out(checkLine(l));
+  for (const l of lines) if (l.verdict === "fail" || l.verdict === "warn" || l.verdict === "unchecked") out(checkLine(l));
   const t = tally(lines);
   const counted = t.ok + t.warn + t.fail;
-  out(`  ${counted} facts checked: ${green(`${t.ok} ok`)}, ${t.warn ? yellow(`${t.warn} warnings`) : "0 warnings"} (misbehaviour or lateness the contract recorded), ${t.fail ? red(`${t.fail} failed`) : "0 failed"}`);
+  out(`  ${counted} facts checked: ${green(`${t.ok} ok`)}, ${t.warn ? yellow(`${t.warn} warnings`) : "0 warnings"} (misbehaviour or lateness the contract recorded), ${t.fail ? red(`${t.fail} failed`) : "0 failed"}${t.unchecked ? `; ${yellow(`${t.unchecked} NOT checked`)}` : ""}`);
   const recorded = run.lines.map((l) => /recomputed (\d+) facts/.exec(l.text)).find((m) => m !== null);
   if (recorded && Number(recorded[1]) !== counted) {
     out(dim(`  (the recorded run counted ${recorded[1]} facts: the demo of that day left out a check that npm run verify makes, such as the pinned-build check; it counts them now)`));
   }
-  let code = t.fail > 0 ? 1 : 0;
+  let code = t.fail > 0 ? 1 : t.unchecked > 0 ? 3 : 0;
   const evPath = join(dir, "evidence.json");
   if (existsSync(evPath)) {
     const e = JSON.parse(readFileSync(evPath, "utf8")) as Evidence;

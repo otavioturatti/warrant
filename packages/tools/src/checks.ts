@@ -67,9 +67,11 @@ import {
  * ok: checked and holds. fail: the records are inconsistent (the chain data,
  * the contract or a file disagrees with the recomputation). warn: misbehaviour
  * that the records show correctly (a violation, a LATE trail, a drift to look
- * at). info: context.
+ * at). unchecked: a fact the verifier had to check and could not (data it
+ * could not read): never counted as a success, the run is incomplete. info:
+ * context.
  */
-export type Verdict = "ok" | "fail" | "warn" | "info";
+export type Verdict = "ok" | "fail" | "warn" | "unchecked" | "info";
 
 export interface CheckLine {
   verdict: Verdict;
@@ -82,6 +84,7 @@ const ok = (text: string, tx?: string): CheckLine => ({ verdict: "ok", text, ...
 const fail = (text: string, tx?: string): CheckLine => ({ verdict: "fail", text, ...(tx ? { tx } : {}) });
 const warn = (text: string, tx?: string): CheckLine => ({ verdict: "warn", text, ...(tx ? { tx } : {}) });
 const info = (text: string, tx?: string): CheckLine => ({ verdict: "info", text, ...(tx ? { tx } : {}) });
+const unchecked = (text: string, tx?: string): CheckLine => ({ verdict: "unchecked", text, ...(tx ? { tx } : {}) });
 
 export const short = (h: string): string => (h.length > 16 ? `${h.slice(0, 8)}...${h.slice(-6)}` : h);
 export const eventName = (s: Snapshot, e: EventRefJson): string => {
@@ -503,7 +506,10 @@ export function warrantChecks(s: Snapshot, id: number): CheckLine[] {
   if (w.lateFlaggedAt !== null) out.push(info(`it had been flagged LATE on chain at ${isoTime(w.lateFlaggedAt)}`, eventTx(s, "warrant_late", id)));
   for (const it of scope.items) {
     const t = transferOf(s, it.event);
-    if (!t) out.push(info(`${eventName(s, it.event)}: transfer not in this snapshot (older than the RPC window?), R_e not checkable here`));
+    if (!t)
+      out.push(
+        unchecked(`${eventName(s, it.event)}: transfer not in this snapshot (older than the RPC window? npm run verify -- --archive <file> reads it from the token's event archive), R_e not checkable here: the scope's point was NOT compared with the transfer it names`),
+      );
     else out.push(t.transfer.rE === it.rE ? ok(`${eventName(s, it.event)}: the scope's R_e is the transfer's R_e on chain`) : fail(`${eventName(s, it.event)}: the scope's R_e is NOT the transfer's on chain (a false scope)`));
   }
 

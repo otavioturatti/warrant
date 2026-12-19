@@ -4575,6 +4575,7 @@
   var fail = (text, tx2) => ({ verdict: "fail", text, ...tx2 ? { tx: tx2 } : {} });
   var warn = (text, tx2) => ({ verdict: "warn", text, ...tx2 ? { tx: tx2 } : {} });
   var info = (text, tx2) => ({ verdict: "info", text, ...tx2 ? { tx: tx2 } : {} });
+  var unchecked = (text, tx2) => ({ verdict: "unchecked", text, ...tx2 ? { tx: tx2 } : {} });
   var short = (h2) => h2.length > 16 ? `${h2.slice(0, 8)}...${h2.slice(-6)}` : h2;
   var eventName = (s, e) => {
     const t = s.transfers.find((x) => eventKey(x.event) === eventKey(e));
@@ -4867,7 +4868,10 @@
     if (w.lateFlaggedAt !== null) out.push(info(`it had been flagged LATE on chain at ${isoTime(w.lateFlaggedAt)}`, eventTx(s, "warrant_late", id)));
     for (const it of scope.items) {
       const t = transferOf(s, it.event);
-      if (!t) out.push(info(`${eventName(s, it.event)}: transfer not in this snapshot (older than the RPC window?), R_e not checkable here`));
+      if (!t)
+        out.push(
+          unchecked(`${eventName(s, it.event)}: transfer not in this snapshot (older than the RPC window? npm run verify -- --archive <file> reads it from the token's event archive), R_e not checkable here: the scope's point was NOT compared with the transfer it names`)
+        );
       else out.push(t.transfer.rE === it.rE ? ok(`${eventName(s, it.event)}: the scope's R_e is the transfer's R_e on chain`) : fail(`${eventName(s, it.event)}: the scope's R_e is NOT the transfer's on chain (a false scope)`));
     }
     const A = auth ? pointFromBytes(unhex(auth.key)) : null;
@@ -4932,7 +4936,7 @@
     const t0 = Date.now();
     const lines = [...setupChecks(s, pinned && pinned.length > 0 ? pinned : void 0), ...s.warrants.flatMap((w) => warrantChecks(s, w.id))];
     const count = (v) => lines.filter((l) => l.verdict === v).length;
-    return { lines, ok: count("ok"), warn: count("warn"), fail: count("fail"), info: count("info"), ms: Date.now() - t0 };
+    return { lines, ok: count("ok"), warn: count("warn"), fail: count("fail"), unchecked: count("unchecked"), info: count("info"), ms: Date.now() - t0 };
   }
 
   // site/src/runs.ts
@@ -5355,14 +5359,16 @@
         h(
           "summary",
           null,
-          stamp(r.fail ? "Check failed" : "Rechecked here", r.fail ? "bad" : "ok"),
-          ` In your browser, the checks of npm run verify: ${r.ok} ok, ${r.warn} warning(s) (misbehaviour the contract recorded), ${r.fail} failed, in ${r.ms} ms.`,
+          stamp(r.fail ? "Check failed" : r.unchecked ? "Not fully checked" : "Rechecked here", r.fail ? "bad" : r.unchecked ? "warn" : "ok"),
+          ` In your browser, the checks of npm run verify: ${r.ok} ok, ${r.warn} warning(s) (misbehaviour the contract recorded), ${r.fail} failed${r.unchecked ? `, ${r.unchecked} not checked (data the page could not read: npm run verify checks them)` : ""}, in ${r.ms} ms.`,
           e.recheckTransfersFromArchive ? " The transfers' points come from the archive: the browser does not read the token." : ""
         ),
         h(
           "ul",
           { class: "check-lines" },
-          r.lines.map((l) => h("li", { class: `check check-${l.verdict}` }, h("span", { class: "verdict" }, l.verdict === "ok" ? "ok" : l.verdict === "warn" ? "warning" : l.verdict === "fail" ? "failed" : "note"), " ", l.text, " ", l.tx && /^[0-9a-f]{64}$/.test(l.tx) ? tx(l.tx) : null))
+          r.lines.map(
+            (l) => h("li", { class: `check check-${l.verdict}` }, h("span", { class: "verdict" }, l.verdict === "ok" ? "ok" : l.verdict === "warn" ? "warning" : l.verdict === "fail" ? "failed" : l.verdict === "unchecked" ? "not checked" : "note"), " ", l.text, " ", l.tx && /^[0-9a-f]{64}$/.test(l.tx) ? tx(l.tx) : null)
+          )
         )
       );
     } else if (v.format === "older")

@@ -12,8 +12,11 @@
  *   npm run verify -- --archive <file>      transfers older than the RPC's 7 days from npm run archive's file
  *
  * Instance: --instance <file>, or --contract C... [--token C...]. Exit code 0
- * when the records are consistent (misbehaviour that the contract recorded is
- * a warning, not a failure), 1 when something does not check, 2 on bad usage.
+ * when every fact was checked and the records are consistent (misbehaviour that
+ * the contract recorded is a warning, not a failure), 1 when something does not
+ * check, 2 on bad usage or an unreadable instance file, 3 when nothing failed
+ * but some fact could not be checked (a SKIP line says which and what to run):
+ * the run is incomplete, never a success.
  */
 
 import { existsSync, readFileSync } from "node:fs";
@@ -56,6 +59,8 @@ export interface VerifyDeps {
   /** A reader for an instance (live: the testnet RPC). */
   reader: (info: InstanceInfo) => { reader: InstanceReader; info: InstanceInfo };
   sleep: (ms: number) => Promise<void>;
+  /** The token of the event archive given with --archive: it is used only for that token's transfers. */
+  archiveToken?: string;
 }
 
 export function parseVerifyArgs(argv: string[]): VerifyArgs {
@@ -119,11 +124,18 @@ function printLines(out: Sink, lines: CheckLine[]): void {
   for (const l of lines) out(checkLine(l));
 }
 
+/** Exit code of a run whose lines failed nowhere but left some fact unchecked. */
+export const INCOMPLETE = 3;
+
 function summary(out: Sink, lines: CheckLine[]): number {
   const t = tally(lines);
   out("");
-  out(`${t.ok + t.warn + t.fail} facts checked: ${green(`${t.ok} ok`)}, ${t.warn ? yellow(`${t.warn} warnings`) : "0 warnings"} (misbehaviour or lateness the contract recorded), ${t.fail ? red(`${t.fail} failed`) : "0 failed"}`);
-  return t.fail > 0 ? 1 : 0;
+  out(
+    `${t.ok + t.warn + t.fail} facts checked: ${green(`${t.ok} ok`)}, ${t.warn ? yellow(`${t.warn} warnings`) : "0 warnings"} (misbehaviour or lateness the contract recorded), ${t.fail ? red(`${t.fail} failed`) : "0 failed"}${
+      t.unchecked ? `; ${bold(yellow(`${t.unchecked} NOT checked`))} (the SKIP lines: the run is incomplete, not a success)` : ""
+    }`,
+  );
+  return t.fail > 0 ? 1 : t.unchecked > 0 ? INCOMPLETE : 0;
 }
 
 /** The instance to read: --instance, --contract, --reference, the demo's, or the reference file. */
@@ -266,6 +278,9 @@ export async function runVerify(a: VerifyArgs, d: VerifyDeps): Promise<number> {
       out(r.missing);
       return a.reference ? 0 : 2;
     }
+    if (d.archiveToken !== undefined && r.info.token && d.archiveToken !== r.info.token) {
+      out(yellow(`--archive holds the events of token ${d.archiveToken}, not of this instance's token ${r.info.token}: it is not used`));
+    }
     if (a.watch !== undefined) return watch(r.info, a, d);
     s = await liveSnapshot(r.info, d);
     out(`instance ${s.contract} (${r.source}), ledger ${s.ledger} at ${s.takenAt}`);
@@ -293,6 +308,7 @@ export function liveDeps(archivePath?: string): VerifyDeps {
       return { reader: r, info: r.info };
     },
     sleep: (ms) => new Promise((res) => setTimeout(res, ms)),
+    ...(archive ? { archiveToken: archive.file.token } : {}),
   };
 }
 

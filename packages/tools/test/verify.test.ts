@@ -186,3 +186,18 @@ test("verify --archive <file>: transfers the RPC no longer has are read from the
   assert.equal(lookupWithArchive(rpcOnly, archive, "COTHERTOKEN"), rpcOnly, "an archive of another token is not used");
   assert.equal(lookupWithArchive(rpcOnly, null, archive.file.token), rpcOnly);
 });
+
+// Audit of Dec 18, F3: a scope R_e that was never compared with the chain is not a success.
+test("a scope R_e that could not be compared with the chain is NOT CHECKED: exit 3, never 0", async () => {
+  const sc = await scenario();
+  await approveWith(sc, null);
+  passNotice(sc);
+  await publish(sc);
+  const blind = { ...sc.reader, transfer: async () => null };
+  const out: string[] = [];
+  const code = await runVerify(parseVerifyArgs(["--contract", sc.info.contract]), deps(sc, out, { reader: () => ({ reader: blind, info: sc.info }) }));
+  const text = out.join("\n");
+  assert.match(text, /R_e not checkable here/);
+  assert.match(text, /1 NOT checked/, text.split("\n").slice(-2).join("\n"));
+  assert.equal(code, 3, `exit ${code} with the scope's R_e never compared with the chain`);
+});
