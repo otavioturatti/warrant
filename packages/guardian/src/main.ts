@@ -23,8 +23,12 @@ import {
   loadInstance,
   parseCards,
   popBindings,
+  readContractInstance,
+  rpcServer,
+  tokenPins,
   warrantPins,
   type DeployedInstance,
+  type RawEntries,
   type ReshareState,
 } from "@warrant/chain";
 
@@ -184,7 +188,9 @@ async function connect(lang: Lang, allowDeparted = false): Promise<Session | nul
     const rpcTransfers = new RpcTransferLookup(instance.token);
     const transfers = archive ? new FallbackTransferLookup(rpcTransfers, archive, rpcOldestLedger) : rpcTransfers;
     const pins = warrantPins(REPO_ROOT);
-    const ctx = await guardianContext({ home, identity, instance, chain, transfers, pinnedWasm: pins.map((p) => p.sha256), popBindings: popBindings(pins), allowDeparted });
+    // The token, registry and auditor id of the instance file are checked against the chain (review and deliver use them).
+    const token = { read: (id: string) => readContractInstance(rpcServer() as unknown as RawEntries, id), pins: tokenPins(REPO_ROOT) };
+    const ctx = await guardianContext({ home, identity, instance, chain, transfers, pinnedWasm: pins.map((p) => p.sha256), popBindings: popBindings(pins), allowDeparted, token });
     if (ctx.staleInstance) {
       const id = ctx.staleInstance.reshare;
       say(yellow(pt ? `A troca de guardiões ${id} foi cancelada, e o arquivo da instância ainda lista os guardiões novos dela. Este comando usa os guardiões do contrato. Avise ${operator(lang)}: npm run operator -- update-guardians grava de novo os guardiões de agora.` : `redistribution ${id} was cancelled, and the instance file still lists its new guardians. This command uses the contract's guardians. Tell ${operator(lang)}: npm run operator -- update-guardians writes the current guardians again.`));

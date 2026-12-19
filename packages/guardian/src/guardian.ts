@@ -34,6 +34,8 @@ import type { Keypair } from "@stellar/stellar-sdk";
 import {
   NOT_PLAIN_WASM,
   notPlainWasm,
+  readTokenWiring,
+  tokenProblem,
   wasmOf,
   ContractError,
   DKG_ANSWER_WINDOW,
@@ -45,6 +47,8 @@ import {
   explorerContract,
   explorerTx,
   type Authority,
+  type Config,
+  type ContractReader,
   type DeployedInstance,
   type DkgStatus,
   type ExtensionRequest,
@@ -53,6 +57,7 @@ import {
   type PopState,
   type RegistryMode,
   type ReshareState,
+  type TokenPins,
   type TransferLookup,
   type TxResult,
   type Warrant,
@@ -219,6 +224,12 @@ export interface GuardianContext {
   auditorId: number;
   /** The binding factors of the instance's build, read from its wasm hash (RFC 9591 unless the pins say otherwise). */
   popBinding: PopBinding;
+  /**
+   * The instance file's token, registry and auditor id checked against the
+   * chain (ContextInput.token): a review check, and deliver refuses when it
+   * fails. Null when no reader was given (the in-memory tests).
+   */
+  tokenCheck: Check | null;
 }
 
 export interface ContextInput {
@@ -233,6 +244,12 @@ export interface ContextInput {
   popBindings?: Readonly<Record<string, PopBinding>>;
   /** A guardian that left still gets a context (index 0, `departed` set) for the trail of its earlier warrants, instead of DepartedError. */
   allowDeparted?: boolean;
+  /**
+   * Reads contract instances on the network, with the pins of the token's code
+   * (tokenPins): the instance file's token, registry and auditor id are
+   * checked against the chain. main.ts always passes it.
+   */
+  token?: { read: ContractReader; pins: TokenPins };
 }
 
 /** Finds this guardian in the instance and cross-checks the instance file against the chain (and, with `pinnedWasm`, the contract's code against the pins). */
@@ -312,9 +329,77 @@ export async function guardianContext(i: ContextInput): Promise<GuardianContext>
     registry: cfg.registry,
     auditorId: cfg.auditorId,
     popBinding: (wasm !== null && i.popBindings?.[wasm]) || "rfc9591",
+    tokenCheck: i.token ? await instanceBinding(i.instance, cfg, i.token) : null,
   };
   if (!departed) await adoptGeneration(ctx);
   return ctx;
+}
+
+const shortId = (c: string) => `${c.slice(0, 6)}...${c.slice(-4)}`;
+
+/**
+ * Whether the instance file's registry, auditor id and token are the ones on
+ * chain: the registry and auditor id of the contract's own config, and a token
+ * that runs the pinned code of OpenZeppelin's confidential token, wired to that
+ * registry and to a verifier with the SDK's verification keys (chain/token.ts).
+ * The review reads transfers from this token, so a file that names another
+ * contract would make any R_e look like a transfer on chain.
+ */
+async function instanceBinding(inst: DeployedInstance, cfg: Config, src: { read: ContractReader; pins: TokenPins }): Promise<Check> {
+  const fail = (en: string, pt: string): Check => ({ id: "token", ok: false, en: `${en}. Do not approve; tell the operator`, pt: `${pt}. Não aprove; avise o operador` });
+  if (inst.registry !== cfg.registry) {
+    return fail(
+      `the instance file names the registry ${inst.registry}, but the contract's config on chain says ${cfg.registry}: the file was changed or is stale (run git pull)`,
+      `o arquivo da instância diz que o registro é ${inst.registry}, mas a configuração do contrato na rede diz ${cfg.registry}: o arquivo foi mudado ou está velho (rode git pull)`,
+    );
+  }
+  if (inst.auditorId !== cfg.auditorId) {
+    return fail(
+      `the instance file names auditor id ${inst.auditorId}, but the contract's config on chain says ${cfg.auditorId}: the file was changed or is stale (run git pull)`,
+      `o arquivo da instância diz que o auditor id é ${inst.auditorId}, mas a configuração do contrato na rede diz ${cfg.auditorId}: o arquivo foi mudado ou está velho (rode git pull)`,
+    );
+  }
+  const t = inst.token;
+  let problem;
+  try {
+    problem = tokenProblem(await readTokenWiring(src.read, t), cfg.registry, src.pins);
+  } catch (err) {
+    return fail(`the token ${t} could not be read on the network (${errorMessage(err)}): nothing confirms that its transfers are real; run the command again later`, `não deu para ler o token ${t} na rede (${errorMessage(err)}): nada confirma que as transferências dele são reais; rode o comando de novo mais tarde`);
+  }
+  if (problem) {
+    switch (problem.kind) {
+      case "token-code": {
+        const what = problem.found.kind === "wasm" ? `wasm ${problem.found.sha256}` : notPlainWasm(problem.found);
+        return fail(
+          `the instance file's token ${t} runs ${what}, not the pinned code of OpenZeppelin's confidential token (wasm/SHA256SUMS): its "transfers" prove nothing`,
+          `o token ${t} do arquivo da instância roda ${what}, não o código fixado do token confidencial da OpenZeppelin (wasm/SHA256SUMS): as "transferências" dele não provam nada`,
+        );
+      }
+      case "token-registry":
+        return fail(
+          `the token ${t} is wired to the registry ${problem.found ?? "(none)"}, not to this contract's registry ${cfg.registry}: this key does not audit it`,
+          `o token ${t} está ligado ao registro ${problem.found ?? "(nenhum)"}, não ao registro deste contrato, ${cfg.registry}: esta chave não o audita`,
+        );
+      case "verifier-code":
+        return fail(
+          `the verifier of the token ${t} (${problem.verifier ?? "none"}) does not run the pinned verifier code of OpenZeppelin (wasm/SHA256SUMS): its proofs prove nothing`,
+          `o verificador do token ${t} (${problem.verifier ?? "nenhum"}) não roda o código fixado do verificador da OpenZeppelin (wasm/SHA256SUMS): as provas dele não provam nada`,
+        );
+      case "verifier-admin":
+        return fail(`the verifier ${problem.verifier} of the token ${t} still has an admin, who can change its verification keys`, `o verificador ${problem.verifier} do token ${t} ainda tem um administrador, que pode trocar as chaves de verificação`);
+      case "verifier-keys":
+        return fail(
+          `the verifier ${problem.verifier} of the token ${t} does not hold the SDK's verification keys (circuits ${problem.circuits.join(", ")}): its proofs prove nothing`,
+          `o verificador ${problem.verifier} do token ${t} não guarda as chaves de verificação do SDK (circuitos ${problem.circuits.join(", ")}): as provas dele não provam nada`,
+        );
+    }
+  }
+  return {
+    id: "token",
+    ok: true,
+    en: `token ${shortId(t)} on chain: the pinned code of OpenZeppelin's confidential token, wired to this contract's registry ${shortId(cfg.registry)} and to a verifier with the SDK's verification keys; the instance file's registry and auditor id ${cfg.auditorId} match the contract's config`,
+    pt: `token ${shortId(t)} na rede: o código fixado do token confidencial da OpenZeppelin, ligado ao registro deste contrato, ${shortId(cfg.registry)}, e a um verificador com as chaves de verificação do SDK; o registro e o auditor id ${cfg.auditorId} do arquivo da instância conferem com a configuração do contrato`,
+  };
 }
 
 /** The latest redistribution ever proposed on this instance, if any. */
@@ -703,7 +788,7 @@ export async function popStep(ctx: GuardianContext): Promise<PopOutcome> {
 
 // ---------------------------------------------------------------- review
 
-export type CheckId = "scope-seal" | "event" | "time-lock" | "authority-pop" | "authority-label" | "legal-basis" | "dates" | "share" | "extension-order" | "extension-date";
+export type CheckId = "token" | "scope-seal" | "event" | "time-lock" | "authority-pop" | "authority-label" | "legal-basis" | "dates" | "share" | "extension-order" | "extension-date";
 
 export interface Check {
   id: CheckId;
@@ -791,6 +876,7 @@ export async function reviewWarrant(ctx: GuardianContext, id: number): Promise<R
   const status = await ctx.chain.status(id);
   const now = await ctx.chain.now();
   const checks: Check[] = [];
+  if (ctx.tokenCheck) checks.push(ctx.tokenCheck);
 
   const scope = await openScope(ctx, id, w);
   checks.push(
@@ -1091,6 +1177,7 @@ export async function deliverWarrant(ctx: GuardianContext, id: number, emit: (e:
   if (w.decision !== "Approved") throw new Error(`warrant ${id} is not approved (decision ${w.decision})`);
   if (!w.approvals.includes(ctx.index)) throw new Error(`you did not approve warrant ${id}; only approvers deliver`);
   if (w.delivered.includes(ctx.index)) return null;
+  if (ctx.tokenCheck && !ctx.tokenCheck.ok) throw new Error(`refusing to deliver warrant ${id}: ${ctx.tokenCheck.en}`);
   const share = loadShare(ctx.home, ctx.chain.contractId);
   if (!share || share.epoch !== w.epoch) throw new Error(`this computer has no share for key epoch ${w.epoch}`);
   if ((share.generation ?? 1) !== w.generation) throw new Error(`warrant ${id} was opened by the guardians of generation ${w.generation}; the share on this computer is of generation ${share.generation ?? 1}`);
