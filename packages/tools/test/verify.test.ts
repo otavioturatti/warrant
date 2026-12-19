@@ -336,3 +336,21 @@ test("--reference: an unreadable, mainnet or invalid reference file, or none at 
   const out: string[] = [];
   assert.equal(await runVerify(parseVerifyArgs(["--reference"]), deps(null, out, { root: tmp() })), 2, out.join(" | "));
 });
+
+// Audit of Dec 18, F6: a bundle the record lists as published but that was not read was an info line, then "trail published".
+test("a bundle the record lists as published but that could not be read fails, and the trail is not called published", async () => {
+  const sc = await scenario();
+  await approveWith(sc, "badproof");
+  passNotice(sc);
+  await publish(sc);
+  const full: string[] = [];
+  await runVerify(parseVerifyArgs(["--contract", sc.info.contract, "--warrant", "1"]), deps(sc, full));
+  assert.match(full.join("\n"), /delivery proof does NOT verify/, "with the bundle readable, verify warns");
+  const hiding = { ...sc.reader, published: async (id: number, g: number) => (g === 2 ? null : sc.reader.published(id, g)) };
+  const out: string[] = [];
+  const code = await runVerify(parseVerifyArgs(["--contract", sc.info.contract, "--warrant", "1"]), deps(sc, out, { reader: () => ({ reader: hiding, info: sc.info }) }));
+  const text = out.join("\n");
+  assert.match(text, /FAIL +guardian 2: its bundle is published on chain, but its items could not be read/, text);
+  assert.doesNotMatch(text, /ok +trail published/, text);
+  assert.equal(code, 1, text);
+});

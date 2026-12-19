@@ -539,8 +539,15 @@ export function warrantChecks(s: Snapshot, id: number): CheckLine[] {
   const proofs = new Map<string, boolean>();
   const badOnChain = new Set(wj.violations.filter((v) => v.kind === "BadProof").map((v) => `${v.guardian}/${v.slot}`));
   const inst = instanceBytes(s);
+  let unread = 0;
   for (const d of wj.deliveries) {
     const pub = wj.published.find((p) => p.guardian === d.guardian);
+    if (!pub && w.published.includes(d.guardian)) {
+      // The record says published: a bundle that was not read hides its items, their proofs and their violations.
+      unread += 1;
+      out.push(fail(`guardian ${d.guardian}: its bundle is published on chain, but its items could not be read (published(${id}, ${d.guardian}) returned none): its points and delivery proofs were NOT checked`));
+      continue;
+    }
     if (!pub) {
       out.push(st === "Revealed" ? warn(`guardian ${d.guardian}: bundle not published yet`) : info(`guardian ${d.guardian}: bundle not published`));
       continue;
@@ -595,7 +602,7 @@ export function warrantChecks(s: Snapshot, id: number): CheckLine[] {
     else if (!now && s.gaps.length > 0) out.push(warn(`${who} left the guardians; its suspension, kept by address, shows only in the guardian_suspended event, which is not among the events read (${s.gaps.join("; ")})`));
     else out.push(fail(`${who} has a violation but its address is not suspended`));
   }
-  if (st === "Published") out.push(ok(`trail published: scope revealed and every delivered bundle published`));
+  if (st === "Published" && unread === 0) out.push(ok(`trail published: scope revealed and every delivered bundle published, read and checked`));
   return out;
 }
 
@@ -676,6 +683,10 @@ export function evidenceChecks(s: Snapshot, e: Evidence): EvidenceResult {
     const auth = s.authorities.find((a) => a.address === w.authority);
     for (const g of used) {
       const pub = wj.published.find((p) => p.guardian === g);
+      if (!pub && w.published.includes(g)) {
+        out.push(fail(`guardian ${g}: its bundle is published on chain, but its items could not be read: the item this evidence relies on was NOT checked`));
+        continue;
+      }
       if (!pub) {
         pending = true;
         out.push(info(`guardian ${g}: bundle not published yet`));

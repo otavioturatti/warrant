@@ -4898,8 +4898,14 @@
     const proofs = /* @__PURE__ */ new Map();
     const badOnChain = new Set(wj.violations.filter((v) => v.kind === "BadProof").map((v) => `${v.guardian}/${v.slot}`));
     const inst = instanceBytes(s);
+    let unread = 0;
     for (const d2 of wj.deliveries) {
       const pub = wj.published.find((p) => p.guardian === d2.guardian);
+      if (!pub && w.published.includes(d2.guardian)) {
+        unread += 1;
+        out.push(fail(`guardian ${d2.guardian}: its bundle is published on chain, but its items could not be read (published(${id}, ${d2.guardian}) returned none): its points and delivery proofs were NOT checked`));
+        continue;
+      }
       if (!pub) {
         out.push(st === "Revealed" ? warn(`guardian ${d2.guardian}: bundle not published yet`) : info(`guardian ${d2.guardian}: bundle not published`));
         continue;
@@ -4946,7 +4952,7 @@
       else if (!now && s.gaps.length > 0) out.push(warn(`${who} left the guardians; its suspension, kept by address, shows only in the guardian_suspended event, which is not among the events read (${s.gaps.join("; ")})`));
       else out.push(fail(`${who} has a violation but its address is not suspended`));
     }
-    if (st === "Published") out.push(ok(`trail published: scope revealed and every delivered bundle published`));
+    if (st === "Published" && unread === 0) out.push(ok(`trail published: scope revealed and every delivered bundle published, read and checked`));
     return out;
   }
 
