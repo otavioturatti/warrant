@@ -122,7 +122,8 @@ impl WarrantContract {
     }
 
     /// Anyone: records on chain, once, that the warrant is LATE (public trail,
-    /// approved, notice + grace passed, scope not revealed).
+    /// approved, notice + grace passed, scope not revealed). The event names
+    /// the deliveries not published and the approvers that never delivered.
     pub fn flag_late(e: Env, id: u32) {
         Self::require_public_trail(&e);
         let mut w = load_warrant(&e, id);
@@ -135,9 +136,15 @@ impl WarrantContract {
         }
         w.late_flagged_at = Some(t);
         let missing = unpublished(&e, &w);
+        let mut undelivered: Vec<u32> = Vec::new(&e);
+        for g in w.approvals.iter() {
+            if !w.delivered.contains(g) {
+                undelivered.push_back(g);
+            }
+        }
         save_warrant(&e, id, &w);
         bump_instance(&e);
-        WarrantLate { id, notice_at: w.notice_at, unpublished: missing }.publish(&e);
+        WarrantLate { id, notice_at: w.notice_at, unpublished: missing, undelivered }.publish(&e);
     }
 
     // -------------------------------------------------------------- reads

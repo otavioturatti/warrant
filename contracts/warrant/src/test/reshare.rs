@@ -431,6 +431,53 @@ fn only_approved_warrants_with_a_delivery_due_block_a_reshare() {
 }
 
 #[test]
+fn an_approver_that_never_delivers_does_not_block_a_reshare_once_two_guardians_delivered() {
+    let k = Kit::ready();
+    let re = replace_third(&k, "late approver");
+    // Guardian 2 approves first and never delivers; guardian 1 delivers.
+    let w = k.open(&[1], DAY, HOUR);
+    k.c.approve(&w, &k.g[1]);
+    k.c.approve(&w, &k.g[0]);
+    k.deliver(w, 1, &honest_items(&k.e, &[1], 1));
+    assert_eq!(k.c.try_propose_reshare(&k.g[0], &re.cards).unwrap_err(), err(Error::WarrantsPending));
+    // Guardian 3 joins: its delivery is due now.
+    k.c.approve(&w, &k.g[2]);
+    assert_eq!(k.c.try_propose_reshare(&k.g[0], &re.cards).unwrap_err(), err(Error::WarrantsPending));
+    k.deliver(w, 3, &honest_items(&k.e, &[1], 3));
+    // Two deliveries serve the warrant: guardian 2 holds nothing, and 1 and 3 can replace it.
+    let id = k.c.propose_reshare(&k.g[0], &re.cards);
+    k.c.vote_reshare(&k.g[2], &id);
+    assert_eq!(k.c.reshare_state(&id).phase, ResharePhase::Dealing);
+}
+
+#[test]
+fn joining_a_warrant_that_no_longer_blocked_makes_it_block_again_until_the_delivery() {
+    let k = Kit::ready();
+    let re = replace_third(&k, "rejoin");
+    // Warrant 1 suspends guardian 3 (an out-of-scope item); warrant 2, approved by 1 and 3, has only the delivery of 1.
+    let w1 = k.open(&[1], DAY, HOUR);
+    k.c.approve(&w1, &k.g[0]);
+    k.c.approve(&w1, &k.g[2]);
+    let bad = honest_items(&k.e, &[9], 3);
+    k.deliver(w1, 3, &bad);
+    let w2 = k.open(&[2], 2 * DAY, 2 * DAY);
+    k.c.approve(&w2, &k.g[0]);
+    k.c.approve(&w2, &k.g[2]);
+    k.deliver(w2, 1, &honest_items(&k.e, &[2], 1));
+    k.advance(DAY);
+    k.reveal(w1, &[1]);
+    k.c.publish_delivery(&w1, &3, &bad);
+    assert!(k.c.guardians().get(2).unwrap().suspended);
+    // Nothing is due from a guardian that may deliver, so nothing blocks; then guardian 2 joins warrant 2.
+    k.c.approve(&w2, &k.g[1]);
+    assert_eq!(k.c.try_propose_reshare(&k.g[0], &re.cards).unwrap_err(), err(Error::WarrantsPending), "guardian 2 owes its delivery");
+    k.deliver(w2, 2, &honest_items(&k.e, &[2], 2));
+    assert_eq!(k.c.status(&w2).state, WarrantState::Delivered);
+    let id = k.c.propose_reshare(&k.g[0], &re.cards);
+    assert_eq!(k.c.reshare_state(&id).phase, ResharePhase::Voting);
+}
+
+#[test]
 fn a_confirmation_proves_possession_of_the_new_share() {
     let k = Kit::ready();
     let e = &k.e;
