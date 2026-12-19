@@ -20,6 +20,8 @@ export type GuardianEvent =
   | { kind: "dkg-acted"; step: DkgStep; link: string }
   | { kind: "dkg-complaint"; against: number; link: string }
   | { kind: "dkg-waiting"; step: DkgStep }
+  /** A complaint by `by` left unanswered: this guardian already revealed a point of its polynomial (to `revealed`) in `epoch`. */
+  | { kind: "dkg-answer-refused"; epoch: number; by: number; revealed: number }
   | { kind: "dkg-done"; key: string; link: string }
   | { kind: "pop-acted"; step: PopStepName; session: number; link: string; silent: number[] }
   | { kind: "pop-blamed" }
@@ -128,6 +130,10 @@ export function render(lang: Lang, ev: GuardianEvent, contact: string | null = n
       return pt
         ? `aguardando os outros guardiões (waiting for other guardians): ${STEP_PT[ev.step]}`
         : `waiting for other guardians (${ev.step === "pop1" || ev.step === "pop2" ? STEP_EN[ev.step] : `DKG ${STEP_EN[ev.step]}`})`;
+    case "dkg-answer-refused":
+      return pt
+        ? `O guardião ${ev.by} reclama contra você na época ${ev.epoch}, mas este computador já revelou um ponto do seu polinômio (ao guardião ${ev.revealed}): um segundo o tornaria público, então não responde. Sem resposta, o contrato deixa a sua rodada fora da chave e os outros dois a fazem. Avise o operador da instância.`
+        : `guardian ${ev.by} complains against you in epoch ${ev.epoch}, but this computer already revealed a point of its polynomial (to guardian ${ev.revealed}): a second one would make it public, so it does not answer. Unanswered, the contract leaves your round out of the key and the other two make it. Tell the operator of the instance.`;
     case "dkg-done":
       return pt ? `chave do grupo criada (group key created): ${short(ev.key)}\n  ${ev.link}` : `group key created: ${short(ev.key)}\n  ${ev.link}`;
     case "pop-acted":

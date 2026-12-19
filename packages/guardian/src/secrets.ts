@@ -43,11 +43,31 @@ interface CoefficientsFile {
   epoch: number;
   index: number;
   a: string[];
+  /** The complainer whose complaint this guardian answered in this epoch, revealing f(revealed) in clear: never a second one. */
+  revealed?: number;
 }
 
 export function loadCoefficients(home: string, contract: string, epoch: number): bigint[] | null {
   const f = readSecretJson<CoefficientsFile>(join(dir(home, contract), `dkg-epoch${epoch}.json`));
   return f ? f.a.map((h) => bytesToBigInt(fromHex(h))) : null;
+}
+
+/** The complainer this guardian revealed a point of its epoch-`epoch` polynomial to, if any. */
+export function revealedTo(home: string, contract: string, epoch: number): number | null {
+  return readSecretJson<CoefficientsFile>(join(dir(home, contract), `dkg-epoch${epoch}.json`))?.revealed ?? null;
+}
+
+/**
+ * Writes down, before the answer goes out, that f(by) of epoch `epoch` is
+ * revealed: one point of a degree-1 polynomial says nothing about a0 to
+ * anyone without a second one, two make it public.
+ */
+export function markRevealed(home: string, contract: string, epoch: number, by: number): void {
+  const p = join(dir(home, contract), `dkg-epoch${epoch}.json`);
+  const f = readSecretJson<CoefficientsFile>(p);
+  if (!f) throw new Error(`no DKG polynomial for epoch ${epoch}`);
+  if (f.revealed !== undefined && f.revealed !== by) throw new Error(`a point of the epoch ${epoch} polynomial was already revealed to guardian ${f.revealed}`);
+  writeSecretJson(p, { ...f, revealed: by } satisfies CoefficientsFile);
 }
 
 /** The stored polynomial for this epoch, or a fresh one (t = 2 coefficients) saved before use. */

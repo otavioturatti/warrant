@@ -137,7 +137,9 @@ import {
   loadPendingShare,
   loadPopNonces,
   loadShare,
+  markRevealed,
   popNoncesFor,
+  revealedTo,
   savePendingShare,
   saveShare,
   setAsideShare,
@@ -379,7 +381,8 @@ const link = (tx: TxResult) => explorerTx(tx.hash);
 export type DkgOutcome =
   | { kind: "acted"; step: DkgStep; tx: TxResult }
   | { kind: "complained"; against: number; tx: TxResult }
-  | { kind: "waiting"; step: DkgStep }
+  /** `refused`: a complaint by `by` is left unanswered, a point was already revealed to `revealed` this epoch. */
+  | { kind: "waiting"; step: DkgStep; refused?: { by: number; revealed: number } }
   /** `setAside`: a stored share that did not match K_i was moved aside, and this guardian gets a new share in redistribution `reshare`. */
   | { kind: "done"; key: string; link: string; setAside?: { file: string; reshare: number; index: number } };
 
@@ -519,13 +522,33 @@ export async function dkgStep(ctx: GuardianContext): Promise<DkgOutcome> {
 
   // Accused: answer by revealing f_me(by); the contract checks it against round 1. Also after this
   // guardian's own confirmation: a complaint can land after it, and an unanswered one disqualifies the dealer.
+  // The complaint comes from the RPC: never one "by" this guardian (the contract refuses those), and at most one
+  // point of the polynomial per epoch, written down before it goes out. One point of a line says nothing about
+  // a_me0 to anyone who does not hold a second one; a second point would make the line public. A second
+  // complaint is left unanswered (the contract then leaves this dealer out of the key, the other two make it).
   const coeffs = loadCoefficients(home, contract, epoch);
-  const accused = st.complaints.find((c) => c.against === me && c.outcome === "Open");
+  const accused = st.complaints.find((c) => c.against === me && c.outcome === "Open" && c.by !== me && c.by >= 1 && c.by <= 3);
+  let refused: { by: number; revealed: number } | null = null;
   if (accused && coeffs) {
-    const share = dealingOf(me, coeffs, params).shares.get(accused.by)!;
-    const tx = await chain.answerComplaint(signer(ctx), epoch, accused.by, scalarToBytes(share));
-    return { kind: "acted", step: "answer", tx };
+    const before = revealedTo(home, contract, epoch);
+    if (before !== null && before !== accused.by) refused = { by: accused.by, revealed: before };
+    else {
+      markRevealed(home, contract, epoch, accused.by);
+      const share = dealingOf(me, coeffs, params).shares.get(accused.by)!;
+      const tx = await chain.answerComplaint(signer(ctx), epoch, accused.by, scalarToBytes(share));
+      return { kind: "acted", step: "answer", tx };
+    }
   }
+  const next = await afterAnswers(ctx, st, coeffs);
+  return refused && next.kind === "waiting" ? { ...next, refused } : next;
+}
+
+/** The rest of a DKG step once complaints against this guardian are answered (or refused). */
+async function afterAnswers(ctx: GuardianContext, st: DkgStatus, coeffs: bigint[] | null): Promise<DkgOutcome> {
+  const { chain, home, index: me } = ctx;
+  const contract = chain.contractId;
+  const epoch = st.epoch;
+  const out = st.disqualified.includes(me);
 
   if (!st.confirmed.includes(me)) {
     if (missing(st, st.posted).length > 0) return waitOrTimeout(ctx, st, "round1");
@@ -566,6 +589,7 @@ export async function runDkg(ctx: GuardianContext, o: RunOptions): Promise<"done
   let lastWait = "";
   let acted = false;
   let blamedTold = false;
+  let refusedTold = 0;
   for (;;) {
     const r = await dkgStep(ctx);
     if (r.kind === "acted") {
@@ -615,6 +639,8 @@ export async function runDkg(ctx: GuardianContext, o: RunOptions): Promise<"done
       }
       return "done";
     }
+    if (r.refused && refusedTold !== r.refused.by) o.emit({ kind: "dkg-answer-refused", epoch: (await ctx.chain.epoch()), by: r.refused.by, revealed: r.refused.revealed });
+    if (r.refused) refusedTold = r.refused.by;
     if (lastWait !== r.step) o.emit({ kind: "dkg-waiting", step: r.step });
     lastWait = r.step;
     if (Date.now() >= deadline) return "waiting";
