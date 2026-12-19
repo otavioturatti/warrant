@@ -101,6 +101,25 @@ fn a_guardian_that_never_confirms_does_not_block_the_key_and_one_confirmation_is
 }
 
 #[test]
+fn a_timeout_that_fails_the_epoch_reports_only_whom_it_disqualified() {
+    // Audit C3: all three posted both rounds, nobody confirmed for a day.
+    let k = Kit::new();
+    let e = &k.e;
+    post1(&k, &[1, 2, 3]);
+    post2(&k, &[1, 2, 3]);
+    k.advance(DKG_STEP_WINDOW + 1);
+    let out = k.c.dkg_timeout(&1);
+    let failed = k.event_u32s("dkg_failed", "disqualified");
+    let silent = k.event_u32s("dkg_timeout", "silent");
+    let st = k.c.dkg_status(&1);
+    assert_eq!(st.phase, DkgPhase::Failed);
+    assert_eq!(out, st.disqualified, "the call returns whom it disqualified");
+    assert_eq!(out, Vec::from_array(e, [1u32, 2, 3]), "the same silence, the same record, whatever the index");
+    assert_eq!((failed, silent), (std::vec![1u32, 2, 3], std::vec![1u32, 2, 3]));
+    assert_eq!(k.c.epoch(), 2);
+}
+
+#[test]
 fn a_timeout_waits_for_open_complaints_and_for_the_window_after_the_last_step() {
     let k = Kit::new();
     post1(&k, &[1, 2, 3]);

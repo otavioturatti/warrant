@@ -94,6 +94,24 @@ fn disqualify(e: &Env, st: &mut DkgStatus, j: u32) {
     }
 }
 
+/// Takes the dealers `js` out of the key of this epoch at once, as
+/// `disqualify` does one by one, so that the record does not depend on their
+/// order: when the epoch fails, every one of them is on it.
+fn disqualify_all(e: &Env, st: &mut DkgStatus, js: &Vec<u32>) {
+    if st.phase != DkgPhase::Collecting || js.is_empty() {
+        return;
+    }
+    for j in js.iter() {
+        if !st.disqualified.contains(j) {
+            st.disqualified.push_back(j);
+        }
+    }
+    st.confirmed = Vec::new(e);
+    if GUARDIANS - st.disqualified.len() < THRESHOLD {
+        fail_epoch(e, st);
+    }
+}
+
 /// The epoch fails without a key and the next one starts from round 1.
 fn fail_epoch(e: &Env, st: &mut DkgStatus) {
     st.phase = DkgPhase::Failed;
@@ -362,7 +380,9 @@ impl WarrantContract {
     /// confirmations the guardians that did not confirm leave (and with fewer
     /// than two dealers left the epoch fails and the next starts). A key that
     /// one guardian could compute alone from the revealed shares is refused
-    /// here too, as in `confirm_dkg`. Returns the guardians this call disqualified.
+    /// here too, as in `confirm_dkg`. Returns the guardians this call
+    /// disqualified: all the silent ones at once, so that when the epoch
+    /// fails every one of them is on record, whatever its index.
     pub fn dkg_timeout(e: Env, epoch: u32) -> Vec<u32> {
         let mut st = collecting(&e, epoch);
         if now(&e) <= st.updated_at.saturating_add(DKG_STEP_WINDOW) {
@@ -382,9 +402,7 @@ impl WarrantContract {
                 silent = missing(&e, &st, &st.confirmed);
             }
         }
-        for j in silent.iter() {
-            disqualify(&e, &mut st, j);
-        }
+        disqualify_all(&e, &mut st, &silent);
         DkgTimeout { epoch, silent: silent.clone(), key_made: st.phase == DkgPhase::Confirmed }.publish(&e);
         save_dkg(&e, &mut st);
         bump_instance(&e);

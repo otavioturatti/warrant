@@ -112,30 +112,6 @@ fn only_approvers_deliver_and_only_after_two_approvals() {
     assert_eq!(k.c.try_approve(&id, &k.g[2]).unwrap_err(), err(Error::AlreadyDecided));
 }
 
-/// The data field `field` of the last event named `name`, as a list of u32.
-fn event_u32s(k: &Kit, name: &str, field: &str) -> std::vec::Vec<u32> {
-    use soroban_sdk::testutils::Events as _;
-    use soroban_sdk::xdr::{ContractEventBody, ScVal};
-    let all = k.e.events().all();
-    let ev = all
-        .events()
-        .iter()
-        .rev()
-        .find(|ev| match &ev.body {
-            ContractEventBody::V0(b) => matches!(b.topics.first(), Some(ScVal::Symbol(s)) if s.0.as_slice() == name.as_bytes()),
-        })
-        .unwrap_or_else(|| panic!("no {name} event"))
-        .clone();
-    let ContractEventBody::V0(b) = ev.body;
-    let ScVal::Map(Some(m)) = b.data else { panic!("{name}: data is not a map") };
-    let v = m
-        .iter()
-        .find(|e| matches!(&e.key, ScVal::Symbol(s) if s.0.as_slice() == field.as_bytes()))
-        .unwrap_or_else(|| panic!("{name} has no {field}"));
-    let ScVal::Vec(Some(items)) = &v.val else { panic!("{name}.{field} is not a list") };
-    items.iter().map(|x| if let ScVal::U32(n) = x { *n } else { panic!("{name}.{field}: not u32") }).collect()
-}
-
 #[test]
 fn a_guardian_that_votes_first_and_never_delivers_cannot_hold_a_warrant() {
     let k = Kit::ready();
@@ -158,8 +134,8 @@ fn a_guardian_that_votes_first_and_never_delivers_cannot_hold_a_warrant() {
     // Nobody reveals by notice + grace: LATE names the approver that never delivered.
     k.advance(DAY + HOUR + 1);
     k.c.flag_late(&id);
-    assert_eq!(event_u32s(&k, "warrant_late", "undelivered"), std::vec![2u32], "the approver that never delivered");
-    assert_eq!(event_u32s(&k, "warrant_late", "unpublished"), std::vec![1u32, 3]);
+    assert_eq!(k.event_u32s("warrant_late", "undelivered"), std::vec![2u32], "the approver that never delivered");
+    assert_eq!(k.event_u32s("warrant_late", "unpublished"), std::vec![1u32, 3]);
 }
 
 #[test]

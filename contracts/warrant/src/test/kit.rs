@@ -532,6 +532,31 @@ impl Kit {
         }
     }
 
+    /// The data field `field` of the last event named `name` emitted by the
+    /// last top-level call, as a list of u32.
+    pub fn event_u32s(&self, name: &str, field: &str) -> StdVec<u32> {
+        use soroban_sdk::testutils::Events as _;
+        use soroban_sdk::xdr::{ContractEventBody, ScVal};
+        let all = self.e.events().all();
+        let ev = all
+            .events()
+            .iter()
+            .rev()
+            .find(|ev| match &ev.body {
+                ContractEventBody::V0(b) => matches!(b.topics.first(), Some(ScVal::Symbol(s)) if s.0.as_slice() == name.as_bytes()),
+            })
+            .unwrap_or_else(|| panic!("no {name} event"))
+            .clone();
+        let ContractEventBody::V0(b) = ev.body;
+        let ScVal::Map(Some(m)) = b.data else { panic!("{name}: data is not a map") };
+        let v = m
+            .iter()
+            .find(|e| matches!(&e.key, ScVal::Symbol(s) if s.0.as_slice() == field.as_bytes()))
+            .unwrap_or_else(|| panic!("{name} has no {field}"));
+        let ScVal::Vec(Some(items)) = &v.val else { panic!("{name}.{field} is not a list") };
+        items.iter().map(|x| if let ScVal::U32(n) = x { *n } else { panic!("{name}.{field}: not u32") }).collect()
+    }
+
     /// Names (first topic) of the events emitted by the last top-level call.
     pub fn topics_seen(&self) -> StdVec<String> {
         use soroban_sdk::testutils::Events as _;
