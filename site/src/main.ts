@@ -14,7 +14,7 @@ import { mergeRecord } from "./merge.js";
 import { instanceView, type ViewOptions } from "./model.js";
 import { namedGuardians } from "../../packages/tools/src/collect.js";
 import { readInstances, type ReadOptions } from "./reader.js";
-import { recheck } from "./recheck.js";
+import { PAGE_PINS, recheck } from "./recheck.js";
 import { renderCase, renderDocket, renderReference, renderSources, renderSummary, type Entry, type LiveState, type Source } from "./render.js";
 import { makeRpc, type Rpc } from "./rpc.js";
 import { RUNS } from "./runs.js";
@@ -94,7 +94,8 @@ export function boot(o: BootOptions): Page {
   } catch (err) {
     archiveError = err instanceof Error ? err.message : String(err);
   }
-  const pins = archive?.pins ?? [];
+  // The pins built into the page (deployments/warrant-wasm.json at build time), not only those of an archive that may be missing.
+  const pins: Pin[] = [...PAGE_PINS];
   let referenceFile: Record<string, unknown> | null = archive?.reference.file ?? null;
 
   const entries: Entry[] = [];

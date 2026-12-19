@@ -388,3 +388,27 @@ test("--instance naming a guardian with another X25519 key than the chain's fail
   assert.doesNotMatch(out.find((l) => /3 distinct guardians/.test(l)) ?? "", /Third guardian/);
   assert.equal(code, 1, text);
 });
+
+// Audit of Dec 18, F10: --watch called setupChecks with no pin list, so an unpinned wasm never showed as a failure.
+test("--watch: an unpinned wasm is a failure (exit 1), as in plain verify", async () => {
+  const sc = await scenario();
+  sc.chain.wasm = "ab".repeat(32);
+  const out: string[] = [];
+  const a = parseVerifyArgs(["--watch", "1", "--contract", sc.info.contract]);
+  a.rounds = 1;
+  const code = await runVerify(a, deps(sc, out));
+  const text = out.join("\n");
+  assert.match(text, /FAIL +the instance runs wasm abababab.*not a pinned build/, text);
+  assert.equal(code, 1, text);
+});
+
+test("--watch outside a checkout: the code was compared with no build, a SKIP line and exit 3", async () => {
+  const sc = await scenario();
+  const out: string[] = [];
+  const a = parseVerifyArgs(["--watch", "1", "--contract", sc.info.contract]);
+  a.rounds = 1;
+  const code = await runVerify(a, deps(sc, out, { root: tmp() }));
+  const text = out.join("\n");
+  assert.match(text, /SKIP +the code the instance runs was not compared with any pinned build/, text);
+  assert.equal(code, 3, text);
+});

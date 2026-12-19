@@ -273,19 +273,22 @@ function changes(prev: Snapshot | null, s: Snapshot): string[] {
   return out;
 }
 
+/** Prints what changes, and every new failure or fact it could not check (the code against the pinned builds included). Exit 1 on a failure, 3 when only some fact was left unchecked. */
 async function watch(info: InstanceInfo, a: VerifyArgs, d: VerifyDeps): Promise<number> {
   d.out(`watching ${info.contract} every ${a.watch} s (Ctrl+C stops)`);
+  const pinned = pinnedBuilds(d.root);
+  const linesOf = (s: Snapshot) => [...setupChecks(s, pinned), ...s.warrants.flatMap((w) => warrantChecks(s, w.id))];
   let prev: Snapshot | null = null;
   let worst = 0;
   for (let round = 1; a.rounds === undefined || round <= a.rounds; round += 1) {
     const s = await liveSnapshot(info, d);
     const at = new Date(s.ledgerTime * 1000).toISOString().slice(11, 19);
     for (const c of changes(prev, s)) d.out(`${dim(`${at} ledger ${s.ledger}`)}  ${c}`);
-    const lines = [...setupChecks(s), ...s.warrants.flatMap((w) => warrantChecks(s, w.id))];
-    const bad = lines.filter((l) => l.verdict === "fail");
-    const known = new Set(prev ? [...setupChecks(prev), ...prev.warrants.flatMap((w) => warrantChecks(prev!, w.id))].filter((l) => l.verdict === "fail").map((l) => l.text) : []);
+    const bad = linesOf(s).filter((l) => l.verdict === "fail" || l.verdict === "unchecked");
+    const known = new Set(prev ? linesOf(prev).filter((l) => l.verdict === "fail" || l.verdict === "unchecked").map((l) => l.text) : []);
     for (const l of bad) if (!known.has(l.text)) d.out(checkLine(l));
-    if (bad.length) worst = 1;
+    if (bad.some((l) => l.verdict === "fail")) worst = 1;
+    else if (bad.length && worst === 0) worst = INCOMPLETE;
     prev = s;
     if (a.rounds !== undefined && round === a.rounds) break;
     await d.sleep((a.watch ?? 30) * 1000);

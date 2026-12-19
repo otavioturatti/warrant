@@ -4590,6 +4590,141 @@
     return { records, scan };
   }
 
+  // deployments/warrant-wasm.json
+  var warrant_wasm_default = {
+    what: "Every contract wasm we deployed, pinned to the commit it was built from. CI rebuilds each pin with `stellar contract build` from `git archive <commit>` and compares the SHA-256 (scripts/check-wasm-pins.mjs). Add a pin for every new deployment.",
+    toolchain: "rustc 1.100.1, target wasm32v1-none; stellar-cli as recorded per pin",
+    pins: [
+      {
+        name: "warrant-skeleton",
+        role: "gate",
+        commit: "60c8019df0211f54ce74ce5b90d9beaa403a5259",
+        crate: "contracts/warrant",
+        artifact: "target/wasm32v1-none/release/warrant.wasm",
+        sha256: "d2444136fff4f37c5adcce48010320c2b49e75022ed69bafd9cd13c0cdd69d8b",
+        bytes: 14958,
+        stellarCli: "30.0.1",
+        network: "testnet",
+        contracts: ["CDQSZRJLUIHVSVQPTXSKE6BVWEVHGKHPEB5B37NDQFN24EHPIUO4MDYY"],
+        note: "Gate skeleton (npm run gate:warrant). Hash read back from testnet on 2026-12-15."
+      },
+      {
+        name: "warrant-proof-bench",
+        role: "bench",
+        commit: "2658744c67e7ae69a64260d43f7b7e3c477cfa88",
+        crate: "contracts/warrant",
+        artifact: "target/wasm32v1-none/release/warrant.wasm",
+        sha256: "00180c9a235e9fc74ed9d141bdcbf26243a8ac730d95dddb0f9331285cc7bdaa",
+        bytes: 16944,
+        stellarCli: "30.0.1",
+        network: "testnet",
+        contracts: ["CA3GHMIO2ZXWSPHYXCSAW5KX27WZYAFWIAOIWCFDKG62ZFFLZH42UXUH"],
+        note: "Stateless instance for proof-check costs (npm run gate:proof-costs); build log gate/logs/5b-warrant-build.log."
+      },
+      {
+        name: "warrant-cycle-1",
+        role: "instance",
+        supersededBy: "warrant-phase4",
+        lacks: "the fixes of the internal review (docs/INTERNAL_REVIEW.md): dkg_timeout, blame of a silent signer in pop_restart, votes of suspended guardians not counted, low-order X25519 keys refused, ShareRevealed; and every feature of the phases after it",
+        commit: "153b7688cb8c535b45c186fabc93207ab1b09846",
+        crate: "contracts/warrant",
+        artifact: "target/wasm32v1-none/release/warrant.wasm",
+        sha256: "eef33ea7ccdb876be45b8d78b7cbbb285faf74151ab37109a2f4036fce803039",
+        bytes: 53097,
+        stellarCli: "30.0.1",
+        network: "testnet",
+        contracts: ["CA6DZGWFBRY36APSBB7SYZJY2M2ZKQEC26CGB2EFY4OH7LTG3PGSDPMQ"],
+        note: "First full cycle (npm run gate:cycle); gate/logs/7-warrant-cycle.log."
+      },
+      {
+        name: "warrant-cycle-2",
+        role: "instance",
+        supersededBy: "warrant-phase4",
+        lacks: "the fixes of the internal review (docs/INTERNAL_REVIEW.md): dkg_timeout, blame of a silent signer in pop_restart, votes of suspended guardians not counted, low-order X25519 keys refused, ShareRevealed; and every feature of the phases after it",
+        commit: "a20133f923e78f8f150aa1179671be76d52fac66",
+        crate: "contracts/warrant",
+        artifact: "target/wasm32v1-none/release/warrant.wasm",
+        sha256: "7b53113901c88d7514cd7c92a3801deb8e81164e1bbe68bc0f277072d95eabc2",
+        bytes: 53128,
+        stellarCli: "30.0.1",
+        network: "testnet",
+        contracts: ["CAN3VAOH5HXDZZVJRDNJLRWC3G6THOFPAULBQTFYJYUKEGF75KP36TLF", "CA5DGMUEXROFKU52SPAPXDVHXDPEBXM6EJW27MWNCZGIHNLB6P5WNFFN"],
+        note: "Second full cycle (npm run gate:cycle); gate/deployments/testnet-cycle.json. The contract source is unchanged since this commit; the same wasm was deployed by npm run operator in the guardian command run (npm run test:e2e), gate/deployments/testnet-guardian-e2e.json."
+      },
+      {
+        name: "warrant-phase2",
+        role: "instance",
+        supersededBy: "warrant-phase4",
+        lacks: "the fixes of the internal review (docs/INTERNAL_REVIEW.md): dkg_timeout, blame of a silent signer in pop_restart, votes of suspended guardians not counted, low-order X25519 keys refused, ShareRevealed; and the phase 3 changes (threshold proof of possession, verifiable DKG blame, storage lifetimes per instance)",
+        commit: "cec059a2d14708ebb6493cc3e95e179ef35912ca",
+        crate: "contracts/warrant",
+        artifact: "target/wasm32v1-none/release/warrant.wasm",
+        sha256: "cde12b2eacc37868ae4a33d21f728cc993bb83625f572735e1415f41efe62623",
+        bytes: 63077,
+        stellarCli: "30.0.1",
+        network: "testnet",
+        contracts: ["CCZYXO4H2QNSSOHCOZ3PMCNP7HUJ7QAJMSE5PNGSZSFZGNJVCAINVVJC"],
+        note: "Extension requested by the authority, challenge_item with GLV, sunsets refused by new instances. Phase 2 test instance (auditor id 13): contracts/warrant/evidence/testnet-phase2.json. Its recorded demo (instance CDS7SK34B43VMABOLIOEKWRJ4CC5Z4ZVLBXTMJ5QPG3RW2KS6BN35ZSQ) is in fixtures/demo at commit 251e26f; since phase 3, npm run demo deploys warrant-phase3."
+      },
+      {
+        name: "warrant-phase3",
+        role: "instance",
+        supersededBy: "warrant-phase4",
+        lacks: "the fixes of the internal review (docs/INTERNAL_REVIEW.md): dkg_timeout, blame of a silent signer in pop_restart, votes of suspended guardians not counted, low-order X25519 keys refused, ShareRevealed",
+        commit: "e48f51cd3ec0daacfe9cc52497405e88974c1f6a",
+        crate: "contracts/warrant",
+        artifact: "target/wasm32v1-none/release/warrant.wasm",
+        sha256: "255e29956efe2322f34d4284af3f49276207ab3b9bdf4fc0e1d02d3fb7308438",
+        bytes: 84933,
+        stellarCli: "30.0.1",
+        network: "testnet",
+        contracts: ["CDL4NEF3YPGJB3T6IIATMAWTJMKKNCTY6H6I4SFGFVTEG53XZ3FKLGXQ", "CAPHWCUSJBL4BNQVIHWWUEF2B4KIU3VVFQQSNZXDSKYGNA2RLAC2TXBW", "CAWNY2Q3EYZ4LGOGQVPYUIP4H4T5JSL556DSKX65BBGBESE445Z6GNFV"],
+        popBinding: "v1",
+        note: "Threshold proof of possession for the #983 registry (bound mode), verifiable DKG blame, storage lifetimes per instance, no sunset. The first contract is the npm run demo:pop instance (bound to the #983 registry CBU6XIRXLI444I5REDF7LCJBHAW32C3CIWB3XGGJVUU4CMDCZFYQHXYH), the second a V080 instance deployed only to measure the deploy cost (both in contracts/warrant/evidence/testnet-pop-phase3.json), the third a full npm run demo on this build (10 steps, 25 facts ok and the 2 expected warnings, evidence package ACCEPTED). Its npm run demo -- --full run (instance CDDFHVSCXTJGKJ5TV2CL3FJGGQEWSYRTGFTMBBF2VEK2RHUDOFWEKOJ5, 28 facts: 26 ok and the 2 expected warnings, ACCEPTED) is in fixtures/demo at commit 58b242e; since phase 4, npm run demo deploys warrant-phase4."
+      },
+      {
+        name: "warrant-phase4",
+        role: "instance",
+        commit: "ed0f3bf43973ee8f8f0c4b3182c54bbb88d7887f",
+        crate: "contracts/warrant",
+        artifact: "target/wasm32v1-none/release/warrant.wasm",
+        sha256: "a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e",
+        bytes: 89194,
+        stellarCli: "30.0.1",
+        network: "testnet",
+        contracts: ["CAX2FGFYRCEFF7M3OW6QZA3UMWXVTHPDMHXKURM6SQXKXMZ2EOFXIBMT", "CC7GFYBO5X7FABCQX3SANOZJLTLEV23VCH7O3ZADV4QGXHI65XXXZJ63", "CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW"],
+        popBinding: "v1",
+        note: "The phase 3 build with the fixes of the internal review (docs/INTERNAL_REVIEW.md): dkg_timeout, blame of a silent signer in pop_restart, votes of suspended guardians not counted, low-order X25519 keys refused, ShareRevealed. Rebuilt from git archive of this commit with the same hash. The first contract is the npm run demo:pop instance (bound to the #983 registry CCJTDHO3VZ6MXF7L3DZCOCDX7GABC73BGSZBB3MARMPWJSNP6B7VSWSV), the second a V080 instance deployed only to measure the deploy cost (both in contracts/warrant/evidence/testnet-pop.json), the third the npm run demo -- --full run recorded in fixtures/demo (28 facts: 26 ok and the 2 expected warnings, ACCEPTED). Until warrant-rfc9591, npm run demo, npm run doctor and npm run operator -- deploy deployed this build from wasm/warrant/; npm run operator -- deploy --wasm wasm/warrant/warrant-a165917f.wasm still does."
+      },
+      {
+        name: "warrant-rfc9591",
+        role: "instance",
+        commit: "9bf33ffe1c6a897959fa6ee918e4abb05924e71d",
+        crate: "contracts/warrant",
+        artifact: "target/wasm32v1-none/release/warrant.wasm",
+        sha256: "088fd0054f916a82dfc1528abd29fbfae8daa8d65dc0b5fea411791745c4e208",
+        bytes: 90320,
+        stellarCli: "30.0.1",
+        network: "testnet",
+        contracts: ["CANLSU7QNENSVI3XRHEHPQOCLBGB4FWZXYX2WMZ2XOTRQHDZ2QLXZMPQ", "CA272R7J33WYUKMEDFUHY4ZQK36XF7ZSM3X7CJIXFX7EZPNKR3KSJMOI", "CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF"],
+        popBinding: "rfc9591",
+        note: "The warrant-phase4 build with the binding factors of RFC 9591 (section 4.4) in the threshold proof of possession, full size instead of 128 bits, and lib.rs split into modules (dkg, pop, warrants, trail) with no other change of behavior. The first contract is the npm run demo:pop instance (contracts/warrant/evidence/testnet-pop-rfc9591.json), the second the three guardian processes of packages/guardian/test/e2e/pop.e2e.ts (testnet-pop-guardians-rfc9591.json), the third the commands of both guardian guides in Portuguese, from init to the published trail (testnet-guide-cycle-rfc9591.json). npm run demo, npm run doctor and npm run operator -- deploy deploy this build from wasm/warrant/."
+      },
+      {
+        name: "grumpkin-bench",
+        commit: "0e548d1621d9a53b822361fd8ac75ce2c6670c38",
+        crate: "contracts/grumpkin-bench",
+        artifact: "target/wasm32v1-none/release/grumpkin_bench.wasm",
+        sha256: "b9c4f0fd26f989527c2a30dd63073791d7e674682bb49aeade9c31c1f15c9b51",
+        bytes: 6625,
+        stellarCli: "30.0.1",
+        network: "testnet",
+        contracts: ["CDNZA6TCYLWPUV72MAKCQNBUM6ZX3WW6SVZOJGGQCR5NPH65U4CXVHBW"],
+        note: "Cost bench with OpenZeppelin v0.8.0 arithmetic (npm run gate:bench); build log gate/logs/5-grumpkin-bench-build.log."
+      }
+    ]
+  };
+
   // packages/tools/src/checks.ts
   var ok = (text, tx2) => ({ verdict: "ok", text, ...tx2 ? { tx: tx2 } : {} });
   var fail = (text, tx2) => ({ verdict: "fail", text, ...tx2 ? { tx: tx2 } : {} });
@@ -4994,9 +5129,10 @@
   }
 
   // site/src/recheck.ts
+  var PAGE_PINS = warrant_wasm_default.pins.filter((p) => p.crate === "contracts/warrant").map((p) => ({ sha256: p.sha256, name: p.name, commit: p.commit, ...p.role ? { role: p.role } : {}, ...p.supersededBy ? { supersededBy: p.supersededBy } : {}, ...p.lacks ? { lacks: p.lacks } : {} }));
   function recheck(s, pinned) {
     const t0 = Date.now();
-    const lines = [...setupChecks(s, pinned && pinned.length > 0 ? pinned : void 0), ...s.warrants.flatMap((w) => warrantChecks(s, w.id))];
+    const lines = [...setupChecks(s, pinned && pinned.length > 0 ? pinned : PAGE_PINS), ...s.warrants.flatMap((w) => warrantChecks(s, w.id))];
     const count = (v) => lines.filter((l) => l.verdict === v).length;
     return { lines, ok: count("ok"), warn: count("warn"), fail: count("fail"), unchecked: count("unchecked"), info: count("info"), ms: Date.now() - t0 };
   }
@@ -5632,7 +5768,7 @@
     } catch (err) {
       archiveError = err instanceof Error ? err.message : String(err);
     }
-    const pins = archive?.pins ?? [];
+    const pins = [...PAGE_PINS];
     let referenceFile = archive?.reference.file ?? null;
     const entries = [];
     const makeEntry = (role, contract, archived) => {
