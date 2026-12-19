@@ -53,10 +53,12 @@ ignores. The recorded run is in [evidence/](evidence/testnet-records.log).
 
 ```
 r random,  R = r*H,  S = r*K                      (K: the quorum's group key)
+pok    = Schnorr proof of knowledge of r, domain "WARRANT_RECORD_POK_V1",
+         context register id || K || be32(index)
 info   = "WARRANT_RECORD_V1" || register id || K || be32(index) || R
 key    = HKDF-SHA256(ikm = S, salt = R, info)
 sealed = ChaCha20-Poly1305(key, nonce, record padded to 256 bytes, AAD = info)
-digest = SHA-256 over the commitment of every sealed record
+digest = SHA-256 over the commitment of every sealed record (R, pok, nonce, sealed)
 ```
 
 - The organization anchors the digest with one `manage_data` operation from
@@ -66,7 +68,12 @@ digest = SHA-256 over the commitment of every sealed record
 - Each approving guardian delivers `k_i*R`, encrypted to the court's key, with
   the proof the contract can check (`challenge_item`). Two deliveries combine
   into `S = k*R`, which opens record `i`. Every record has its own `r`, so
-  that `S` opens no other record.
+  that `S` opens no other record, as long as no record's `R` is related to
+  another's. The guardians check what they can of that before they approve
+  and before they deliver: the record's `R` repeats no other record's, is
+  not `H` or `K`, and carries a valid proof that the organization knew its
+  `r`, bound to the register, `K` and the record's index. What they cannot
+  check is in "The sealer's choices" below.
 
 Code: [src/records.ts](src/records.ts) (seal, open, combine, digest),
 [src/anchor.ts](src/anchor.ts) (anchor and the guardians' record check),
@@ -77,32 +84,39 @@ data), [src/demo.ts](src/demo.ts) (the testnet run).
 
 ## What runs on chain
 
-The recorded run of December 16, 2026 on testnet
-([evidence/testnet-records.json](evidence/testnet-records.json)): 28
-transactions, 8.2867 XLM in testnet fees, about 4 minutes.
+The recorded run of December 19, 2026 (UTC) on testnet
+([evidence/testnet-records.json](evidence/testnet-records.json)): 32
+transactions, 12.9688 XLM in testnet fees, about 4 minutes.
 
 | Step | Transaction |
 |---|---|
-| The OpenZeppelin v0.8.0 auditor registry (`wasm/`), only because the Warrant contract writes its key there | [489fa789...](https://stellar.expert/explorer/testnet/tx/489fa78955f0c6d6ce5738bb7bd94457fdc84dacfc45c36eca3321b63be90caf) |
-| The Warrant contract, the pinned build, public trail | [29182811...](https://stellar.expert/explorer/testnet/tx/29182811b434deee0dec7ccbe81aa0f05a4dbdac2cef3dadd798d5358f777dbc) |
-| The DKG, nine transactions of the guardian code; the last confirmation writes the key to the registry | [b6ce1950...](https://stellar.expert/explorer/testnet/tx/b6ce19501b8c22bfc8a66fdfd75dd84138e9ca4ebc2e5c16a31c5f8502050f97) to [af684e8d...](https://stellar.expert/explorer/testnet/tx/af684e8d1449947b274e84b8cfb63a8c86576e23d7ffa99aaccb9ed9e0e0fe7d) |
-| The organization anchors the sealed register's digest | [901ff83b...](https://stellar.expert/explorer/testnet/tx/901ff83b22e694b1f38875e2ec93725071815469cbcde4cf3e4256a56a2d114c) |
-| The court registers its key, with a proof of possession checked on chain | [21eb0dd0...](https://stellar.expert/explorer/testnet/tx/21eb0dd07f1e71f368bcdbd32b20f8269ace14275a4dec773c4a6584323618bf) |
-| Warrant 1, for record 1 (scope sealed to the guardians and the court) | [95375239...](https://stellar.expert/explorer/testnet/tx/95375239264f359b97935531b8d28e7900b24da0958e0d61ab393feffd4e19e5) |
-| The auditor endorses the court and approves | [b1607162...](https://stellar.expert/explorer/testnet/tx/b1607162fbd829861271d95f528bd2dc29ca35ef4a34289c79372a4b1328cce1), [2d40bb07...](https://stellar.expert/explorer/testnet/tx/2d40bb07ea76b276689e9b1559d92a351339d1b6446da4e1fbdef399f463d942) |
-| The prosecutor endorses the court and approves | [0a80be1c...](https://stellar.expert/explorer/testnet/tx/0a80be1c22d409b6503078f10675cbabb21cf197b2c908b75661e05e8014a8fe), [bf9d9651...](https://stellar.expert/explorer/testnet/tx/bf9d96512d7dd1d78edc3dbc597d59d7f25b3a27cffd16d2c55e2bb47cefb5fa) |
-| The auditor delivers; with this one delivery the court's opening is refused | [244bd33d...](https://stellar.expert/explorer/testnet/tx/244bd33de933c011c6e6e9771f24e654e4a10ccd9818917710456693d6479092) |
-| The prosecutor delivers; the court opens record 1, and records 0 and 2 stay sealed | [35e52693...](https://stellar.expert/explorer/testnet/tx/35e52693c853fb642da5d8f7fe9caae5fcdaba75d8504469b44e030e40d419ee) |
-| At the notice date, `reveal_scope`: one item, the anchor transaction, index 1, `R_1` | [7630752c...](https://stellar.expert/explorer/testnet/tx/7630752cb44d055d6ef458d35a674a5f0edb517390188a6f53e9cfe9b14a9f5b) |
-| `publish_delivery` for both guardians | [b5701dc3...](https://stellar.expert/explorer/testnet/tx/b5701dc3b7b7285ebe5b494c60cd82a44722d175d10c5ffffa36e9647e86654d), [c0ef9e21...](https://stellar.expert/explorer/testnet/tx/c0ef9e218026e4aac9f1edcec8b9337759f5403e3413b2e4d0527cb098c3587a) |
-| `challenge_item`: the contract checks the auditor's delivery proof: valid (246.2M instructions) | [ec72ad0f...](https://stellar.expert/explorer/testnet/tx/ec72ad0fb1c79b03ab2c5b9ef34d73b15f9a39fb6f6016787b5b34ddf3772e2d) |
-| Warrant 2 names record 0 with a point that is not its `R`; the contract accepts it | [5d0b0b12...](https://stellar.expert/explorer/testnet/tx/5d0b0b126a7f0cf511e846fd37dc52dd01c99c575193171a5c63c85bffe0bbc6) |
-| The auditor and the prosecutor review it, see the wrong point and reject it | [57b89624...](https://stellar.expert/explorer/testnet/tx/57b8962419d984bec58262398fedc9bafb05bc87ba0835a65c2a83eb79468c48), [2dcd5d56...](https://stellar.expert/explorer/testnet/tx/2dcd5d56b61791f47607cf2e66d1b17f7882eb4e99ab1d6beba1ed6c6a3ac492) |
+| The OpenZeppelin v0.8.0 auditor registry (`wasm/`), only because the Warrant contract writes its key there | [8db3c918...](https://stellar.expert/explorer/testnet/tx/8db3c918e0287e4c54c3caed943bbb6222c03ebdbaf9f48ac0d5f27c0aafe06f) |
+| The Warrant contract, the pinned build, public trail | [c4b767ee...](https://stellar.expert/explorer/testnet/tx/c4b767eefcf8e52347ab64f42eb038c9a05e64de5161164c003e73b4f837b8a4) |
+| The DKG, nine transactions of the guardian code; the last confirmation writes the key to the registry | [7e3fa052...](https://stellar.expert/explorer/testnet/tx/7e3fa052089a40707b79f5b2b2699d9abfae68e405674d830a86cd6e43d728cf) to [186c104f...](https://stellar.expert/explorer/testnet/tx/186c104ff76ef1a3561a0e4289338e6f41e4170d6b96d244445260ab43e743d9) |
+| The organization anchors the sealed register's digest (each record with its proof of knowledge of `r`) | [aef5e223...](https://stellar.expert/explorer/testnet/tx/aef5e223ffda6e807593eaaf308bbb9fa82e78d2ac53b393ba044ac49f6a1521) |
+| The court registers its key, with a proof of possession checked on chain | [2c812b40...](https://stellar.expert/explorer/testnet/tx/2c812b40d71c9d46d2f98473182f719cb378b4f57ca44b128083ffc3bfd70e51) |
+| Warrant 1, for record 1 (scope sealed to the guardians and the court) | [383cd528...](https://stellar.expert/explorer/testnet/tx/383cd5281124e17370c1e3ab11b8acf29fdad099aa8b0f799fb43b3a1c8099c4) |
+| The auditor endorses the court and approves | [b929adaf...](https://stellar.expert/explorer/testnet/tx/b929adaf2ebbb5b8d8ed04d0f3c9e01e98850b76617b8d1340baaa5acece89e4), [46cca511...](https://stellar.expert/explorer/testnet/tx/46cca5110bbf4c1a80a0c009c039cccf3d6aaed6c3caf94174460d24533f654a) |
+| The prosecutor endorses the court and approves | [3496a520...](https://stellar.expert/explorer/testnet/tx/3496a520c701d348d5053df2492e466677f8836364a54ca8588e0f8bc0796ca3), [29c53e04...](https://stellar.expert/explorer/testnet/tx/29c53e0433ab03d2129e9675b3e74a8ebce1db9d7bdc9f07af9ba2534231665f) |
+| The auditor delivers; with this one delivery the court's opening is refused | [a56eb593...](https://stellar.expert/explorer/testnet/tx/a56eb593fe8805190ff8e388a880bb56154a92a1380293be21025a6de92f2063) |
+| The prosecutor delivers; the court opens record 1, and records 0 and 2 stay sealed | [5a12a712...](https://stellar.expert/explorer/testnet/tx/5a12a712e60846690a53cc8c7fac2f9cd7f0f39c247ecdcda8013265635ea777) |
+| At the notice date, `reveal_scope`: one item, the anchor transaction, index 1, `R_1` | [fcb54efb...](https://stellar.expert/explorer/testnet/tx/fcb54efb0918b1dc59a3531620dcda971a89eca3d1e690960cf815b02d8368c6) |
+| `publish_delivery` for both guardians | [627d8038...](https://stellar.expert/explorer/testnet/tx/627d80385d463af1b954c13ba840f5efb29e79f69470a4e7e5f65c74831f7c81), [78468c74...](https://stellar.expert/explorer/testnet/tx/78468c74cc8bb2306b6943ae54098e7dad0cec8d47e7b426cbc38f4435bc0b16) |
+| `challenge_item`: the contract checks the auditor's delivery proof: valid (253.6M instructions) | [4c35f57b...](https://stellar.expert/explorer/testnet/tx/4c35f57b67f5a2a1d922a201bc96d091e8761d8351d85b14d0b4761182a0b431) |
+| Warrant 2 names record 0 with a point that is not its `R`; the contract accepts it | [ebddcf44...](https://stellar.expert/explorer/testnet/tx/ebddcf4405999e0d08f243aaf8e7c3740f4910330adb22f129c362f446ddb7fb) |
+| The auditor and the prosecutor review it, see the wrong point and reject it | [93686507...](https://stellar.expert/explorer/testnet/tx/936865078accf01afd5f52cdfe7fec4b33f311f18134b3a84aecd551c4fd29b4), [c58a2a79...](https://stellar.expert/explorer/testnet/tx/c58a2a79e80ae45e5b162682a998f23f04bac6ca459382ff85ac5874e2a63e2e) |
+| The organization anchors a later version of the register with a record 3 whose `R` is `R_1 + t*H`, reusing record 1's proof (it no longer knows `r_1`) | [e98cfe43...](https://stellar.expert/explorer/testnet/tx/e98cfe432a64a89a72d59fd8e71276c5b384f5ba1396a51d026c7b4c690fa373) |
+| Warrant 3 names record 3 of that version; the contract accepts it | [843dd3e5...](https://stellar.expert/explorer/testnet/tx/843dd3e59f9dd11bb7e7911021d1706d37ba86da2a70215d0bc9a7a6c3d457dc) |
+| The auditor and the prosecutor review it, find no valid proof of knowledge of its `r` and reject it | [2db06679...](https://stellar.expert/explorer/testnet/tx/2db066798be1c59cff312d302d85ad0135235f452ca811848c4278038c09c265), [3719aac9...](https://stellar.expert/explorer/testnet/tx/3719aac97b0e88e07ff32f1453ee5604305b8ae9f6ca0f0220a7d75533d38758) |
 
-Warrant 1 ends `Published` with no violation; warrant 2 ends `Rejected`. The
-paying organization's guardian took no part in either. `npm run test:examples`
-replays the recorded run offline: the register hashes to the anchored digest,
-the recorded opening point of record 1 opens it and neither of the others.
+Warrant 1 ends `Published` with no violation; warrants 2 and 3 end
+`Rejected`. The paying organization's guardian took no part in any of them.
+Had the guardians approved warrant 3, its opening `S' = k*R'` would have
+given `S' - t*K`, the opening of record 1. `npm run test:examples` replays
+the recorded run offline: the register hashes to the anchored digest, every
+record's proof of knowledge of `r` verifies, the recorded opening point of
+record 1 opens it and neither of the others, and record 3 of the later
+version is `R_1 + t*H` with no valid proof.
 
 ## What does not run on chain
 
@@ -117,11 +131,22 @@ the recorded opening point of record 1 opens it and neither of the others.
   organization's anchor, that the register they were shown hashes to the
   anchored digest, and that the point is that record's `R`. Warrant 2 shows
   the difference: the contract accepted it, the guardians refused it.
-- **The sealer's choices.** Whoever seals a record picks its `r`. An
-  organization that related two records' points (`R_2 = R_1 + t*H`, with `t`
-  known to it) could make the opening of one also open the other, and the
-  guardians could not tell. The register is only as careful as the
-  organization that seals it.
+- **The sealer's choices.** A guardian multiplies by its share whatever point
+  a record of the anchored register carries. Without more, an organization
+  could make the opening of one record open another in two ways. While it
+  seals, it could relate two points (`R_2 = R_1 + t*H`, with `t` known to
+  it). Or, after sealing carefully and deleting every `r`, it could anchor a
+  later version of the register with an extra record `R' = R_1 + t*H` (or a
+  copy of `R_1`): a warrant for the extra record gives `S' = k*R'`, and
+  `S' - t*K` opens record 1, while the public trail says the extra record was
+  opened. The organization is one of the three guardians here, so one more
+  guardian that approves is enough. The proof of knowledge of `r` stops the
+  second way: the organization no longer knows `log_H R' = r_1 + t`, and
+  step 9 of the recorded run shows the guardians rejecting such a warrant.
+  The check that no two records share an `R` stops the copy. It cannot stop
+  the first way: an organization that relates two points while it still
+  knows both `r` can prove both. There, the register is only as careful as
+  the organization that seals it.
 - **The register itself.** Only its digest is on chain. The organization keeps
   the sealed register; it holds no secret, so it may publish it (the recorded
   run includes it).

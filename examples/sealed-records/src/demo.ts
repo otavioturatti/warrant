@@ -12,8 +12,9 @@
  *     the registry's manager role.
  *  3. The DKG, run by the guardian code (packages/guardian) from the three
  *     home folders.
- *  4. Three fictitious records sealed to the group key K; the organization
- *     anchors the register's digest with one manage_data operation.
+ *  4. Three fictitious records sealed to the group key K, each with a proof
+ *     that the organization knew its r; the organization anchors the
+ *     register's digest with one manage_data operation.
  *  5. A warrant for record 1: its scope names the anchor transaction, index
  *     1, and the record's R. The auditor and the prosecutor review it against
  *     the register and its anchor, approve and deliver; the organization
@@ -26,6 +27,11 @@
  *  8. A second warrant names record 0's reference with a point that is not
  *     the record's R: the contract opens it (it never reads the register);
  *     the guardians' review refuses it and two of them reject it on chain.
+ *  9. The organization anchors a later version of the register with a record
+ *     3 whose point is record 1's plus t*H: a warrant for it would open
+ *     record 1. The contract opens the warrant; the guardians ask for the
+ *     proof of knowledge of its r, which the organization cannot make, and
+ *     reject it on chain.
  *
  * Writes testnet-records.json and .log to .warrant-demo/records (not
  * versioned; see output.ts); with --record, to examples/sealed-records/evidence.
@@ -52,7 +58,7 @@ import { FICTITIOUS_BENEFICIARIES, assertFictitious, decodeBeneficiary, encodeBe
 import { recordsOutput } from "./output.js";
 import { openRecordWarrant, stillSealed } from "./record-authority.js";
 import { NO_TRANSFERS, approveRecordWarrant, deliverRecordWarrant, registerInstance, reviewRecordWarrant, type RecordReview, type RegisterView } from "./record-guardian.js";
-import { NotEnoughPartialsError, registerDigest, registerToJson, sealRegister } from "./records.js";
+import { NotEnoughPartialsError, recordProblem, registerDigest, registerToJson, sealRegister, type SealedRegister } from "./records.js";
 
 const LABELS = ["the paying organization", "the auditor", "the public prosecutor"] as const;
 const AUTHORITY = "Example Court, testnet fiction";
@@ -160,7 +166,11 @@ async function run(tmp: string): Promise<void> {
   for (const b of FICTITIOUS_BENEFICIARIES) assertFictitious(b);
   const register = sealRegister(pointFromBytes(gk.key), FICTITIOUS_BENEFICIARIES.map(encodeBeneficiary));
   const digest = registerDigest(register);
-  register.records.forEach((r) => say(`  record ${r.index}: R = ${toHex(r.R).slice(0, 24)}..., ${r.sealed.length} sealed bytes (every record the same size)`));
+  register.records.forEach((r) => say(`  record ${r.index}: R = ${toHex(r.R).slice(0, 24)}..., a proof that the organization knew its r, ${r.sealed.length} sealed bytes (every record the same size)`));
+  for (const r of register.records) {
+    const problem = recordProblem(register, r.index);
+    if (problem) throw new Error(`record ${r.index}: ${problem}`);
+  }
   const anchor = await submitClassic(org, [anchorOperation(register)], "anchor the sealed register");
   record("organization", `manage_data ${anchorName(register.id)} = register digest ${toHex(digest)}`, anchor);
   const anchorTx = fromHex(anchor.hash);
@@ -245,6 +255,33 @@ async function run(tmp: string): Promise<void> {
   say(`  warrant ${w2.id}: ${st2.state}`);
   if (st2.state !== "Rejected") throw new Error(`warrant ${w2.id} was not rejected`);
 
+  // ------------------------------------------------------------ 9. a related record, added later
+  say("\n9. A later version of the register adds a record whose point is related to record 1's: the guardians ask for a proof the organization cannot make");
+  const t = secureScalar();
+  const relatedR = pointToBytes(pointFromBytes(register.records[1]!.R).add(mul(t, H)));
+  // S' = k*(R_1 + t*H) would give S_1 = S' - t*K, which opens record 1. Without r_1 the organization
+  // can only reuse record 1's bytes and proof under the new point.
+  const later: SealedRegister = { ...register, records: [...register.records, { ...register.records[1]!, index: 3, R: relatedR }] };
+  const anchor2 = await submitClassic(org, [anchorOperation(later)], "anchor a later version of the register");
+  record("organization", `manage_data ${anchorName(later.id)} = digest ${toHex(registerDigest(later))} of a later version: a record 3 whose R is R_1 + t*H`, anchor2);
+  const anchor2Tx = fromHex(anchor2.hash);
+  const laterView: RegisterView = { register: later, organization: me, anchors };
+  const legal3 = `${AUTHORITY}: order records/3, a record whose point is record 1's plus t*H, on purpose`;
+  const w3 = await openWarrant(chain, auth, { items: [scopeItemFor(later, anchor2Tx, 3)], legalText: legal3, noticeIn: 90, expiresIn: 80 });
+  instance.sealedDocuments[toHex(w3.legalHash)] = w3.legalDocument;
+  record("authority", `open_warrant ${w3.id}: names record 3 of the later version; accepted by the contract, which never reads the register`, w3.tx);
+  let refusal3 = "";
+  for (const g of [ctxs[1]!, ctxs[2]!]) {
+    const rv = await reviewRecordWarrant(g, w3.id, laterView);
+    showReview(`guardian ${g.index} (${LABELS[g.index - 1]})`, rv);
+    if (rv.allOk) throw new Error("the review accepted a record with no proof of knowledge of its r");
+    refusal3 = rv.checks.find((c) => !c.ok)!.en;
+    record(`guardian ${g.index}`, `reject warrant ${w3.id}`, await g.chain.reject(g.identity.keypair, w3.id));
+  }
+  const st3 = await chain.status(w3.id);
+  say(`  warrant ${w3.id}: ${st3.state}`);
+  if (st3.state !== "Rejected") throw new Error(`warrant ${w3.id} was not rejected`);
+
   // ------------------------------------------------------------ evidence
   const fee = rows.reduce((a, r) => a + BigInt(r.feeCharged), 0n);
   say(`\n${rows.length} transactions, ${(Number(fee) / 1e7).toFixed(4)} XLM in fees.`);
@@ -274,6 +311,14 @@ async function run(tmp: string): Promise<void> {
       violations: violations1.length,
     },
     warrant2: { id: w2.id, legalBasis: legal2, scope: forged.map((x) => ({ txHash: toHex(x.event.txHash), eventIndex: x.event.eventIndex, rE: toHex(x.rE) })), refusal, rejectedBy: [2, 3], state: st2.state },
+    warrant3: {
+      id: w3.id,
+      legalBasis: legal3,
+      laterRegister: { anchorTx: anchor2.hash, digest: toHex(registerDigest(later)), extra: registerToJson(later).records[3]!, t: t.toString(16).padStart(64, "0") },
+      refusal: refusal3,
+      rejectedBy: [2, 3],
+      state: st3.state,
+    },
     transactions: rows,
   };
   const out = recordsOutput(process.argv.slice(2));
