@@ -23,8 +23,12 @@ import {
   loadInstance,
   parseCards,
   popBindings,
+  readContractInstance,
+  rpcServer,
+  tokenPins,
   warrantPins,
   type DeployedInstance,
+  type RawEntries,
   type ReshareState,
 } from "@warrant/chain";
 
@@ -53,7 +57,9 @@ import {
   type Review,
 } from "./guardian.js";
 import { reshareScreen } from "./reshare-view.js";
-import { warrantHome } from "./home.js";
+import { lockHome, warrantHome } from "./home.js";
+import { decideApproval, decideExtension, reviewFooter, terminalAsker } from "./decide.js";
+import { approveQuestion, printArchive, printReview } from "./screens.js";
 import { FallbackTransferLookup, archiveFor, rpcOldestLedger, type ArchiveTransferLookup } from "./archive.js";
 import { initIdentity, loadIdentity, cardOf, type Identity } from "./identity.js";
 import { contactFor, operatorContact, pickLang } from "./lang.js";
@@ -61,7 +67,7 @@ import { errorText, onceEach, render, when, type GuardianEvent, type Lang } from
 import { runBackup, runRestore } from "./keystore/backup.js";
 import { keystoreLine, openKeystore } from "./keystore/session.js";
 import { keystoreLabel, vaultFor } from "./keystore/vault.js";
-import { askText, askYesNo, bold, dim, green, okFail, red, say, warn, yellow } from "./ui.js";
+import { askText, askYesNo, bold, dim, green, okFail, red, say, terminalText, warn, yellow } from "./ui.js";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const INTERACTIVE_WAIT = 60 * 60;
@@ -78,11 +84,14 @@ const HELP_EN = `Warrant guardian (Stellar testnet only)
                                         delivery after an approval, the trail at the notice date
   npm run guardian -- review <id>       who asks, legal basis hash, scope size, dates and
                                         the automatic checks (each ok or FAIL)
-  npm run guardian -- approve <id>      vote yes, then deliver your encrypted partial
-                                        (waits up to 15 min for a second approval; --wait)
+  npm run guardian -- approve <id>      shows the review and asks; then votes yes and delivers your
+                                        encrypted partial (waits up to 15 min for a second approval;
+                                        --wait). Without a terminal it only shows the review and the
+                                        code to run approve <id> --confirm <code> with
   npm run guardian -- reject <id>       vote no
-  npm run guardian -- extend <id>       approve the authority's request to move the notice
-                                        date under a new order (review <id> shows it)
+  npm run guardian -- extend <id>       shows the authority's request to move the notice date
+                                        under a new order and asks before approving it (without
+                                        a terminal: extend <id> --confirm <code>, as for approve)
   npm run guardian -- reshare --cards <file> --cards <file> --cards <file>
                                         propose replacing the guardians by these three cards
                                         (the same three: a refresh of the shares); the key stays
@@ -114,11 +123,14 @@ const HELP_PT = `Warrant: guardião (só na testnet da Stellar)
                                         depois de uma aprovação, a trilha na data de aviso
   npm run guardian -- review <id>       quem pede, hash da base legal, tamanho do escopo, datas
                                         e as conferências automáticas (cada uma ok ou FALHOU)
-  npm run guardian -- approve <id>      vota sim e entrega a sua parcial cifrada
-                                        (espera até 15 min por uma segunda aprovação; --wait)
+  npm run guardian -- approve <id>      mostra a revisão e pergunta; depois vota sim e entrega a sua
+                                        parcial cifrada (espera até 15 min por uma segunda aprovação;
+                                        --wait). Sem terminal, só mostra a revisão e o código para
+                                        rodar approve <id> --confirm <código>
   npm run guardian -- reject <id>       vota não
-  npm run guardian -- extend <id>       aprova o pedido da autoridade de mudar a data de aviso
-                                        com uma nova ordem (review <id> mostra o pedido)
+  npm run guardian -- extend <id>       mostra o pedido da autoridade de mudar a data de aviso
+                                        com uma nova ordem e pergunta antes de aprovar (sem
+                                        terminal: extend <id> --confirm <código>, como no approve)
   npm run guardian -- reshare --cards <arquivo> --cards <arquivo> --cards <arquivo>
                                         propõe trocar os guardiões por estes três cartões
                                         (os mesmos três: renova as partes); a chave não muda
@@ -150,10 +162,10 @@ function readContact(): string | null {
 }
 
 /** "the operator (contact)" in the run's language. */
-const operator = (lang: Lang): string => contactFor(lang, readContact());
+const operator = (lang: Lang): string => terminalText(contactFor(lang, readContact()));
 
 const emitter = (lang: Lang) => (e: GuardianEvent) => {
-  const text = render(lang, e, readContact());
+  const text = terminalText(render(lang, e, readContact()));
   const head = text.split("\n")[0]!;
   const rest = text.slice(head.length);
   const strong = ["dkg-done", "delivered", "trail-published"].includes(e.kind) ? green(head) : e.kind === "needs-decision" ? yellow(head) : head;
@@ -195,7 +207,9 @@ async function connect(lang: Lang, allowDeparted = false): Promise<Session | nul
     const rpcTransfers = new RpcTransferLookup(instance.token);
     const transfers = archive ? new FallbackTransferLookup(rpcTransfers, archive, rpcOldestLedger) : rpcTransfers;
     const pins = warrantPins(REPO_ROOT);
-    const ctx = await guardianContext({ home, identity, instance, chain, transfers, pinnedWasm: pins.map((p) => p.sha256), popBindings: popBindings(pins), allowDeparted });
+    // The token, registry and auditor id of the instance file are checked against the chain (review and deliver use them).
+    const token = { read: (id: string) => readContractInstance(rpcServer() as unknown as RawEntries, id), pins: tokenPins(REPO_ROOT) };
+    const ctx = await guardianContext({ home, identity, instance, chain, transfers, pinnedWasm: pins.map((p) => p.sha256), popBindings: popBindings(pins), allowDeparted, token });
     if (ctx.staleInstance) {
       const id = ctx.staleInstance.reshare;
       say(yellow(pt ? `A troca de guardiões ${id} foi cancelada, e o arquivo da instância ainda lista os guardiões novos dela. Este comando usa os guardiões do contrato. Avise ${operator(lang)}: npm run operator -- update-guardians grava de novo os guardiões de agora.` : `redistribution ${id} was cancelled, and the instance file still lists its new guardians. This command uses the contract's guardians. Tell ${operator(lang)}: npm run operator -- update-guardians writes the current guardians again.`));
@@ -258,7 +272,7 @@ function printStatusHeader(s: Session, lang: Lang): void {
   const pt = lang === "pt";
   say(bold(pt ? "Warrant: guardião (testnet)" : "Warrant guardian (testnet)"));
   row(pt ? "pasta" : "home", s.home);
-  row(pt ? "endereço" : "address", `${s.identity.address}${s.identity.label ? ` (${s.identity.label})` : ""}`);
+  row(pt ? "endereço" : "address", `${s.identity.address}${s.identity.label ? ` (${terminalText(s.identity.label)})` : ""}`);
   row(pt ? "instância" : "instance", `${s.instance.contract} ${dim(`(${s.instance.source})`)}`);
   say(`  ${" ".repeat(15)}${explorerContract(s.instance.contract)}`);
   const joining = s.ctx.joining;
@@ -355,74 +369,18 @@ function popLine(r: Awaited<ReturnType<typeof statusReport>>, lang: Lang): strin
     : `session ${p.session}; commitments ${list(p.commitments.map((c) => c.guardian))}, signers ${list(p.signers)}, responses ${list(p.responses.map((x) => x.guardian))}, left out ${list(p.blamed)}`;
 }
 
-function printReview(rv: Review, lang: Lang): void {
-  const pt = lang === "pt";
-  const w = rv.warrant;
-  const pad = " ".repeat(17);
-  say(bold(pt ? `Ordem ${rv.id} (estado ${rv.status.state})` : `Warrant ${rv.id} (state ${rv.status.state})`));
-  row(pt ? "quem pediu" : "authority", `${rv.authority.label ?? (pt ? "(nome não informado no arquivo da instância)" : "(label not in the instance file)")} ${dim(rv.authority.address)}`);
-  const legalNote =
-    rv.legalBasis.state === "sealed"
-      ? pt
-        ? "(lacrado: aberto com a sua chave; só fica público na data de aviso)"
-        : "(sealed: opened with your key; public only at the notice date)"
-      : pt
-        ? "(publicado na data de aviso)"
-        : "(published at the notice date)";
-  row(pt ? "base legal" : "legal basis", `sha256 ${rv.legalBasis.hash}${rv.legalBasis.text ? `\n${pad}"${rv.legalBasis.text}"\n${pad}${dim(legalNote)}` : ""}`);
-  row(pt ? "escopo" : "scope", rv.items === null ? red(pt ? "não abriu" : "did not open") : pt ? `${rv.items.length} transferência(s)` : `${rv.items.length} transfer(s)`);
-  row(pt ? "pedido vence" : "expires", `${when(w.expiresAt, lang)} (${formatDuration(w.expiresAt - rv.now)})`);
-  row(pt ? "data de aviso" : "notice date", `${when(w.noticeAt, lang)} (${formatDuration(w.noticeAt - rv.now)})`);
-  row("sunset", w.sunsetAt === null ? (pt ? "nenhum" : "none") : when(w.sunsetAt, lang));
-  row(
-    pt ? "votos" : "votes",
-    `${pt ? "aprovações" : "approvals"} [${w.approvals.join(",")}], ${pt ? "recusas" : "rejections"} [${w.rejections.join(",")}]${rv.myVote ? (pt ? ` (você: ${rv.myVote === "approved" ? "aprovou" : "recusou"})` : ` (you ${rv.myVote})`) : ""}`,
-  );
-  for (const x of rv.extensions) {
-    row(pt ? "prorrogada" : "extended", `${when(x.previousNoticeAt, lang)} -> ${when(x.newNoticeAt, lang)}, ${pt ? "aprovada por" : "approved by"} [${x.approvers.join(",")}], ${pt ? "ordem" : "order"} sha256 ${x.orderHash}${x.orderText ? `\n${pad}"${x.orderText}"` : ""}`);
-  }
-  say(bold(pt ? "  Conferências automáticas:" : "  Automatic checks:"));
-  for (const c of rv.checks) say(`    ${okFail(c.ok, lang).padEnd(6)} ${pt ? c.pt : c.en}`);
-  for (const n of rv.notes) say(`    ${(pt ? "aviso" : "note").padEnd(6)} ${pt ? n.pt : n.en}`);
-  if (rv.extension) printExtension(rv, lang);
-}
-
-/** Where transfers older than the RPC window come from, if an archive is in use. */
-function printArchive(s: Session, lang: Lang): void {
-  if (!s.archive) return;
-  const f = s.archive.file;
-  say(
-    dim(
-      lang === "pt"
-        ? `  transferências mais antigas que a janela da RPC (7 dias): lidas do arquivo de eventos sha256 ${f.sha256.slice(0, 16)}... (ledgers ${f.fromLedger} a ${f.toLedger}), cada uma conferida contra a transação assinada`
-        : `  transfers older than the RPC window (7 days): read from the event archive sha256 ${f.sha256.slice(0, 16)}... (ledgers ${f.fromLedger} to ${f.toLedger}), each checked against its signed transaction`,
-    ),
-  );
-}
-
-/** The authority's pending request to move the notice date. */
-function printExtension(rv: Review, lang: Lang): void {
-  const pt = lang === "pt";
-  const x = rv.extension!;
-  const pad = " ".repeat(17);
-  say(bold(pt ? `  Prorrogação pedida pela autoridade (ordem ${rv.id}):` : `  Extension requested by the authority (warrant ${rv.id}):`));
-  row(pt ? "nova data" : "new notice", `${when(x.newNoticeAt, lang)} (${pt ? "hoje" : "now"} ${when(rv.warrant.noticeAt, lang)})`);
-  row(pt ? "nova ordem" : "new order", `sha256 ${x.orderHash}${x.orderText ? `\n${pad}"${x.orderText}"` : ""}`);
-  row(pt ? "votos" : "votes", `[${x.votes.join(",")}]${x.myVote ? (pt ? " (você já votou)" : " (you voted)") : ""}; ${pt ? "2 votos aplicam" : "2 votes apply it"}`);
-  for (const c of x.checks) say(`    ${okFail(c.ok, lang).padEnd(6)} ${pt ? c.pt : c.en}`);
-  for (const n of x.notes) say(`    ${(pt ? "aviso" : "note").padEnd(6)} ${pt ? n.pt : n.en}`);
-}
-
 async function cmdReview(id: number, lang: Lang): Promise<Review | null> {
   const s = await connect(lang);
   if (!s) return null;
   const rv = await reviewWarrant(s.ctx, id);
   printReview(rv, lang);
-  printArchive(s, lang);
+  printArchive(s.archive, lang);
   if (!rv.allOk) {
     say(red(lang === "pt" ? `  Alguma conferência falhou. Recomendação: recusar. Mande esta tela para ${operator(lang)} antes de decidir.` : `  Some check FAILED. Recommendation: reject. Send this output to ${operator(lang)} before deciding.`));
     process.exitCode = 2;
   }
+  // How to approve by command after reading this, with the code bound to this screen (audit G7).
+  for (const line of reviewFooter(s.ctx, rv, lang)) say(dim(line));
   return rv;
 }
 
@@ -432,17 +390,27 @@ async function cmdNext(wait: number, lang: Lang): Promise<void> {
   if ((await runNext(s.ctx, { waitSeconds: wait, emit: emitter(lang) })) === "nothing-left") process.exitCode = 3;
 }
 
-async function cmdApprove(id: number, wait: number, lang: Lang): Promise<void> {
+/** approve <id>: the review, then the guardian's yes (the question, or --confirm with the review's code), then the vote (audit G7). */
+async function cmdApprove(id: number, wait: number, confirm: string | undefined, lang: Lang): Promise<void> {
   const s = await connect(lang);
   if (!s) return;
-  await approveAndDeliver(s.ctx, id, { waitSeconds: wait, emit: emitter(lang) });
+  const d = await decideApproval(s.ctx, id, lang, terminalAsker(lang, operator(lang)), confirm, s.archive);
+  if (!d.act) {
+    process.exitCode = d.exitCode;
+    return;
+  }
+  await approveAndDeliver(s.ctx, id, { waitSeconds: wait, emit: emitter(lang), endorse: d.endorse });
 }
 
-async function cmdExtend(id: number, lang: Lang): Promise<void> {
+/** extend <id>: the review with the extension, then the guardian's yes, then the vote (audit G7). */
+async function cmdExtend(id: number, confirm: string | undefined, lang: Lang): Promise<void> {
   const s = await connect(lang);
   if (!s) return;
-  const rv = await reviewWarrant(s.ctx, id);
-  if (rv.extension) printExtension(rv, lang);
+  const d = await decideExtension(s.ctx, id, lang, terminalAsker(lang, operator(lang)), confirm);
+  if (!d.act) {
+    process.exitCode = d.exitCode;
+    return;
+  }
   await approveExtension(s.ctx, id, emitter(lang));
 }
 
@@ -532,8 +500,9 @@ async function interactive(lang: Lang): Promise<void> {
     printReview(rv, lang);
     say("");
     if (rv.allOk) {
-      if (await askYesNo(render(lang, { kind: "ask-approve", id }), lang)) {
-        await approveAndDeliver(s.ctx, id, { waitSeconds: INTERACTIVE_WAIT, emit });
+      // The question says when approving also endorses the authority, and the approval endorses only then (audit G4, G8).
+      if (await askYesNo(approveQuestion(rv, lang), lang)) {
+        await approveAndDeliver(s.ctx, id, { waitSeconds: INTERACTIVE_WAIT, emit, endorse: rv.endorses });
       } else if (await askYesNo(t("Registrar a RECUSA desta ordem na rede? (s/n)", "Record a REJECTION of this warrant on chain? (y/n)"), lang)) {
         await rejectWarrant(s.ctx, id, emit);
       } else {
@@ -567,6 +536,16 @@ async function interactive(lang: Lang): Promise<void> {
 }
 
 async function run(cmd: Command, lang: Lang): Promise<void> {
+  // One guardian command at a time on a folder (audit G9); help reads nothing.
+  const release = cmd.command === "help" ? () => {} : lockHome(warrantHome());
+  try {
+    await dispatch(cmd, lang);
+  } finally {
+    release();
+  }
+}
+
+async function dispatch(cmd: Command, lang: Lang): Promise<void> {
   // Opens the encrypted secret files (and migrates a folder in clear text) before anything else.
   await openKeystore(warrantHome(), lang, cmd.command);
   switch (cmd.command) {
@@ -585,11 +564,11 @@ async function run(cmd: Command, lang: Lang): Promise<void> {
       await cmdReview(cmd.id, lang);
       return;
     case "approve":
-      return cmdApprove(cmd.id, cmd.wait, lang);
+      return cmdApprove(cmd.id, cmd.wait, cmd.confirm, lang);
     case "reject":
       return cmdReject(cmd.id, lang);
     case "extend":
-      return cmdExtend(cmd.id, lang);
+      return cmdExtend(cmd.id, cmd.confirm, lang);
     case "reshare":
       return cmdReshare(cmd, lang);
     case "backup":
@@ -607,7 +586,7 @@ async function main(): Promise<void> {
     lang = picked.lang;
     cmd = parseArgs(picked.rest, process.env);
   } catch (err) {
-    warn(red(`${lang === "pt" ? "erro" : "error"}: ${errorText(lang, errorMessage(err))}`));
+    warn(red(`${lang === "pt" ? "erro" : "error"}: ${terminalText(errorText(lang, errorMessage(err)))}`));
     process.exitCode = 64;
     return;
   }
@@ -615,7 +594,8 @@ async function main(): Promise<void> {
     await run(cmd, lang);
   } catch (err) {
     const msg = errorMessage(err);
-    warn(red(lang === "pt" ? `Erro: ${errorText(lang, msg)}` : `error: ${msg}`));
+    // A message may quote the network or a file: neutralized like any text someone else wrote (audit G5).
+    warn(red(lang === "pt" ? `Erro: ${terminalText(errorText(lang, msg))}` : `error: ${terminalText(msg)}`));
     warn(
       lang === "pt"
         ? `Mande esta tela para ${operator(lang)} (sem nada da pasta .warrant). Rodar de novo é seguro: o programa continua de onde parou.`

@@ -84,9 +84,16 @@ export function toHex(b: Uint8Array): string {
   return Buffer.from(b).toString("hex");
 }
 
+/**
+ * Hex to bytes. The error never quotes the input: it often decodes a secret
+ * read from a file (a share, a nonce, a key), and a message goes to the
+ * terminal and to logs. It says only where the input is wrong.
+ */
 export function fromHex(h: string): Uint8Array {
   const clean = h.startsWith("0x") ? h.slice(2) : h;
-  if (!/^[0-9a-fA-F]*$/.test(clean) || clean.length % 2 !== 0) throw new Error(`bad hex: ${h}`);
+  const bad = clean.search(/[^0-9a-fA-F]/);
+  if (bad !== -1) throw new Error(`bad hex: a character that is not hex at position ${bad} of ${clean.length}`);
+  if (clean.length % 2 !== 0) throw new Error(`bad hex: an odd number of characters (${clean.length})`);
   return new Uint8Array(Buffer.from(clean, "hex"));
 }
 

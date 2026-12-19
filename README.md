@@ -73,8 +73,8 @@ npm run test:site         # the page's tests, and its archive compared with the 
 `npm run doctor -- --fix` extends what is about to expire. Times on Linux and
 Windows 11: [docs/EVIDENCE.md](docs/EVIDENCE.md), section 10; macOS was not tried.
 
-On Dec 19, 2026, `npm test` runs 473 tests and `npm run test:repo` runs 61
-repository checks, all passing on Linux (the Dec 18 set, 457 tests, also on Windows 11); 4 skip where they need another system's keystore or Unix file modes;
+On Dec 19, 2026, `npm test` runs 505 tests and `npm run test:repo` runs 61
+repository checks, run on Linux (the Dec 18 set, 457 tests, also on Windows 11); 4 skip where they need another system's keystore or Unix file modes;
 `cargo test --release` runs 111 contract tests and ignores 5 (the four cost runs in wasm and the vector writer).
 
 **The transparency page.** Open [site/index.html](site/index.html) in a
@@ -317,7 +317,7 @@ The same steps, one at a time:
 npm run guardian -- status                  # the instance, the three guardians, the current stage
 npm run guardian -- next --wait 15m         # DKG rounds, then the next step that is due
 npm run guardian -- review <warrantId>      # who asked, the legal basis sealed to you, how many transfers, dates, checks
-npm run guardian -- approve <warrantId>     # vote and deliver your encrypted partial
+npm run guardian -- approve <warrantId>     # shows the review, asks, then votes and delivers your encrypted partial
 npm run guardian -- reject <warrantId>
 npm run guardian -- next                    # at the notice date: publish what you delivered
 npm run guardian -- --help
@@ -325,9 +325,9 @@ npm run guardian -- --help
 
 If the authority asks to move a notice date, `npm run guardian` shows the
 request, with the new order (sealed to you) checked against its hash on chain, and asks
-"Approve this extension? (y/n)". One step at a time, the same is
-`npm run guardian -- review <warrantId>`, then
-`npm run guardian -- extend <warrantId>`.
+"Approve this extension? (y/n)". One step at a time: `npm run guardian -- review <warrantId>`,
+then `npm run guardian -- extend <warrantId>`. `approve` and `extend` ask before writing anything;
+without a terminal they act only with `--confirm <code>`, the code that `review` shows.
 
 On Windows, if PowerShell refuses to run `npm`, use `npm.cmd` instead of `npm`
 in every command; [packages/guardian](packages/guardian/README.md) explains

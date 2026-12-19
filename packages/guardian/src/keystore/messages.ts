@@ -34,6 +34,11 @@ export const KEYSTORE_ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]
     () => "WARRANT_KEYSTORE=passphrase precisa de uma senha: defina WARRANT_PASSPHRASE_FILE com o caminho de um arquivo que contenha a senha (ou WARRANT_PASSPHRASE), ou rode o comando num terminal para digitá-la",
   ],
   [/^(.+) is encrypted with a data key that (.+) does not hold \(keystore\.json missing or replaced\): restore your backup$/, (m) => `${m[1]} está cifrado com uma chave de dados que ${m[2]} não tem (keystore.json sumiu ou foi trocado): restaure a sua cópia de segurança`],
+  [
+    /^(.+) is in clear text, but (.+) is encrypted \(keystore\.json\): this program never writes a secret file there in clear text, .*$/,
+    (m) =>
+      `${m[1]} está em texto claro, mas ${m[2]} está cifrada (keystore.json): este programa nunca grava ali um arquivo secreto em texto claro, então ele veio de fora (uma cópia posta de volta, outra conta ou programa, ou uma cifragem da pasta que parou no meio). Ele não foi usado nem cifrado de novo. Tire-o de ${m[2]} e rode o comando de novo; se ele guardava a sua parte ou a sua identidade, restaure a sua cópia de segurança (npm run guardian -- restore <arquivo>), ou avise o operador`,
+  ],
   [/^(.+) does not open with the data key of (.+) \(the file was changed\)$/, (m) => `${m[1]} não abre com a chave de dados de ${m[2]} (o arquivo foi alterado)`],
   [/^(.+): not a keystore file this version reads$/, (m) => `${m[1]}: arquivo do cofre num formato que esta versão não lê`],
   [/^(.+): not valid JSON \((.*)\)$/, (m) => `${m[1]}: não é um JSON válido (${m[2]})`],

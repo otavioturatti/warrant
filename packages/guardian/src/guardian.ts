@@ -11,8 +11,11 @@
  *             chain, the authority's registration and the dates, and open
  *             this guardian's sealed copy of the legal basis and check it
  *             against the commitment on chain
- *   approve   endorse a new authority if needed, vote, and once the warrant is
- *             approved deliver the encrypted partials with their proofs
+ *   approve   endorse a pending authority when the guardian's answer included
+ *             that (the name in the instance file is the authority's own
+ *             claim; the endorsements on chain are what vouch for it), vote,
+ *             and once the warrant is approved deliver the encrypted partials
+ *             with their proofs
  *   extend    vote for the authority's request to move the notice date, with
  *             exactly its parameters, once the new order's text checks out
  *   publish   at the notice date, reveal the scope and publish the bundles
@@ -34,6 +37,8 @@ import type { Keypair } from "@stellar/stellar-sdk";
 import {
   NOT_PLAIN_WASM,
   notPlainWasm,
+  readTokenWiring,
+  tokenProblem,
   wasmOf,
   ContractError,
   DKG_ANSWER_WINDOW,
@@ -45,6 +50,8 @@ import {
   explorerContract,
   explorerTx,
   type Authority,
+  type Config,
+  type ContractReader,
   type DeployedInstance,
   type DkgStatus,
   type ExtensionRequest,
@@ -53,6 +60,7 @@ import {
   type PopState,
   type RegistryMode,
   type ReshareState,
+  type TokenPins,
   type TransferLookup,
   type TxResult,
   type Warrant,
@@ -228,6 +236,12 @@ export interface GuardianContext {
   auditorId: number;
   /** The binding factors of the instance's build, read from its wasm hash (RFC 9591 unless the pins say otherwise). */
   popBinding: PopBinding;
+  /**
+   * The instance file's token, registry and auditor id checked against the
+   * chain (ContextInput.token): a review check, and deliver refuses when it
+   * fails. Null when no reader was given (the in-memory tests).
+   */
+  tokenCheck: Check | null;
 }
 
 export interface ContextInput {
@@ -242,6 +256,12 @@ export interface ContextInput {
   popBindings?: Readonly<Record<string, PopBinding>>;
   /** A guardian that left still gets a context (index 0, `departed` set) for the trail of its earlier warrants, instead of DepartedError. */
   allowDeparted?: boolean;
+  /**
+   * Reads contract instances on the network, with the pins of the token's code
+   * (tokenPins): the instance file's token, registry and auditor id are
+   * checked against the chain. main.ts always passes it.
+   */
+  token?: { read: ContractReader; pins: TokenPins };
 }
 
 /** Finds this guardian in the instance and cross-checks the instance file against the chain (and, with `pinnedWasm`, the contract's code against the pins). */
@@ -325,9 +345,77 @@ export async function guardianContext(i: ContextInput): Promise<GuardianContext>
     registry: cfg.registry,
     auditorId: cfg.auditorId,
     popBinding: (wasm !== null && i.popBindings?.[wasm]) || "rfc9591",
+    tokenCheck: i.token ? await instanceBinding(i.instance, cfg, i.token) : null,
   };
   if (!departed) await adoptGeneration(ctx);
   return ctx;
+}
+
+const shortId = (c: string) => `${c.slice(0, 6)}...${c.slice(-4)}`;
+
+/**
+ * Whether the instance file's registry, auditor id and token are the ones on
+ * chain: the registry and auditor id of the contract's own config, and a token
+ * that runs the pinned code of OpenZeppelin's confidential token, wired to that
+ * registry and to a verifier with the SDK's verification keys (chain/token.ts).
+ * The review reads transfers from this token, so a file that names another
+ * contract would make any R_e look like a transfer on chain.
+ */
+async function instanceBinding(inst: DeployedInstance, cfg: Config, src: { read: ContractReader; pins: TokenPins }): Promise<Check> {
+  const fail = (en: string, pt: string): Check => ({ id: "token", ok: false, en: `${en}. Do not approve; tell the operator`, pt: `${pt}. Não aprove; avise o operador` });
+  if (inst.registry !== cfg.registry) {
+    return fail(
+      `the instance file names the registry ${inst.registry}, but the contract's config on chain says ${cfg.registry}: the file was changed or is stale (run git pull)`,
+      `o arquivo da instância diz que o registro é ${inst.registry}, mas a configuração do contrato na rede diz ${cfg.registry}: o arquivo foi mudado ou está velho (rode git pull)`,
+    );
+  }
+  if (inst.auditorId !== cfg.auditorId) {
+    return fail(
+      `the instance file names auditor id ${inst.auditorId}, but the contract's config on chain says ${cfg.auditorId}: the file was changed or is stale (run git pull)`,
+      `o arquivo da instância diz que o auditor id é ${inst.auditorId}, mas a configuração do contrato na rede diz ${cfg.auditorId}: o arquivo foi mudado ou está velho (rode git pull)`,
+    );
+  }
+  const t = inst.token;
+  let problem;
+  try {
+    problem = tokenProblem(await readTokenWiring(src.read, t), cfg.registry, src.pins);
+  } catch (err) {
+    return fail(`the token ${t} could not be read on the network (${errorMessage(err)}): nothing confirms that its transfers are real; run the command again later`, `não deu para ler o token ${t} na rede (${errorMessage(err)}): nada confirma que as transferências dele são reais; rode o comando de novo mais tarde`);
+  }
+  if (problem) {
+    switch (problem.kind) {
+      case "token-code": {
+        const what = problem.found.kind === "wasm" ? `wasm ${problem.found.sha256}` : notPlainWasm(problem.found);
+        return fail(
+          `the instance file's token ${t} runs ${what}, not the pinned code of OpenZeppelin's confidential token (wasm/SHA256SUMS): its "transfers" prove nothing`,
+          `o token ${t} do arquivo da instância roda ${what}, não o código fixado do token confidencial da OpenZeppelin (wasm/SHA256SUMS): as "transferências" dele não provam nada`,
+        );
+      }
+      case "token-registry":
+        return fail(
+          `the token ${t} is wired to the registry ${problem.found ?? "(none)"}, not to this contract's registry ${cfg.registry}: this key does not audit it`,
+          `o token ${t} está ligado ao registro ${problem.found ?? "(nenhum)"}, não ao registro deste contrato, ${cfg.registry}: esta chave não o audita`,
+        );
+      case "verifier-code":
+        return fail(
+          `the verifier of the token ${t} (${problem.verifier ?? "none"}) does not run the pinned verifier code of OpenZeppelin (wasm/SHA256SUMS): its proofs prove nothing`,
+          `o verificador do token ${t} (${problem.verifier ?? "nenhum"}) não roda o código fixado do verificador da OpenZeppelin (wasm/SHA256SUMS): as provas dele não provam nada`,
+        );
+      case "verifier-admin":
+        return fail(`the verifier ${problem.verifier} of the token ${t} still has an admin, who can change its verification keys`, `o verificador ${problem.verifier} do token ${t} ainda tem um administrador, que pode trocar as chaves de verificação`);
+      case "verifier-keys":
+        return fail(
+          `the verifier ${problem.verifier} of the token ${t} does not hold the SDK's verification keys (circuits ${problem.circuits.join(", ")}): its proofs prove nothing`,
+          `o verificador ${problem.verifier} do token ${t} não guarda as chaves de verificação do SDK (circuitos ${problem.circuits.join(", ")}): as provas dele não provam nada`,
+        );
+    }
+  }
+  return {
+    id: "token",
+    ok: true,
+    en: `token ${shortId(t)} on chain: the pinned code of OpenZeppelin's confidential token, wired to this contract's registry ${shortId(cfg.registry)} and to a verifier with the SDK's verification keys; the instance file's registry and auditor id ${cfg.auditorId} match the contract's config`,
+    pt: `token ${shortId(t)} na rede: o código fixado do token confidencial da OpenZeppelin, ligado ao registro deste contrato, ${shortId(cfg.registry)}, e a um verificador com as chaves de verificação do SDK; o registro e o auditor id ${cfg.auditorId} do arquivo da instância conferem com a configuração do contrato`,
+  };
 }
 
 /** The latest redistribution ever proposed on this instance, if any. */
@@ -765,7 +853,7 @@ export async function popStep(ctx: GuardianContext): Promise<PopOutcome> {
 
 // ---------------------------------------------------------------- review
 
-export type CheckId = "scope-seal" | "event" | "time-lock" | "authority-pop" | "authority-label" | "legal-basis" | "dates" | "share" | "extension-order" | "extension-date";
+export type CheckId = "token" | "scope-seal" | "event" | "time-lock" | "authority-pop" | "authority-label" | "legal-basis" | "dates" | "share" | "extension-order" | "extension-date";
 
 export interface Check {
   id: CheckId;
@@ -811,6 +899,12 @@ export interface Review {
   now: number;
   authority: { address: string; record: Authority | null; label: string | null };
   /**
+   * Approving this warrant also endorses its authority on chain: it is still
+   * pending and this guardian has not endorsed it (audit G8). The question
+   * must say so, and approveAndDeliver endorses only when told (audit G4).
+   */
+  endorses: boolean;
+  /**
    * `text` only when it checks against the commitment on chain. `state`:
    * "sealed" (opened from this guardian's own box; secret until the notice
    * date), "published" (published at the notice date), null (not readable).
@@ -853,6 +947,7 @@ export async function reviewWarrant(ctx: GuardianContext, id: number): Promise<R
   const status = await ctx.chain.status(id);
   const now = await ctx.chain.now();
   const checks: Check[] = [];
+  if (ctx.tokenCheck) checks.push(ctx.tokenCheck);
 
   const scope = await openScope(ctx, id, w);
   checks.push(
@@ -864,18 +959,29 @@ export async function reviewWarrant(ctx: GuardianContext, id: number): Promise<R
   const found: (FoundTransfer | null)[] = [];
   if (scope && scope.items.length === 0) checks.push({ id: "event", ok: false, en: "the scope has no event", pt: "o escopo não tem nenhuma transferência" });
   for (const it of scope?.items ?? []) {
-    const t = await ctx.transfers.transferAt(it.event);
+    // A transfer the archive cannot have confirmed (audit G2), or a lookup that fails, is a failed check, not a crash of the review.
+    let t: FoundTransfer | null = null;
+    let refused: string | null = null;
+    try {
+      t = await ctx.transfers.transferAt(it.event);
+    } catch (err) {
+      refused = errorMessage(err);
+    }
     found.push(t);
+    if (refused !== null) {
+      checks.push({ id: "event", ok: false, en: `event ${eventLabel(it.event)}: not confirmed (${refused})`, pt: `transferência ${eventLabel(it.event)}: não confirmada (${refused})` });
+      continue;
+    }
     const ok = t !== null && same(pointToBytes(t.transfer.rE), it.rE);
     const whereEn = t ? ` (ledger ${t.ledger}, from ${t.transfer.from.slice(0, 6)}... to ${t.transfer.to.slice(0, 6)}...)` : "";
     const wherePt = t ? ` (ledger ${t.ledger}, de ${t.transfer.from.slice(0, 6)}... para ${t.transfer.to.slice(0, 6)}...)` : "";
-    // Older than the RPC window: read from the event archive, bound to the transaction the sender signed.
+    // Older than the RPC window: read from the event archive, bound to the transaction the sender signed and confirmed by Horizon.
     const archived = t?.source === "archive";
     checks.push({
       id: "event",
       ok,
-      en: t === null ? `event ${eventLabel(it.event)}: no such transfer on chain (or older than the RPC window)` : `event ${eventLabel(it.event)}: R_e ${ok ? "matches" : "DIFFERS FROM"} the transfer ${archived ? "in the event archive (signed by its sender, older than the RPC window)" : "on chain"}${whereEn}`,
-      pt: t === null ? `transferência ${eventLabel(it.event)}: não existe na rede (ou é mais antiga que a janela da RPC)` : `transferência ${eventLabel(it.event)}: o R_e ${ok ? "confere" : "NÃO confere"} com a transferência ${archived ? "do arquivo de eventos (assinada pelo remetente, mais antiga que a janela da RPC)" : "na rede"}${wherePt}`,
+      en: t === null ? `event ${eventLabel(it.event)}: no such transfer on chain (or older than the RPC window)` : `event ${eventLabel(it.event)}: R_e ${ok ? "matches" : "DIFFERS FROM"} the transfer ${archived ? "in the event archive (older than the RPC window; signed by its sender and confirmed by the testnet's Horizon)" : "on chain"}${whereEn}`,
+      pt: t === null ? `transferência ${eventLabel(it.event)}: não existe na rede (ou é mais antiga que a janela da RPC)` : `transferência ${eventLabel(it.event)}: o R_e ${ok ? "confere" : "NÃO confere"} com a transferência ${archived ? "do arquivo de eventos (mais antiga que a janela da RPC; assinada pelo remetente e confirmada pela Horizon da testnet)" : "na rede"}${wherePt}`,
     });
   }
 
@@ -892,29 +998,45 @@ export async function reviewWarrant(ctx: GuardianContext, id: number): Promise<R
 
   const auth = await ctx.chain.authority(w.authority);
   const label = ctx.instance.labels[w.authority] ?? null;
-  const endorsed = auth ? (auth.approvals.length ? ` (endorsed by ${auth.approvals.join(", ")})` : "") : "";
+  // What vouches for an authority is the guardians' endorsement on chain (audit G4): two make it active.
+  const by = auth?.approvals.join(", ") ?? "";
+  const standing = !auth
+    ? { en: "", pt: "" }
+    : auth.state === "Active"
+      ? { en: `active, endorsed on chain by guardians ${by}`, pt: `ativa, endossada na rede pelos guardiões ${by}` }
+      : auth.approvals.length
+        ? { en: `pending, endorsed on chain so far by guardian ${by} (two endorsements make it active)`, pt: `pendente, endossada na rede até agora pelo guardião ${by} (dois endossos a tornam ativa)` }
+        : { en: "pending: no guardian has endorsed it yet", pt: "pendente: nenhum guardião a endossou ainda" };
   checks.push(
     auth
       ? {
           id: "authority-pop",
           ok: true,
-          en: `authority registered with a proof of possession of its key ${shortHex(auth.key)}, checked on chain; state ${auth.state}${endorsed}`,
-          pt: `autoridade cadastrada com prova de posse da chave ${shortHex(auth.key)}, conferida na rede; estado ${auth.state === "Active" ? "ativa" : "pendente"}${endorsed ? ` (endossada por ${auth.approvals.join(", ")})` : ""}`,
+          en: `authority registered with a proof of possession of its key ${shortHex(auth.key)}, checked on chain; ${standing.en}`,
+          pt: `autoridade cadastrada com prova de posse da chave ${shortHex(auth.key)}, conferida na rede; ${standing.pt}`,
         }
       : { id: "authority-pop", ok: false, en: "the authority is not registered in the contract", pt: "a autoridade não está cadastrada no contrato" },
   );
-  // Any account can register itself as an authority: only one the instance file names (the operator vouched for it) is approved.
+  // The name is the authority's own claim: any account registers itself under any name, and the authority's command
+  // writes it into the instance file (audit G4). Checked here is only that it is the name whose hash is on chain.
   if (auth && label !== null) {
     const ok = same(sha256(utf8(label)), auth.labelHash);
-    checks.push({ id: "authority-label", ok, en: `authority name "${label}" ${ok ? "matches" : "does NOT match"} its hash on chain`, pt: `nome da autoridade "${label}" ${ok ? "confere" : "NÃO confere"} com o hash na rede` });
+    checks.push({
+      id: "authority-label",
+      ok,
+      en: `the name "${label}", as the authority itself declared it, ${ok ? "matches" : "does NOT match"} its hash on chain (this checks the spelling, not who the authority is)`,
+      pt: `o nome "${label}", como a própria autoridade o declarou, ${ok ? "confere" : "NÃO confere"} com o hash na rede (isso confere a grafia, não quem ela é)`,
+    });
   } else if (auth) {
     checks.push({
       id: "authority-label",
       ok: false,
-      en: "the instance file does not name this authority: an account nobody vouched for. Run git pull; if it is still unnamed, reject",
-      pt: "o arquivo da instância não dá nome a esta autoridade: é uma conta que ninguém apresentou. Rode git pull; se continuar sem nome, recuse",
+      en: "the instance file has no name for this authority (the chain keeps only its hash), so this review cannot say who asks. Run git pull; if it is still unnamed, reject",
+      pt: "o arquivo da instância não tem o nome desta autoridade (a rede guarda só o hash dele), então esta revisão não diz quem pede. Rode git pull; se continuar sem nome, recuse",
     });
   }
+  // Mirrors approveAndDeliver: a pending authority this guardian has not endorsed is endorsed by its approval.
+  const endorses = auth !== null && auth.state === "Pending" && !auth.approvals.includes(ctx.index) && !w.approvals.includes(ctx.index);
 
   const legalHash = toHex(w.legalBasisHash);
   const legal = readOrder(ctx, w, w.legalBasisHash, now, "legal-basis");
@@ -953,6 +1075,7 @@ export async function reviewWarrant(ctx: GuardianContext, id: number): Promise<R
     status,
     now,
     authority: { address: w.authority, record: auth, label },
+    endorses,
     legalBasis: { hash: legalHash, text: legal.text, state: legal.state },
     items: scope?.items ?? null,
     transfers: found,
@@ -1108,8 +1231,18 @@ export async function rejectWarrant(ctx: GuardianContext, id: number, emit: (e: 
   return tx;
 }
 
-/** Approve (endorsing a new authority first if needed), wait for a second approval, deliver. */
-export async function approveAndDeliver(ctx: GuardianContext, id: number, o: RunOptions): Promise<void> {
+export interface ApproveOptions extends RunOptions {
+  /**
+   * Whether the guardian's answer included endorsing the authority, when it is
+   * pending (Review.endorses; audit G4, G8). false: an approval that would
+   * endorse is refused. The commands always say; left out, a pending
+   * authority is endorsed, as before.
+   */
+  endorse?: boolean;
+}
+
+/** Approve (endorsing a new authority first if needed and agreed), wait for a second approval, deliver. */
+export async function approveAndDeliver(ctx: GuardianContext, id: number, o: ApproveOptions): Promise<void> {
   const rv = await reviewWarrant(ctx, id);
   const failed = rv.checks.filter((c) => !c.ok);
   if (failed.length > 0) {
@@ -1122,6 +1255,11 @@ export async function approveAndDeliver(ctx: GuardianContext, id: number, o: Run
     if (w.decision === "Approved") throw new Error(`warrant ${id} is already approved by two other guardians; there is nothing for you to deliver`);
     const auth = rv.authority.record!;
     if (auth.state === "Pending" && !auth.approvals.includes(ctx.index)) {
+      if (o.endorse === false) {
+        throw new Error(
+          `approving warrant ${id} also endorses its authority ${w.authority}, which is still pending, and this approval did not include that endorsement. Nothing was written. Run review ${id} again: it says so, and the question names the authority`,
+        );
+      }
       // Another guardian may have endorsed it in the meantime: that is fine.
       const tx = await tolerate(ctx.chain.approveAuthority(signer(ctx), w.authority), ["AuthorityActive", "AlreadyVoted"]);
       if (tx) o.emit({ kind: "authority-endorsed", id, link: link(tx) });
@@ -1153,6 +1291,7 @@ export async function deliverWarrant(ctx: GuardianContext, id: number, emit: (e:
   if (w.decision !== "Approved") throw new Error(`warrant ${id} is not approved (decision ${w.decision})`);
   if (!w.approvals.includes(ctx.index)) throw new Error(`you did not approve warrant ${id}; only approvers deliver`);
   if (w.delivered.includes(ctx.index)) return null;
+  if (ctx.tokenCheck && !ctx.tokenCheck.ok) throw new Error(`refusing to deliver warrant ${id}: ${ctx.tokenCheck.en}`);
   const share = loadShare(ctx.home, ctx.chain.contractId);
   if (!share || share.epoch !== w.epoch) throw new Error(`this computer has no share for key epoch ${w.epoch}`);
   if ((share.generation ?? 1) !== w.generation) throw new Error(`warrant ${id} was opened by the guardians of generation ${w.generation}; the share on this computer is of generation ${share.generation ?? 1}`);

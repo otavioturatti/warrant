@@ -74,7 +74,7 @@ test("real keychain (macOS): add, read back and delete in a throwaway keychain f
 
 test("real Secret Service (Linux): store, look up and clear through secret-tool", { skip: (process.platform === "win32" || process.platform === "darwin") && "Linux only" }, (t) => {
   const p = secretServiceProtector();
-  if (!p.available()) return skipOrFail(t, "no secret-tool on the PATH or no session bus");
+  if (!p.available()) return skipOrFail(t, "no secret-tool in a system folder or no session bus");
   try {
     p.protect(randomBytes(32), "0".repeat(32));
     p.forget({}, "0".repeat(32));

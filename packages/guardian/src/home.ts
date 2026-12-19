@@ -8,8 +8,9 @@
  * default (administrators and the system can).
  */
 
+import { randomBytes } from "node:crypto";
 import { chmodSync, closeSync, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
 import { homeOf, vaultFor } from "./keystore/vault.js";
@@ -34,14 +35,18 @@ export function ensureDir(dir: string): void {
  */
 export function writeFileAtomic(path: string, text: string, wipeOld = false): void {
   ensureDir(dirname(path));
-  const tmp = `${path}.tmp`;
-  const fd = openSync(tmp, "w", 0o600);
+  // A name of its own (process and random part), created new: two writers never share it (audit G9).
+  const tmp = `${path}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
+  const fd = openSync(tmp, "wx", 0o600);
   try {
     writeSync(fd, text);
     fsyncSync(fd);
-  } finally {
+  } catch (err) {
     closeSync(fd);
+    rmSync(tmp, { force: true });
+    throw err;
   }
+  closeSync(fd);
   if (POSIX) chmodSync(tmp, 0o600);
   const old = wipeOld && POSIX && existsSync(path) ? openSync(path, "r+") : null;
   try {
@@ -64,14 +69,16 @@ export function writeSecretJson(path: string, value: unknown): void {
 
 /**
  * Reads a secret JSON file, tightening its mode if someone loosened it. A
- * file still in clear text (or sealed by the previous passphrase mode) is
- * rewritten sealed when the folder has a vault.
+ * file sealed by the previous passphrase mode is rewritten sealed. The vault
+ * is opened first: opening it may migrate the folder, and the file is read as
+ * it is after that. A file in clear text in an encrypted folder stops the
+ * command (keystore/vault.ts).
  */
 export function readSecretJson<T>(path: string): T | null {
   if (!existsSync(path)) return null;
   if (POSIX && (statSync(path).mode & 0o077) !== 0) chmodSync(path, 0o600);
-  const parsed = JSON.parse(readFileSync(path, "utf8")) as unknown;
   const vault = vaultFor(homeOf(path));
+  const parsed = JSON.parse(readFileSync(path, "utf8")) as unknown;
   const { value, old } = vault.read(parsed, path);
   if (old && vault.backend !== null) writeFileAtomic(path, `${vault.seal(JSON.stringify(value, null, 2))}\n`, true);
   return value as T;
@@ -119,4 +126,91 @@ export function removeSecretFile(path: string): void {
     closeSync(fd);
   }
   rmSync(path, { force: true });
+}
+
+// ------------------------------------------------------------------- lock
+
+const LOCK = "guardian.lock";
+
+interface LockFile {
+  pid: number;
+  host: string;
+  startedAt: string;
+}
+
+/** Whether a process with this id runs on this computer (signal 0 only asks; EPERM: it runs as someone else). */
+function running(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/** The lock's holder, or null when the lock is left over from a command that is gone. */
+function holderOf(path: string): LockFile | null {
+  let f: Partial<LockFile>;
+  try {
+    f = JSON.parse(readFileSync(path, "utf8")) as Partial<LockFile>;
+  } catch {
+    // Being written right now (a fraction of a second), or left half written by a crash long ago.
+    try {
+      return Date.now() - statSync(path).mtimeMs < 10_000 ? { pid: 0, host: "", startedAt: "just now" } : null;
+    } catch {
+      return null;
+    }
+  }
+  if (typeof f.pid !== "number") return null;
+  const holder = { pid: f.pid, host: String(f.host ?? ""), startedAt: String(f.startedAt ?? "") };
+  // A lock written on another computer (a folder copied or synced while a command ran) cannot be checked from here.
+  if (holder.host !== hostname()) return holder;
+  return running(f.pid) ? holder : null;
+}
+
+export const homeBusy = (home: string, h: LockFile) =>
+  `another guardian command is running with ${home} (process ${h.pid}${h.host && h.host !== hostname() ? ` on ${h.host}` : ""}, started ${h.startedAt}): wait for it to end, or stop it (Ctrl+C in its window), and run this command again. Two commands at once could each draw their own DKG polynomial or nonces. If no guardian command is running, delete ${join(home, LOCK)}`;
+
+/**
+ * Takes the guardian folder for this process (audit G9): a lock file created
+ * new (open "wx"), with this process's id. While it is held, a second guardian
+ * command on the same folder stops with a message; a lock whose process is
+ * gone (killed, a power cut) is taken over. Returns the release, which only
+ * removes a lock this process holds; it also runs when the process exits.
+ */
+export function lockHome(home: string): () => void {
+  ensureDir(home);
+  const path = join(home, LOCK);
+  const mine = `${JSON.stringify({ pid: process.pid, host: hostname(), startedAt: new Date().toISOString() } satisfies LockFile)}\n`;
+  for (let attempt = 0; ; attempt++) {
+    let fd: number;
+    try {
+      fd = openSync(path, "wx", 0o600);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+      const h = holderOf(path);
+      if (h !== null || attempt > 0) throw new Error(homeBusy(home, h ?? { pid: 0, host: "", startedAt: "just now" }));
+      rmSync(path, { force: true });
+      continue;
+    }
+    try {
+      writeSync(fd, mine);
+    } finally {
+      closeSync(fd);
+    }
+    break;
+  }
+  let held = true;
+  const release = () => {
+    if (!held) return;
+    held = false;
+    process.removeListener("exit", release);
+    try {
+      if (readFileSync(path, "utf8") === mine) rmSync(path, { force: true });
+    } catch {
+      // Already gone.
+    }
+  };
+  process.on("exit", release);
+  return release;
 }

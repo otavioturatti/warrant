@@ -2556,7 +2556,9 @@
   }
   function fromHex(h2) {
     const clean2 = h2.startsWith("0x") ? h2.slice(2) : h2;
-    if (!/^[0-9a-fA-F]*$/.test(clean2) || clean2.length % 2 !== 0) throw new Error(`bad hex: ${h2}`);
+    const bad = clean2.search(/[^0-9a-fA-F]/);
+    if (bad !== -1) throw new Error(`bad hex: a character that is not hex at position ${bad} of ${clean2.length}`);
+    if (clean2.length % 2 !== 0) throw new Error(`bad hex: an odd number of characters (${clean2.length})`);
     return new Uint8Array(HexBuffer.from(clean2, "hex"));
   }
 

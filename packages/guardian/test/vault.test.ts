@@ -19,7 +19,7 @@ import { errorText } from "../src/messages.js";
 import { sealText } from "../src/passphrase.js";
 import { ForeignKeyError, KeystoreUnavailableError, type KeyProtector, type ProtectorName, type ProtectorRecord } from "../src/keystore/protector.js";
 import { closeVaults, homeOf, keystoreChoice, keystoreLabel, openVault, PassphraseNeeded, useVault, type VaultContext } from "../src/keystore/vault.js";
-import { loadShare, saveShare } from "../src/secrets.js";
+import { loadShare, popNoncesFor, saveShare } from "../src/secrets.js";
 import { loadTold, saveTold } from "../src/told.js";
 
 const made: string[] = [];
@@ -198,16 +198,45 @@ test("migration: a folder in clear text is sealed on the next run, file by file,
   assert.deepEqual(openVault(home, ctx("win32")).notes, [], "said once");
 });
 
-test("migration: a clear file that appears later (a copy put back) is sealed when it is read", async () => {
+test("an encrypted folder refuses a secret file in clear text: it is not used and not re-encrypted (audit G3)", async () => {
   const { ctx } = system();
   const home = fresh();
   useVault(openVault(home, ctx("darwin")));
   await initIdentity(home, { fund });
   const late = join(home, "instances", "CABC", "share.json");
   writeSecretJson(late, { contract: "CABC", epoch: 1, index: 1, share: "00".repeat(32), savedAt: "x" });
-  writeFileSync(late, JSON.stringify({ contract: "CABC", epoch: 1, index: 1, share: "11".repeat(32), savedAt: "x" }));
-  assert.equal((readSecretJson<{ share: string }>(late))!.share, "11".repeat(32));
-  assert.equal(sealedBy(late), "keystore");
+  const planted = JSON.stringify({ contract: "CABC", epoch: 1, index: 1, share: "11".repeat(32), savedAt: "x" });
+  writeFileSync(late, planted);
+  let message = "";
+  assert.throws(
+    () => readSecretJson(late),
+    (err: Error) => {
+      message = err.message;
+      return /share\.json is in clear text, but .+ is encrypted \(keystore\.json\): this program never writes a secret file there in clear text/.test(err.message);
+    },
+  );
+  assert.equal(onDisk(late), planted, "left as it was: not re-encrypted, so the trace stays");
+  assert.match(message, /Move it out of .+ and run the command again; if it held your share or identity, restore your backup/);
+  assert.match(errorText("pt", message), /está em texto claro, mas .+ está cifrada \(keystore\.json\).+Ele não foi usado nem cifrado de novo/);
+  // Opening the folder again (the next command) stops too, before writing anything.
+  closeVaults();
+  assert.throws(() => openVault(home, ctx("darwin")), /is in clear text/);
+  assert.equal(onDisk(late), planted);
+});
+
+test("the audit's proof: clear proof-of-possession nonces planted in an encrypted folder are never used (audit G3)", () => {
+  const { ctx } = system();
+  const home = fresh();
+  useVault(openVault(home, ctx("win32")));
+  const contract = "CAX5XZXMSXRMJ4DKCVSDPFUQ246WFS2UZKYGKOWTOBGVAYSZGMUHMX7Y";
+  saveShare(home, contract, { epoch: 1, index: 1, share: 987654321n });
+  const p = join(home, "instances", contract, "pop-epoch1.json");
+  const planted = JSON.stringify({ contract, epoch: 1, session: 0, index: 1, d: "01".repeat(32), e: "02".repeat(32) });
+  writeFileSync(p, planted);
+  assert.throws(() => popNoncesFor(home, contract, 1, 0, 1, 987654321n), /pop-epoch1\.json is in clear text/);
+  assert.equal(onDisk(p), planted, "the planted nonces were not adopted, nor sealed over");
+  closeVaults();
+  assert.throws(() => openVault(home, ctx("win32")), /pop-epoch1\.json is in clear text/);
 });
 
 test("migration: files sealed with a passphrase by the previous version open with that passphrase and move to the envelope", () => {

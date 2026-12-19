@@ -530,8 +530,13 @@ async function stepGuardians(d: Demo): Promise<void> {
     if (!w.delivered.includes(1)) {
       jobs.push(
         (async () => {
-          const r = await d.guardian(1, ["review", String(id)]);
-          return r !== 0 ? r : d.guardian(1, ["approve", String(id), "--wait", "10m"]);
+          // approve without a terminal acts only with the code its review shows (audit G7).
+          let code: string | undefined;
+          const r = await d.guardian(1, ["review", String(id)], (l) => {
+            code = /approve \d+ --confirm ([0-9a-f]{8})/.exec(l)?.[1] ?? code;
+            return true;
+          });
+          return r !== 0 ? r : d.guardian(1, ["approve", String(id), "--wait", "10m", ...(code ? ["--confirm", code] : [])]);
         })(),
       );
     }
@@ -682,7 +687,13 @@ async function stepExtension(d: Demo): Promise<void> {
     for (const g of [3, 1]) {
       const w = (await chain.warrant(id))!;
       if (w.noticeAt === d.s.extension.newNoticeAt) break;
-      const code = await d.guardian(g, ["extend", String(id)], (l) => !/^npm run guardian|^\s*$/.test(l));
+      // extend without a terminal acts only with the code its review shows (audit G7); that review is not repeated here.
+      let confirm: string | undefined;
+      await d.guardian(g, ["review", String(id)], (l) => {
+        confirm = /extend \d+ --confirm ([0-9a-f]{8})/.exec(l)?.[1] ?? confirm;
+        return false;
+      });
+      const code = await d.guardian(g, ["extend", String(id), ...(confirm ? ["--confirm", confirm] : [])], (l) => !/^npm run guardian|^\s*$/.test(l));
       if (code !== 0) throw new Error(`guardian ${g} could not approve the extension (exit code ${code}); run npm run demo -- --full again to continue`);
     }
     const w = (await chain.warrant(id))!;

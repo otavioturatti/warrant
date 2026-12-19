@@ -315,7 +315,8 @@ async function main(): Promise<void> {
   await authority(["register", "--record"]);
   await authority(["open", "--tx", transferTx, "--legal-file", textFile("legal-1.txt", LEGAL), "--notice", "600s", "--expires", "570s", "--record"]);
   check("warrant 1 is bound to generation 2", (await chain.warrant(1))!.generation === 2);
-  const approver = guardian("g1", ["approve", "1", "--wait", "10m"]);
+  // approve shows the review and asks (audit G7): guardian 1 answers yes in its terminal.
+  const approver = guardian("g1", ["approve", "1", "--wait", "10m"], { policy: () => "y" });
   await sleep(12_000);
   const p4 = await guardian("g4", [], { policy: (prompt) => (/Approve this warrant\? \(y\/n\)/.test(prompt) ? "y" : "n") });
   const a1 = await approver;

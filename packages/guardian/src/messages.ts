@@ -37,7 +37,8 @@ export type GuardianEvent =
   | { kind: "warrant-error"; id: number; message: string }
   | { kind: "needs-decision"; id: number }
   | { kind: "publish-later"; id: number; at: number }
-  | { kind: "ask-approve"; id: number }
+  /** endorses: approving also endorses this pending authority (audit G8). */
+  | { kind: "ask-approve"; id: number; endorses?: { label: string | null; address: string } }
   | { kind: "needs-extension"; id: number; at: number }
   | { kind: "extension-voted"; id: number; applied: boolean; at: number; link: string }
   | { kind: "ask-extend"; id: number }
@@ -187,8 +188,13 @@ export function render(lang: Lang, ev: GuardianEvent, contact: string | null = n
       return pt
         ? `A trilha da ordem ${ev.id} pode ser publicada a partir de ${when(ev.at, lang)}. Rode o mesmo comando depois disso.`
         : `the trail of warrant ${ev.id} can be published from ${when(ev.at, lang)}. Run npm run guardian -- next after that.`;
-    case "ask-approve":
-      return pt ? "Aprovar esta ordem? (s/n)" : "Approve this warrant? (y/n)";
+    case "ask-approve": {
+      if (!ev.endorses) return pt ? "Aprovar esta ordem? (s/n)" : "Approve this warrant? (y/n)";
+      const who = ev.endorses.label !== null ? `"${ev.endorses.label}" (${ev.endorses.address})` : ev.endorses.address;
+      return pt
+        ? `Aprovar esta ordem? Aprovar também endossa a autoridade ${who} na rede: responda s só se você confirmou, por um canal seu, que esta conta é dessa autoridade. (s/n)`
+        : `Approve this warrant? Approving also endorses the authority ${who} on chain: answer y only if you confirmed, through a channel of your own, that this account is that authority's. (y/n)`;
+    }
     case "needs-extension":
       return pt
         ? `A autoridade pediu para prorrogar a data de aviso da ordem ${ev.id} para ${when(ev.at, lang)}. Espera a sua decisão.`
@@ -289,7 +295,16 @@ const checksFailed = (n: string, adjective = ""): string =>
 /** The guardian's own errors, in Portuguese. Anything else (the network, the contract) keeps its text and says it is technical text in English. */
 const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
   ...KEYSTORE_ERRORS_PT,
+  [
+    /^another guardian command is running with (.+) \(process (\d+)(?: on (.+))?, started (.+)\): wait for it to end, or stop it \(Ctrl\+C in its window\), and run this command again\. .* If no guardian command is running, delete (.+)$/,
+    (m) =>
+      `outro comando do guardião está rodando com ${m[1]} (processo ${m[2]}${m[3] ? ` em ${m[3]}` : ""}, desde ${m[4]}): espere ele terminar, ou pare-o (Ctrl+C na janela dele), e rode este comando de novo. Dois comandos ao mesmo tempo podem sortear cada um o seu polinômio da DKG ou os seus nonces. Se nenhum comando do guardião estiver rodando, apague ${m[5]}`,
+  ],
   [/^refusing to approve warrant (\d+): (\d+) automatic check\(s\) failed \(see review \d+\)\. The recommendation is to reject it\.$/, (m) => `não aprovo a ordem ${m[1]}: ${checksFailed(m[2]!, "automática")} (veja npm run guardian -- review ${m[1]}). A recomendação é recusar.`],
+  [
+    /^approving warrant (\d+) also endorses its authority (\S+), which is still pending, and this approval did not include that endorsement\. Nothing was written\. Run review \d+ again: it says so, and the question names the authority$/,
+    (m) => `aprovar a ordem ${m[1]} também endossa a autoridade ${m[2]}, que ainda está pendente, e esta aprovação não incluiu esse endosso. Nada foi gravado. Rode npm run guardian -- review ${m[1]} de novo: a revisão diz isso, e a pergunta dá o nome da autoridade`,
+  ],
   [/^refusing to approve the extension of warrant (\d+): (\d+) check\(s\) failed \(see review \d+\)$/, (m) => `não aprovo a prorrogação da ordem ${m[1]}: ${checksFailed(m[2]!)} (veja npm run guardian -- review ${m[1]})`],
   [/^you already voted for this extension of warrant (\d+); a vote from another guardian applies it$/, (m) => `você já votou nesta prorrogação da ordem ${m[1]}; o voto de outro guardião a aplica`],
   [/^warrant (\d+) has no extension request from its authority$/, (m) => `a ordem ${m[1]} não tem pedido de prorrogação da autoridade`],
@@ -358,6 +373,10 @@ const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
   [/^need exactly 3 guardian cards, found (\d+)$/, (m) => `são precisos exatamente 3 cartões de guardião; encontrei ${m[1]}`],
   [/^internal error: a delivery proof did not verify$/, () => "erro interno: uma prova de entrega não conferiu"],
   [/^(\w+) needs a warrant id \(a number such as 1\): npm run guardian -- \w+ <warrantId>$/, (m) => `${m[1]} precisa do número da ordem (por exemplo 1): npm run guardian -- ${m[1]} <número>`],
+  [
+    /^--confirm needs the 8-character code that npm run guardian -- review <warrantId> shows \(or (\w+) <warrantId> without --confirm\)$/,
+    (m) => `--confirm precisa do código de 8 caracteres que npm run guardian -- review <número> mostra (ou ${m[1]} <número> sem --confirm)`,
+  ],
   [/^unknown command "(.*)" \(see npm run guardian -- --help\)$/, (m) => `comando desconhecido "${m[1]}" (veja npm run guardian -- --help)`],
   [/^unknown option --(\S+) \(see npm run guardian -- --help\)$/, (m) => `opção desconhecida --${m[1]} (veja npm run guardian -- --help)`],
   [/^--(\S+) needs a value$/, (m) => `--${m[1]} precisa de um valor`],
