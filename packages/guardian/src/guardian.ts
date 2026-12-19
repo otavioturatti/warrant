@@ -137,6 +137,7 @@ import {
   loadPendingShare,
   loadPopNonces,
   loadShare,
+  markPopAnswered,
   markRevealed,
   popNoncesFor,
   revealedTo,
@@ -674,8 +675,9 @@ const popSet = (ps: PopState): [PopCommitment, PopCommitment] => signerSet(ps.co
  * One step of the threshold proof of possession of the group key (FROST
  * style, two rounds, the contract as message board), or what it waits for.
  * The nonces of a commitment are written to ~/.warrant before it is sent and
- * answer only the session in which that commitment stands on chain; a
- * response is checked here against K_i before it is sent. A session whose
+ * answer only the session in which that commitment stands on chain, and one
+ * challenge ever: the response is checked here against K_i and written down,
+ * with the nonces erased, before it is sent. A session whose
  * signer set has stood still for POP_SESSION_TIMEOUT is restarted by whoever
  * runs next (the contract blames a signer that committed and stayed silent
  * while the other answered).
@@ -732,12 +734,25 @@ export async function popStep(ctx: GuardianContext): Promise<PopOutcome> {
     // never answer with other nonces; once the window passes the session restarts.
     return (await restart()) ?? { kind: "waiting", step: "pop2", session: ps.session };
   }
-  const share = loadShare(home, contract);
-  if (!share || share.epoch !== epoch) throw new Error(`this computer has no share for key epoch ${epoch}`);
-  const pctx = popCtx(ctx, epoch, ps.session, gk.key);
   const set = popSet(ps);
-  const s = popRespond(pctx, me, share.share, stored.nonces, set);
-  if (!verifyPopPartial(pctx, me, s, pointFromBytes(gk.verification[me - 1]!), set)) throw new Error("internal error: a proof-of-possession response did not verify");
+  const setBytes = set.map((c) => ({ guardian: c.guardian, D: pointToBytes(c.D), E: pointToBytes(c.E) }));
+  let s: bigint;
+  if (stored.answered) {
+    // This pair answered once. The same session and signer set: the same response again (the first may not have
+    // landed). Any other set would be a second challenge for the same nonces, which gives the share away: never.
+    const a = stored.answered;
+    const sameSet = a.session === ps.session && a.set.length === setBytes.length && a.set.every((x, k) => x.guardian === setBytes[k]!.guardian && same(x.D, setBytes[k]!.D) && same(x.E, setBytes[k]!.E));
+    if (!sameSet) return (await restart()) ?? { kind: "waiting", step: "pop2", session: ps.session };
+    s = a.s;
+  } else {
+    const share = loadShare(home, contract);
+    if (!share || share.epoch !== epoch) throw new Error(`this computer has no share for key epoch ${epoch}`);
+    const pctx = popCtx(ctx, epoch, ps.session, gk.key);
+    s = popRespond(pctx, me, share.share, stored.nonces, set);
+    if (!verifyPopPartial(pctx, me, s, pointFromBytes(gk.verification[me - 1]!), set)) throw new Error("internal error: a proof-of-possession response did not verify");
+    // Written down, with d and e erased, before it goes out.
+    markPopAnswered(home, contract, epoch, { session: ps.session, set: setBytes, s });
+  }
   const tx = await chain.popRespond(signer(ctx), epoch, scalarToBytes(s));
   if (!tx.accepted) throw new Error(`the contract refused this guardian's proof-of-possession response in session ${ps.session}. Tell the operator of the instance.`);
   return { kind: "acted", step: "respond", session: ps.session, tx, silent: [] };

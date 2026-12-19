@@ -15,9 +15,12 @@
  *                       guardian leaves the set
  *   pop-epoch<e>.json   bound mode: the secret nonces (d, e) of this guardian's
  *                       commitment to the proof of possession of epoch e,
- *                       written before the commitment is sent; replaced by
- *                       fresh ones in a later session, deleted once the
- *                       proof exists
+ *                       written before the commitment is sent; before the
+ *                       response goes out, d and e are erased and the response
+ *                       written down with the session and signer set it
+ *                       answers, in one write (a pair answers one challenge,
+ *                       ever); replaced by fresh ones in a later session,
+ *                       deleted once the proof exists
  *   consent-reshare<id>.json
  *                       not a secret: the cards of redistribution <id> as the
  *                       person saw them when it proposed, approved or agreed
@@ -32,7 +35,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
-import { H, bytesToBigInt, fromHex, mul, popNonces, scalarHex, secureScalar, toHex, type ByteSource, type PopNonces } from "@warrant/core";
+import { H, bytesToBigInt, fromHex, mul, pointFromBytes, pointToBytes, popNonces, scalarHex, secureScalar, toHex, type ByteSource, type PopNonces } from "@warrant/core";
 
 import { moveFile, readSecretJson, removeFile, removeSecretFile, writeSecretJson } from "./home.js";
 
@@ -265,13 +268,27 @@ interface PopNoncesFile {
   /** The session the nonces were drawn for (they may land in a later one if a restart came first). */
   session: number;
   index: number;
-  d: string;
-  e: string;
+  /** The secret nonces, erased (in the same write) once they answered. */
+  d?: string;
+  e?: string;
+  /** The commitment D = d*H, E = e*H (public; files from before this field derive it from d, e). */
+  D?: string;
+  E?: string;
+  answered?: { session: number; set: { guardian: number; D: string; E: string }[]; s: string };
+}
+
+/** The one response a nonce pair gave: the session, the signer set (index, D, E of both) and s. */
+export interface PopAnswer {
+  session: number;
+  set: { guardian: number; D: Uint8Array; E: Uint8Array }[];
+  s: bigint;
 }
 
 export interface StoredPopNonces {
   session: number;
+  /** Once the pair answered, d and e are 0 and `used` is set: only D and E are left. */
   nonces: PopNonces;
+  answered: PopAnswer | null;
 }
 
 const popPath = (home: string, contract: string, epoch: number) => join(dir(home, contract), `pop-epoch${epoch}.json`);
@@ -280,23 +297,50 @@ const toNonces = (d: bigint, e: bigint): PopNonces => ({ d, e, D: mul(d, H), E: 
 
 export function loadPopNonces(home: string, contract: string, epoch: number): StoredPopNonces | null {
   const f = readSecretJson<PopNoncesFile>(popPath(home, contract, epoch));
-  return f ? { session: f.session, nonces: toNonces(bytesToBigInt(fromHex(f.d)), bytesToBigInt(fromHex(f.e))) } : null;
+  if (!f) return null;
+  const answered = f.answered ? { session: f.answered.session, set: f.answered.set.map((x) => ({ guardian: x.guardian, D: fromHex(x.D), E: fromHex(x.E) })), s: bytesToBigInt(fromHex(f.answered.s)) } : null;
+  if (f.d !== undefined && f.e !== undefined && !answered) return { session: f.session, nonces: toNonces(bytesToBigInt(fromHex(f.d)), bytesToBigInt(fromHex(f.e))), answered: null };
+  if (f.D === undefined || f.E === undefined) return null;
+  return { session: f.session, nonces: { d: 0n, e: 0n, D: pointFromBytes(fromHex(f.D)), E: pointFromBytes(fromHex(f.E)), used: true }, answered };
+}
+
+/**
+ * Before a response goes out: writes it down with the session and signer set
+ * it answers, and erases d and e, in one atomic write. The pair never answers
+ * another challenge (two answers with one pair give the share away); the same
+ * response may go out again for the same session and set.
+ */
+export function markPopAnswered(home: string, contract: string, epoch: number, a: PopAnswer): void {
+  const p = popPath(home, contract, epoch);
+  const f = readSecretJson<PopNoncesFile>(p);
+  if (!f || f.d === undefined || f.e === undefined) throw new Error(`no unused proof-of-possession nonces for epoch ${epoch}`);
+  const n = toNonces(bytesToBigInt(fromHex(f.d)), bytesToBigInt(fromHex(f.e)));
+  writeSecretJson(p, {
+    contract: f.contract,
+    epoch: f.epoch,
+    session: f.session,
+    index: f.index,
+    D: toHex(pointToBytes(n.D)),
+    E: toHex(pointToBytes(n.E)),
+    answered: { session: a.session, set: a.set.map((x) => ({ guardian: x.guardian, D: toHex(x.D), E: toHex(x.E) })), s: scalarHex(a.s) },
+  } satisfies PopNoncesFile);
 }
 
 /**
  * The nonces to commit with in `session`: the stored ones when they were
- * drawn for this session (a commitment that may not have landed), otherwise
- * new ones from nonce_generate of RFC 9591, section 4.1 (the share mixed with
- * fresh randomness), saved before use. Nonces drawn for an earlier session are never
- * offered again: the contract refuses a nonce point it has seen, and a nonce
- * pair answers at most one challenge.
+ * drawn for this session and have not answered (a commitment that may not
+ * have landed), otherwise new ones from nonce_generate of RFC 9591, section
+ * 4.1 (the share mixed with fresh randomness), saved before use. Nonces drawn
+ * for an earlier session are never offered again: the contract refuses a
+ * nonce point it has seen, and a nonce pair answers at most one challenge.
  */
 export function popNoncesFor(home: string, contract: string, epoch: number, session: number, index: number, share: bigint, random?: ByteSource): PopNonces {
   const have = loadPopNonces(home, contract, epoch);
-  if (have && have.session === session) return have.nonces;
+  if (have && have.session === session && !have.answered) return have.nonces;
   const { d, e } = random ? popNonces(share, random) : popNonces(share);
-  writeSecretJson(popPath(home, contract, epoch), { contract, epoch, session, index, d: scalarHex(d), e: scalarHex(e) } satisfies PopNoncesFile);
-  return toNonces(d, e);
+  const n = toNonces(d, e);
+  writeSecretJson(popPath(home, contract, epoch), { contract, epoch, session, index, d: scalarHex(d), e: scalarHex(e), D: toHex(pointToBytes(n.D)), E: toHex(pointToBytes(n.E)) } satisfies PopNoncesFile);
+  return n;
 }
 
 export function deletePopNonces(home: string, contract: string, epoch: number): void {
