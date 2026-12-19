@@ -262,8 +262,8 @@ A guardian must read the order, so a dishonest one can still warn the target: th
   `rotate_key`. In `Bound` mode the registry of our #983 fix binds the auditor
   id to the contract, which writes the key only with a proof of possession.
 - **Pinned build.** Each Warrant build we deployed, in [deployments/warrant-wasm.json](deployments/warrant-wasm.json)
-  with its wasm SHA-256 and commit (`warrant-phase2` to `warrant-rfc9591`, the
-  current one); CI rebuilds each from its commit and compares the hash.
+  with its wasm SHA-256 and commit; `npm run verify` passes only `warrant-phase4` and `warrant-rfc9591` (the
+  current one), and warns on the older builds; CI rebuilds each from its commit and compares the hash.
 - **Gate runs.** The first testnet runs, on Dec 15, 2026, by the `gate:*`
   scripts in [examples/gate](examples/gate/README.md).
 
