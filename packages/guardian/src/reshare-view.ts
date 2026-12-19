@@ -4,13 +4,14 @@
  * leaves and joins, and every new card with its address and x25519 key as
  * the card file writes them, checked against the chain and the instance file.
  * A card that carries another key for an address that has one is flagged.
+ * Names from the instance file are written out by terminalText (audit G5).
  */
 
 import { x25519ToText } from "@warrant/chain";
 
 import type { ReshareMember, ReshareReview } from "./guardian.js";
 import { when, type Lang } from "./messages.js";
-import { bold, dim, red, yellow } from "./ui.js";
+import { bold, dim, red, terminalText, yellow } from "./ui.js";
 
 const WIDTH = 15;
 const row = (label: string, value: string) => `  ${`${label}:`.padEnd(Math.max(WIDTH, label.length + 2))}${value}`;
@@ -19,7 +20,7 @@ const pad = " ".repeat(WIDTH + 2);
 export function reshareScreen(v: ReshareReview, lang: Lang): string[] {
   const pt = lang === "pt";
   const r = v.reshare;
-  const name = (m: { address: string; label: string | null }) => `${m.address}${m.label ? ` (${m.label})` : ""}`;
+  const name = (m: { address: string; label: string | null }) => `${m.address}${m.label ? ` (${terminalText(m.label)})` : ""}`;
   const who = (m: ReshareMember) => `${pt ? "guardião" : "guardian"} ${m.index}, ${name(m)}`;
   const out: string[] = [bold(pt ? `Troca de guardiões ${r.id} (fase ${r.phase})` : `Redistribution ${r.id} (phase ${r.phase})`)];
   out.push(row(pt ? "proposta em" : "proposed", when(r.proposedAt, lang)));

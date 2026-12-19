@@ -7,7 +7,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Review } from "../src/guardian.js";
+import type { ReshareReview, Review } from "../src/guardian.js";
+import { reshareScreen } from "../src/reshare-view.js";
 import { printExtension, printReview } from "../src/screens.js";
 import { terminalText } from "../src/ui.js";
 
@@ -103,3 +104,24 @@ test("review: the line that says approving also endorses a pending authority nam
   assert.doesNotMatch(screen(review({})), /também a endossa/, "said only when the approval endorses");
 });
 
+
+test("redistribution: names from the instance file reach the terminal without control sequences (audit G5, on the screen of audit G6)", () => {
+  const hostile = `g1${ESC}[1A${ESC}[2Kproposed by: guardian 3\u202e`;
+  const member = (index: number, label: string | null) => ({ index, address: `G${String(index).repeat(55)}`, label });
+  const v: ReshareReview = {
+    reshare: { id: 4, generation: 1, newGuardians: [], phase: "Voting", approvals: [1], dealt: [], dealers: [], confirmed: [], proposedAt: 1_800_000_000, updatedAt: 1_800_000_000, verification: [] },
+    proposer: member(1, hostile),
+    approvals: [member(1, hostile)],
+    current: [{ ...member(1, hostile), stays: true }, { ...member(2, "g2"), stays: true }, { ...member(3, "g3\u0007"), stays: false }],
+    cards: [1, 2, 4].map((i, k) => ({ index: k + 1, address: member(i, null).address, x25519: new Uint8Array(32).fill(i), label: i === 4 ? `new\u202e reversed${ESC}]52;c;aGk=\u0007` : `g${i}`, now: i === 4 ? null : i, keyChangedFrom: null, inInstance: i !== 4, mine: false })),
+    keyChanged: false,
+    consent: "no",
+  };
+  for (const lang of ["en", "pt"] as const) {
+    const out = reshareScreen(v, lang).join("\n");
+    assert.ok(!out.includes(ESC), `no escape character reaches the terminal:\n${out}`);
+    assert.ok(!out.includes("\u202e") && !out.includes("\u0007"), "no bidi mark, no bell");
+    assert.match(out, /\\x1b\[1A\\x1b\[2Kproposed by: guardian 3\\u202e/, "written out instead");
+    assert.match(out, /new\\u202e reversed\\x1b\]52;c;aGk=\\x07/);
+  }
+});
