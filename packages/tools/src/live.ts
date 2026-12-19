@@ -129,7 +129,11 @@ export class LiveReader implements InstanceReader {
   async ledger(): Promise<{ sequence: number; closeTime: number }> {
     const latest = (await this.ports.raw("getLatestLedger")) as { sequence: number };
     const res = (await this.ports.raw("getLedgers", { startLedger: latest.sequence, pagination: { limit: 1 } })) as { ledgers?: { ledgerCloseTime: string }[] };
-    return { sequence: latest.sequence, closeTime: Number(res.ledgers?.[0]?.ledgerCloseTime ?? Math.floor(Date.now() / 1000)) };
+    // The states (Approved, Delivered, LATE...) are recomputed from this time: it comes from the chain or the run
+    // stops, never from this computer's clock (audit of Dec 18, F15).
+    const closeTime = Number(res.ledgers?.[0]?.ledgerCloseTime);
+    if (!Number.isSafeInteger(closeTime) || closeTime <= 0) throw new Error(`getLedgers returned no close time for ledger ${latest.sequence}: the time of the chain is unknown, run again`);
+    return { sequence: latest.sequence, closeTime };
   }
 
   registryKey(registry: string, auditorId: number): Promise<Uint8Array | null> {

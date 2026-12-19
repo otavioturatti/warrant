@@ -4263,7 +4263,9 @@
     const l = await rpc("getLatestLedger");
     if (l.closeTime !== void 0) return { sequence: l.sequence, closeTime: Number(l.closeTime) };
     const res = await rpc("getLedgers", { startLedger: l.sequence, pagination: { limit: 1 } });
-    return { sequence: l.sequence, closeTime: Number(res.ledgers?.[0]?.ledgerCloseTime ?? Math.floor(Date.now() / 1e3)) };
+    const closeTime = Number(res.ledgers?.[0]?.ledgerCloseTime);
+    if (!Number.isSafeInteger(closeTime) || closeTime <= 0) throw new Error(`getLedgers returned no close time for ledger ${l.sequence}: the time of the chain is unknown, read again`);
+    return { sequence: l.sequence, closeTime };
   }
   function eventJson(e) {
     const [name, ...rest] = e.topic.map((t) => toNative(decodeScVal(t)));
@@ -4834,7 +4836,13 @@
     out.push(
       last.verification.every((v, k) => v === gk.verification[k]) ? ok(`group_key() reports the K_i of generation ${last.generation}, the current one`) : fail(`group_key() does not report the K_i of the current generation ${last.generation}`)
     );
-    const firstReshare = Math.min(...s.events.filter((e) => e.name === "reshare_completed").map((e) => e.ledger));
+    const completed = s.events.filter((e) => e.name === "reshare_completed").map((e) => e.ledger);
+    if (completed.length === 0) {
+      out.push(hexOf(K) === gk.key ? ok(`guardians replaced, same key: ${gens.length - 1} redistribution(s) kept K = ${short(gk.key)}`) : fail(`the key changed across the generations of shares`));
+      out.push(unchecked("that the registry was not written again after the redistributions is NOT checked: no reshare_completed event in this snapshot to date them"));
+      return out;
+    }
+    const firstReshare = Math.min(...completed);
     const keyWrittenAfter = s.events.some((e) => e.name === "key_set" && e.ledger >= firstReshare);
     out.push(
       hexOf(K) === gk.key && !keyWrittenAfter ? ok(`guardians replaced, same key: ${gens.length - 1} redistribution(s) kept K = ${short(gk.key)}, and the registry was not written again`) : fail(`the key changed across the generations of shares`)

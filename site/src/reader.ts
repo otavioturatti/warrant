@@ -101,7 +101,10 @@ export async function latestLedger(rpc: Rpc): Promise<{ sequence: number; closeT
   const l = (await rpc("getLatestLedger")) as { sequence: number; closeTime?: string };
   if (l.closeTime !== undefined) return { sequence: l.sequence, closeTime: Number(l.closeTime) };
   const res = (await rpc("getLedgers", { startLedger: l.sequence, pagination: { limit: 1 } })) as { ledgers?: { ledgerCloseTime: string }[] };
-  return { sequence: l.sequence, closeTime: Number(res.ledgers?.[0]?.ledgerCloseTime ?? Math.floor(Date.now() / 1000)) };
+  // The chain's time or none: the states are recomputed from it, never from the browser's clock (audit of Dec 18, F15).
+  const closeTime = Number(res.ledgers?.[0]?.ledgerCloseTime);
+  if (!Number.isSafeInteger(closeTime) || closeTime <= 0) throw new Error(`getLedgers returned no close time for ledger ${l.sequence}: the time of the chain is unknown, read again`);
+  return { sequence: l.sequence, closeTime };
 }
 
 interface RawEvent {

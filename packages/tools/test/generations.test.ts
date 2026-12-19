@@ -79,6 +79,18 @@ test("verify: a redistribution is recomputed from its dealings; K, the registry 
   assert.equal(s.warrants.find((w) => w.id === 1)!.warrant.generation, 1);
 });
 
+// Audit of Dec 18, F15: with no reshare_completed event in the snapshot (an RPC that leaves them out), Math.min() of
+// nothing is Infinity, and "the registry was not written again" was an ok with nothing behind it.
+test("verify: without the events of the redistributions, that the registry was not written again is NOT CHECKED, not an ok", async () => {
+  const { sc } = await replaced();
+  const s = clone(await sc.snapshot());
+  s.events = s.events.filter((e) => e.name !== "reshare_completed");
+  const lines = setupChecks(s);
+  assert.ok(!has(lines, "ok", /the registry was not written again/), lines.map((l) => `${l.verdict} ${l.text}`).join("\n"));
+  assert.ok(has(lines, "ok", /^guardians replaced, same key: 1 redistribution\(s\) kept K/));
+  assert.ok(has(lines, "unchecked", /registry was not written again after the redistributions is NOT checked: no reshare_completed event/));
+});
+
 test("verify: a dealer whose b0 is not its K_j, or a K'_i the dealings do not give, fails", async () => {
   const { sc } = await replaced();
   const s = await sc.snapshot();

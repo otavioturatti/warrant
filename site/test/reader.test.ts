@@ -11,7 +11,7 @@ import { test } from "node:test";
 
 import { compareRecords } from "../src/compare.js";
 import { mergeRecord } from "../src/merge.js";
-import { cursorLedger, readInstance, scanEvents, WINDOW_MARGIN } from "../src/reader.js";
+import { cursorLedger, latestLedger, readInstance, scanEvents, WINDOW_MARGIN } from "../src/reader.js";
 import { recheck } from "../src/recheck.js";
 import { RpcError, makeRpc } from "../src/rpc.js";
 import { RUNS } from "../src/runs.js";
@@ -173,4 +173,12 @@ test("a transfer the snapshot's source could not read is a gap with the source's
   const gaps = r.snapshot!.gaps.filter((g) => g.startsWith("transfer "));
   assert.ok(gaps.length > 0, r.snapshot!.gaps.join("\n"));
   for (const g of gaps) assert.match(g, /not readable \(the transaction calls CAX5XZXM, not the token\)/);
+});
+
+// Audit of Dec 18, F15: the page's clock is the chain's; with no close time from the RPC it stops, it does not use the browser's clock.
+test("the page's latest ledger time comes from the RPC or the read fails, never from the local clock", async () => {
+  const none = (async (method: string) => (method === "getLatestLedger" ? { sequence: 5 } : { ledgers: [] })) as unknown as Parameters<typeof latestLedger>[0];
+  await assert.rejects(latestLedger(none), /getLedgers returned no close time for ledger 5/);
+  const given = (async (method: string) => (method === "getLatestLedger" ? { sequence: 5 } : { ledgers: [{ ledgerCloseTime: "1766000000" }] })) as unknown as Parameters<typeof latestLedger>[0];
+  assert.deepEqual(await latestLedger(given), { sequence: 5, closeTime: 1766000000 });
 });

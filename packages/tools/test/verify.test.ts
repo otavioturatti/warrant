@@ -14,6 +14,7 @@ import { Keypair } from "@stellar/stellar-sdk";
 import { H, pointToBytes } from "@warrant/core";
 
 import { REPO_ROOT } from "../src/infra.js";
+import { LiveReader } from "../src/live.js";
 import { parseVerifyArgs, runVerify, type VerifyDeps } from "../src/verify.js";
 import { toJsonText } from "../src/snapshot.js";
 import { LEGAL, approveWith, evidence, passNotice, publish, publishTexts, scenario, type Scenario } from "./helpers.js";
@@ -423,4 +424,16 @@ test("a transfer whose reading failed is not readable, with the reason in what w
   const text = out.join("\n");
   assert.match(text, /not available: transfer [0-9a-f]+#0 not readable \(the transaction calls CAX5XZXM, not the token\)/, text);
   assert.equal(code, 3, text);
+});
+
+// Audit of Dec 18, F15: when getLedgers returned no ledger, the close time silently became this computer's clock.
+test("LiveReader.ledger fails when the RPC returns no close time for the latest ledger, instead of using the local clock", async () => {
+  const raw = async (method: string) => (method === "getLatestLedger" ? { sequence: 1000 } : { ledgers: [] });
+  const r = new LiveReader({ contract: "CAX5XZXMSXRMJ4DKCVSDPFUQ246WFS2UZKYGKOWTOBGVAYSZGMUHMX7Y", registry: "", auditorId: 0, token: "" }, null, { raw, server: {} as never });
+  await assert.rejects(r.ledger(), /getLedgers returned no close time for ledger 1000/);
+  const good = new LiveReader({ contract: "CAX5XZXMSXRMJ4DKCVSDPFUQ246WFS2UZKYGKOWTOBGVAYSZGMUHMX7Y", registry: "", auditorId: 0, token: "" }, null, {
+    raw: async (method: string) => (method === "getLatestLedger" ? { sequence: 1000 } : { ledgers: [{ ledgerCloseTime: "1766000000" }] }),
+    server: {} as never,
+  });
+  assert.deepEqual(await good.ledger(), { sequence: 1000, closeTime: 1766000000 });
 });
