@@ -268,7 +268,7 @@ export class MemoryWarrant implements WarrantApi {
     return this.clock;
   }
   async config(): Promise<Config> {
-    return { registry: this.mode === "Bound" ? this.registryId : "CREGISTRY", auditorId: this.auditorId, profile: this.profile, mode: this.mode, ttl: { trail: 0xffffffff, working: 518_400 } };
+    return { registry: this.registryId, auditorId: this.auditorId, profile: this.profile, mode: this.mode, ttl: { trail: 0xffffffff, working: 518_400 } };
   }
   async guardians(): Promise<GuardianInfo[]> {
     return this.g.map((x) => ({ ...x }));

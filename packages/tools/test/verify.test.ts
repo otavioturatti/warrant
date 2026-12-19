@@ -10,6 +10,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
+import { H, pointToBytes } from "@warrant/core";
+
 import { REPO_ROOT } from "../src/infra.js";
 import { parseVerifyArgs, runVerify, type VerifyDeps } from "../src/verify.js";
 import { toJsonText } from "../src/snapshot.js";
@@ -246,4 +248,42 @@ test("--evidence: outside a checkout (no pinned builds to compare the code with)
   assert.match(text, /verdict: PENDING/);
   assert.doesNotMatch(text, /ACCEPTED/);
   assert.equal(code, 3, text);
+});
+
+// Audit of Dec 18, F2: the registry and the auditor id come from the contract's config(), never from the instance file alone.
+test("--instance: a registry or auditor id that differs from the contract's config() fails, and the key checked is the config's", async () => {
+  const sc = await scenario();
+  const K = sc.chain.registry.get(0)!;
+  sc.chain.registry.set(7, K); // a registry entry that holds K
+  sc.chain.registry.set(0, pointToBytes(H)); // the id the contract is configured for: rotated away
+  const file = join(tmp(), "inst.json");
+  writeFileSync(file, JSON.stringify({ ...sc.instance.file, auditorId: 7 }));
+  const out: string[] = [];
+  const code = await runVerify(parseVerifyArgs(["--instance", file]), deps(sc, out, { reader: (info) => ({ reader: sc.reader, info }) }));
+  const text = out.join("\n");
+  assert.doesNotMatch(text, /ok +registry get_key\(7\) == K/, text);
+  assert.match(text, /FAIL .*the instance file names .*auditor id 7.*the contract's config\(\) is .*auditor id 0/);
+  assert.match(text, /FAIL .*registry get_key\(0\) = .* is NOT the group key/);
+  assert.equal(code, 1);
+});
+
+test("--instance naming the contract's own registry and auditor id: the registry line says they were read from config()", async () => {
+  const sc = await scenario();
+  const file = join(tmp(), "inst.json");
+  writeFileSync(file, JSON.stringify(sc.instance.file));
+  const out: string[] = [];
+  const code = await runVerify(parseVerifyArgs(["--instance", file, "--setup"]), deps(sc, out, { reader: (info) => ({ reader: sc.reader, info }) }));
+  const text = out.join("\n");
+  assert.match(text, /ok +registry get_key\(0\) == K.*auditor id read from the contract's config\(\)/);
+  assert.equal(code, 0, text);
+});
+
+test("--contract without --token: a scope R_e read from whatever contract the transaction called is not an ok", async () => {
+  const sc = await publishedScenario();
+  const out: string[] = [];
+  const code = await runVerify(parseVerifyArgs(["--contract", sc.info.contract, "--warrant", "1"]), deps(sc, out, { reader: (info) => ({ reader: sc.reader, info: { ...sc.info, ...info, token: "" } }) }));
+  const text = out.join("\n");
+  assert.doesNotMatch(text, /ok +.*the scope's R_e is the transfer's R_e on chain/, text);
+  assert.match(text, /SKIP .*no token was named/);
+  assert.equal(code, 3);
 });

@@ -88,7 +88,8 @@ export async function scenario(): Promise<Scenario> {
   const transfers = new MemoryTransfers();
   const info: InstanceInfo = {
     contract: chain.contractId,
-    registry: "CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU",
+    // The registry the contract is configured with: verify reads config() and compares the instance file with it.
+    registry: chain.registryId,
     auditorId: 0,
     token: "CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO",
     guardianLabels: { 1: "guardian 1", 2: "guardian 2", 3: "guardian 3" },

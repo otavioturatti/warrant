@@ -2843,7 +2843,7 @@
       return { record: withEvents(kept, events, eventsFrom), conflicts };
     }
     let record = withEvents(fresh, events, eventsFrom);
-    if (record.snapshot && prev.snapshot) {
+    if (record.snapshot && prev.snapshot && prev.snapshot.token === record.snapshot.token) {
       const have = new Set(record.snapshot.transfers.map((t) => eventKey(t.event)));
       const keep = prev.snapshot.transfers.filter((t) => !have.has(eventKey(t.event)));
       if (keep.length > 0) {
@@ -3534,6 +3534,7 @@
     const fromFile = exe.kind === "not-read" && info2.wasmSha256 !== void 0;
     const wasm = exe.kind === "wasm" ? exe.sha256 : fromFile ? info2.wasmSha256 : void 0;
     const config = await chain.config();
+    const named = info2.registry !== "" || info2.auditorId >= 0 ? { registry: info2.registry, auditorId: info2.auditorId } : void 0;
     const guardians2 = (await chain.guardians()).map((g) => guardianJson(g, info2.guardianLabels?.[g.index]));
     const epoch = await chain.epoch();
     const dkg = [];
@@ -3547,7 +3548,7 @@
       dkg.push({ ...st, dealings });
     }
     const gk = await chain.groupKey();
-    const registryKey = await reader.registryKey(info2.registry, info2.auditorId);
+    const registryKey = await reader.registryKey(config.registry, config.auditorId);
     const reshareFields = await collectGenerations(chain, (i) => info2.guardianLabels?.[i]);
     const { events, gaps: eventGaps } = await reader.events(info2.deployedLedger);
     gaps.push(...eventGaps);
@@ -3627,8 +3628,10 @@
       ...fromFile ? { wasmFrom: "instance-file" } : {},
       ...exe.kind !== "wasm" && exe.kind !== "not-read" ? { executable: notPlainWasm(exe) } : {},
       ...info2.sealedDocuments !== void 0 ? { sealedOrders: true } : {},
-      registry: info2.registry,
-      auditorId: info2.auditorId,
+      registry: config.registry,
+      auditorId: config.auditorId,
+      registryFrom: "config",
+      ...named ? { named } : {},
       token: info2.token,
       profile: config.profile,
       guardians: guardians2,
@@ -4529,8 +4532,9 @@
       const config = await new SimChain(rpc, contract).config();
       const info2 = {
         contract,
-        registry: o.registry ?? config.registry,
-        auditorId: o.auditorId ?? config.auditorId,
+        // What the instance file names: collect() reads the contract's config() and fails a file that names another registry or id.
+        registry: o.registry ?? "",
+        auditorId: o.auditorId ?? -1,
         token: o.token ?? "",
         ...o.deployedLedger !== void 0 ? { deployedLedger: o.deployedLedger } : {},
         ...o.guardianLabels ? { guardianLabels: o.guardianLabels } : {},
@@ -4545,7 +4549,7 @@
       let boundTo;
       if (config.mode === "Bound") {
         try {
-          const v = await simulateRead(rpc, info2.registry, "get_auditor", [u32(info2.auditorId)]);
+          const v = await simulateRead(rpc, config.registry, "get_auditor", [u32(config.auditorId)]);
           boundTo = typeof v === "string" ? v : null;
         } catch (err) {
           if (!(err instanceof ContractFailure || err instanceof HostFailure)) throw err;
@@ -4710,6 +4714,13 @@
       s.guardians.length === 3 && addrs.size === 3 ? ok(`3 distinct guardians: ${s.guardians.map((g) => `${g.index} ${short(g.address)}${g.label ? ` (${g.label})` : ""}`).join(", ")}`) : fail(`expected 3 distinct guardians, found ${s.guardians.length}`)
     );
     for (const g of s.guardians.filter((x) => x.suspended)) out.push(warn(`guardian ${g.index} is suspended (violation in warrant ${g.suspendedIn ?? "?"})`));
+    if (s.named && (s.named.registry !== s.registry || s.named.auditorId !== s.auditorId)) {
+      out.push(
+        fail(
+          `the instance file names registry ${short(s.named.registry)} and auditor id ${s.named.auditorId}, but the contract's config() is registry ${short(s.registry)}, auditor id ${s.auditorId}: the file does not describe this instance (the registry key below is read where the contract points)`
+        )
+      );
+    }
     if (s.executable !== void 0) {
       out.push(fail(`the instance's executable ${NOT_PLAIN_WASM}: it is ${s.executable}`));
     } else if (pinned && pinned.length === 0) {
@@ -4760,8 +4771,9 @@
     if (epoch) out.push(...revealedShareChecks(epoch, first));
     out.push(...generationChecks(s, gk.epoch, K));
     const keyTx = s.events.filter((e) => e.name === "key_set").pop()?.txHash;
+    const from = s.registryFrom === "config" ? "; registry and auditor id read from the contract's config()" : " (registry and auditor id as this snapshot recorded them, before verify compared them with the contract's config())";
     if (s.registryKey === null) out.push(fail(`registry ${short(s.registry)} has no key for auditor id ${s.auditorId}`));
-    else if (s.registryKey === gk.key) out.push(ok(`registry get_key(${s.auditorId}) == K: every new transfer under auditor id ${s.auditorId} is encrypted to the quorum`, keyTx));
+    else if (s.registryKey === gk.key) out.push(ok(`registry get_key(${s.auditorId}) == K: every new transfer under auditor id ${s.auditorId} is encrypted to the quorum${from}`, keyTx));
     else out.push(fail(`registry get_key(${s.auditorId}) = ${short(s.registryKey)} is NOT the group key: the registry's manager rotated it after the DKG (drift)`, keyTx));
     out.push(info("Nobody ever held the whole key: not provable from outside. The protocol never needs the key, but public data cannot show it was never assembled."));
     return out;
@@ -4874,7 +4886,12 @@
         out.push(
           unchecked(`${eventName(s, it.event)}: transfer not in this snapshot (older than the RPC window? npm run verify -- --archive <file> reads it from the token's event archive), R_e not checkable here: the scope's point was NOT compared with the transfer it names`)
         );
-      else out.push(t.transfer.rE === it.rE ? ok(`${eventName(s, it.event)}: the scope's R_e is the transfer's R_e on chain`) : fail(`${eventName(s, it.event)}: the scope's R_e is NOT the transfer's on chain (a false scope)`));
+      else if (t.transfer.rE !== it.rE) out.push(fail(`${eventName(s, it.event)}: the scope's R_e is NOT the transfer's on chain (a false scope)`));
+      else if (!s.token)
+        out.push(
+          unchecked(`${eventName(s, it.event)}: the scope's R_e is the R_e of that transaction's event, but no token was named (--contract without --token), so that it is a transfer of the instance's confidential token is NOT checked: run with --token C... or --instance <file>`)
+        );
+      else out.push(ok(`${eventName(s, it.event)}: the scope's R_e is the transfer's R_e on chain`));
     }
     const A = auth ? pointFromBytes(unhex(auth.key)) : null;
     const recomputed = [];
@@ -4948,6 +4965,7 @@
   var RUNS = [
     {
       contract: "CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW",
+      token: "CBUXL5PPMPQFK43P3EDYLGNNFZZ62BCARPITCNEVTBT62WHZLUEBOI3M",
       name: "Full demo",
       title: "The recorded npm run demo -- --full",
       summary: "One warrant for one real confidential transfer. Guardians 1 and 2 approve and deliver; guardian 2 slips in a partial of another transfer on purpose. The notice date moves under a new order two guardians approve, nobody publishes in time and anyone records LATE; at publication the contract records guardian 2's WrongPoint violation and suspends it, then checks one published proof on request.",
@@ -4990,6 +5008,7 @@
     },
     {
       contract: "CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF",
+      token: "CCTVBSRX6M7BVNA3WSKWOZPXT2X5LKLOJNMJZ7QDK7YILGHOSZ35Z52F",
       name: "Guardian guides",
       title: "The guardian guides in Portuguese on the build with the binding factors of RFC 9591",
       summary: "The build warrant-rfc9591, whose threshold proof of possession uses the binding factors of RFC 9591. Three guardian processes, each with its own state folder, run the commands of both guardian guides in Portuguese: the key ceremony and the proof of possession on the registry of the #983 fix, a real confidential transfer under the key, warrant 1 approved and delivered by guardians 1 and 2, warrant 2 rejected by guardians 2 and 3, and the trail of warrant 1 published at its notice date.",
@@ -5012,6 +5031,7 @@
     },
     {
       contract: "CBTVBT2POW5IV336XCRMRYRUPDJI5MJKUZ6FO45AKUJ4YEJCOI65GOC2",
+      token: "CAJLRWHX4RVEHITRZZ6KEUF7DEPQ2J4MDKH3DMOD4K5JTLWE5CNSBUAF",
       name: "Sealed orders",
       title: "The guardian guides with each court order sealed to the guardians until its notice date",
       summary: "The build warrant-rfc9591, with the text of each court order sealed to each guardian: on chain and in the instance file only a salted commitment and the sealed copies. The authority reads each text from a file. Three guardian processes run the commands of both guardian guides in Portuguese; a leaked copy of the text is refused, and an entry that does not open its commitment is set aside. Warrant 1 is approved, delivered and extended under a new sealed order; at the notice date its trail is published, and the authority publishes its texts with their salts, checked against the commitments. Warrant 2 is refused: its text stays sealed after its notice date. Warrant 3 is opened with a notice date 30 days away: its text stays sealed.",
@@ -5533,6 +5553,7 @@
       return {
         ...typeof file.registry === "string" ? { registry: file.registry } : {},
         ...typeof file.auditorId === "number" ? { auditorId: file.auditorId } : {},
+        ...typeof file.token === "string" ? { token: file.token } : {},
         ...file.labels ? { labels: file.labels } : {},
         ...file.documents ? { documents: file.documents } : {},
         ...file.sealedDocuments ? { sealedDocuments: file.sealedDocuments } : {},
@@ -5541,6 +5562,7 @@
     }
     const run = RUNS.find((r) => r.contract === contract);
     return {
+      ...run?.token ? { token: run.token } : {},
       ...run?.labels ? { labels: run.labels } : {},
       ...run?.documents ? { documents: run.documents } : {},
       ...run?.sealedDocuments ? { sealedDocuments: run.sealedDocuments } : {},

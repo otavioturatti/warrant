@@ -160,14 +160,9 @@ export async function resolveInstance(a: Pick<VerifyArgs, "contract" | "token" |
   return { info: infoOf(inst), source: path === reference ? "reference/testnet.json" : path === demo ? "the demo (.warrant-demo/instance.json)" : path };
 }
 
+/** The instance read live. The registry and the auditor id are always the contract's config(); what the instance file names is compared with them. */
 export async function liveSnapshot(info: InstanceInfo, d: VerifyDeps): Promise<Snapshot> {
   const { reader, info: full } = d.reader(info);
-  if (!full.registry || full.auditorId < 0) {
-    // --contract alone: the contract's own config names the registry and the auditor id.
-    const c = await reader.chain.config();
-    full.registry = c.registry;
-    full.auditorId = c.auditorId;
-  }
   return collect(reader, full);
 }
 

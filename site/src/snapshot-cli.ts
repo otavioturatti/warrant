@@ -78,11 +78,12 @@ export async function takeSnapshot(rpc: Rpc, previous: Archive | null, root = RE
   const items: { contract: string; options?: ReadOptions }[] = RUNS.map((r) => ({
     contract: r.contract,
     options: {
+      ...(r.token ? { token: r.token } : {}),
       ...(r.labels ? { labels: r.labels } : {}),
       ...(r.documents ? { documents: r.documents } : {}),
       ...(r.sealedDocuments ? { sealedDocuments: r.sealedDocuments } : {}),
       ...(r.publishedDocuments ? { publishedDocuments: r.publishedDocuments } : {}),
-      ...(withTransfers ? { transfers: transferSource(r.contract, "") } : {}),
+      ...(withTransfers ? { transfers: transferSource(r.contract, r.token ?? "") } : {}),
     },
   }));
   if (refContract) {

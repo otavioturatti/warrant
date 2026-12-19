@@ -274,6 +274,14 @@ export function setupChecks(s: Snapshot, pinned?: readonly string[]): CheckLine[
       : fail(`expected 3 distinct guardians, found ${s.guardians.length}`),
   );
   for (const g of s.guardians.filter((x) => x.suspended)) out.push(warn(`guardian ${g.index} is suspended (violation in warrant ${g.suspendedIn ?? "?"})`));
+  // The instance file only names the registry and the auditor id; the contract's config() is what the token and the key use.
+  if (s.named && (s.named.registry !== s.registry || s.named.auditorId !== s.auditorId)) {
+    out.push(
+      fail(
+        `the instance file names registry ${short(s.named.registry)} and auditor id ${s.named.auditorId}, but the contract's config() is registry ${short(s.registry)}, auditor id ${s.auditorId}: the file does not describe this instance (the registry key below is read where the contract points)`,
+      ),
+    );
+  }
   if (s.executable !== undefined) {
     // Only a plain Wasm hash pins the code (the Stellar security notice on CAP-85 cited in docs/THREAT_MODEL.md).
     out.push(fail(`the instance's executable ${NOT_PLAIN_WASM}: it is ${s.executable}`));
@@ -336,8 +344,9 @@ export function setupChecks(s: Snapshot, pinned?: readonly string[]): CheckLine[
   if (epoch) out.push(...revealedShareChecks(epoch, first));
   out.push(...generationChecks(s, gk.epoch, K));
   const keyTx = s.events.filter((e) => e.name === "key_set").pop()?.txHash;
+  const from = s.registryFrom === "config" ? "; registry and auditor id read from the contract's config()" : " (registry and auditor id as this snapshot recorded them, before verify compared them with the contract's config())";
   if (s.registryKey === null) out.push(fail(`registry ${short(s.registry)} has no key for auditor id ${s.auditorId}`));
-  else if (s.registryKey === gk.key) out.push(ok(`registry get_key(${s.auditorId}) == K: every new transfer under auditor id ${s.auditorId} is encrypted to the quorum`, keyTx));
+  else if (s.registryKey === gk.key) out.push(ok(`registry get_key(${s.auditorId}) == K: every new transfer under auditor id ${s.auditorId} is encrypted to the quorum${from}`, keyTx));
   else out.push(fail(`registry get_key(${s.auditorId}) = ${short(s.registryKey)} is NOT the group key: the registry's manager rotated it after the DKG (drift)`, keyTx));
   out.push(info("Nobody ever held the whole key: not provable from outside. The protocol never needs the key, but public data cannot show it was never assembled."));
   return out;
@@ -516,7 +525,12 @@ export function warrantChecks(s: Snapshot, id: number): CheckLine[] {
       out.push(
         unchecked(`${eventName(s, it.event)}: transfer not in this snapshot (older than the RPC window? npm run verify -- --archive <file> reads it from the token's event archive), R_e not checkable here: the scope's point was NOT compared with the transfer it names`),
       );
-    else out.push(t.transfer.rE === it.rE ? ok(`${eventName(s, it.event)}: the scope's R_e is the transfer's R_e on chain`) : fail(`${eventName(s, it.event)}: the scope's R_e is NOT the transfer's on chain (a false scope)`));
+    else if (t.transfer.rE !== it.rE) out.push(fail(`${eventName(s, it.event)}: the scope's R_e is NOT the transfer's on chain (a false scope)`));
+    else if (!s.token)
+      out.push(
+        unchecked(`${eventName(s, it.event)}: the scope's R_e is the R_e of that transaction's event, but no token was named (--contract without --token), so that it is a transfer of the instance's confidential token is NOT checked: run with --token C... or --instance <file>`),
+      );
+    else out.push(ok(`${eventName(s, it.event)}: the scope's R_e is the transfer's R_e on chain`));
   }
 
   // Published bundles.
@@ -625,7 +639,13 @@ export function evidenceChecks(s: Snapshot, e: Evidence): EvidenceResult {
   if (!t) out.push(fail(`${eventName(s, e.event)}: the transfer is not readable (not in the snapshot or older than the RPC window)`));
   else {
     const opens = commit(BigInt(e.amount), BigInt(e.rTransfer)).equals(pointFromBytes(unhex(t.cTransfer)));
-    out.push(opens ? ok(`amount ${e.amount} and r_transfer open C_transfer of ${eventName(s, e.event)} (from the transaction's arguments on chain)`, e.event.txHash) : fail(`amount and r_transfer do NOT open C_transfer of ${eventName(s, e.event)}`, e.event.txHash));
+    out.push(
+      !opens
+        ? fail(`amount and r_transfer do NOT open C_transfer of ${eventName(s, e.event)}`, e.event.txHash)
+        : !s.token
+          ? unchecked(`amount and r_transfer open C_transfer of ${eventName(s, e.event)}, but no token was named (--contract without --token), so that it is a transfer of the instance's confidential token is NOT checked`, e.event.txHash)
+          : ok(`amount ${e.amount} and r_transfer open C_transfer of ${eventName(s, e.event)} (from the transaction's arguments on chain)`, e.event.txHash),
+    );
     if (e.senderBalance !== undefined && e.senderBlinding !== undefined && t.cSpendNew) {
       const opensSpend = commit(BigInt(e.senderBalance), BigInt(e.senderBlinding)).equals(pointFromBytes(unhex(t.cSpendNew)));
       out.push(opensSpend ? ok("sender balance and blinding open the sender's new spendable commitment on chain") : fail("sender balance and blinding do NOT open the sender's new spendable commitment"));
@@ -673,5 +693,6 @@ export function evidenceChecks(s: Snapshot, e: Evidence): EvidenceResult {
     }
   }
   const failed = out.some((l) => l.verdict === "fail");
-  return { lines: out, verdict: failed ? "REJECTED" : pending ? "PENDING" : "ACCEPTED" };
+  const skipped = out.some((l) => l.verdict === "unchecked");
+  return { lines: out, verdict: failed ? "REJECTED" : pending || skipped ? "PENDING" : "ACCEPTED" };
 }

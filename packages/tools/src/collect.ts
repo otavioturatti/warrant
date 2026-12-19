@@ -51,6 +51,7 @@ export interface InstanceReader {
 
 export interface InstanceInfo {
   contract: string;
+  /** The registry and the auditor id the instance file names ("" and -1 when it names none): compared with the contract's config(), which is what is read. */
   registry: string;
   auditorId: number;
   token: string;
@@ -117,7 +118,10 @@ export async function collect(reader: InstanceReader, info: InstanceInfo, opts: 
   const exe = await chain.executable();
   const fromFile = exe.kind === "not-read" && info.wasmSha256 !== undefined;
   const wasm = exe.kind === "wasm" ? exe.sha256 : fromFile ? info.wasmSha256 : undefined;
+  // The registry and the auditor id are the contract's own (the key under them is the one the token encrypts to):
+  // the instance file only names them, and a file that names others is a failure in setupChecks, never what is read.
   const config = await chain.config();
+  const named = info.registry !== "" || info.auditorId >= 0 ? { registry: info.registry, auditorId: info.auditorId } : undefined;
   const guardians = (await chain.guardians()).map((g) => guardianJson(g, info.guardianLabels?.[g.index]));
   const epoch = await chain.epoch();
 
@@ -132,7 +136,7 @@ export async function collect(reader: InstanceReader, info: InstanceInfo, opts: 
     dkg.push({ ...st, dealings });
   }
   const gk = await chain.groupKey();
-  const registryKey = await reader.registryKey(info.registry, info.auditorId);
+  const registryKey = await reader.registryKey(config.registry, config.auditorId);
   const reshareFields = await collectGenerations(chain, (i) => info.guardianLabels?.[i]);
 
   const { events, gaps: eventGaps } = await reader.events(info.deployedLedger);
@@ -219,8 +223,10 @@ export async function collect(reader: InstanceReader, info: InstanceInfo, opts: 
     ...(fromFile ? { wasmFrom: "instance-file" as const } : {}),
     ...(exe.kind !== "wasm" && exe.kind !== "not-read" ? { executable: notPlainWasm(exe) } : {}),
     ...(info.sealedDocuments !== undefined ? { sealedOrders: true } : {}),
-    registry: info.registry,
-    auditorId: info.auditorId,
+    registry: config.registry,
+    auditorId: config.auditorId,
+    registryFrom: "config" as const,
+    ...(named ? { named } : {}),
     token: info.token,
     profile: config.profile,
     guardians,

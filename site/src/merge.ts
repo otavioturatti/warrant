@@ -43,8 +43,9 @@ export function mergeRecord(prev: InstanceRecord | undefined, fresh: InstanceRec
   }
 
   let record = withEvents(fresh, events, eventsFrom);
-  if (record.snapshot && prev.snapshot) {
-    // Transfers older than the RPC window are only in the archive.
+  if (record.snapshot && prev.snapshot && prev.snapshot.token === record.snapshot.token) {
+    // Transfers older than the RPC window are only in the archive. Only those read from the same token are kept:
+    // a scope R_e counts as checked only against a transfer of the token the read names.
     const have = new Set(record.snapshot.transfers.map((t) => transferKey(t.event)));
     const keep = prev.snapshot.transfers.filter((t) => !have.has(transferKey(t.event)));
     if (keep.length > 0) {

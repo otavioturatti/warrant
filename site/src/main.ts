@@ -54,6 +54,7 @@ function readOptionsFor(role: "reference" | "demo", contract: string, file: Reco
     return {
       ...(typeof file.registry === "string" ? { registry: file.registry } : {}),
       ...(typeof file.auditorId === "number" ? { auditorId: file.auditorId } : {}),
+      ...(typeof file.token === "string" ? { token: file.token } : {}),
       ...(file.labels ? { labels: file.labels as Record<string, string> } : {}),
       ...(file.documents ? { documents: file.documents as Record<string, string> } : {}),
       ...(file.sealedDocuments ? { sealedDocuments: file.sealedDocuments as Record<string, SealedDocument> } : {}),
@@ -62,6 +63,7 @@ function readOptionsFor(role: "reference" | "demo", contract: string, file: Reco
   }
   const run = RUNS.find((r) => r.contract === contract);
   return {
+    ...(run?.token ? { token: run.token } : {}),
     ...(run?.labels ? { labels: run.labels } : {}),
     ...(run?.documents ? { documents: run.documents } : {}),
     ...(run?.sealedDocuments ? { sealedDocuments: run.sealedDocuments } : {}),

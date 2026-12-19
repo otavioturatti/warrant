@@ -497,8 +497,9 @@ export async function readInstance(rpc: Rpc, contract: string, o: ReadOptions = 
     const config = await new SimChain(rpc, contract).config();
     const info: InstanceInfo = {
       contract,
-      registry: o.registry ?? config.registry,
-      auditorId: o.auditorId ?? config.auditorId,
+      // What the instance file names: collect() reads the contract's config() and fails a file that names another registry or id.
+      registry: o.registry ?? "",
+      auditorId: o.auditorId ?? -1,
       token: o.token ?? "",
       ...(o.deployedLedger !== undefined ? { deployedLedger: o.deployedLedger } : {}),
       ...(o.guardianLabels ? { guardianLabels: o.guardianLabels } : {}),
@@ -513,7 +514,7 @@ export async function readInstance(rpc: Rpc, contract: string, o: ReadOptions = 
     let boundTo: string | null | undefined;
     if (config.mode === "Bound") {
       try {
-        const v = await simulateRead(rpc, info.registry, "get_auditor", [u32(info.auditorId)]);
+        const v = await simulateRead(rpc, config.registry, "get_auditor", [u32(config.auditorId)]);
         boundTo = typeof v === "string" ? v : null;
       } catch (err) {
         if (!(err instanceof ContractFailure || err instanceof HostFailure)) throw err;
