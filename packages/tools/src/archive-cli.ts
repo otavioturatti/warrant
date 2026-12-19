@@ -8,7 +8,10 @@
  * envelope of each transfer transaction, to a JSON archive that carries the
  * SHA-256 of its content and of its previous version. Run it every day (for
  * example from cron): the RPC forgets events after about 7 days, and a run
- * that comes later than that leaves a gap, which it reports.
+ * that comes later than that leaves a gap, which it reports. A transfer
+ * whose transaction the RPC did not return (a node behind the load balancer
+ * that lags) is asked again, then reported with a WARNING and an exit code
+ * of 1; each later run asks for it again until the RPC forgets it.
  *
  * Default file: reference/archive/<token>.json for the reference instance
  * (commit it: guardians read it after git pull), <demo folder>/archive/<token>.json
@@ -21,7 +24,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import type { rpc } from "@stellar/stellar-sdk";
+import { xdr, type rpc } from "@stellar/stellar-sdk";
 import { errorMessage, loadInstance, rpcServer } from "@warrant/chain";
 
 import { loadArchive, mergeArchive, type ArchiveFile, type ArchivedEvent } from "../../guardian/src/archive.js";
@@ -57,8 +60,38 @@ export interface Fetched {
   gap: { from: number; to: number } | null;
 }
 
+/** Second tries for a transaction getTransaction did not return, and the pause before each (ms). */
+const ENVELOPE_RETRIES = 2;
+const ENVELOPE_PAUSE_MS = 3_000;
+
+const isTransfer = (topic0: string | undefined) => {
+  if (!topic0) return false;
+  const v = xdr.ScVal.fromXDR(topic0, "base64");
+  return v.switch().name === "scvSymbol" && v.sym().toString() === "transfer";
+};
+
+/** The transfer transactions of an archive that have no signed envelope in it: the archive cannot answer for them. */
+export function missingEnvelopes(f: { events: ArchivedEvent[]; envelopes: Record<string, string> }): string[] {
+  return [...new Set(f.events.filter((e) => isTransfer(e.topic[0]) && !f.envelopes[e.txHash]).map((e) => e.txHash))];
+}
+
+/** Asks getTransaction for each hash, again after a pause for those it did not return; the envelopes found. */
+async function envelopesOf(server: ArchiveRpc, hashes: string[], pauseMs: number): Promise<Record<string, string>> {
+  const found: Record<string, string> = {};
+  let left = [...new Set(hashes)];
+  for (let attempt = 0; left.length > 0 && attempt <= ENVELOPE_RETRIES; attempt++) {
+    if (attempt > 0 && pauseMs > 0) await new Promise((r) => setTimeout(r, pauseMs));
+    for (const h of left) {
+      const tx = await server.getTransaction(h);
+      if (tx.status === "SUCCESS" && tx.envelopeXdr) found[h] = tx.envelopeXdr.toXDR("base64");
+    }
+    left = left.filter((h) => !found[h]);
+  }
+  return found;
+}
+
 /** Every event of `token` from `fromLedger` to the RPC's latest ledger, and the envelope of each transfer transaction. */
-export async function fetchTokenEvents(server: ArchiveRpc, token: string, fromLedger: number | null): Promise<Fetched> {
+export async function fetchTokenEvents(server: ArchiveRpc, token: string, fromLedger: number | null, pauseMs = ENVELOPE_PAUSE_MS): Promise<Fetched> {
   const filters = [{ type: "contract", contractIds: [token] }];
   // The first page fixes the range. A refusal because the window moved is
   // asked again from a fresh getHealth; any other error stops the run.
@@ -88,11 +121,6 @@ export async function fetchTokenEvents(server: ArchiveRpc, token: string, fromLe
     for (const e of page.events) {
       if (e.ledger > end) continue;
       events.push({ id: e.id, ledger: e.ledger, txHash: e.txHash, topic: e.topic.map((t) => t.toXDR("base64")), value: e.value.toXDR("base64") });
-      const name = e.topic[0]?.switch().name === "scvSymbol" ? e.topic[0].sym().toString() : "";
-      if (name === "transfer" && !envelopes[e.txHash]) {
-        const tx = await server.getTransaction(e.txHash);
-        if (tx.status === "SUCCESS" && tx.envelopeXdr) envelopes[e.txHash] = tx.envelopeXdr.toXDR("base64");
-      }
     }
     if (!page.cursor || page.cursor === cursor || page.events.some((e) => e.ledger > end)) break;
     // The RPC scans a bounded range of ledgers per request (10,000 on the
@@ -101,21 +129,33 @@ export async function fetchTokenEvents(server: ArchiveRpc, token: string, fromLe
     if (page.events.length < PAGE && cursorLedger(page.cursor) >= end) break;
     cursor = page.cursor;
   }
+  Object.assign(envelopes, await envelopesOf(server, missingEnvelopes({ events, envelopes }), pauseMs));
   return { fromLedger: start, toLedger: end, events, envelopes, gap };
 }
 
 /** One run: reads the previous file if any, fetches what is new, writes the merged archive. */
-export async function archiveOnce(o: { server: ArchiveRpc; token: string; out: string; from?: number; now?: string; log: Sink }): Promise<ArchiveFile> {
+export async function archiveOnce(o: { server: ArchiveRpc; token: string; out: string; from?: number; now?: string; log: Sink; pauseMs?: number }): Promise<ArchiveFile> {
   const prev = existsSync(o.out) ? loadArchive(o.out) : null;
   const from = prev ? prev.toLedger + 1 : (o.from ?? null);
-  const f = await fetchTokenEvents(o.server, o.token, from);
+  const f = await fetchTokenEvents(o.server, o.token, from, o.pauseMs);
   if (f.gap) o.log(`WARNING: ledgers ${f.gap.from} to ${f.gap.to} are already outside the RPC window, or within ${WINDOW_MARGIN} ledgers of its edge; their events are not in this archive (run npm run archive every day)`);
-  const merged = mergeArchive(prev, { token: o.token, fromLedger: f.fromLedger, toLedger: f.toLedger, events: f.events, envelopes: f.envelopes, now: o.now ?? new Date().toISOString() });
+  // Envelopes an earlier run did not get: asked again while the RPC may still have them (audit of Dec 18, F11).
+  const earlier = prev ? missingEnvelopes(prev) : [];
+  const filled = earlier.length > 0 ? await envelopesOf(o.server, earlier, 0) : {};
+  if (Object.keys(filled).length > 0) o.log(`${Object.keys(filled).length} envelope(s) missing from earlier runs filled in`);
+  const merged = mergeArchive(prev, { token: o.token, fromLedger: f.fromLedger, toLedger: f.toLedger, events: f.events, envelopes: { ...filled, ...f.envelopes }, now: o.now ?? new Date().toISOString() });
   mkdirSync(dirname(o.out), { recursive: true });
   writeFileSync(o.out, `${JSON.stringify(merged, null, 1)}\n`);
   const transfers = Object.keys(merged.envelopes).length;
   o.log(`${f.events.length} new event(s) of ${o.token} (ledgers ${f.fromLedger} to ${f.toLedger}); the archive now holds ${merged.events.length} event(s) and ${transfers} transfer transaction(s), ledgers ${merged.fromLedger} to ${merged.toLedger}`);
   o.log(`sha256 ${merged.sha256}${merged.previousSha256 ? ` (previous ${merged.previousSha256.slice(0, 16)}...)` : ""}`);
+  const missing = missingEnvelopes(merged);
+  if (missing.length > 0) {
+    o.log(
+      `WARNING: ${missing.length} transfer transaction(s) have no signed envelope in the archive (the RPC did not return them): ${missing.map((h) => `${h.slice(0, 12)}...`).join(", ")}. ` +
+        "The archive cannot answer for those transfers; the next run asks again, until the RPC forgets them (about 7 days).",
+    );
+  }
   return merged;
 }
 
@@ -161,7 +201,9 @@ async function main(): Promise<void> {
   const t = target(argv);
   const shown = relative(process.cwd(), t.out);
   process.stdout.write(`archiving the events of ${t.token} into ${shown.startsWith("..") ? t.out : shown} (testnet, read only)\n`);
-  await archiveOnce({ server: rpcServer() as unknown as ArchiveRpc, token: t.token, out: t.out, ...(t.from !== undefined ? { from: t.from } : {}), log: (l) => process.stdout.write(`${l}\n`) });
+  const a = await archiveOnce({ server: rpcServer() as unknown as ArchiveRpc, token: t.token, out: t.out, ...(t.from !== undefined ? { from: t.from } : {}), log: (l) => process.stdout.write(`${l}\n`) });
+  // A cron job sees a run that left transfers without their envelope.
+  if (missingEnvelopes(a).length > 0) process.exitCode = 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

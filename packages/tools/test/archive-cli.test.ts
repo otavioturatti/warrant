@@ -13,7 +13,7 @@ import { test } from "node:test";
 import { TransactionBuilder, xdr, type rpc } from "@stellar/stellar-sdk";
 
 import type { ArchiveFile } from "../../guardian/src/archive.js";
-import { WINDOW_MARGIN, archiveOnce, target, type ArchiveRpc } from "../src/archive-cli.js";
+import { WINDOW_MARGIN, archiveOnce, missingEnvelopes, target, type ArchiveRpc } from "../src/archive-cli.js";
 import { REPO_ROOT } from "../src/infra.js";
 
 const fixture = () => JSON.parse(readFileSync(join(REPO_ROOT, "fixtures", "archive", "demo-token.json"), "utf8")) as ArchiveFile;
@@ -164,6 +164,32 @@ test("archive run: a window that keeps moving, or another RPC error, still stops
   const other = { ...fakeRpc(f, f.fromLedger - 1_000, f.toLedger), getEvents: async () => { calls += 1; throw new Error("getEvents: RPC error -32602: invalid filter"); } };
   await assert.rejects(archiveOnce({ server: other, token: f.token, out: join(tmpdir(), "warrant-archive-never.json"), log: () => undefined }), /invalid filter/);
   assert.equal(calls, 1);
+});
+
+// Audit of Dec 18, F11: a transfer whose transaction getTransaction did not return was kept without its envelope, in silence.
+test("archive run: a transfer whose transaction the RPC does not return is asked again, reported, and filled in by a later run", async () => {
+  const f = fixture();
+  const dir = mkdtempSync(join(tmpdir(), "warrant-archive-cli-"));
+  try {
+    const out = join(dir, "a.json");
+    const log: string[] = [];
+    let asked = 0;
+    const lagging = { ...fakeRpc(f, f.fromLedger - 1_000, f.toLedger), getTransaction: async () => { asked += 1; return { status: "NOT_FOUND" }; } };
+    const a = await archiveOnce({ server: lagging, token: f.token, out, now: f.updatedAt, log: (l) => log.push(l), pauseMs: 0 });
+    const transfers = Object.keys(f.envelopes).length;
+    assert.ok(asked > transfers, `asked ${asked} times for ${transfers} transactions: no second try`);
+    assert.match(log.join("\n"), new RegExp(`WARNING: ${transfers} transfer transaction\\(s\\) have no signed envelope`), log.join("\n"));
+    assert.deepEqual(missingEnvelopes(a).sort(), Object.keys(f.envelopes).sort());
+    // The next run, with an RPC that answers, fills them in although their ledgers were already covered.
+    const log2: string[] = [];
+    const b = await archiveOnce({ server: fakeRpc(f, f.fromLedger - 1_000, f.toLedger + 10), token: f.token, out, log: (l) => log2.push(l), pauseMs: 0 });
+    assert.deepEqual(Object.keys(b.envelopes).sort(), Object.keys(f.envelopes).sort());
+    assert.deepEqual(missingEnvelopes(b), []);
+    assert.doesNotMatch(log2.join("\n"), /WARNING/);
+    assert.match(log2.join("\n"), new RegExp(`${transfers} envelope\\(s\\) missing from earlier runs filled in`));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("archive target: --token and --out, else the reference instance, else the demo; unknown options refused", () => {
