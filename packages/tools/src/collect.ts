@@ -58,8 +58,11 @@ export interface InstanceInfo {
   deployedLedger?: number;
   deployTx?: string;
   wasmSha256?: string;
-  /** Guardian labels by index, from the instance file. */
-  guardianLabels?: Record<number, string>;
+  /**
+   * The guardians the instance file names, with their labels: compared with the chain's, and a label is shown
+   * only on the address (and X25519 key) the file gives for it.
+   */
+  guardians?: NamedGuardian[];
   /** Authority labels by address (the contract stores only the hash). */
   labels?: Record<string, string>;
   /** Older runs: legal basis texts in the clear, by their plain SHA-256 hex. */
@@ -68,6 +71,28 @@ export interface InstanceInfo {
   sealedDocuments?: Record<string, SealedDocument>;
   /** Court order texts published at the notice date with their salts, by their commitment (hex). */
   publishedDocuments?: Record<string, PublishedDocument>;
+}
+
+/** A guardian as an instance file names it: index, address, X25519 key (hex, with or without "x25519:"), label. */
+export interface NamedGuardian {
+  index: number;
+  address: string;
+  x25519: string;
+  label?: string;
+}
+
+/** The X25519 key of an instance file ("x25519:" and hex) as plain lower-case hex. */
+export const namedKeyHex = (text: unknown): string => (typeof text === "string" ? text.trim().replace(/^x25519:/, "").toLowerCase() : "");
+
+/** The guardians an instance file lists, as InstanceInfo carries them. */
+export function namedGuardians(gs: readonly { index: number; address: string; x25519: string; label?: string }[] | undefined): NamedGuardian[] | undefined {
+  return gs?.map((g) => ({ index: g.index, address: g.address, x25519: namedKeyHex(g.x25519), ...(g.label ? { label: g.label } : {}) }));
+}
+
+/** The label the file gives the guardian at `index`, only if the file names it at `address` (and, when given, with `x25519`). */
+export function labelOf(info: Pick<InstanceInfo, "guardians">, index: number, address: string, x25519?: string): string | undefined {
+  const n = info.guardians?.find((g) => g.index === index);
+  return n && n.address === address && (x25519 === undefined || namedKeyHex(n.x25519) === x25519) ? n.label : undefined;
 }
 
 /** What the instance file says about the court order under `commitment`: its public text and salt, and who has a sealed copy. */
@@ -121,8 +146,15 @@ export async function collect(reader: InstanceReader, info: InstanceInfo, opts: 
   // The registry and the auditor id are the contract's own (the key under them is the one the token encrypts to):
   // the instance file only names them, and a file that names others is a failure in setupChecks, never what is read.
   const config = await chain.config();
-  const named = info.registry !== "" || info.auditorId >= 0 ? { registry: info.registry, auditorId: info.auditorId } : undefined;
-  const guardians = (await chain.guardians()).map((g) => guardianJson(g, info.guardianLabels?.[g.index]));
+  const named =
+    info.registry !== "" || info.auditorId >= 0 || info.guardians
+      ? {
+          ...(info.registry !== "" || info.auditorId >= 0 ? { registry: info.registry, auditorId: info.auditorId } : {}),
+          ...(info.guardians ? { guardians: info.guardians.map((g) => ({ index: g.index, address: g.address, x25519: namedKeyHex(g.x25519) })) } : {}),
+        }
+      : undefined;
+  // A label from the file goes only on the address (and X25519 key) the file names for it: setupChecks fails any difference.
+  const guardians = (await chain.guardians()).map((g) => guardianJson(g, labelOf(info, g.index, g.address, hex(g.x25519))));
   const epoch = await chain.epoch();
 
   const dkg: DkgEpochJson[] = [];
@@ -137,7 +169,7 @@ export async function collect(reader: InstanceReader, info: InstanceInfo, opts: 
   }
   const gk = await chain.groupKey();
   const registryKey = await reader.registryKey(config.registry, config.auditorId);
-  const reshareFields = await collectGenerations(chain, (i) => info.guardianLabels?.[i]);
+  const reshareFields = await collectGenerations(chain, (i, address) => labelOf(info, i, address));
 
   const { events, gaps: eventGaps } = await reader.events(info.deployedLedger);
   gaps.push(...eventGaps);
@@ -249,7 +281,7 @@ export async function collect(reader: InstanceReader, info: InstanceInfo, opts: 
  * Generations of shares, redistributions and their dealings. Empty for a
  * build without redistribution (generation_info answers null there).
  */
-async function collectGenerations(chain: WarrantApi, label: (index: number) => string | undefined): Promise<Pick<Snapshot, "generations" | "reshares" | "departed">> {
+async function collectGenerations(chain: WarrantApi, label: (index: number, address: string) => string | undefined): Promise<Pick<Snapshot, "generations" | "reshares" | "departed">> {
   const current = await chain.generation();
   const generations: GenerationJson[] = [];
   for (let g = 1; g <= current; g += 1) {
@@ -257,7 +289,7 @@ async function collectGenerations(chain: WarrantApi, label: (index: number) => s
     if (!r) return {};
     generations.push({
       generation: r.generation,
-      guardians: r.guardians.map((x) => guardianJson(x, g === current ? label(x.index) : undefined)),
+      guardians: r.guardians.map((x) => guardianJson(x, g === current ? label(x.index, x.address) : undefined)),
       verification: r.verification.map(hex),
       startedAt: r.startedAt,
       endedAt: r.endedAt,

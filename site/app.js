@@ -3189,6 +3189,15 @@
     };
   }
 
+  // packages/chain/src/network.ts
+  var TESTNET = {
+    name: "testnet",
+    passphrase: "Test SDF Network ; September 2015",
+    rpcUrl: "https://soroban-testnet.stellar.org",
+    horizonUrl: "https://horizon-testnet.stellar.org",
+    friendbotUrl: "https://friendbot.stellar.org"
+  };
+
   // packages/chain/src/executable.ts
   var NOT_PLAIN_WASM = "is not a plain Wasm hash (a CAP-85 external reference can be repointed by its owner)";
   var hex2 = (b) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
@@ -3228,6 +3237,194 @@
       case "not-read":
         return "not read (an in-memory contract has no ledger entry)";
     }
+  }
+
+  // packages/tools/src/collect.ts
+  var namedKeyHex = (text) => typeof text === "string" ? text.trim().replace(/^x25519:/, "").toLowerCase() : "";
+  function namedGuardians(gs) {
+    return gs?.map((g) => ({ index: g.index, address: g.address, x25519: namedKeyHex(g.x25519), ...g.label ? { label: g.label } : {} }));
+  }
+  function labelOf(info2, index, address, x25519) {
+    const n2 = info2.guardians?.find((g) => g.index === index);
+    return n2 && n2.address === address && (x25519 === void 0 || namedKeyHex(n2.x25519) === x25519) ? n2.label : void 0;
+  }
+  function orderTextOf(info2, commitment) {
+    const pub = info2.publishedDocuments?.[commitment];
+    const legacy = info2.documents?.[commitment];
+    const sealed = info2.sealedDocuments?.[commitment];
+    const sealedFor = sealed ? Object.keys(sealed.boxes).map(Number).filter((r) => r >= 1).sort((a, b) => a - b) : void 0;
+    return {
+      ...pub ? { text: pub.text, salt: pub.salt } : legacy !== void 0 ? { text: legacy } : {},
+      ...sealedFor ? { sealedFor } : {}
+    };
+  }
+  var legalFields = (o) => ({
+    ...o.text !== void 0 ? { legalText: o.text } : {},
+    ...o.salt ? { legalSalt: o.salt } : {},
+    ...o.sealedFor ? { legalSealedFor: o.sealedFor } : {}
+  });
+  async function collect(reader, info2, opts = {}) {
+    const chain = reader.chain;
+    const gaps = [];
+    const { sequence, closeTime } = await reader.ledger();
+    const exe = await chain.executable();
+    const fromFile = exe.kind === "not-read" && info2.wasmSha256 !== void 0;
+    const wasm = exe.kind === "wasm" ? exe.sha256 : fromFile ? info2.wasmSha256 : void 0;
+    const config = await chain.config();
+    const named = info2.registry !== "" || info2.auditorId >= 0 || info2.guardians ? {
+      ...info2.registry !== "" || info2.auditorId >= 0 ? { registry: info2.registry, auditorId: info2.auditorId } : {},
+      ...info2.guardians ? { guardians: info2.guardians.map((g) => ({ index: g.index, address: g.address, x25519: namedKeyHex(g.x25519) })) } : {}
+    } : void 0;
+    const guardians2 = (await chain.guardians()).map((g) => guardianJson(g, labelOf(info2, g.index, g.address, hex(g.x25519))));
+    const epoch = await chain.epoch();
+    const dkg = [];
+    for (let e = 1; e <= epoch; e += 1) {
+      const st = await chain.dkgStatus(e);
+      const dealings = [];
+      for (let j = 1; j <= 3; j += 1) {
+        const d2 = await chain.dealing(e, j);
+        if (d2) dealings.push(dealingJson(j, d2));
+      }
+      dkg.push({ ...st, dealings });
+    }
+    const gk = await chain.groupKey();
+    const registryKey = await reader.registryKey(config.registry, config.auditorId);
+    const reshareFields = await collectGenerations(chain, (i, address) => labelOf(info2, i, address));
+    const { events, gaps: eventGaps } = await reader.events(info2.deployedLedger);
+    gaps.push(...eventGaps);
+    const count = await chain.warrantCount();
+    const warrants = [];
+    const authorityAddrs = new Set(events.filter((e) => e.name === "authority_proposed").map((e) => String(e.topics[0])));
+    const wantTransfers = /* @__PURE__ */ new Map();
+    for (const t of opts.transfers ?? []) wantTransfers.set(eventKey(t.event), t);
+    for (let id = 1; id <= count; id += 1) {
+      const w = await chain.warrant(id);
+      authorityAddrs.add(w.authority);
+      const status = await chain.status(id);
+      const deliveries = [];
+      for (const g of w.delivered) {
+        const d2 = await chain.delivery(id, g);
+        if (d2) deliveries.push({ guardian: g, bundleHash: hex(d2.bundleHash), envelope: hex(d2.envelope), deliveredAt: d2.deliveredAt });
+      }
+      const scope = await chain.scope(id);
+      const published = [];
+      for (const g of w.published) {
+        const items = await reader.published(id, g);
+        if (items) published.push({ guardian: g, items: items.map(deliveryItemJson) });
+      }
+      for (const it of scope?.items ?? []) if (!wantTransfers.has(eventKey(eventRefJson(it.event)))) wantTransfers.set(eventKey(eventRefJson(it.event)), { event: eventRefJson(it.event) });
+      for (const p of published) for (const it of p.items) if (!wantTransfers.has(eventKey(it.event))) wantTransfers.set(eventKey(it.event), { event: it.event });
+      const legalHash = hex(w.legalBasisHash);
+      warrants.push({
+        id,
+        warrant: warrantRecordJson(w),
+        status,
+        deliveries,
+        scope: scope ? revealedScopeJson(scope) : null,
+        published,
+        violations: (await chain.violations(id)).map(violationJson),
+        extensions: (await reader.extensions(id)).map((x) => {
+          const o = orderTextOf(info2, x.orderHash);
+          return { ...x, ...o.text !== void 0 ? { orderText: o.text } : {}, ...o.salt ? { orderSalt: o.salt } : {}, ...o.sealedFor ? { orderSealedFor: o.sealedFor } : {} };
+        }),
+        ...legalFields(orderTextOf(info2, legalHash))
+      });
+    }
+    const authorities = [];
+    for (const a of authorityAddrs) {
+      const rec = await chain.authority(a);
+      if (rec) authorities.push(authorityJson(a, rec, info2.labels?.[a]));
+    }
+    const transfers = [];
+    for (const t of wantTransfers.values()) {
+      const found = await reader.transfer(eventRefOf(t.event));
+      if (found) transfers.push({ ...found, ...t.label ? { label: t.label } : {} });
+      else gaps.push(`transfer ${t.event.txHash}#${t.event.eventIndex} not readable (older than the RPC window?)`);
+    }
+    const known = new Map((opts.knownTxs ?? []).map((t) => [t.hash, t]));
+    const hashes = /* @__PURE__ */ new Set([...events.map((e) => e.txHash), ...known.keys(), ...info2.deployTx ? [info2.deployTx] : []]);
+    let txs = [];
+    if (opts.readTxs !== false) {
+      const read = await reader.txs([...hashes]);
+      const byHash = new Map(read.map((t) => [t.hash, t]));
+      txs = [...hashes].map((h2) => {
+        const r = byHash.get(h2);
+        const k = known.get(h2);
+        return r ? { ...r, ...k?.who ? { who: k.who } : {}, ...k?.label ? { label: k.label } : {} } : void 0;
+      }).filter((t) => t !== void 0);
+      for (const h2 of hashes) if (!byHash.has(h2)) gaps.push(`transaction ${h2} not readable (older than the RPC window?)`);
+    }
+    txs.sort((a, b) => a.ledger - b.ledger || a.hash.localeCompare(b.hash));
+    return {
+      version: SNAPSHOT_VERSION,
+      network: "testnet",
+      takenAt: new Date(closeTime * 1e3).toISOString(),
+      ledger: sequence,
+      ledgerTime: closeTime,
+      contract: info2.contract,
+      ...info2.deployedLedger !== void 0 ? { deployedLedger: info2.deployedLedger } : {},
+      ...info2.deployTx ? { deployTx: info2.deployTx } : {},
+      ...wasm ? { wasmSha256: wasm } : {},
+      ...fromFile ? { wasmFrom: "instance-file" } : {},
+      ...exe.kind !== "wasm" && exe.kind !== "not-read" ? { executable: notPlainWasm(exe) } : {},
+      ...info2.sealedDocuments !== void 0 ? { sealedOrders: true } : {},
+      registry: config.registry,
+      auditorId: config.auditorId,
+      registryFrom: "config",
+      ...named ? { named } : {},
+      token: info2.token,
+      profile: config.profile,
+      guardians: guardians2,
+      epoch,
+      dkg,
+      groupKey: gk ? groupKeyJson(gk) : null,
+      ...reshareFields,
+      registryKey: registryKey ? hex(registryKey) : null,
+      authorities,
+      warrants,
+      transfers,
+      events,
+      txs,
+      ...info2.labels && Object.keys(info2.labels).length > 0 ? { labels: { ...info2.labels } } : {},
+      gaps
+    };
+  }
+  async function collectGenerations(chain, label) {
+    const current = await chain.generation();
+    const generations = [];
+    for (let g = 1; g <= current; g += 1) {
+      const r = await chain.generationInfo(g);
+      if (!r) return {};
+      generations.push({
+        generation: r.generation,
+        guardians: r.guardians.map((x) => guardianJson(x, g === current ? label(x.index, x.address) : void 0)),
+        verification: r.verification.map(hex),
+        startedAt: r.startedAt,
+        endedAt: r.endedAt,
+        reshare: r.reshare,
+        dealers: [...r.dealers]
+      });
+    }
+    if (generations.length === 0) return {};
+    const reshares = [];
+    for (let id = 1; ; id += 1) {
+      const r = await chain.reshareState(id);
+      if (!r) break;
+      const dealings = [];
+      for (const j of r.dealt) {
+        const d2 = await chain.reshareDealing(id, j);
+        if (d2) dealings.push({ dealer: j, b0: hex(d2.b0), b1: hex(d2.b1), shares: d2.shares.length });
+      }
+      reshares.push({ ...r, newGuardians: r.newGuardians.map((c) => ({ address: c.address, x25519: hex(c.x25519) })), dealings });
+    }
+    const departed = {};
+    for (const g of generations.slice(0, -1)) {
+      for (const x of g.guardians) {
+        const t = await chain.departedAt(x.address);
+        if (t !== null) departed[x.address] = t;
+      }
+    }
+    return { generations, reshares, ...Object.keys(departed).length > 0 ? { departed } : {} };
   }
 
   // packages/chain/src/errors.ts
@@ -3499,192 +3696,6 @@
   function toReshareDealing(v) {
     const o = obj(v);
     return { b0: bytes(o.b0), b1: bytes(o.b1), shares: o.shares.map((s) => ({ to: num(obj(s).to), ciphertext: bytes(obj(s).ciphertext) })) };
-  }
-
-  // packages/chain/src/network.ts
-  var TESTNET = {
-    name: "testnet",
-    passphrase: "Test SDF Network ; September 2015",
-    rpcUrl: "https://soroban-testnet.stellar.org",
-    horizonUrl: "https://horizon-testnet.stellar.org",
-    friendbotUrl: "https://friendbot.stellar.org"
-  };
-
-  // packages/tools/src/collect.ts
-  function orderTextOf(info2, commitment) {
-    const pub = info2.publishedDocuments?.[commitment];
-    const legacy = info2.documents?.[commitment];
-    const sealed = info2.sealedDocuments?.[commitment];
-    const sealedFor = sealed ? Object.keys(sealed.boxes).map(Number).filter((r) => r >= 1).sort((a, b) => a - b) : void 0;
-    return {
-      ...pub ? { text: pub.text, salt: pub.salt } : legacy !== void 0 ? { text: legacy } : {},
-      ...sealedFor ? { sealedFor } : {}
-    };
-  }
-  var legalFields = (o) => ({
-    ...o.text !== void 0 ? { legalText: o.text } : {},
-    ...o.salt ? { legalSalt: o.salt } : {},
-    ...o.sealedFor ? { legalSealedFor: o.sealedFor } : {}
-  });
-  async function collect(reader, info2, opts = {}) {
-    const chain = reader.chain;
-    const gaps = [];
-    const { sequence, closeTime } = await reader.ledger();
-    const exe = await chain.executable();
-    const fromFile = exe.kind === "not-read" && info2.wasmSha256 !== void 0;
-    const wasm = exe.kind === "wasm" ? exe.sha256 : fromFile ? info2.wasmSha256 : void 0;
-    const config = await chain.config();
-    const named = info2.registry !== "" || info2.auditorId >= 0 ? { registry: info2.registry, auditorId: info2.auditorId } : void 0;
-    const guardians2 = (await chain.guardians()).map((g) => guardianJson(g, info2.guardianLabels?.[g.index]));
-    const epoch = await chain.epoch();
-    const dkg = [];
-    for (let e = 1; e <= epoch; e += 1) {
-      const st = await chain.dkgStatus(e);
-      const dealings = [];
-      for (let j = 1; j <= 3; j += 1) {
-        const d2 = await chain.dealing(e, j);
-        if (d2) dealings.push(dealingJson(j, d2));
-      }
-      dkg.push({ ...st, dealings });
-    }
-    const gk = await chain.groupKey();
-    const registryKey = await reader.registryKey(config.registry, config.auditorId);
-    const reshareFields = await collectGenerations(chain, (i) => info2.guardianLabels?.[i]);
-    const { events, gaps: eventGaps } = await reader.events(info2.deployedLedger);
-    gaps.push(...eventGaps);
-    const count = await chain.warrantCount();
-    const warrants = [];
-    const authorityAddrs = new Set(events.filter((e) => e.name === "authority_proposed").map((e) => String(e.topics[0])));
-    const wantTransfers = /* @__PURE__ */ new Map();
-    for (const t of opts.transfers ?? []) wantTransfers.set(eventKey(t.event), t);
-    for (let id = 1; id <= count; id += 1) {
-      const w = await chain.warrant(id);
-      authorityAddrs.add(w.authority);
-      const status = await chain.status(id);
-      const deliveries = [];
-      for (const g of w.delivered) {
-        const d2 = await chain.delivery(id, g);
-        if (d2) deliveries.push({ guardian: g, bundleHash: hex(d2.bundleHash), envelope: hex(d2.envelope), deliveredAt: d2.deliveredAt });
-      }
-      const scope = await chain.scope(id);
-      const published = [];
-      for (const g of w.published) {
-        const items = await reader.published(id, g);
-        if (items) published.push({ guardian: g, items: items.map(deliveryItemJson) });
-      }
-      for (const it of scope?.items ?? []) if (!wantTransfers.has(eventKey(eventRefJson(it.event)))) wantTransfers.set(eventKey(eventRefJson(it.event)), { event: eventRefJson(it.event) });
-      for (const p of published) for (const it of p.items) if (!wantTransfers.has(eventKey(it.event))) wantTransfers.set(eventKey(it.event), { event: it.event });
-      const legalHash = hex(w.legalBasisHash);
-      warrants.push({
-        id,
-        warrant: warrantRecordJson(w),
-        status,
-        deliveries,
-        scope: scope ? revealedScopeJson(scope) : null,
-        published,
-        violations: (await chain.violations(id)).map(violationJson),
-        extensions: (await reader.extensions(id)).map((x) => {
-          const o = orderTextOf(info2, x.orderHash);
-          return { ...x, ...o.text !== void 0 ? { orderText: o.text } : {}, ...o.salt ? { orderSalt: o.salt } : {}, ...o.sealedFor ? { orderSealedFor: o.sealedFor } : {} };
-        }),
-        ...legalFields(orderTextOf(info2, legalHash))
-      });
-    }
-    const authorities = [];
-    for (const a of authorityAddrs) {
-      const rec = await chain.authority(a);
-      if (rec) authorities.push(authorityJson(a, rec, info2.labels?.[a]));
-    }
-    const transfers = [];
-    for (const t of wantTransfers.values()) {
-      const found = await reader.transfer(eventRefOf(t.event));
-      if (found) transfers.push({ ...found, ...t.label ? { label: t.label } : {} });
-      else gaps.push(`transfer ${t.event.txHash}#${t.event.eventIndex} not readable (older than the RPC window?)`);
-    }
-    const known = new Map((opts.knownTxs ?? []).map((t) => [t.hash, t]));
-    const hashes = /* @__PURE__ */ new Set([...events.map((e) => e.txHash), ...known.keys(), ...info2.deployTx ? [info2.deployTx] : []]);
-    let txs = [];
-    if (opts.readTxs !== false) {
-      const read = await reader.txs([...hashes]);
-      const byHash = new Map(read.map((t) => [t.hash, t]));
-      txs = [...hashes].map((h2) => {
-        const r = byHash.get(h2);
-        const k = known.get(h2);
-        return r ? { ...r, ...k?.who ? { who: k.who } : {}, ...k?.label ? { label: k.label } : {} } : void 0;
-      }).filter((t) => t !== void 0);
-      for (const h2 of hashes) if (!byHash.has(h2)) gaps.push(`transaction ${h2} not readable (older than the RPC window?)`);
-    }
-    txs.sort((a, b) => a.ledger - b.ledger || a.hash.localeCompare(b.hash));
-    return {
-      version: SNAPSHOT_VERSION,
-      network: "testnet",
-      takenAt: new Date(closeTime * 1e3).toISOString(),
-      ledger: sequence,
-      ledgerTime: closeTime,
-      contract: info2.contract,
-      ...info2.deployedLedger !== void 0 ? { deployedLedger: info2.deployedLedger } : {},
-      ...info2.deployTx ? { deployTx: info2.deployTx } : {},
-      ...wasm ? { wasmSha256: wasm } : {},
-      ...fromFile ? { wasmFrom: "instance-file" } : {},
-      ...exe.kind !== "wasm" && exe.kind !== "not-read" ? { executable: notPlainWasm(exe) } : {},
-      ...info2.sealedDocuments !== void 0 ? { sealedOrders: true } : {},
-      registry: config.registry,
-      auditorId: config.auditorId,
-      registryFrom: "config",
-      ...named ? { named } : {},
-      token: info2.token,
-      profile: config.profile,
-      guardians: guardians2,
-      epoch,
-      dkg,
-      groupKey: gk ? groupKeyJson(gk) : null,
-      ...reshareFields,
-      registryKey: registryKey ? hex(registryKey) : null,
-      authorities,
-      warrants,
-      transfers,
-      events,
-      txs,
-      ...info2.labels && Object.keys(info2.labels).length > 0 ? { labels: { ...info2.labels } } : {},
-      gaps
-    };
-  }
-  async function collectGenerations(chain, label) {
-    const current = await chain.generation();
-    const generations = [];
-    for (let g = 1; g <= current; g += 1) {
-      const r = await chain.generationInfo(g);
-      if (!r) return {};
-      generations.push({
-        generation: r.generation,
-        guardians: r.guardians.map((x) => guardianJson(x, g === current ? label(x.index) : void 0)),
-        verification: r.verification.map(hex),
-        startedAt: r.startedAt,
-        endedAt: r.endedAt,
-        reshare: r.reshare,
-        dealers: [...r.dealers]
-      });
-    }
-    if (generations.length === 0) return {};
-    const reshares = [];
-    for (let id = 1; ; id += 1) {
-      const r = await chain.reshareState(id);
-      if (!r) break;
-      const dealings = [];
-      for (const j of r.dealt) {
-        const d2 = await chain.reshareDealing(id, j);
-        if (d2) dealings.push({ dealer: j, b0: hex(d2.b0), b1: hex(d2.b1), shares: d2.shares.length });
-      }
-      reshares.push({ ...r, newGuardians: r.newGuardians.map((c) => ({ address: c.address, x25519: hex(c.x25519) })), dealings });
-    }
-    const departed = {};
-    for (const g of generations.slice(0, -1)) {
-      for (const x of g.guardians) {
-        const t = await chain.departedAt(x.address);
-        if (t !== null) departed[x.address] = t;
-      }
-    }
-    return { generations, reshares, ...Object.keys(departed).length > 0 ? { departed } : {} };
   }
 
   // site/src/rpc.ts
@@ -4537,7 +4548,7 @@
         auditorId: o.auditorId ?? -1,
         token: o.token ?? "",
         ...o.deployedLedger !== void 0 ? { deployedLedger: o.deployedLedger } : {},
-        ...o.guardianLabels ? { guardianLabels: o.guardianLabels } : {},
+        ...o.guardians ? { guardians: o.guardians } : {},
         ...o.labels ? { labels: o.labels } : {},
         ...o.documents ? { documents: o.documents } : {},
         ...o.sealedDocuments ? { sealedDocuments: o.sealedDocuments } : {},
@@ -4714,7 +4725,18 @@
       s.guardians.length === 3 && addrs.size === 3 ? ok(`3 distinct guardians: ${s.guardians.map((g) => `${g.index} ${short(g.address)}${g.label ? ` (${g.label})` : ""}`).join(", ")}`) : fail(`expected 3 distinct guardians, found ${s.guardians.length}`)
     );
     for (const g of s.guardians.filter((x) => x.suspended)) out.push(warn(`guardian ${g.index} is suspended (violation in warrant ${g.suspendedIn ?? "?"})`));
-    if (s.named && (s.named.registry !== s.registry || s.named.auditorId !== s.auditorId)) {
+    for (const n2 of s.named?.guardians ?? []) {
+      const g = s.guardians.find((x) => x.index === n2.index);
+      const pending = s.reshares?.find((r) => (r.phase === "Voting" || r.phase === "Dealing") && r.newGuardians[n2.index - 1]?.address === n2.address);
+      if (!g) out.push(fail(`the instance file names guardian ${n2.index} as ${short(n2.address)}, but the chain has no guardian ${n2.index}`));
+      else if (g.address !== n2.address && pending)
+        out.push(
+          warn(`the instance file names guardian ${n2.index} as ${short(n2.address)}, the new guardian of redistribution ${pending.id} (${pending.phase}); until it completes, the chain's guardian ${n2.index} is ${short(g.address)}, shown with no label`)
+        );
+      else if (g.address !== n2.address) out.push(fail(`the instance file names guardian ${n2.index} as ${short(n2.address)}, but the chain's guardian ${n2.index} is ${short(g.address)}: the file does not describe this instance (no label is shown for it)`));
+      else if (g.x25519 !== n2.x25519) out.push(fail(`the instance file names guardian ${n2.index} with X25519 key ${short(n2.x25519)}, but the chain has ${short(g.x25519)} for ${short(g.address)} (no label is shown for it)`));
+    }
+    if (s.named?.registry !== void 0 && (s.named.registry !== s.registry || s.named.auditorId !== s.auditorId)) {
       out.push(
         fail(
           `the instance file names registry ${short(s.named.registry)} and auditor id ${s.named.auditorId}, but the contract's config() is registry ${short(s.registry)}, auditor id ${s.auditorId}: the file does not describe this instance (the registry key below is read where the contract points)`
@@ -5412,7 +5434,7 @@
         (g) => h(
           "li",
           { class: `copy copy-${g.index}${g.suspended ? " is-suspended" : ""}` },
-          h("span", { class: "copy-name" }, `Guardian ${g.index}`, labels[g.index] || g.label ? h("span", { class: "copy-label" }, ` ${labels[g.index] ?? g.label}`) : null),
+          h("span", { class: "copy-name" }, `Guardian ${g.index}`, labels[g.address] || g.label ? h("span", { class: "copy-label" }, ` ${labels[g.address] ?? g.label}`) : null),
           account(g.address),
           g.suspended ? stamp(`Suspended in warrant ${g.suspendedIn ?? "?"}`, "bad", "stamp-small") : null,
           g.popBlamed ? stamp("Blamed in the proof of possession", "warn", "stamp-small") : null,
@@ -5501,7 +5523,7 @@
     const guardianLabels = {};
     if (e.role === "reference") {
       const gs = archive?.reference.file.guardians ?? [];
-      for (const g of gs) if (g.label) guardianLabels[g.index] = g.label;
+      for (const g of gs) if (g.label && g.address && v.guardians.some((x) => x.index === g.index && x.address === g.address)) guardianLabels[g.address] = g.label;
     }
     const liveUntil = v.liveUntilLedger !== null ? `ledger ${v.liveUntilLedger} (around ${new Date((v.readAt.ledgerTime + (v.liveUntilLedger - v.readAt.ledger) * 5) * 1e3).toISOString().slice(0, 10)}), extended by every write` : "not live now";
     return h(
@@ -5560,6 +5582,7 @@
         ...typeof file.registry === "string" ? { registry: file.registry } : {},
         ...typeof file.auditorId === "number" ? { auditorId: file.auditorId } : {},
         ...typeof file.token === "string" ? { token: file.token } : {},
+        ...Array.isArray(file.guardians) ? { guardians: namedGuardians(file.guardians) } : {},
         ...file.labels ? { labels: file.labels } : {},
         ...file.documents ? { documents: file.documents } : {},
         ...file.sealedDocuments ? { sealedDocuments: file.sealedDocuments } : {},

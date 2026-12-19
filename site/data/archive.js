@@ -3,12 +3,12 @@ window.WARRANT_ARCHIVE = {
  "kind": "warrant-transparency-archive",
  "version": 1,
  "network": "testnet",
- "takenAt": "2026-12-19T03:11:10.000Z",
- "ledger": 6325243,
+ "takenAt": "2026-12-19T03:25:15.000Z",
+ "ledger": 6325411,
  "rpc": "https://soroban-testnet.stellar.org",
  "rpcWindow": {
-  "oldestLedger": 6204284,
-  "latestLedger": 6325243
+  "oldestLedger": 6204452,
+  "latestLedger": 6325411
  },
  "reference": {
   "file": {
@@ -48,9 +48,9 @@ window.WARRANT_ARCHIVE = {
   "record": {
    "contract": "CAX5XZXMSXRMJ4DKCVSDPFUQ246WFS2UZKYGKOWTOBGVAYSZGMUHMX7Y",
    "readAt": {
-    "ledger": 6325243,
-    "ledgerTime": 1797649870,
-    "iso": "2026-12-19T03:11:10.000Z"
+    "ledger": 6325412,
+    "ledgerTime": 1797650715,
+    "iso": "2026-12-19T03:25:15.000Z"
    },
    "wasmSha256": "088fd0054f916a82dfc1528abd29fbfae8daa8d65dc0b5fea411791745c4e208",
    "liveUntilLedger": 6839843,
@@ -60,9 +60,9 @@ window.WARRANT_ARCHIVE = {
    "snapshot": {
     "version": 1,
     "network": "testnet",
-    "takenAt": "2026-12-19T03:11:10.000Z",
-    "ledger": 6325243,
-    "ledgerTime": 1797649870,
+    "takenAt": "2026-12-19T03:25:15.000Z",
+    "ledger": 6325412,
+    "ledgerTime": 1797650715,
     "contract": "CAX5XZXMSXRMJ4DKCVSDPFUQ246WFS2UZKYGKOWTOBGVAYSZGMUHMX7Y",
     "deployedLedger": 6321443,
     "wasmSha256": "088fd0054f916a82dfc1528abd29fbfae8daa8d65dc0b5fea411791745c4e208",
@@ -71,7 +71,24 @@ window.WARRANT_ARCHIVE = {
     "registryFrom": "config",
     "named": {
      "registry": "CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU",
-     "auditorId": 18
+     "auditorId": 18,
+     "guardians": [
+      {
+       "index": 1,
+       "address": "GAZIZCWMOGIJWGPW527FWD43BMVOXEODCJIOD6H2OPMAYTY4RZNUCKY4",
+       "x25519": "65d29fa7bffd717939754bdc7022e6f8e8f1b39835c3fdd81213b023f1c23d5f"
+      },
+      {
+       "index": 2,
+       "address": "GDPGISGUE772WJLZNFEH4CP2TF4P7WTMLI7UVGWMO26AZGVH3VIR5O2E",
+       "x25519": "9535359131e89ffb572929c4d86991bb77a1a9ff1158be73458f1e70e8d5c36d"
+      },
+      {
+       "index": 3,
+       "address": "GDLRM2VCDXQQCKWQQIXSPA43NRYX7M5JFDXK3PPK3R767NQJA4YIHWGJ",
+       "x25519": "99ac94561164aa6ddd479338c5e1cba3e993f43cac9e6f0c79bf18f5e338157f"
+      }
+     ]
     },
     "token": "CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO",
     "profile": {
@@ -342,9 +359,9 @@ window.WARRANT_ARCHIVE = {
   "CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW": {
    "contract": "CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW",
    "readAt": {
-    "ledger": 6325243,
-    "ledgerTime": 1797649870,
-    "iso": "2026-12-19T03:11:10.000Z"
+    "ledger": 6325412,
+    "ledgerTime": 1797650715,
+    "iso": "2026-12-19T03:25:15.000Z"
    },
    "wasmSha256": "a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e",
    "liveUntilLedger": 6794809,
@@ -354,9 +371,9 @@ window.WARRANT_ARCHIVE = {
    "snapshot": {
     "version": 1,
     "network": "testnet",
-    "takenAt": "2026-12-19T03:11:10.000Z",
-    "ledger": 6325243,
-    "ledgerTime": 1797649870,
+    "takenAt": "2026-12-19T03:25:15.000Z",
+    "ledger": 6325412,
+    "ledgerTime": 1797650715,
     "contract": "CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW",
     "wasmSha256": "a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e",
     "registry": "CD6FB75G5XYMLBIYHLBLJFZ6WL44TBQG5GKMACCVYWGMK63QX2A7VE67",
@@ -1101,9 +1118,9 @@ window.WARRANT_ARCHIVE = {
   "CAX2FGFYRCEFF7M3OW6QZA3UMWXVTHPDMHXKURM6SQXKXMZ2EOFXIBMT": {
    "contract": "CAX2FGFYRCEFF7M3OW6QZA3UMWXVTHPDMHXKURM6SQXKXMZ2EOFXIBMT",
    "readAt": {
-    "ledger": 6325244,
-    "ledgerTime": 1797649875,
-    "iso": "2026-12-19T03:11:15.000Z"
+    "ledger": 6325412,
+    "ledgerTime": 1797650715,
+    "iso": "2026-12-19T03:25:15.000Z"
    },
    "wasmSha256": "a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e",
    "liveUntilLedger": 7313141,
@@ -1114,9 +1131,9 @@ window.WARRANT_ARCHIVE = {
    "snapshot": {
     "version": 1,
     "network": "testnet",
-    "takenAt": "2026-12-19T03:11:15.000Z",
-    "ledger": 6325244,
-    "ledgerTime": 1797649875,
+    "takenAt": "2026-12-19T03:25:15.000Z",
+    "ledger": 6325412,
+    "ledgerTime": 1797650715,
     "contract": "CAX2FGFYRCEFF7M3OW6QZA3UMWXVTHPDMHXKURM6SQXKXMZ2EOFXIBMT",
     "wasmSha256": "a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e",
     "registry": "CCJTDHO3VZ6MXF7L3DZCOCDX7GABC73BGSZBB3MARMPWJSNP6B7VSWSV",
@@ -1885,9 +1902,9 @@ window.WARRANT_ARCHIVE = {
   "CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF": {
    "contract": "CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF",
    "readAt": {
-    "ledger": 6325244,
-    "ledgerTime": 1797649875,
-    "iso": "2026-12-19T03:11:15.000Z"
+    "ledger": 6325413,
+    "ledgerTime": 1797650720,
+    "iso": "2026-12-19T03:25:20.000Z"
    },
    "wasmSha256": "088fd0054f916a82dfc1528abd29fbfae8daa8d65dc0b5fea411791745c4e208",
    "liveUntilLedger": 6805052,
@@ -1898,9 +1915,9 @@ window.WARRANT_ARCHIVE = {
    "snapshot": {
     "version": 1,
     "network": "testnet",
-    "takenAt": "2026-12-19T03:11:15.000Z",
-    "ledger": 6325244,
-    "ledgerTime": 1797649875,
+    "takenAt": "2026-12-19T03:25:20.000Z",
+    "ledger": 6325413,
+    "ledgerTime": 1797650720,
     "contract": "CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF",
     "wasmSha256": "088fd0054f916a82dfc1528abd29fbfae8daa8d65dc0b5fea411791745c4e208",
     "registry": "CAEXJGNJV2MW7XXTWA5J5VSDBD6ZJBBM7LYICWF6FIGHFR3G7Q5WZFLU",
@@ -2715,9 +2732,9 @@ window.WARRANT_ARCHIVE = {
   "CBTVBT2POW5IV336XCRMRYRUPDJI5MJKUZ6FO45AKUJ4YEJCOI65GOC2": {
    "contract": "CBTVBT2POW5IV336XCRMRYRUPDJI5MJKUZ6FO45AKUJ4YEJCOI65GOC2",
    "readAt": {
-    "ledger": 6325245,
-    "ledgerTime": 1797649880,
-    "iso": "2026-12-19T03:11:20.000Z"
+    "ledger": 6325413,
+    "ledgerTime": 1797650720,
+    "iso": "2026-12-19T03:25:20.000Z"
    },
    "wasmSha256": "088fd0054f916a82dfc1528abd29fbfae8daa8d65dc0b5fea411791745c4e208",
    "liveUntilLedger": 7143271,
@@ -2728,9 +2745,9 @@ window.WARRANT_ARCHIVE = {
    "snapshot": {
     "version": 1,
     "network": "testnet",
-    "takenAt": "2026-12-19T03:11:20.000Z",
-    "ledger": 6325245,
-    "ledgerTime": 1797649880,
+    "takenAt": "2026-12-19T03:25:20.000Z",
+    "ledger": 6325413,
+    "ledgerTime": 1797650720,
     "contract": "CBTVBT2POW5IV336XCRMRYRUPDJI5MJKUZ6FO45AKUJ4YEJCOI65GOC2",
     "wasmSha256": "088fd0054f916a82dfc1528abd29fbfae8daa8d65dc0b5fea411791745c4e208",
     "sealedOrders": true,
@@ -3682,9 +3699,9 @@ window.WARRANT_ARCHIVE = {
   "CBFDC27WDCVCTC62QDWIEKT4CNKBZ7YF6VGW2LWWLS3GPYPQVWJXVACW": {
    "contract": "CBFDC27WDCVCTC62QDWIEKT4CNKBZ7YF6VGW2LWWLS3GPYPQVWJXVACW",
    "readAt": {
-    "ledger": 6325245,
-    "ledgerTime": 1797649880,
-    "iso": "2026-12-19T03:11:20.000Z"
+    "ledger": 6325414,
+    "ledgerTime": 1797650725,
+    "iso": "2026-12-19T03:25:25.000Z"
    },
    "wasmSha256": "a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e",
    "liveUntilLedger": 6800661,
@@ -3695,9 +3712,9 @@ window.WARRANT_ARCHIVE = {
    "snapshot": {
     "version": 1,
     "network": "testnet",
-    "takenAt": "2026-12-19T03:11:20.000Z",
-    "ledger": 6325245,
-    "ledgerTime": 1797649880,
+    "takenAt": "2026-12-19T03:25:25.000Z",
+    "ledger": 6325414,
+    "ledgerTime": 1797650725,
     "contract": "CBFDC27WDCVCTC62QDWIEKT4CNKBZ7YF6VGW2LWWLS3GPYPQVWJXVACW",
     "wasmSha256": "a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e",
     "registry": "CBEYYBGEW3FBYXG6OJJXQ3WMTOBSNVUNDDJU3REJF3LNXIUEEHFXTM56",
@@ -4070,9 +4087,9 @@ window.WARRANT_ARCHIVE = {
   "CAUKTL2VEDPLQUAEFMOFKVTV54PRS2MGT2ZGYSODKMS53EVHFE5NUZ3I": {
    "contract": "CAUKTL2VEDPLQUAEFMOFKVTV54PRS2MGT2ZGYSODKMS53EVHFE5NUZ3I",
    "readAt": {
-    "ledger": 6325246,
-    "ledgerTime": 1797649885,
-    "iso": "2026-12-19T03:11:25.000Z"
+    "ledger": 6325415,
+    "ledgerTime": 1797650730,
+    "iso": "2026-12-19T03:25:30.000Z"
    },
    "wasmSha256": "a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e",
    "liveUntilLedger": 6800730,
@@ -4083,9 +4100,9 @@ window.WARRANT_ARCHIVE = {
    "snapshot": {
     "version": 1,
     "network": "testnet",
-    "takenAt": "2026-12-19T03:11:25.000Z",
-    "ledger": 6325246,
-    "ledgerTime": 1797649885,
+    "takenAt": "2026-12-19T03:25:30.000Z",
+    "ledger": 6325415,
+    "ledgerTime": 1797650730,
     "contract": "CAUKTL2VEDPLQUAEFMOFKVTV54PRS2MGT2ZGYSODKMS53EVHFE5NUZ3I",
     "wasmSha256": "a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e",
     "registry": "CBPRDZUPSNQBTU2BOPNGENQPF4HBTZFFQL5YNAHF3WGDRMYRFTBDPWXE",
@@ -4546,9 +4563,9 @@ window.WARRANT_ARCHIVE = {
   "CCZYXO4H2QNSSOHCOZ3PMCNP7HUJ7QAJMSE5PNGSZSFZGNJVCAINVVJC": {
    "contract": "CCZYXO4H2QNSSOHCOZ3PMCNP7HUJ7QAJMSE5PNGSZSFZGNJVCAINVVJC",
    "readAt": {
-    "ledger": 6325246,
-    "ledgerTime": 1797649885,
-    "iso": "2026-12-19T03:11:25.000Z"
+    "ledger": 6325415,
+    "ledgerTime": 1797650730,
+    "iso": "2026-12-19T03:25:30.000Z"
    },
    "wasmSha256": "cde12b2eacc37868ae4a33d21f728cc993bb83625f572735e1415f41efe62623",
    "liveUntilLedger": 6790380,
@@ -5443,9 +5460,9 @@ window.WARRANT_ARCHIVE = {
   "CA5DGMUEXROFKU52SPAPXDVHXDPEBXM6EJW27MWNCZGIHNLB6P5WNFFN": {
    "contract": "CA5DGMUEXROFKU52SPAPXDVHXDPEBXM6EJW27MWNCZGIHNLB6P5WNFFN",
    "readAt": {
-    "ledger": 6325247,
-    "ledgerTime": 1797649890,
-    "iso": "2026-12-19T03:11:30.000Z"
+    "ledger": 6325415,
+    "ledgerTime": 1797650730,
+    "iso": "2026-12-19T03:25:30.000Z"
    },
    "wasmSha256": "7b53113901c88d7514cd7c92a3801deb8e81164e1bbe68bc0f277072d95eabc2",
    "liveUntilLedger": 6787714,
@@ -6301,9 +6318,9 @@ window.WARRANT_ARCHIVE = {
   "CAN3VAOH5HXDZZVJRDNJLRWC3G6THOFPAULBQTFYJYUKEGF75KP36TLF": {
    "contract": "CAN3VAOH5HXDZZVJRDNJLRWC3G6THOFPAULBQTFYJYUKEGF75KP36TLF",
    "readAt": {
-    "ledger": 6325247,
-    "ledgerTime": 1797649890,
-    "iso": "2026-12-19T03:11:30.000Z"
+    "ledger": 6325415,
+    "ledgerTime": 1797650730,
+    "iso": "2026-12-19T03:25:30.000Z"
    },
    "wasmSha256": "7b53113901c88d7514cd7c92a3801deb8e81164e1bbe68bc0f277072d95eabc2",
    "liveUntilLedger": 6787102,

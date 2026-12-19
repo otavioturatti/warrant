@@ -17,6 +17,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import type { PublishedDocument, SealedDocument } from "../../packages/chain/src/instance.js";
+import { namedGuardians } from "../../packages/tools/src/collect.js";
 import { LiveReader } from "../../packages/tools/src/live.js";
 import { eventKey } from "../../packages/tools/src/snapshot.js";
 
@@ -45,8 +46,7 @@ export function loadArchive(path = ARCHIVE_PATH): Archive | null {
 
 /** The reference instance's read options, from its instance file. */
 export function referenceOptions(f: Record<string, unknown>): ReadOptions {
-  const guardians = (f.guardians as { index: number; label?: string }[] | undefined) ?? [];
-  const guardianLabels = Object.fromEntries(guardians.filter((g) => g.label).map((g) => [g.index, g.label!]));
+  const guardians = namedGuardians(f.guardians as { index: number; address: string; x25519: string; label?: string }[] | undefined);
   return {
     ...(typeof f.deployedLedger === "number" ? { deployedLedger: f.deployedLedger } : {}),
     ...(typeof f.registry === "string" ? { registry: f.registry } : {}),
@@ -56,7 +56,7 @@ export function referenceOptions(f: Record<string, unknown>): ReadOptions {
     ...(f.documents ? { documents: f.documents as Record<string, string> } : {}),
     ...(f.sealedDocuments ? { sealedDocuments: f.sealedDocuments as Record<string, SealedDocument> } : {}),
     ...(f.publishedDocuments ? { publishedDocuments: f.publishedDocuments as Record<string, PublishedDocument> } : {}),
-    ...(Object.keys(guardianLabels).length ? { guardianLabels } : {}),
+    ...(guardians ? { guardians } : {}),
   };
 }
 

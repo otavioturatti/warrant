@@ -12,6 +12,7 @@ import { compareRecords, eventIdentity } from "./compare.js";
 import { replace, useDocument } from "./dom.js";
 import { mergeRecord } from "./merge.js";
 import { instanceView, type ViewOptions } from "./model.js";
+import { namedGuardians } from "../../packages/tools/src/collect.js";
 import { readInstances, type ReadOptions } from "./reader.js";
 import { recheck } from "./recheck.js";
 import { renderCase, renderDocket, renderReference, renderSources, renderSummary, type Entry, type LiveState, type Source } from "./render.js";
@@ -55,6 +56,7 @@ function readOptionsFor(role: "reference" | "demo", contract: string, file: Reco
       ...(typeof file.registry === "string" ? { registry: file.registry } : {}),
       ...(typeof file.auditorId === "number" ? { auditorId: file.auditorId } : {}),
       ...(typeof file.token === "string" ? { token: file.token } : {}),
+      ...(Array.isArray(file.guardians) ? { guardians: namedGuardians(file.guardians as { index: number; address: string; x25519: string; label?: string }[])! } : {}),
       ...(file.labels ? { labels: file.labels as Record<string, string> } : {}),
       ...(file.documents ? { documents: file.documents as Record<string, string> } : {}),
       ...(file.sealedDocuments ? { sealedDocuments: file.sealedDocuments as Record<string, SealedDocument> } : {}),

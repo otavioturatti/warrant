@@ -25,7 +25,7 @@ import {
 import { pointHex, toHex, transferEventToJson } from "@warrant/core";
 
 import { FallbackTransferLookup, rpcOldestLedger, type ArchiveTransferLookup } from "../../guardian/src/archive.js";
-import type { InstanceInfo, InstanceReader } from "./collect.js";
+import { namedGuardians, type InstanceInfo, type InstanceReader } from "./collect.js";
 import { eventRefJson, hex, type EventJson, type ExtensionJson, type TransferJson, type TxJson } from "./snapshot.js";
 
 /** Bytes as hex, bigint as a number when it fits (else a string), recursively. */
@@ -234,7 +234,7 @@ export function infoOf(inst: DeployedInstance): InstanceInfo {
     ...(inst.deployedLedger !== undefined ? { deployedLedger: inst.deployedLedger } : {}),
     ...(inst.file.deployTx ? { deployTx: inst.file.deployTx } : {}),
     ...(inst.file.wasmSha256 ? { wasmSha256: inst.file.wasmSha256 } : {}),
-    guardianLabels: Object.fromEntries(inst.guardians.filter((g) => g.label).map((g) => [g.index, g.label!])),
+    guardians: namedGuardians(inst.guardians)!,
     labels: inst.labels,
     documents: inst.documents,
     // Only an instance file that has the map seals its order texts (older ones kept them in the clear).

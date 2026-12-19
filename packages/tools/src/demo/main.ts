@@ -67,7 +67,7 @@ import {
 } from "../../../cli/src/authority-core.js";
 import { checkPublishedProofs } from "../../../cli/src/challenge.js";
 import { evidenceChecks } from "../checks.js";
-import { collect } from "../collect.js";
+import { collect, namedGuardians } from "../collect.js";
 import { evidenceFromOpening } from "../evidence.js";
 import { factLines, pinnedBuilds } from "../facts.js";
 import { REPO_ROOT, currentVerifier, deployContract, deployVerifier, demoDir, ensureWasm, saveVerifier, verifierHealthy, wasmBytes } from "../infra.js";
@@ -724,7 +724,7 @@ async function stepVerify(d: Demo): Promise<void> {
     deployedLedger: d.s.deployedLedger!,
     deployTx: d.s.deployTx!,
     wasmSha256: d.s.wasmSha256!,
-    guardianLabels: Object.fromEntries((inst.guardians ?? []).map((g) => [g.index, g.label ?? `guardian ${g.index}`])),
+    guardians: namedGuardians((inst.guardians ?? []).map((g) => ({ ...g, label: g.label ?? `guardian ${g.index}` })))!,
     labels: { ...(inst.labels ?? {}), [d.s.accounts!.issuer]: "issuer", [d.s.accounts!.alice]: "Alice", [d.s.accounts!.bob]: "Bob", ...(d.s.accounts!.carol ? { [d.s.accounts!.carol]: "Carol" } : {}) },
     documents: inst.documents ?? {},
     sealedDocuments: inst.sealedDocuments ?? {},

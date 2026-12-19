@@ -30,7 +30,7 @@ import {
 } from "../../packages/chain/src/scval.js";
 import type { PublishedDocument, SealedDocument } from "../../packages/chain/src/instance.js";
 import type { DeliveryItem, EventRef, WarrantApi } from "../../packages/chain/src/types.js";
-import { collect, type InstanceInfo, type InstanceReader } from "../../packages/tools/src/collect.js";
+import { collect, type InstanceInfo, type InstanceReader, type NamedGuardian } from "../../packages/tools/src/collect.js";
 import type { EventJson, ExtensionJson, TransferJson, TxJson, ViolationJson } from "../../packages/tools/src/snapshot.js";
 
 import type { InstanceRecord, Mode, OlderState, OlderWarrant } from "./archive.js";
@@ -465,9 +465,10 @@ export interface ReadOptions {
   deployedLedger?: number;
   /** Events from a shared scan of several instances. */
   scan?: EventScan;
-  /** Labels known off chain (authority labels by address, guardian labels by index, legal texts by hash). */
+  /** Labels known off chain (authority labels by address, legal texts by hash). */
   labels?: Record<string, string>;
-  guardianLabels?: Record<number, string>;
+  /** The guardians the instance file names, with their labels: compared with the chain's, a label shown only on its address. */
+  guardians?: NamedGuardian[];
   documents?: Record<string, string>;
   /** Court orders sealed to the guardians, and order texts published at the notice date, by their commitment. */
   sealedDocuments?: Record<string, SealedDocument>;
@@ -502,7 +503,7 @@ export async function readInstance(rpc: Rpc, contract: string, o: ReadOptions = 
       auditorId: o.auditorId ?? -1,
       token: o.token ?? "",
       ...(o.deployedLedger !== undefined ? { deployedLedger: o.deployedLedger } : {}),
-      ...(o.guardianLabels ? { guardianLabels: o.guardianLabels } : {}),
+      ...(o.guardians ? { guardians: o.guardians } : {}),
       ...(o.labels ? { labels: o.labels } : {}),
       ...(o.documents ? { documents: o.documents } : {}),
       ...(o.sealedDocuments ? { sealedDocuments: o.sealedDocuments } : {}),

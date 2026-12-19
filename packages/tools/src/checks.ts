@@ -274,8 +274,20 @@ export function setupChecks(s: Snapshot, pinned?: readonly string[]): CheckLine[
       : fail(`expected 3 distinct guardians, found ${s.guardians.length}`),
   );
   for (const g of s.guardians.filter((x) => x.suspended)) out.push(warn(`guardian ${g.index} is suspended (violation in warrant ${g.suspendedIn ?? "?"})`));
+  // The instance file names the guardians with labels: each must be the chain's guardian at that index (a label is shown only then).
+  for (const n of s.named?.guardians ?? []) {
+    const g = s.guardians.find((x) => x.index === n.index);
+    const pending = s.reshares?.find((r) => (r.phase === "Voting" || r.phase === "Dealing") && r.newGuardians[n.index - 1]?.address === n.address);
+    if (!g) out.push(fail(`the instance file names guardian ${n.index} as ${short(n.address)}, but the chain has no guardian ${n.index}`));
+    else if (g.address !== n.address && pending)
+      out.push(
+        warn(`the instance file names guardian ${n.index} as ${short(n.address)}, the new guardian of redistribution ${pending.id} (${pending.phase}); until it completes, the chain's guardian ${n.index} is ${short(g.address)}, shown with no label`),
+      );
+    else if (g.address !== n.address) out.push(fail(`the instance file names guardian ${n.index} as ${short(n.address)}, but the chain's guardian ${n.index} is ${short(g.address)}: the file does not describe this instance (no label is shown for it)`));
+    else if (g.x25519 !== n.x25519) out.push(fail(`the instance file names guardian ${n.index} with X25519 key ${short(n.x25519)}, but the chain has ${short(g.x25519)} for ${short(g.address)} (no label is shown for it)`));
+  }
   // The instance file only names the registry and the auditor id; the contract's config() is what the token and the key use.
-  if (s.named && (s.named.registry !== s.registry || s.named.auditorId !== s.auditorId)) {
+  if (s.named?.registry !== undefined && (s.named.registry !== s.registry || s.named.auditorId !== s.auditorId)) {
     out.push(
       fail(
         `the instance file names registry ${short(s.named.registry)} and auditor id ${s.named.auditorId}, but the contract's config() is registry ${short(s.registry)}, auditor id ${s.auditorId}: the file does not describe this instance (the registry key below is read where the contract points)`,

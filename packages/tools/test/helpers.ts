@@ -92,7 +92,7 @@ export async function scenario(): Promise<Scenario> {
     registry: chain.registryId,
     auditorId: 0,
     token: "CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO",
-    guardianLabels: { 1: "guardian 1", 2: "guardian 2", 3: "guardian 3" },
+    guardians: ids.map((r, i) => ({ index: i + 1, address: r.identity.address, x25519: toHex(r.identity.box.publicKey), label: `guardian ${i + 1}` })),
   };
   const instance = parseInstance(
     {

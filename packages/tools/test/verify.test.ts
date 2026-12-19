@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
+import { Keypair } from "@stellar/stellar-sdk";
 import { H, pointToBytes } from "@warrant/core";
 
 import { REPO_ROOT } from "../src/infra.js";
@@ -352,5 +353,38 @@ test("a bundle the record lists as published but that could not be read fails, a
   const text = out.join("\n");
   assert.match(text, /FAIL +guardian 2: its bundle is published on chain, but its items could not be read/, text);
   assert.doesNotMatch(text, /ok +trail published/, text);
+  assert.equal(code, 1, text);
+});
+
+// Audit of Dec 18, F7: guardian labels came from the instance file by index, with no comparison of the address with the chain.
+test("--instance: a guardian the file names at another address than the chain's fails, and its label is shown on no address", async () => {
+  const sc = await scenario();
+  const f = structuredClone(sc.instance.file) as { guardians: { index: number; address: string; x25519: string; label?: string }[] };
+  const stranger = Keypair.random().publicKey();
+  f.guardians[0] = { ...f.guardians[0]!, address: stranger, label: "Universidade Federal" };
+  f.guardians[1] = { ...f.guardians[1]!, label: "Second guardian" };
+  const file = join(tmp(), "inst.json");
+  writeFileSync(file, JSON.stringify(f));
+  const out: string[] = [];
+  const code = await runVerify(parseVerifyArgs(["--instance", file, "--setup"]), deps(sc, out, { reader: (info) => ({ reader: sc.reader, info }) }));
+  const text = out.join("\n");
+  const line = out.find((l) => /3 distinct guardians/.test(l)) ?? "";
+  assert.doesNotMatch(line, /Universidade Federal/, line);
+  assert.match(line, /Second guardian/, line);
+  assert.match(text, /FAIL +the instance file names guardian 1 as G[A-Z0-9.]+, but the chain's guardian 1 is G/, text);
+  assert.equal(code, 1, text);
+});
+
+test("--instance naming a guardian with another X25519 key than the chain's fails too", async () => {
+  const sc = await scenario();
+  const f = structuredClone(sc.instance.file) as { guardians: { index: number; address: string; x25519: string; label?: string }[] };
+  f.guardians[2] = { ...f.guardians[2]!, x25519: `x25519:${"11".repeat(32)}`, label: "Third guardian" };
+  const file = join(tmp(), "inst.json");
+  writeFileSync(file, JSON.stringify(f));
+  const out: string[] = [];
+  const code = await runVerify(parseVerifyArgs(["--instance", file, "--setup"]), deps(sc, out, { reader: (info) => ({ reader: sc.reader, info }) }));
+  const text = out.join("\n");
+  assert.match(text, /FAIL +the instance file names guardian 3 with X25519 key 11111111/, text);
+  assert.doesNotMatch(out.find((l) => /3 distinct guardians/.test(l)) ?? "", /Third guardian/);
   assert.equal(code, 1, text);
 });

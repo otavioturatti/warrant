@@ -104,7 +104,8 @@ function withReference(): { archive: typeof archive; contract: string } {
   const a = structuredClone(archive);
   const source = a.records[RUNS[0]!.contract]!;
   const contract = encodeStrKey(VERSION.C, new Uint8Array(32).fill(11));
-  a.reference = { file: { ...a.reference.file, contract, guardians: [{ index: 1, label: "First guardian" }] }, record: { ...structuredClone(source), contract } };
+  const g1 = source.snapshot!.guardians.find((g) => g.index === 1)!.address;
+  a.reference = { file: { ...a.reference.file, contract, guardians: [{ index: 1, address: g1, label: "First guardian" }] }, record: { ...structuredClone(source), contract } };
   return { archive: a, contract };
 }
 
@@ -122,6 +123,18 @@ test("once reference/testnet.json names a contract and the archive holds it, the
   assert.doesNotMatch(first.textContent, /Demonstration\./);
   assert.doesNotMatch(doc.body.textContent, /Not yet in service/);
   assert.match(doc.getElementById("docket-body")!.byClass("docket-row")[0]!.textContent, /^Reference warrant 1/);
+});
+
+// Audit of Dec 18, F7: a label is shown only on the address the reference file names for it.
+test("a guardian label of the reference file is shown only when its address is the chain's guardian", async () => {
+  const { archive: a } = withReference();
+  const g = (a.reference.file.guardians as { index: number; address: string; label: string }[])[0]!;
+  a.reference.file = { ...a.reference.file, guardians: [{ ...g, address: "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7" }] };
+  const doc = pageDocument();
+  const page = boot({ document: doc as unknown as Document, archive: a, href: "file:///x/site/index.html", fetch: undefined, offline: true, defer: sync });
+  await page.done;
+  const first = doc.getElementById("cases")!.childNodes[0] as FakeElement;
+  assert.doesNotMatch(first.textContent, /First guardian/);
 });
 
 test("a copy served over the web reads reference/testnet.json next to it and the named instance live", async () => {

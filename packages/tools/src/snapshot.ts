@@ -228,8 +228,11 @@ export interface Snapshot {
   auditorId: number;
   /** "config": registry and auditorId are the contract's own config(), read with the rest of the snapshot. Absent in snapshots taken before that comparison. */
   registryFrom?: "config";
-  /** What the instance file named, compared with the chain: a registry or an auditor id that differs from config() is a failure. Absent with --contract alone. */
-  named?: { registry: string; auditorId: number };
+  /**
+   * What the instance file named, compared with the chain: a registry or an auditor id that differs from config(),
+   * or a guardian at another address or with another X25519 key (hex), is a failure. Absent with --contract alone.
+   */
+  named?: { registry?: string; auditorId?: number; guardians?: { index: number; address: string; x25519: string }[] };
   /** The confidential token the transfers were read from; "" when none was named (--contract without --token), and then no R_e counts as checked. */
   token: string;
   profile: Profile;

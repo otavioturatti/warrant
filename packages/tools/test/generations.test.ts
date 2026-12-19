@@ -46,6 +46,7 @@ async function replaced(): Promise<{ sc: Scenario; g4: GuardianContext; registry
   await proposeReshare(g1, cards, () => undefined);
   // The operator writes the new guardians into the instance file (npm run operator -- update-guardians).
   sc.instance.guardians = [sc.instance.guardians[0]!, sc.instance.guardians[1]!, { index: 3, address: id4.address, x25519: `x25519:${toHex(id4.box.publicKey)}` }];
+  sc.info.guardians = [sc.info.guardians![0]!, sc.info.guardians![1]!, { index: 3, address: id4.address, x25519: toHex(id4.box.publicKey), label: "guardian 4" }];
   const g4 = await guardianContext({ home: join(dir, "home"), identity: id4, instance: sc.instance, chain: sc.chain, transfers: sc.transfers });
   await approveReshare(g2, 1, () => undefined);
   await runReshare(g2, quiet);
@@ -110,4 +111,19 @@ test("verify: a warrant opened after the redistribution is checked against the n
   const lines = warrantChecks(s, w.id);
   assert.deepEqual(fails(lines), []);
   assert.ok(!has(lines, "warn", /violation/i), lines.filter((l) => l.verdict !== "ok").map((l) => l.text).join("\n"));
+});
+
+// Audit of Dec 18, F7: while a redistribution runs, the file already names the new guardian and the chain still has the old one.
+test("verify during a redistribution: an instance file that already names the new guardian is a warning, and its label goes on no old address", async () => {
+  const sc = await scenario();
+  const dir = mkdtempSync(join(tmpdir(), "warrant-gen-"));
+  made.push(dir);
+  const id4 = (await initIdentity(join(dir, "home"), { label: "guardian 4", fund: async () => "funded" })).identity;
+  const [g1, g2] = sc.ctxs as [GuardianContext, GuardianContext];
+  await proposeReshare(g1, [g1.identity, g2.identity, id4].map((x) => ({ address: x.address, x25519: x.box.publicKey })), () => undefined);
+  sc.info.guardians = [sc.info.guardians![0]!, sc.info.guardians![1]!, { index: 3, address: id4.address, x25519: toHex(id4.box.publicKey), label: "Universidade Federal" }];
+  const lines = setupChecks(await sc.snapshot());
+  assert.deepEqual(fails(lines), []);
+  assert.ok(has(lines, "warn", /the instance file names guardian 3 as G\w+\.\.\.\w+, the new guardian of redistribution 1 \(Voting\); until it completes, the chain's guardian 3 is G/), lines.map((l) => l.text).join("\n"));
+  assert.ok(!lines.some((l) => /Universidade Federal/.test(l.text)));
 });
