@@ -59,6 +59,7 @@ import {
   type WarrantApi,
   type WarrantStatus,
   x25519FromText,
+  x25519ToText,
 } from "@warrant/chain";
 import {
   H,
@@ -122,8 +123,12 @@ import { when, type DkgStep, type GuardianEvent, type PopStepName } from "./mess
 import {
   coefficientsFor,
   deleteCoefficients,
+  deleteConsent,
   deletePendingShare,
   erasePendingShares,
+  listConsents,
+  loadConsent,
+  saveConsent,
   eraseUnmatchedShares,
   listPendingShares,
   deletePopNonces,
@@ -244,6 +249,7 @@ export async function guardianContext(i: ContextInput): Promise<GuardianContext>
   const active = await i.chain.activeReshare();
   // A share from a redistribution that was cancelled (or is already adopted) never stays on this computer.
   const swept = await sweepPendingShares(i.chain, i.home);
+  await sweepConsents(i.chain, i.home);
   let joining: GuardianContext["joining"] = null;
   let departed: GuardianContext["departed"] = null;
   if (!me) {
@@ -256,6 +262,7 @@ export async function guardianContext(i: ContextInput): Promise<GuardianContext>
         const share = eraseShare(i.home, contract);
         const erased = eraseUnmatchedShares(i.home, contract) > 0 || share;
         erasePendingShares(i.home, contract);
+        for (const id of listConsents(i.home, contract)) deleteConsent(i.home, contract, id);
         if (!i.allowDeparted) throw new DepartedError(address, contract, at, erased);
         departed = { at, erased };
       } else {
@@ -353,6 +360,15 @@ export async function sweepPendingShares(chain: WarrantApi, home: string): Promi
     }
   }
   return out;
+}
+
+/** Deletes the consent record of every redistribution no longer voting or dealing. */
+export async function sweepConsents(chain: WarrantApi, home: string): Promise<void> {
+  const contract = chain.contractId;
+  for (const id of listConsents(home, contract)) {
+    const r = await chain.reshareState(id);
+    if (r === null || (r.phase !== "Voting" && r.phase !== "Dealing")) deleteConsent(home, contract, id);
+  }
 }
 
 const signer = (ctx: GuardianContext): Keypair => ctx.identity.keypair;
@@ -1435,8 +1451,9 @@ export async function reshareStep(ctx: GuardianContext): Promise<ReshareOutcome>
   if (adopted !== null) return { kind: "done", id: (await chain.generationInfo(cur))!.reshare!, generation: cur, left: false };
   const r = await chain.activeReshare();
   if (!r) {
-    // A cancelled redistribution leaves no new share on this computer.
+    // A cancelled redistribution leaves no new share on this computer, and no consent to deal.
     await sweepPendingShares(chain, home);
+    await sweepConsents(chain, home);
     // A redistribution this guardian confirmed may have ended while it was away: completed without it (it left), or cancelled.
     if (cur > 1 && ctx.index > 0 && !(await chain.guardians()).some((g) => g.address === ctx.identity.address)) {
       eraseShare(home, contract);
@@ -1455,10 +1472,14 @@ export async function reshareStep(ctx: GuardianContext): Promise<ReshareOutcome>
     if (current && !r.approvals.includes(me)) return { kind: "needs-vote", reshare: r };
     return reshareWaitOrTimeout(ctx, r, "vote");
   }
-  // Dealing: a current guardian deals its own share k_j (b0 = K_j on chain).
-  // Without a share matching K_i (lost), it does not deal: two other guardians do, and as a new guardian it still confirms below.
+  // Dealing: a current guardian deals its own share k_j (b0 = K_j on chain), only for a redistribution this
+  // computer agreed to (proposed, approved, or `reshare <id>` in this phase) with exactly the cards on chain:
+  // never on what the RPC alone says. Without a share matching K_i (lost), it does not deal: two other guardians
+  // do, and as a new guardian it still confirms below.
   const share = current && !r.dealt.includes(me) ? await currentShare(ctx) : null;
-  if (share !== null) {
+  const agreed = share !== null ? consentState(ctx, r) : "no";
+  if (agreed === "other-cards") throw new Error(`refusing to deal in redistribution ${r.id}: the new guardians' cards on chain are not the ones approved on this computer. Do not approve it again; tell the other guardians and the operator.`);
+  if (share !== null && agreed === "yes") {
     const d = dealReshare(me, share);
     const boxes = r.newGuardians.map((c, k) => ({ to: k + 1, ciphertext: sealTo(c.x25519, scalarToBytes(d.subshares.get(k + 1)!), subshareInfo(ctx, r, me, k + 1)) }));
     const tx = await chain.postReshareDealing(signer(ctx), r.id, pointToBytes(d.b0), pointToBytes(d.b1), boxes);
@@ -1512,8 +1533,12 @@ export async function runReshare(ctx: GuardianContext, o: RunOptions): Promise<"
   const sleep = o.sleep ?? realSleep;
   let lastWait = "";
   const a = ctx.index > 0 ? await ctx.chain.activeReshare() : null;
-  if (a && a.phase === "Dealing" && !a.dealt.includes(ctx.index) && !ctx.guardians[ctx.index - 1]!.suspended && (await currentShare(ctx)) === null) {
-    o.emit({ kind: "reshare-no-share", id: a.id, joining: a.newGuardians.some((c) => c.address === ctx.identity.address) });
+  // This guardian's own address among the new cards with a key that is not its own: someone else would open its subshares.
+  const k = a ? a.newGuardians.findIndex((c) => c.address === ctx.identity.address) : -1;
+  if (a && k >= 0 && !same(a.newGuardians[k]!.x25519, ctx.identity.box.publicKey)) o.emit({ kind: "reshare-wrong-key", id: a.id, index: k + 1 });
+  if (a && a.phase === "Dealing" && !a.dealt.includes(ctx.index) && !ctx.guardians[ctx.index - 1]!.suspended) {
+    if ((await currentShare(ctx)) === null) o.emit({ kind: "reshare-no-share", id: a.id, joining: k >= 0 });
+    else if (consentState(ctx, a) === "no") o.emit({ kind: "reshare-not-dealt", id: a.id });
   }
   for (;;) {
     const r = await reshareStep(ctx);
@@ -1564,16 +1589,145 @@ async function tellGeneration(ctx: GuardianContext, generation: number, left: bo
   saveTold(ctx.home, ctx.chain.contractId, { ...told, generation });
 }
 
-/** A current guardian approves redistribution `id` (the proposer's approval already counts); dealing follows in runReshare. */
-export async function approveReshare(ctx: GuardianContext, id: number, emit: (e: GuardianEvent) => void): Promise<TxResult> {
+// ---------------------------------------------------------------- what the person agrees to in a redistribution
+
+type Card = { address: string; x25519: Uint8Array };
+
+/** A guardian of the current generation as a person sees it. */
+export interface ReshareMember {
+  index: number;
+  address: string;
+  label: string | null;
+}
+
+export interface ReshareCardView {
+  /** Its index in the new set. */
+  index: number;
+  address: string;
+  x25519: Uint8Array;
+  label: string | null;
+  /** Its index among the current guardians, when the address is one. */
+  now: number | null;
+  /** The x25519 key this address has now (on chain, else in the instance file) when the card carries another one. */
+  keyChangedFrom: Uint8Array | null;
+  /** The instance file names this card, address and key. */
+  inInstance: boolean;
+  /** The card of this guardian's own address. */
+  mine: boolean;
+}
+
+/** What `npm run guardian` shows before approving a redistribution (or agreeing to deal in one). */
+export interface ReshareReview {
+  reshare: ReshareState;
+  proposer: ReshareMember;
+  approvals: ReshareMember[];
+  current: (ReshareMember & { stays: boolean })[];
+  cards: ReshareCardView[];
+  /** A card carries another x25519 key for an address that has one now: refused unless the person says otherwise. */
+  keyChanged: boolean;
+  /** This computer agreed to deal in it with these cards ("other-cards": with other cards). */
+  consent: "yes" | "no" | "other-cards";
+}
+
+function cardViews(ctx: GuardianContext, cards: Card[]): ReshareCardView[] {
+  return cards.map((c, k) => {
+    const cur = ctx.guardians.find((g) => g.address === c.address) ?? null;
+    const inFile = ctx.instance.guardians.find((f) => f.address === c.address) ?? null;
+    const fileKey = inFile ? x25519FromText(inFile.x25519) : null;
+    const before = cur ? cur.x25519 : fileKey;
+    return {
+      index: k + 1,
+      address: c.address,
+      x25519: new Uint8Array(c.x25519),
+      label: inFile?.label || null,
+      now: cur ? cur.index : null,
+      keyChangedFrom: before !== null && !same(before, c.x25519) ? new Uint8Array(before) : null,
+      inInstance: fileKey !== null && same(fileKey, c.x25519),
+      mine: c.address === ctx.identity.address,
+    };
+  });
+}
+
+/** Whether this computer agreed to redistribution `r` with exactly its cards on chain. */
+function consentState(ctx: GuardianContext, r: ReshareState): ReshareReview["consent"] {
+  const c = loadConsent(ctx.home, ctx.chain.contractId, r.id);
+  if (!c) return "no";
+  const sameCards = c.generation === r.generation && c.cards.length === r.newGuardians.length && c.cards.every((x, k) => x.address === r.newGuardians[k]!.address && same(x.x25519, r.newGuardians[k]!.x25519));
+  return sameCards ? "yes" : "other-cards";
+}
+
+/** Who proposed and approved redistribution `r`, who stays and leaves, and each new card with its x25519 key, checked against the chain and the instance file. */
+export function reviewReshare(ctx: GuardianContext, r: ReshareState): ReshareReview {
+  const member = (index: number): ReshareMember => {
+    const g = ctx.guardians[index - 1];
+    const f = g ? ctx.instance.guardians.find((x) => x.address === g.address) : undefined;
+    return { index, address: g?.address ?? "?", label: f?.label || null };
+  };
+  const cards = cardViews(ctx, r.newGuardians);
+  return {
+    reshare: r,
+    proposer: member(r.approvals[0]!),
+    approvals: r.approvals.map(member),
+    current: ctx.guardians.map((g) => ({ ...member(g.index), stays: r.newGuardians.some((c) => c.address === g.address) })),
+    cards,
+    keyChanged: cards.some((c) => c.keyChangedFrom !== null),
+    consent: consentState(ctx, r),
+  };
+}
+
+/** A card that carries another x25519 key for an address that has one: whoever holds that key would open the subshares. */
+function keyChangeRefusal(action: string, cards: ReshareCardView[], retry: string): Error {
+  const c = cards.find((x) => x.keyChangedFrom !== null)!;
+  const where = c.now !== null ? `guardian ${c.now} now` : "in the instance file";
+  const than = c.now !== null ? "the one on chain" : "the one in the instance file";
+  return new Error(`${action}: the card of new guardian ${c.index} (${where}) carries another x25519 key than ${than} (${x25519ToText(c.keyChangedFrom!)}); an address keeps its key in a redistribution unless its guardian confirms the new one by another channel, and only then ${retry} --allow-key-change`);
+}
+
+export interface ReshareConsentOptions {
+  /** The redistribution as the person saw it (default: read now). */
+  seen?: ReshareState;
+  /** Accept a card that carries another x25519 key for an address that has one (the person checked it with that guardian). */
+  allowKeyChange?: boolean;
+}
+
+/**
+ * A current guardian approves redistribution `id` (the proposer's approval
+ * already counts): the cards the person saw are recorded on this computer
+ * first, and this guardian deals (in runReshare) only to exactly those cards.
+ */
+export async function approveReshare(ctx: GuardianContext, id: number, emit: (e: GuardianEvent) => void, o: ReshareConsentOptions = {}): Promise<TxResult> {
+  const r = o.seen ?? (await ctx.chain.activeReshare());
+  if (!r || r.id !== id || r.phase !== "Voting") throw new Error(`there is no redistribution ${id} waiting for approval (see npm run guardian -- status)`);
+  const v = reviewReshare(ctx, r);
+  if (v.keyChanged && !o.allowKeyChange) throw keyChangeRefusal(`refusing to approve redistribution ${id}`, v.cards, `run npm run guardian -- reshare ${id}`);
+  saveConsent(ctx.home, ctx.chain.contractId, { reshare: id, generation: r.generation, cards: r.newGuardians, how: "approved", allowKeyChange: o.allowKeyChange === true });
   const tx = await ctx.chain.voteReshare(signer(ctx), id);
   emit({ kind: "reshare-voted", id, link: link(tx) });
   return tx;
 }
 
-/** A current guardian proposes to redistribute the shares to three guardian cards (the same three cards: a refresh). */
-export async function proposeReshare(ctx: GuardianContext, cards: { address: string; x25519: Uint8Array }[], emit: (e: GuardianEvent) => void): Promise<number> {
+/**
+ * A current guardian that did not approve redistribution `id` agrees to deal
+ * its share in it anyway (`npm run guardian -- reshare <id>` in the dealing
+ * phase: two approvers, one of which cannot deal). No vote; the cards the
+ * person saw are recorded, and runReshare deals to exactly those.
+ */
+export async function consentReshare(ctx: GuardianContext, id: number, emit: (e: GuardianEvent) => void, o: ReshareConsentOptions = {}): Promise<void> {
+  const r = o.seen ?? (await ctx.chain.activeReshare());
+  if (!r || r.id !== id || r.phase !== "Dealing") throw new Error(`there is no redistribution ${id} in its dealing phase (see npm run guardian -- status)`);
+  const v = reviewReshare(ctx, r);
+  if (v.keyChanged && !o.allowKeyChange) throw keyChangeRefusal(`refusing to deal in redistribution ${id}`, v.cards, `run npm run guardian -- reshare ${id}`);
+  saveConsent(ctx.home, ctx.chain.contractId, { reshare: id, generation: r.generation, cards: r.newGuardians, how: "consented", allowKeyChange: o.allowKeyChange === true });
+  emit({ kind: "reshare-consented", id });
+}
+
+/** A current guardian proposes to redistribute the shares to three guardian cards (the same three cards: a refresh); its approval counts and is recorded with these cards. */
+export async function proposeReshare(ctx: GuardianContext, cards: Card[], emit: (e: GuardianEvent) => void, o: { allowKeyChange?: boolean } = {}): Promise<number> {
+  const views = cardViews(ctx, cards);
+  if (views.some((c) => c.keyChangedFrom !== null) && !o.allowKeyChange) throw keyChangeRefusal("refusing to propose", views, "propose again with");
+  const generation = await ctx.chain.generation();
   const t = await ctx.chain.proposeReshare(signer(ctx), cards);
+  saveConsent(ctx.home, ctx.chain.contractId, { reshare: t.id, generation, cards, how: "proposed", allowKeyChange: o.allowKeyChange === true });
   emit({ kind: "reshare-proposed", id: t.id, link: link(t) });
   return t.id;
 }

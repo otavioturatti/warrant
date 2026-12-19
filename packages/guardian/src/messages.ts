@@ -48,6 +48,12 @@ export type GuardianEvent =
   | { kind: "reshare-done"; generation: number; left: boolean; index: number; joined?: boolean }
   /** A current guardian without a share matching K_i: it does not deal; `joining`: it is one of the new guardians and gets a new share. */
   | { kind: "reshare-no-share"; id: number; joining: boolean }
+  /** A current guardian with a usable share that did not agree to this redistribution on this computer: it does not deal. */
+  | { kind: "reshare-not-dealt"; id: number }
+  /** This guardian's address is new guardian `index` of redistribution `id` with an x25519 key that is not its own. */
+  | { kind: "reshare-wrong-key"; id: number; index: number }
+  /** `reshare <id>` in the dealing phase: the person agreed to deal with the cards shown. */
+  | { kind: "reshare-consented"; id: number }
   /** A stored share did not match K_i: moved, unchanged, to `file`; this guardian gets a new share in redistribution `id`. */
   | { kind: "share-set-aside"; id: number; file: string; index: number }
   /** A guardian that left: no trail of its warrants is left to publish. */
@@ -240,6 +246,18 @@ export function render(lang: Lang, ev: GuardianEvent, contact: string | null = n
       return pt
         ? `Troca de guardiões ${ev.id}: este computador não tem uma parte que confira com a sua K_i, então não redistribui nada; os outros dois guardiões redistribuem (2 de 3 ainda funcionam). Avise o operador da instância.`
         : `redistribution ${ev.id}: this computer has no share matching your K_i, so it deals nothing; the other two guardians deal (2 of 3 still work). Tell the operator of the instance.`;
+    case "reshare-not-dealt":
+      return pt
+        ? `Troca de guardiões ${ev.id}: você não aprovou esta troca neste computador, então a sua parte não é redistribuída. Se os outros dois guardiões não conseguirem redistribuir, npm run guardian -- reshare ${ev.id} mostra os cartões novos e redistribui a sua parte depois que você conferir.`
+        : `redistribution ${ev.id}: you did not approve it on this computer, so your share is not dealt. If the other two guardians cannot deal, npm run guardian -- reshare ${ev.id} shows the new cards and deals your share once you checked them.`;
+    case "reshare-wrong-key":
+      return pt
+        ? `Troca de guardiões ${ev.id}: o seu endereço aparece como guardião novo ${ev.index} com uma chave x25519 que NÃO é a sua; quem tem essa chave abriria as parcelas mandadas para você. Não aprove esta troca e avise os outros guardiões e o operador.`
+        : `redistribution ${ev.id}: your address is new guardian ${ev.index} with an x25519 key that is NOT yours; whoever holds that key would open the subshares sent to you. Do not approve it, and tell the other guardians and the operator.`;
+    case "reshare-consented":
+      return pt
+        ? `Troca de guardiões ${ev.id}: a sua concordância com estes cartões foi gravada neste computador; a sua parte é redistribuída para eles.`
+        : `redistribution ${ev.id}: your consent to these cards is recorded on this computer; your share is dealt to them.`;
     case "share-set-aside":
       return pt
         ? `Troca de guardiões ${ev.id}: a parte deste computador não confere com a sua K_${ev.index} na rede (uma cópia de segurança de antes de uma troca?), então não é usada e foi guardada, sem mudança, como ${ev.file} até a sua parte nova estar na rede; você recebe uma parte nova como guardião novo.`
@@ -316,6 +334,21 @@ const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
   [/^internal error: the new share does not match K' from the dealings$/, () => "erro interno: a parte nova não confere com K' das parcelas"],
   [/^reshare needs three guardian cards \(--cards <file> three times\) or a redistribution id: npm run guardian -- reshare <id>$/, () => "reshare precisa de três cartões de guardião (--cards <arquivo> três vezes) ou do número da troca: npm run guardian -- reshare <número>"],
   [/^there is no redistribution (\d+) waiting for approval \(see npm run guardian -- status\)$/, (m) => `não há troca de guardiões ${m[1]} esperando aprovação (veja npm run guardian -- status)`],
+  [/^there is no redistribution (\d+) in its dealing phase \(see npm run guardian -- status\)$/, (m) => `não há troca de guardiões ${m[1]} na fase de redistribuição (veja npm run guardian -- status)`],
+  [
+    /^refusing to (approve|deal in) redistribution (\d+): the card of new guardian (\d+) \((?:guardian (\d+) now|in the instance file)\) carries another x25519 key than the one (?:on chain|in the instance file) \((\S+)\); an address keeps its key in a redistribution unless its guardian confirms the new one by another channel, and only then run npm run guardian -- reshare \d+ --allow-key-change$/,
+    (m) =>
+      `${m[1] === "approve" ? "não aprovo" : "não redistribuo na"} troca de guardiões ${m[2]}: o cartão do guardião novo ${m[3]} (${m[4] ? `hoje guardião ${m[4]}` : "no arquivo da instância"}) traz outra chave x25519, diferente da atual (${m[5]}); um endereço mantém a sua chave numa troca, a não ser que o próprio guardião confirme a chave nova por outro canal, e só então rode npm run guardian -- reshare ${m[2]} --allow-key-change`,
+  ],
+  [
+    /^refusing to propose: the card of new guardian (\d+) \((?:guardian (\d+) now|in the instance file)\) carries another x25519 key than the one (?:on chain|in the instance file) \((\S+)\); an address keeps its key in a redistribution unless its guardian confirms the new one by another channel, and only then propose again with --allow-key-change$/,
+    (m) =>
+      `não proponho: o cartão do guardião novo ${m[1]} (${m[2] ? `hoje guardião ${m[2]}` : "no arquivo da instância"}) traz outra chave x25519, diferente da atual (${m[3]}); um endereço mantém a sua chave numa troca, a não ser que o próprio guardião confirme a chave nova por outro canal, e só então proponha de novo com --allow-key-change`,
+  ],
+  [
+    /^refusing to deal in redistribution (\d+): the new guardians' cards on chain are not the ones approved on this computer\. Do not approve it again; tell the other guardians and the operator\.$/,
+    (m) => `não redistribuo na troca de guardiões ${m[1]}: os cartões dos guardiões novos na rede não são os que foram aprovados neste computador. Não aprove de novo; avise os outros guardiões e o operador.`,
+  ],
   [/^need exactly 3 guardian cards, found (\d+)$/, (m) => `são precisos exatamente 3 cartões de guardião; encontrei ${m[1]}`],
   [/^internal error: a delivery proof did not verify$/, () => "erro interno: uma prova de entrega não conferiu"],
   [/^(\w+) needs a warrant id \(a number such as 1\): npm run guardian -- \w+ <warrantId>$/, (m) => `${m[1]} precisa do número da ordem (por exemplo 1): npm run guardian -- ${m[1]} <número>`],

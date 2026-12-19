@@ -12,8 +12,8 @@ export type Command =
   | { command: "approve"; id: number; wait: number }
   | { command: "reject"; id: number }
   | { command: "extend"; id: number }
-  | { command: "reshare"; cards: string[] }
-  | { command: "reshare"; id: number }
+  | { command: "reshare"; cards: string[]; allowKeyChange?: true }
+  | { command: "reshare"; id: number; allowKeyChange?: true }
   | { command: "backup"; file: string }
   | { command: "restore"; file: string };
 
@@ -107,12 +107,15 @@ export function parseArgs(argv: string[], env: Env = {}): Command {
       return { command: "extend", id: warrantId(pos[0], "extend") };
     }
     case "reshare": {
-      // --cards <file> three times proposes; a number approves that redistribution.
+      // --cards <file> three times proposes; a number approves that redistribution. --allow-key-change (no value)
+      // accepts a card that carries another x25519 key for an address that has one.
       const cards: string[] = [];
       const pos: string[] = [];
+      let allow = env.npm_config_allow_key_change !== undefined;
       for (let i = 0; i < rest.length; i += 1) {
         const a = rest[i]!;
-        if (a === "--cards") {
+        if (a === "--allow-key-change") allow = true;
+        else if (a === "--cards") {
           const v = rest[i + 1];
           if (v === undefined || v.startsWith("--")) throw new Error("--cards needs a value");
           cards.push(v);
@@ -121,8 +124,9 @@ export function parseArgs(argv: string[], env: Env = {}): Command {
         else if (a.startsWith("--")) throw new Error(`unknown option ${a.split("=")[0]} (see npm run guardian -- --help)`);
         else pos.push(a);
       }
-      if (cards.length === 3 && pos.length === 0) return { command: "reshare", cards };
-      if (cards.length === 0 && pos.length === 1 && /^\d+$/.test(pos[0]!) && Number(pos[0]) >= 1) return { command: "reshare", id: Number(pos[0]) };
+      const flag = allow ? { allowKeyChange: true as const } : {};
+      if (cards.length === 3 && pos.length === 0) return { command: "reshare", cards, ...flag };
+      if (cards.length === 0 && pos.length === 1 && /^\d+$/.test(pos[0]!) && Number(pos[0]) >= 1) return { command: "reshare", id: Number(pos[0]), ...flag };
       throw new Error("reshare needs three guardian cards (--cards <file> three times) or a redistribution id: npm run guardian -- reshare <id>");
     }
     case "backup":

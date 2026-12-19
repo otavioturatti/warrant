@@ -18,6 +18,13 @@
  *                       written before the commitment is sent; replaced by
  *                       fresh ones in a later session, deleted once the
  *                       proof exists
+ *   consent-reshare<id>.json
+ *                       not a secret: the cards of redistribution <id> as the
+ *                       person saw them when it proposed, approved or agreed
+ *                       to deal on this computer. The share is dealt only to
+ *                       a redistribution with such a record and exactly these
+ *                       cards, never on what the RPC alone says; deleted once
+ *                       the redistribution is over
  *
  * Nothing here adds or interpolates shares of different guardians.
  */
@@ -25,7 +32,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
-import { H, bytesToBigInt, fromHex, mul, popNonces, scalarHex, secureScalar, type ByteSource, type PopNonces } from "@warrant/core";
+import { H, bytesToBigInt, fromHex, mul, popNonces, scalarHex, secureScalar, toHex, type ByteSource, type PopNonces } from "@warrant/core";
 
 import { moveFile, readSecretJson, removeFile, removeSecretFile, writeSecretJson } from "./home.js";
 
@@ -173,6 +180,63 @@ export function listPendingShares(home: string, contract: string): number[] {
 /** Erases every reshare<id>.json (this guardian left the set). */
 export function erasePendingShares(home: string, contract: string): void {
   for (const id of listPendingShares(home, contract)) deletePendingShare(home, contract, id);
+}
+
+interface ConsentFile {
+  contract: string;
+  reshare: number;
+  /** The generation the redistribution was proposed in (it makes generation + 1). */
+  generation: number;
+  cards: { address: string; x25519: string }[];
+  how: ConsentHow;
+  /** The person allowed a card that carries another x25519 key for an address that already has one (--allow-key-change). */
+  allowKeyChange: boolean;
+  at: string;
+}
+
+/** How this computer agreed: it proposed, approved on chain, or agreed to deal without a vote (dealing phase). */
+export type ConsentHow = "proposed" | "approved" | "consented";
+
+export interface ReshareConsent {
+  reshare: number;
+  generation: number;
+  cards: { address: string; x25519: Uint8Array }[];
+  how: ConsentHow;
+  allowKeyChange: boolean;
+}
+
+const consentPath = (home: string, contract: string, id: number) => join(dir(home, contract), `consent-reshare${id}.json`);
+
+/** Records, before any vote or dealing, the cards of redistribution `c.reshare` this computer agreed to. */
+export function saveConsent(home: string, contract: string, c: ReshareConsent): void {
+  writeSecretJson(consentPath(home, contract, c.reshare), {
+    contract,
+    reshare: c.reshare,
+    generation: c.generation,
+    cards: c.cards.map((x) => ({ address: x.address, x25519: toHex(x.x25519) })),
+    how: c.how,
+    allowKeyChange: c.allowKeyChange,
+    at: new Date().toISOString(),
+  } satisfies ConsentFile);
+}
+
+export function loadConsent(home: string, contract: string, id: number): ReshareConsent | null {
+  const f = readSecretJson<ConsentFile>(consentPath(home, contract, id));
+  return f ? { reshare: f.reshare, generation: f.generation, cards: f.cards.map((x) => ({ address: x.address, x25519: fromHex(x.x25519) })), how: f.how, allowKeyChange: f.allowKeyChange } : null;
+}
+
+export function deleteConsent(home: string, contract: string, id: number): void {
+  removeFile(consentPath(home, contract, id));
+}
+
+/** The ids of the consent-reshare<id>.json files on this computer. */
+export function listConsents(home: string, contract: string): number[] {
+  const d = dir(home, contract);
+  if (!existsSync(d)) return [];
+  return readdirSync(d)
+    .map((f) => /^consent-reshare(\d+)\.json$/.exec(f))
+    .filter((m): m is RegExpExecArray => m !== null)
+    .map((m) => Number(m[1]));
 }
 
 interface PopNoncesFile {
