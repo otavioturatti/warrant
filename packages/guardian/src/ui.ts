@@ -11,6 +11,27 @@ export const yellow = paint("33");
 export const bold = paint("1");
 export const dim = paint("2");
 
+/** Control characters a terminal acts on: C0 but the line break, DEL, C1, and the marks that reorder or split text (bidi, line separators). */
+const CONTROL = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
+
+/**
+ * Text that someone else wrote (an authority's order, a name in the instance
+ * file, a message from the network), made safe to print (audit G5): each
+ * control character is written out (\x1b, \u202e) instead of being acted on,
+ * so it cannot move the cursor, erase or rewrite the lines above, hide text,
+ * or set the clipboard. A line break stays a line break, followed by `indent`,
+ * so the text stays inside its block.
+ */
+export function terminalText(text: string, indent = ""): string {
+  return text
+    .replace(/\r\n/g, "\n")
+    .replace(CONTROL, (c) => {
+      const n = c.charCodeAt(0);
+      return n === 9 ? "\\t" : n < 0x100 ? `\\x${n.toString(16).padStart(2, "0")}` : `\\u${n.toString(16).padStart(4, "0")}`;
+    })
+    .replace(/\n/g, `\n${indent}`);
+}
+
 export function say(line = ""): void {
   process.stdout.write(`${line}\n`);
 }
