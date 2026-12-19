@@ -3346,7 +3346,10 @@
     for (const t of wantTransfers.values()) {
       const found = await reader.transfer(eventRefOf(t.event));
       if (found) transfers.push({ ...found, ...t.label ? { label: t.label } : {} });
-      else gaps.push(`transfer ${t.event.txHash}#${t.event.eventIndex} not readable (older than the RPC window?)`);
+      else {
+        const why = reader.whyNot?.(eventRefOf(t.event));
+        gaps.push(`transfer ${t.event.txHash}#${t.event.eventIndex} not readable (${why ?? "older than the RPC window?"})`);
+      }
     }
     const known = new Map((opts.knownTxs ?? []).map((t) => [t.hash, t]));
     const hashes = /* @__PURE__ */ new Set([...events.map((e) => e.txHash), ...known.keys(), ...info2.deployTx ? [info2.deployTx] : []]);

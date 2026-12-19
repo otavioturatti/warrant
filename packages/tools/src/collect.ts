@@ -43,6 +43,8 @@ export interface InstanceReader {
   extensions(id: number): Promise<ExtensionJson[]>;
   /** A confidential transfer event with C_transfer (and the sender's new commitment), or null. */
   transfer(ref: EventRef): Promise<TransferJson | null>;
+  /** Why transfer(ref) answered null, when the reader knows (an error while reading it). */
+  whyNot?(ref: EventRef): string | undefined;
   /** The instance's contract events from `fromLedger`, with what could not be read. */
   events(fromLedger: number | undefined): Promise<{ events: EventJson[]; gaps: string[] }>;
   /** Transactions by hash; unknown ones are left out. */
@@ -224,7 +226,10 @@ export async function collect(reader: InstanceReader, info: InstanceInfo, opts: 
   for (const t of wantTransfers.values()) {
     const found = await reader.transfer(eventRefOf(t.event));
     if (found) transfers.push({ ...found, ...(t.label ? { label: t.label } : {}) });
-    else gaps.push(`transfer ${t.event.txHash}#${t.event.eventIndex} not readable (older than the RPC window?)`);
+    else {
+      const why = reader.whyNot?.(eventRefOf(t.event));
+      gaps.push(`transfer ${t.event.txHash}#${t.event.eventIndex} not readable (${why ?? "older than the RPC window?"})`);
+    }
   }
 
   const known = new Map((opts.knownTxs ?? []).map((t) => [t.hash, t] as const));

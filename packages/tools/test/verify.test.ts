@@ -412,3 +412,15 @@ test("--watch outside a checkout: the code was compared with no build, a SKIP li
   assert.match(text, /SKIP +the code the instance runs was not compared with any pinned build/, text);
   assert.equal(code, 3, text);
 });
+
+// Audit of Dec 18, F8: a transfer the reader could not read (it threw) is a gap with its reason, and the run goes on.
+test("a transfer whose reading failed is not readable, with the reason in what was not available, and the run goes on (exit 3)", async () => {
+  const sc = await publishedScenario();
+  const reason = "the transaction calls CAX5XZXM, not the token";
+  const failing = { ...sc.reader, transfer: async () => null, whyNot: () => reason };
+  const out: string[] = [];
+  const code = await runVerify(parseVerifyArgs(["--contract", sc.info.contract, "--warrant", "1"]), deps(sc, out, { reader: () => ({ reader: failing, info: sc.info }) }));
+  const text = out.join("\n");
+  assert.match(text, /not available: transfer [0-9a-f]+#0 not readable \(the transaction calls CAX5XZXM, not the token\)/, text);
+  assert.equal(code, 3, text);
+});
