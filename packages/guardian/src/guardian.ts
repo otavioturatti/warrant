@@ -888,18 +888,29 @@ export async function reviewWarrant(ctx: GuardianContext, id: number): Promise<R
   const found: (FoundTransfer | null)[] = [];
   if (scope && scope.items.length === 0) checks.push({ id: "event", ok: false, en: "the scope has no event", pt: "o escopo não tem nenhuma transferência" });
   for (const it of scope?.items ?? []) {
-    const t = await ctx.transfers.transferAt(it.event);
+    // A transfer the archive cannot have confirmed (audit G2), or a lookup that fails, is a failed check, not a crash of the review.
+    let t: FoundTransfer | null = null;
+    let refused: string | null = null;
+    try {
+      t = await ctx.transfers.transferAt(it.event);
+    } catch (err) {
+      refused = errorMessage(err);
+    }
     found.push(t);
+    if (refused !== null) {
+      checks.push({ id: "event", ok: false, en: `event ${eventLabel(it.event)}: not confirmed (${refused})`, pt: `transferência ${eventLabel(it.event)}: não confirmada (${refused})` });
+      continue;
+    }
     const ok = t !== null && same(pointToBytes(t.transfer.rE), it.rE);
     const whereEn = t ? ` (ledger ${t.ledger}, from ${t.transfer.from.slice(0, 6)}... to ${t.transfer.to.slice(0, 6)}...)` : "";
     const wherePt = t ? ` (ledger ${t.ledger}, de ${t.transfer.from.slice(0, 6)}... para ${t.transfer.to.slice(0, 6)}...)` : "";
-    // Older than the RPC window: read from the event archive, bound to the transaction the sender signed.
+    // Older than the RPC window: read from the event archive, bound to the transaction the sender signed and confirmed by Horizon.
     const archived = t?.source === "archive";
     checks.push({
       id: "event",
       ok,
-      en: t === null ? `event ${eventLabel(it.event)}: no such transfer on chain (or older than the RPC window)` : `event ${eventLabel(it.event)}: R_e ${ok ? "matches" : "DIFFERS FROM"} the transfer ${archived ? "in the event archive (signed by its sender, older than the RPC window)" : "on chain"}${whereEn}`,
-      pt: t === null ? `transferência ${eventLabel(it.event)}: não existe na rede (ou é mais antiga que a janela da RPC)` : `transferência ${eventLabel(it.event)}: o R_e ${ok ? "confere" : "NÃO confere"} com a transferência ${archived ? "do arquivo de eventos (assinada pelo remetente, mais antiga que a janela da RPC)" : "na rede"}${wherePt}`,
+      en: t === null ? `event ${eventLabel(it.event)}: no such transfer on chain (or older than the RPC window)` : `event ${eventLabel(it.event)}: R_e ${ok ? "matches" : "DIFFERS FROM"} the transfer ${archived ? "in the event archive (older than the RPC window; signed by its sender and confirmed by the testnet's Horizon)" : "on chain"}${whereEn}`,
+      pt: t === null ? `transferência ${eventLabel(it.event)}: não existe na rede (ou é mais antiga que a janela da RPC)` : `transferência ${eventLabel(it.event)}: o R_e ${ok ? "confere" : "NÃO confere"} com a transferência ${archived ? "do arquivo de eventos (mais antiga que a janela da RPC; assinada pelo remetente e confirmada pela Horizon da testnet)" : "na rede"}${wherePt}`,
     });
   }
 

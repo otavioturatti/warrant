@@ -21,7 +21,10 @@ import { Address, Keypair, StrKey, TransactionBuilder, xdr } from "@stellar/stel
 import type { FoundTransfer, TransferLookup } from "@warrant/chain";
 import { fromHex, toHex, type EventRef } from "@warrant/core";
 
-import { ArchiveTransferLookup, FallbackTransferLookup, loadArchive, mergeArchive, parseArchive, sealArchive, type ArchiveFile } from "../src/archive.js";
+import { transferPayloadOf } from "@warrant/chain";
+import { pointToBytes } from "@warrant/confidential-token-sdk";
+
+import { ArchiveTransferLookup, FallbackTransferLookup, loadArchive, mergeArchive, parseArchive, sealArchive, type ArchiveFile, type ConfirmedTx, type TxConfirmer } from "../src/archive.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const FIXTURE = join(ROOT, "fixtures", "archive", "demo-token.json");
@@ -29,6 +32,23 @@ const raw = () => JSON.parse(readFileSync(FIXTURE, "utf8")) as ArchiveFile;
 
 const transferEvents = (f: ArchiveFile) => f.events.filter((e) => xdr.ScVal.fromXDR(e.topic[0]!, "base64").sym().toString() === "transfer");
 const refOf = (e: ArchiveFile["events"][number]): EventRef => ({ txHash: fromHex(e.txHash), eventIndex: Number(e.id.split("-")[1] ?? "0") });
+
+/**
+ * The testnet's Horizon as it answers for the fixture (checked on 18/12: the
+ * same ledger and the same envelope for its transactions), offline; `over`
+ * replaces the answer for one hash. Unknown hashes are not found.
+ */
+const horizonOf =
+  (f: ArchiveFile, over: Record<string, ConfirmedTx | null | Error> = {}): TxConfirmer =>
+  async (h) => {
+    if (h in over) {
+      const v = over[h]!;
+      if (v instanceof Error) throw v;
+      return v;
+    }
+    const e = f.events.find((x) => x.txHash === h);
+    return e && f.envelopes[h] ? { successful: true, ledger: e.ledger, envelopeXdr: f.envelopes[h]! } : null;
+  };
 
 test("archive: the file carries the SHA-256 of its content; any change is caught when loading", () => {
   const f = raw();
@@ -78,9 +98,9 @@ test("archive: the RPC answers first; the archive answers only what the RPC no l
   const fromRpc = { event: refOf(e), ledger: -1 } as unknown as FoundTransfer;
   const rpcHas: TransferLookup = { transferAt: async () => fromRpc, transfersOf: async () => [fromRpc] };
   const rpcLost: TransferLookup = { transferAt: async () => null, transfersOf: async () => [] };
-  assert.equal((await new FallbackTransferLookup(rpcHas, new ArchiveTransferLookup(f)).transferAt(refOf(e)))!.ledger, -1);
-  assert.equal((await new FallbackTransferLookup(rpcLost, new ArchiveTransferLookup(f)).transferAt(refOf(e)))!.ledger, e.ledger);
-  assert.equal((await new FallbackTransferLookup(rpcLost, new ArchiveTransferLookup(f)).transfersOf(refOf(e).txHash)).length, 1);
+  assert.equal((await new FallbackTransferLookup(rpcHas, new ArchiveTransferLookup(f), null, horizonOf(f)).transferAt(refOf(e)))!.ledger, -1);
+  assert.equal((await new FallbackTransferLookup(rpcLost, new ArchiveTransferLookup(f), null, horizonOf(f)).transferAt(refOf(e)))!.ledger, e.ledger);
+  assert.equal((await new FallbackTransferLookup(rpcLost, new ArchiveTransferLookup(f), null, horizonOf(f)).transfersOf(refOf(e).txHash)).length, 1);
 });
 
 test("archive: a daily run appends new events once, keeps the old ones and chains the previous hash", () => {
@@ -139,7 +159,7 @@ test("archive: a copy of a transfer that never entered a ledger (fee changed, si
   await assert.rejects(new ArchiveTransferLookup(bad).transferAt(ref), /not signed by the sender/);
   // The RPC does not know that transaction: the fallback must not answer for it either.
   const rpcLost: TransferLookup = { transferAt: async () => null, transfersOf: async () => [] };
-  await assert.rejects(new FallbackTransferLookup(rpcLost, new ArchiveTransferLookup(bad)).transferAt(ref), /not signed by the sender/);
+  await assert.rejects(new FallbackTransferLookup(rpcLost, new ArchiveTransferLookup(bad), null, horizonOf(f)).transferAt(ref), /not signed by the sender/);
 });
 
 test("archive: a copy re-signed by another account (the source is not the sender) is refused (review A1)", async () => {
@@ -170,9 +190,99 @@ test("archive: the fallback refuses an archived transaction inside the RPC windo
   const f = raw();
   const e = transferEvents(f)[0]!;
   const rpcLost: TransferLookup = { transferAt: async () => null, transfersOf: async () => [] };
-  const inside = new FallbackTransferLookup(rpcLost, new ArchiveTransferLookup(f), async () => e.ledger - 10);
+  const inside = new FallbackTransferLookup(rpcLost, new ArchiveTransferLookup(f), async () => e.ledger - 10, horizonOf(f));
   await assert.rejects(inside.transferAt(refOf(e)), /inside the RPC window/);
-  const older = new FallbackTransferLookup(rpcLost, new ArchiveTransferLookup(f), async () => e.ledger + 10);
+  const older = new FallbackTransferLookup(rpcLost, new ArchiveTransferLookup(f), async () => e.ledger + 10, horizonOf(f));
   const found = await older.transferAt(refOf(e));
   assert.equal(found?.source, "archive");
+});
+
+// ---------------------------------------------------------------- audit 18/12, G2: the archive is confirmed outside itself
+
+/** The proof of concept of the audit (aud/g-archive-phantom.test.ts): a transfer signed by a "sender" and never sent, with the R_e of another transfer and an invented ledger. */
+function phantomOfAudit(f: ArchiveFile) {
+  const [a, b] = transferEvents(f);
+  const victim = transferPayloadOf(xdr.TransactionEnvelope.fromXDR(f.envelopes[b!.txHash]!, "base64"));
+  const victimRe = victim["r_e_point"]!;
+  const stand = Keypair.random();
+  const env = xdr.TransactionEnvelope.fromXDR(f.envelopes[a!.txHash]!, "base64");
+  env.v1().tx().sourceAccount(xdr.MuxedAccount.keyTypeEd25519(stand.rawPublicKey()));
+  const fn = env.v1().tx().operations()[0]!.body().invokeHostFunctionOp().hostFunction().invokeContract();
+  const args = fn.args();
+  const outer = xdr.ScVal.fromXDR(Buffer.from(args[args.length - 1]!.bytes()));
+  const payload = outer.map()!.find((x) => x.key().sym().toString() === "payload")!.val();
+  // The audit's proof swapped only r_e_point; a forger signs the victim's ciphertexts too, so the event matches the payload.
+  for (const x of payload.map()!) {
+    const k = x.key().sym().toString();
+    if (victim[k]) x.val(xdr.ScVal.scvBytes(Buffer.from(victim[k]!)));
+  }
+  args[args.length - 1] = xdr.ScVal.scvBytes(outer.toXDR());
+  fn.args(args);
+  env.v1().signatures([]);
+  const hash = TransactionBuilder.fromXDR(env.toXDR("base64"), f.networkPassphrase).hash();
+  env.v1().signatures([new xdr.DecoratedSignature({ hint: stand.signatureHint(), signature: stand.sign(hash) })]);
+  const h = hash.toString("hex");
+  const topic = [...a!.topic];
+  topic[1] = Address.fromString(stand.publicKey()).toScVal().toXDR("base64");
+  const event = { ...a!, txHash: h, ledger: 1, topic, value: b!.value };
+  const forged = sealArchive({ ...f, events: [...f.events, event], envelopes: { ...f.envelopes, [h]: env.toXDR("base64") } });
+  return { forged, victimRe, ref: { txHash: fromHex(h), eventIndex: Number(a!.id.split("-")[1] ?? "0") } };
+}
+
+const rpcLostG2: TransferLookup = { transferAt: async () => null, transfersOf: async () => [] };
+
+test("archive: a transfer signed by its sender that the network does not confirm cannot be used to approve (audit G2)", async () => {
+  const f = raw();
+  const { forged, ref } = phantomOfAudit(f);
+  // The file alone still checks out: signed by the sender, R_e as signed.
+  assert.ok(await new ArchiveTransferLookup(forged).transferAt(ref), "the archive's own checks pass");
+  // With the real RPC window of the audit (oldestLedger 6201688), Horizon does not know the transaction.
+  const lookup = new FallbackTransferLookup(rpcLostG2, new ArchiveTransferLookup(forged), async () => 6_201_688, horizonOf(f));
+  await assert.rejects(lookup.transferAt(ref), /Horizon does not know transaction/);
+  await assert.rejects(lookup.transfersOf(ref.txHash), /Horizon does not know transaction/);
+});
+
+test("archive: the ledger that decides the RPC window does not come from the archive (audit G2)", async () => {
+  const f = raw();
+  const e = transferEvents(f)[0]!;
+  // The archive says ledger 1 (before any RPC window); Horizon knows the transaction at its real ledger, inside the window.
+  const moved = sealArchive({ ...f, events: f.events.map((x) => (x.txHash === e.txHash ? { ...x, ledger: 1 } : x)) });
+  const inside = new FallbackTransferLookup(rpcLostG2, new ArchiveTransferLookup(moved), async () => e.ledger - 10, horizonOf(f));
+  await assert.rejects(inside.transferAt(refOf(e)), /at ledger \d+ \(Horizon\), not 1 as the archive says/);
+  // Even when the archive's ledger matches, the window is Horizon's ledger: inside it and unknown to the RPC, refused.
+  const same = new FallbackTransferLookup(rpcLostG2, new ArchiveTransferLookup(f), async () => e.ledger - 10, horizonOf(f));
+  await assert.rejects(same.transferAt(refOf(e)), /\(Horizon\), inside the RPC window/);
+  // Older than the window and confirmed: used, with Horizon's ledger.
+  const older = new FallbackTransferLookup(rpcLostG2, new ArchiveTransferLookup(f), async () => e.ledger + 10, horizonOf(f));
+  assert.equal((await older.transferAt(refOf(e)))?.ledger, e.ledger);
+});
+
+test("archive: Horizon must say the transaction succeeded, with the archive's envelope, and must answer (audit G2)", async () => {
+  const f = raw();
+  const [e, other] = transferEvents(f);
+  const h = e!.txHash;
+  const old = async () => e!.ledger + 10;
+  const lk = (c: TxConfirmer) => new FallbackTransferLookup(rpcLostG2, new ArchiveTransferLookup(f), old, c);
+  await assert.rejects(lk(horizonOf(f, { [h]: { successful: false, ledger: e!.ledger, envelopeXdr: f.envelopes[h]! } })).transferAt(refOf(e!)), /failed on chain/);
+  await assert.rejects(lk(horizonOf(f, { [h]: { successful: true, ledger: e!.ledger, envelopeXdr: f.envelopes[other!.txHash]! } })).transferAt(refOf(e!)), /not the one Horizon has/);
+  await assert.rejects(lk(horizonOf(f, { [h]: new Error("timeout") })).transferAt(refOf(e!)), /did not confirm transaction .*timeout/);
+  await assert.rejects(lk(horizonOf(f, { [h]: null })).transferAt(refOf(e!)), /does not know transaction/);
+});
+
+test("archive: the recipient and the ciphertexts of an archived event are the ones the sender signed (audit G2)", async () => {
+  const f = raw();
+  const [a, b] = transferEvents(f);
+  // The event of transfer a with another recipient.
+  const topic = [...a!.topic];
+  topic[2] = Address.fromString(Keypair.random().publicKey()).toScVal().toXDR("base64");
+  const otherTo = sealArchive({ ...f, events: f.events.map((x) => (x.id === a!.id ? { ...x, topic } : x)) });
+  await assert.rejects(new ArchiveTransferLookup(otherTo).transferAt(refOf(a!)), /does not carry what the sender signed \(the recipient differs/);
+  // The event of transfer a with the ciphertexts of b but a's own R_e: the R_e check alone does not see it.
+  const aRe = transferPayloadOf(xdr.TransactionEnvelope.fromXDR(f.envelopes[a!.txHash]!, "base64"))["r_e_point"]!;
+  const bVal = xdr.ScVal.fromXDR(b!.value, "base64");
+  for (const x of bVal.map() ?? []) if (x.key().sym().toString() === "r_e_point") x.val(xdr.ScVal.scvBytes(Buffer.from(aRe)));
+  const mixed = sealArchive({ ...f, events: f.events.map((x) => (x.id === a!.id ? { ...x, value: bVal.toXDR("base64") } : x)) });
+  const r = new ArchiveTransferLookup(mixed).transferAt(refOf(a!));
+  await assert.rejects(r, /does not carry what the sender signed|R_e/);
+  assert.equal(toHex(pointToBytes((await new ArchiveTransferLookup(f).transferAt(refOf(a!)))!.transfer.rE)), toHex(aRe), "the untouched archive still answers");
 });

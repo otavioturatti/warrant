@@ -152,3 +152,17 @@ test("binding: an instance file whose registry or auditor id differs from the co
   assert.equal(c2?.ok, false);
   assert.match(c2!.en, /names auditor id 7, but the contract's config on chain says 0/);
 });
+
+test("review: a transfer the archive cannot confirm (audit G2) is a failed check, not a crash; approve refuses", async () => {
+  const { ctxs, id } = await scenario({});
+  const refused = async (): Promise<never> => {
+    throw new Error("archive: the testnet's Horizon does not know transaction 0011aa...: it never entered a ledger (the archive was changed)");
+  };
+  ctxs[0]!.transfers = { transferAt: refused, transfersOf: refused };
+  const rv = await reviewWarrant(ctxs[0]!, id);
+  const ev = rv.checks.find((c) => c.id === "event")!;
+  assert.equal(ev.ok, false);
+  assert.match(ev.en, /not confirmed \(archive: the testnet's Horizon does not know transaction/);
+  assert.match(ev.pt, /não confirmada/);
+  await assert.rejects(approveAndDeliver(ctxs[0]!, id, { waitSeconds: 0, emit: () => {} }), /refusing to approve/);
+});

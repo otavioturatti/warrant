@@ -398,8 +398,8 @@ function printArchive(s: Session, lang: Lang): void {
   say(
     dim(
       lang === "pt"
-        ? `  transferências mais antigas que a janela da RPC (7 dias): lidas do arquivo de eventos sha256 ${f.sha256.slice(0, 16)}... (ledgers ${f.fromLedger} a ${f.toLedger}), cada uma conferida contra a transação assinada`
-        : `  transfers older than the RPC window (7 days): read from the event archive sha256 ${f.sha256.slice(0, 16)}... (ledgers ${f.fromLedger} to ${f.toLedger}), each checked against its signed transaction`,
+        ? `  transferências mais antigas que a janela da RPC (7 dias): lidas do arquivo de eventos sha256 ${f.sha256.slice(0, 16)}... (ledgers ${f.fromLedger} a ${f.toLedger}), cada uma conferida contra a transação assinada e confirmada pela Horizon da testnet (sem confirmação, a transferência não é usada)`
+        : `  transfers older than the RPC window (7 days): read from the event archive sha256 ${f.sha256.slice(0, 16)}... (ledgers ${f.fromLedger} to ${f.toLedger}), each checked against its signed transaction and confirmed by the testnet's Horizon (without that, the transfer is not used)`,
     ),
   );
 }

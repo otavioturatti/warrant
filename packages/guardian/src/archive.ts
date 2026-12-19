@@ -4,21 +4,25 @@
  * anyone) runs `npm run archive` every day: it appends the token's events and
  * the signed envelope of each transfer transaction to a JSON file that
  * carries the SHA-256 of its content and the hash of its previous version.
+ * That digest is computed by whoever writes the file: it catches a broken
+ * copy, not a forged one.
  *
- * The archive is not trusted blindly. For each archived transfer:
- *   - the envelope must hash to the transaction hash the scope names (the
- *     signed transaction, so its arguments, are exactly what was sent);
- *   - it must call the token, and its source account must be the sender of
- *     the transfer and must have signed it (the hash does not cover the
- *     signatures: a copy with another fee has a new hash that never entered a
- *     ledger, and only the sender can sign it);
- *   - the R_e of the event must be the r_e_point of the signed payload, and
- *     C_transfer is read from the signed payload itself.
+ * The archive is not trusted. For each archived transfer, from the file:
+ *   - the envelope must hash to the transaction hash the scope names;
+ *   - it must call `confidential_transfer` on the token, its source account
+ *     must be the sender of the transfer and must have signed it;
+ *   - the event must carry what the sender signed: its R_e is the
+ *     r_e_point of the signed payload, its recipient the `to` argument, and
+ *     its ciphertexts the payload's; C_transfer is read from the payload.
+ * And from outside the file (FallbackTransferLookup), failing closed: the
+ * testnet's Horizon must know the transaction, say it succeeded (so the
+ * token's verifier accepted its proof), at the same ledger the archive says,
+ * with the same envelope. The ledger that decides "older than the RPC
+ * window" is Horizon's: an archived transaction inside the window that the
+ * RPC does not know is refused. No answer from Horizon, an unknown or a
+ * failed transaction: the transfer is not used.
  * The review and `npm run verify` read the RPC first and the archive only for
- * what the RPC no longer has; the guardian also refuses an archived
- * transaction inside the RPC window that the RPC does not know. What this
- * cannot catch: a sender who signs a second copy of its own transfer that it
- * never submits (docs/THREAT_MODEL.md).
+ * what the RPC no longer has.
  */
 
 import { createHash } from "node:crypto";
@@ -26,8 +30,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { Address, Keypair, StrKey, Transaction, TransactionBuilder, xdr, type rpc } from "@stellar/stellar-sdk";
-import { TESTNET, cTransferOf, rpcServer, transferPayloadOf, type FoundTransfer, type TransferLookup } from "@warrant/chain";
-import { toHex } from "@warrant/core";
+import { TESTNET, cTransferOf, errorMessage, rpcServer, transferPayloadOf, type FoundTransfer, type TransferLookup } from "@warrant/chain";
+import { bytesToBigInt, toHex } from "@warrant/core";
 import { naturalEventId, pointToBytes, resolveEventRef, type ChainClient } from "@warrant/confidential-token-sdk";
 
 /** One raw event of the token as the RPC returned it (XDR in base64). */
@@ -144,14 +148,24 @@ export class ArchiveTransferLookup implements TransferLookup {
     if (tx.hash().toString("hex") !== hex) throw new Error(`archive: the envelope of transaction ${short} does not hash to it (the archive was changed)`);
     if (!(tx instanceof Transaction)) throw new Error(`archive: transaction ${short} is not a plain signed transaction (the archive was changed)`);
     const envelope = xdr.TransactionEnvelope.fromXDR(b64, "base64");
-    const invoked = Address.fromScAddress(envelope.v1().tx().operations()[0]!.body().invokeHostFunctionOp().hostFunction().invokeContract().contractAddress()).toString();
+    const call = envelope.v1().tx().operations()[0]!.body().invokeHostFunctionOp().hostFunction().invokeContract();
+    const invoked = Address.fromScAddress(call.contractAddress()).toString();
     if (invoked !== this.file.token) throw new Error(`archive: transaction ${short} calls another contract (${invoked}), not the token (the archive was changed)`);
+    if (call.functionName().toString() !== "confidential_transfer") throw new Error(`archive: transaction ${short} calls ${call.functionName().toString()}, not confidential_transfer (the archive answers only for plain confidential transfers)`);
+    const signedTo = (() => {
+      try {
+        return Address.fromScVal(call.args()[1]!).toString();
+      } catch {
+        return null;
+      }
+    })();
     // The hash does not cover the signatures: a copy of a transfer with another fee or sequence has a new hash that never
     // entered a ledger. Only the sender can sign such a copy, so the source account must be the sender and must have signed.
     const sender = tx.source;
     const kp = StrKey.isValidEd25519PublicKey(sender) ? Keypair.fromPublicKey(sender) : null;
     const signed = kp !== null && tx.signatures.some((s) => s.hint().equals(kp.signatureHint()) && kp.verify(tx.hash(), s.signature()));
-    const signedRe = transferPayloadOf(envelope)["r_e_point"];
+    const payload = transferPayloadOf(envelope);
+    const signedRe = payload["r_e_point"];
     const out: FoundTransfer[] = [];
     for (const e of events) {
       // The SDK's own parser, fed with the archived event instead of an RPC answer.
@@ -163,6 +177,10 @@ export class ArchiveTransferLookup implements TransferLookup {
       if (ev?.type !== "transfer") continue;
       if (!signed || ev.from !== sender) throw new Error(`archive: transaction ${short} is not signed by the sender of its transfer (the archive was changed)`);
       if (!signedRe || toHex(signedRe) !== toHex(pointToBytes(ev.rE))) throw new Error(`archive: the R_e of event ${e.id} is not the r_e_point the sender signed (the archive was changed)`);
+      // The recipient and the ciphertexts the review shows and the authority opens are the ones the sender signed.
+      const fields: [string, bigint][] = [["v_tilde", ev.vTilde], ["b_tilde", ev.bTilde], ["sigma", ev.sigma], ["v_tilde_aud_r", ev.vAudR], ["r_tilde_aud_r", ev.rAudR], ["v_tilde_aud_s", ev.vAudS], ["b_tilde_aud_s", ev.bAudS], ["r_tilde_aud_s", ev.rAudS]];
+      const off = fields.find(([k, v]) => !payload[k] || bytesToBigInt(payload[k]!) !== v);
+      if (signedTo !== ev.to || off) throw new Error(`archive: event ${e.id} does not carry what the sender signed (${off ? off[0] : "the recipient"} differs; the archive was changed)`);
       out.push({ event: { txHash: new Uint8Array(txHash), eventIndex }, ledger: e.ledger, transfer: ev, cTransfer: cTransferOf(envelope), source: "archive" });
     }
     return out;
@@ -173,37 +191,77 @@ export class ArchiveTransferLookup implements TransferLookup {
   }
 }
 
+/** What the testnet's Horizon says of a transaction. */
+export interface ConfirmedTx {
+  successful: boolean;
+  ledger: number;
+  /** The signed envelope, base64 XDR. */
+  envelopeXdr: string;
+}
+
+/** Looks a transaction up outside the archive: null when it is not known (it never entered a ledger). */
+export type TxConfirmer = (hash: string) => Promise<ConfirmedTx | null>;
+
+/** GET /transactions/<hash> on the testnet's Horizon (the SDF, as the RPC). Throws when Horizon does not answer clearly. */
+export async function horizonTransaction(hash: string): Promise<ConfirmedTx | null> {
+  if (!/^[0-9a-f]{64}$/.test(hash)) throw new Error("not a transaction hash");
+  const res = await fetch(`${TESTNET.horizonUrl}/transactions/${hash}`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(30_000) });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Horizon answered HTTP ${res.status}`);
+  const j = (await res.json()) as Record<string, unknown>;
+  if (j.hash !== hash || typeof j.successful !== "boolean" || typeof j.ledger !== "number" || typeof j.envelope_xdr !== "string") throw new Error("Horizon's answer is not the record of this transaction");
+  return { successful: j.successful, ledger: j.ledger, envelopeXdr: j.envelope_xdr };
+}
+
 /**
  * The RPC first; the archive for what the RPC no longer has (older than its
- * window). With `oldestLedger` (the RPC's first ledger), an archived
- * transaction inside the RPC window that the RPC does not know is refused:
- * it never entered a ledger.
+ * window), and only once a source outside the archive (`confirm`: the
+ * testnet's Horizon) says the transaction entered a ledger and succeeded, at
+ * the archive's ledger, with the archive's envelope. The ledger returned is
+ * the confirmed one; with `oldestLedger` (the RPC's first ledger), a
+ * transaction inside the RPC window that the RPC does not know is refused.
  */
 export class FallbackTransferLookup implements TransferLookup {
   constructor(
     readonly primary: TransferLookup,
-    readonly archive: TransferLookup,
+    readonly archive: ArchiveTransferLookup,
     readonly oldestLedger: (() => Promise<number>) | null = null,
+    readonly confirm: TxConfirmer = horizonTransaction,
   ) {}
 
-  private async older(found: FoundTransfer[]): Promise<FoundTransfer[]> {
-    if (found.length === 0 || !this.oldestLedger) return found;
-    const oldest = await this.oldestLedger();
-    const bad = found.find((t) => t.ledger >= oldest);
-    if (bad) throw new Error(`archive: transaction ${toHex(bad.event.txHash).slice(0, 12)}... is at ledger ${bad.ledger}, inside the RPC window (from ledger ${oldest}), but the RPC does not know it: it never entered a ledger (the archive was changed)`);
-    return found;
+  private async confirmed(found: FoundTransfer[]): Promise<FoundTransfer[]> {
+    if (found.length === 0) return found;
+    const hex = toHex(found[0]!.event.txHash);
+    const short = `${hex.slice(0, 12)}...`;
+    let answer: ConfirmedTx | null;
+    try {
+      answer = await this.confirm(hex);
+    } catch (err) {
+      throw new Error(`archive: the testnet's Horizon did not confirm transaction ${short} (${errorMessage(err)}): nothing outside the archive says it entered a ledger, so it is not used; run the command again later`);
+    }
+    const h = answer;
+    if (h === null) throw new Error(`archive: the testnet's Horizon does not know transaction ${short}: it never entered a ledger (the archive was changed)`);
+    if (!h.successful) throw new Error(`archive: transaction ${short} failed on chain (Horizon): the token did not accept it`);
+    if (h.envelopeXdr !== this.archive.file.envelopes[hex]) throw new Error(`archive: the envelope of transaction ${short} is not the one Horizon has (the archive was changed)`);
+    const bad = found.find((t) => t.ledger !== h.ledger);
+    if (bad) throw new Error(`archive: transaction ${short} is at ledger ${h.ledger} (Horizon), not ${bad.ledger} as the archive says (the archive was changed)`);
+    if (this.oldestLedger) {
+      const oldest = await this.oldestLedger();
+      if (h.ledger >= oldest) throw new Error(`archive: transaction ${short} is at ledger ${h.ledger} (Horizon), inside the RPC window (from ledger ${oldest}), but the RPC does not know it: it is not used`);
+    }
+    return found.map((t) => ({ ...t, ledger: h.ledger }));
   }
 
   async transfersOf(txHash: Uint8Array): Promise<FoundTransfer[]> {
     const p = await this.primary.transfersOf(txHash);
-    return p.length > 0 ? p : this.older(await this.archive.transfersOf(txHash));
+    return p.length > 0 ? p : this.confirmed(await this.archive.transfersOf(txHash));
   }
 
   async transferAt(ref: { txHash: Uint8Array; eventIndex: number }): Promise<FoundTransfer | null> {
     const p = await this.primary.transferAt(ref);
     if (p) return p;
     const a = await this.archive.transferAt(ref);
-    return a ? ((await this.older([a]))[0] ?? null) : null;
+    return a ? ((await this.confirmed([a]))[0] ?? null) : null;
   }
 }
 
