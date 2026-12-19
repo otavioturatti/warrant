@@ -4451,6 +4451,9 @@
     transfer(ref) {
       return this.transfers ? this.transfers(ref) : Promise.resolve(null);
     }
+    whyNot(ref) {
+      return this.transfers?.whyNot?.(ref);
+    }
     async events(fromLedger) {
       if (this.scanned) return { events: this.scanned.events, gaps: [] };
       const scan = await scanEvents(this.rpc, [this.info.contract], fromLedger ?? null);

@@ -314,8 +314,11 @@ export class SimChain implements CollectReads {
   }
 }
 
-/** Transfers of the instance's token: the browser has no reader for them (they are only context for the checks). */
-export type TransferSource = (ref: EventRef) => Promise<TransferJson | null>;
+/**
+ * Transfers of the instance's token: the browser has no reader for them (they are only context for the checks).
+ * `whyNot` says why a transfer answered null, when the source knows (an error while reading it).
+ */
+export type TransferSource = ((ref: EventRef) => Promise<TransferJson | null>) & { whyNot?: (ref: EventRef) => string | undefined };
 
 /** collect()'s reader over fetch. Events can be handed in from a shared scan. */
 export class FetchReader implements InstanceReader {
@@ -364,6 +367,10 @@ export class FetchReader implements InstanceReader {
 
   transfer(ref: EventRef): Promise<TransferJson | null> {
     return this.transfers ? this.transfers(ref) : Promise.resolve(null);
+  }
+
+  whyNot(ref: EventRef): string | undefined {
+    return this.transfers?.whyNot?.(ref);
   }
 
   async events(fromLedger: number | undefined): Promise<{ events: EventJson[]; gaps: string[] }> {

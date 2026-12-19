@@ -17,6 +17,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import type { PublishedDocument, SealedDocument } from "../../packages/chain/src/instance.js";
+import type { EventRef } from "../../packages/chain/src/types.js";
 import { namedGuardians } from "../../packages/tools/src/collect.js";
 import { LiveReader } from "../../packages/tools/src/live.js";
 import { eventKey } from "../../packages/tools/src/snapshot.js";
@@ -62,10 +63,13 @@ export function referenceOptions(f: Record<string, unknown>): ReadOptions {
   };
 }
 
-/** Transfers read with the verifier's own live reader (Node only: it needs the SDK's event parser). */
+/**
+ * Transfers read with the verifier's own live reader (Node only: it needs the SDK's event parser). A transfer it
+ * could not read is null with the reason, which collect() puts in the snapshot's gaps (audit of Dec 18, F3).
+ */
 function transferSource(contract: string, token: string): TransferSource {
   const live = new LiveReader({ contract, registry: "", auditorId: 0, token });
-  return (ref) => live.transfer(ref).catch(() => null);
+  return Object.assign((ref: EventRef) => live.transfer(ref), { whyNot: (ref: EventRef) => live.whyNot(ref) });
 }
 
 export interface SnapshotResult {

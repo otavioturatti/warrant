@@ -164,3 +164,13 @@ test("the RPC client tries a busy or failing RPC again, and stops at once on a r
   const down = makeRpc({ fetch: (async () => { throw new TypeError("fetch failed"); }) as typeof fetch, attempts: 2, sleep: async () => {} });
   await assert.rejects(down("getHealth"), (e: unknown) => e instanceof RpcError && e.transient);
 });
+
+// Audit of Dec 18, F3 (aggravating): npm run site:snapshot turned any error while reading a transfer into null, in silence.
+test("a transfer the snapshot's source could not read is a gap with the source's reason, not an anonymous null", async () => {
+  const rec = loadRecording("rpc-full-demo.json");
+  const source = Object.assign(async () => null, { whyNot: () => "the transaction calls CAX5XZXM, not the token" });
+  const r = await readInstance(replay(rec), rec.contract, { ...optionsOf(rec.contract), transfers: source });
+  const gaps = r.snapshot!.gaps.filter((g) => g.startsWith("transfer "));
+  assert.ok(gaps.length > 0, r.snapshot!.gaps.join("\n"));
+  for (const g of gaps) assert.match(g, /not readable \(the transaction calls CAX5XZXM, not the token\)/);
+});
