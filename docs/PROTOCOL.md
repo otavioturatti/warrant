@@ -1002,7 +1002,12 @@ judge's extension order stays effective during a redistribution; their votes
 carry the generation, and votes of an earlier generation are dropped. A
 proposal cancelled with one approval keeps its proposer from proposing again
 for `RESHARE_COOLDOWN` (7 days; `ReshareCooldown`), so one guardian cannot
-keep a proposal open to stop the other two from proposing. Each dealer deals once,
+keep a proposal open to stop the other two from proposing. Not when an
+approved warrant with a delivery due holds at the cancellation: it refuses
+every second approval (`WarrantsPending`), so a guardian that approves a
+warrant after the proposal and never delivers would otherwise put an honest
+proposer in cooldown. Every vote is an event (`reshare_vote`), also one that
+does not reach two counted approvals because the proposer was suspended since. Each dealer deals once,
 with valid points, `b0 == K_j` and one box of at most 256 bytes for each new
 guardian; only the three new guardians confirm, each once, over a set of at
 least two dealers that dealt, every confirmation names the set the first one

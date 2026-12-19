@@ -873,6 +873,9 @@ pub struct PopComplete { #[topic] pub epoch: u32, pub session: u32, pub c: Bytes
 #[contractevent(topics = ["reshare_proposed"])]
 pub struct ReshareProposed { #[topic] pub id: u32, pub generation: u32, pub proposer: u32, pub new_guardians: Vec<Address> }
 
+#[contractevent(topics = ["reshare_vote"])]
+pub struct ReshareVote { #[topic] pub id: u32, pub guardian: u32 }
+
 #[contractevent(topics = ["reshare_approved"])]
 pub struct ReshareApproved { #[topic] pub id: u32, pub approvers: Vec<u32> }
 
@@ -1300,7 +1303,7 @@ approval and holds nothing on its own. Returns the redistribution id (1, 2,
 
 - Auth: `guardian`, a current guardian, not suspended.
 - Errors, in order: `NotGuardian`, `Suspended`, `UnknownReshare`, `AlreadyDecided`, `ReshareClosed`, `AlreadyVoted`, `WarrantsPending`.
-- Events: `reshare_approved` on the second counted approval.
+- Events: `reshare_vote` on every vote; `reshare_approved` on the second counted approval.
 
 `AlreadyDecided` once approved, `ReshareClosed` once completed or
 cancelled. Two counted approvals move the redistribution to `Dealing`, after
@@ -1349,7 +1352,9 @@ left), and leave `K` and the registry unchanged.
 No auth. Once the redistribution has not changed for `DKG_STEP_WINDOW`
 seconds, it is cancelled and the current generation stays as it is. A
 proposal cancelled with one approval MUST keep its proposer from proposing
-again for `RESHARE_COOLDOWN` seconds.
+again for `RESHARE_COOLDOWN` seconds, unless the `WarrantsPending` condition
+of `propose_reshare` holds at the cancellation: such a warrant refuses every
+second approval, so the proposer is not the one keeping the proposal open.
 
 ### Read functions
 
@@ -1409,7 +1414,7 @@ again for `RESHARE_COOLDOWN` seconds.
 | `DKG_STEP_WINDOW` after the last ceremony change | 86,400 s | `dkg_timeout` |
 | `POP_SESSION_TIMEOUT` after a session opened or its signers were fixed | 3,600 s | `pop_restart` |
 | `DKG_STEP_WINDOW` after the last change of a redistribution | 86,400 s | `reshare_timeout` |
-| `RESHARE_COOLDOWN` after a proposal cancelled with one approval | 604,800 s | its proposer proposes again |
+| `RESHARE_COOLDOWN` after a proposal cancelled with one approval, no warrant pending | 604,800 s | its proposer proposes again |
 
 ### Protocol
 
@@ -2037,7 +2042,7 @@ R of the proof of possession
   warrant of an earlier generation is no longer decided; only approved
   warrants with a delivery due block a proposal or its second approval, read
   from a list written at the approval; `RESHARE_COOLDOWN` after a proposal
-  cancelled with one approval; suspensions kept by address, with an event
+  cancelled with one approval while no warrant was pending; suspensions kept by address, with an event
   for an address that left; extensions record their generation; errors 63
   to 75 (59 to 62 are left for another extension). `confirm_dkg` and
   `dkg_timeout` refuse a key that the shares revealed in answer to

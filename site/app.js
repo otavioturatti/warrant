@@ -2924,6 +2924,8 @@
         return { text: `Approved by ${guardians(list(d2.approvers))}: two of three`, tone: "neutral" };
       case "reshare_proposed":
         return { text: `Guardian ${n(d2.proposer) ?? "?"} proposes to replace the guardians (redistribution ${id ?? "?"}); the key stays the same`, tone: "neutral" };
+      case "reshare_vote":
+        return { text: `Guardian ${g ?? "?"} approves redistribution ${id ?? "?"}`, tone: "neutral" };
       case "reshare_approved":
         return { text: `Redistribution ${id ?? "?"} approved by ${guardians(list(d2.approvers))}: the current guardians deal their shares`, tone: "neutral" };
       case "reshare_dealing":
