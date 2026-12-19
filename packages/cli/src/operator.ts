@@ -7,8 +7,12 @@
  *   deploy --cards <file> [--cards <file> ...] --registry C... --auditor-id N --token C...
  *          [--mode v080|bound] [--wasm <path> | --local-build] [--out <instance file>]
  *          [--min-notice 60] [--grace 60] [--profile transparency|br_judicial]
+ *          [--force] [--grant-unpinned] [--yes]
  *                                      deploys a Warrant instance from 3 guardian cards and writes the
- *                                      instance file (default reference/testnet.json). v080 (default):
+ *                                      instance file (default reference/testnet.json). It shows what it
+ *                                      will do and asks first (--yes: no question; without a terminal
+ *                                      --yes is required). An instance file that already names a
+ *                                      deployed contract is replaced only with --force. v080 (default):
  *                                      grants it the registry's manager role (when the operator is the
  *                                      registry admin). bound (the #983 registry): binds the auditor id
  *                                      to it with bind_auditor (when the operator is the registry's
@@ -19,7 +23,8 @@
  *                                      contracts/warrant that is not that build is refused unless
  *                                      --local-build is given
  *                                      --profile br_judicial deploys with no public trail (profile.ts);
- *                                      the default is transparency
+ *                                      the default is transparency. A wasm that is not the current
+ *                                      pinned build gets no registry role unless --grant-unpinned
  *   bind                               bound mode: bind_auditor(auditor id, this instance, operator) on
  *                                      the #983 registry, for an operator that holds its manager role
  *   finalize-key                       writes the confirmed group key to the registry when the
@@ -35,9 +40,10 @@
  *   status                             the instance, its DKG and warrants
  */
 
-import { createHash, randomBytes } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
@@ -57,17 +63,14 @@ import {
   saveInstance,
   uploadWasm,
   wasmInstalled,
-  warrantPins,
   x25519ToText,
   type InstanceFile,
 } from "@warrant/chain";
 
-import { idArg, one, parseCommandLine, required } from "./args.js";
+import { idArg, one, parseCommandLine } from "./args.js";
 import { challengeInvalid, checkPublishedProofs } from "./challenge.js";
-import { registryModeArg } from "./mode.js";
-import { profileFromArgs } from "./profile.js";
+import { DEPLOY_FLAGS, deploySummary, planDeploy } from "./deploy-plan.js";
 import { readSecretJson, warrantHome, writeSecretJson } from "./store.js";
-import { defaultWarrantWasm } from "./wasm.js";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const say = (s = "") => process.stdout.write(`${s}\n`);
@@ -77,6 +80,10 @@ const HELP = `Warrant operator (testnet only)
   npm run operator -- deploy --cards <file> [--cards <file> ...] --registry C... --auditor-id N --token C...
                      [--mode v080|bound] [--wasm <path> | --local-build] [--out <instance file>]
                      [--min-notice 60] [--grace 60] [--profile transparency|br_judicial]
+                     [--force] [--grant-unpinned] [--yes]
+                     shows what it will do and asks first (--yes: no question).
+                     --force: replace an instance file that already names a deployed contract.
+                     --grant-unpinned: give the registry role to a wasm that is not the current pin.
                      v080 (default): grants the instance the registry's manager role.
                      bound (#983 registry): bind_auditor(auditor id, instance, operator); the guardians
                      then prove possession of the key with their usual commands, right after the DKG.
@@ -105,7 +112,7 @@ function operator(): Keypair {
 }
 
 async function main(): Promise<void> {
-  const p = parseCommandLine(process.argv.slice(2), ["local-build"]);
+  const p = parseCommandLine(process.argv.slice(2), [...DEPLOY_FLAGS]);
   switch (p.command) {
     case "help":
       say(HELP);
@@ -124,34 +131,28 @@ async function main(): Promise<void> {
       return;
     }
     case "deploy": {
+      // Everything is checked and shown before the network is touched (audit of Dec 18, F12).
+      const plan = planDeploy(p, { root: REPO_ROOT, env: process.env });
       const kp = operator();
-      const texts = (p.opts.cards ?? []).map((f) => readFileSync(f, "utf8"));
-      const cards = parseCards(texts.join("\n"));
-      if (cards.length !== 3) throw new Error(`need exactly 3 guardian cards, found ${cards.length}`);
-      if (new Set(cards.map((c) => c.address)).size !== 3) throw new Error("two cards have the same address");
-      const registry = required(p, "registry");
-      const token = required(p, "token");
-      const auditorId = Number(required(p, "auditor-id"));
-      const mode = registryModeArg(p);
-      const wasmPath = one(p, "wasm");
-      if (wasmPath !== undefined && !existsSync(wasmPath)) throw new Error(`no wasm at ${wasmPath}`);
-      const chosen = wasmPath === undefined ? defaultWarrantWasm(REPO_ROOT, { localBuild: one(p, "local-build") !== undefined }) : undefined;
-      const wasm = chosen ? chosen.bytes : readFileSync(wasmPath!);
-      const wasmSha = createHash("sha256").update(wasm).digest("hex");
-      const pinned = warrantPins(REPO_ROOT).find((x) => x.sha256 === wasmSha);
-      say(`warrant wasm ${wasm.length} bytes, sha256 ${wasmSha} (${chosen ? chosen.source : pinned ? `pinned build ${pinned.name}` : "not a pinned build: guardians and verify refuse it until it is pinned"})`);
-      if (await wasmInstalled(wasmSha)) say("  already installed on testnet");
+      for (const line of deploySummary(plan)) say(line);
+      if (!(await confirmed(plan.yes))) {
+        say("nothing deployed");
+        return;
+      }
+      const { cards, registry, token, auditorId, mode, wasm, wasmSha, profile, out } = plan;
+      if (await wasmInstalled(wasmSha)) say("wasm already installed on testnet");
       else {
         const up = await uploadWasm(kp, wasm);
-        say(`  uploaded: ${explorerTx(up.hash)}`);
+        say(`wasm uploaded: ${explorerTx(up.hash)}`);
       }
-      const profile = profileFromArgs(p);
       say(profile.publicTrail ? `profile ${profile.name}: public trail` : `profile ${profile.name}: no public trail (no scope reveal, published deliveries, challenges or LATE flags on chain)`);
       const d = await deployWarrant(kp, { wasmHash: wasmSha, registry, auditorId, cards, profile, mode, salt: randomBytes(32) });
       say(`deployed ${d.contractId} (mode ${mode})\n  ${explorerTx(d.tx.hash)}\n  ${explorerContract(d.contractId)}`);
       let grantTx: string | undefined;
       let bindTx: string | undefined;
-      if (mode === "Bound") {
+      if (!plan.registryRole) {
+        say(`no registry role given: the wasm is not the current pinned build (${plan.source}). Guardians and verify refuse this instance until its build is pinned.`);
+      } else if (mode === "Bound") {
         bindTx = await bindInstance(kp, registry, auditorId, d.contractId);
       } else {
         try {
@@ -162,7 +163,6 @@ async function main(): Promise<void> {
           say(`The registry admin must call: grant_role(${d.contractId}, "manager", <admin>) on ${registry}; until then the third confirmation leaves the key pending and finalize_key writes it later.`);
         }
       }
-      const out = one(p, "out") ?? instancePath(process.env, REPO_ROOT);
       const file: InstanceFile = {
         network: "testnet",
         networkPassphrase: "Test SDF Network ; September 2015",
@@ -285,6 +285,18 @@ async function main(): Promise<void> {
     }
     default:
       throw new Error(`unknown command ${p.command} (npm run operator -- --help)`);
+  }
+}
+
+/** The operator's answer to the deploy summary: --yes, or "yes" typed in a terminal. Without a terminal, --yes is required. */
+async function confirmed(yes: boolean): Promise<boolean> {
+  if (yes) return true;
+  if (!process.stdin.isTTY) throw new Error("deploy asks before it deploys: run it in a terminal, or give --yes once the summary above is right");
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    return /^(y|yes)$/i.test((await rl.question("Deploy? Type yes to continue: ")).trim());
+  } finally {
+    rl.close();
   }
 }
 

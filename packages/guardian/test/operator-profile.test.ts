@@ -50,7 +50,8 @@ test("the br_judicial profile encodes for the constructor, and a contract with i
 });
 
 test("the operator passes --profile to the deploy and its help lists it", () => {
-  const src = readFileSync(join(ROOT, "packages/cli/src/operator.ts"), "utf8");
+  // deploy reads its options in deploy-plan.ts (audit of Dec 18, F12), before the network is touched.
+  const src = ["operator.ts", "deploy-plan.ts"].map((f) => readFileSync(join(ROOT, "packages/cli/src", f), "utf8")).join("\n");
   assert.match(src, /profileFromArgs\(p\)/);
   assert.match(src, /\[--profile transparency\|br_judicial\]/);
   assert.match(src, /no public trail/);

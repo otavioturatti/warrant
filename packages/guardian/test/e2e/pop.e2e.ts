@@ -50,7 +50,7 @@ test("testnet: three guardian processes make the key and its threshold proof of 
     const kp = run.operatorKey();
     const stack = await deployStack(run, kp);
     const cards = [1, 2, 3].map((i) => join(run.home(`g${i}`), "card.txt"));
-    const dep = await run.run("operator", "operator", ["deploy", ...cards.flatMap((c) => ["--cards", c]), "--registry", stack.registry, "--auditor-id", String(AUDITOR_ID), "--token", stack.token, "--mode", "bound", "--out", run.instance]);
+    const dep = await run.run("operator", "operator", ["deploy", "--yes", ...cards.flatMap((c) => ["--cards", c]), "--registry", stack.registry, "--auditor-id", String(AUDITOR_ID), "--token", stack.token, "--mode", "bound", "--out", run.instance]);
     assert.match(dep, /deployed C[A-Z2-7]{55} \(mode Bound\)/);
     assert.match(dep, /bind_auditor\(0, C[A-Z2-7]{55}, G[A-Z2-7]{55}\)/);
     const inst = loadInstance(run.instance) as DeployedInstance;

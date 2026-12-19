@@ -131,7 +131,7 @@ test("testnet: three guardian processes, authority and operator, from init to LA
   const secrets = JSON.parse(readFileSync(join(ROOT, ".state/secrets.json"), "utf8")) as Record<string, string>;
   await run("operator", "operator", ["init", "--import-secret-env", "WARRANT_E2E_ADMIN"], { WARRANT_E2E_ADMIN: secrets["account.deployer"]! });
   const cards = [1, 2, 3].map((i) => join(home(`g${i}`), "card.txt"));
-  await run("operator", "operator", ["deploy", ...cards.flatMap((c) => ["--cards", c]), "--registry", dep.registry!, "--auditor-id", String(AUDITOR_ID), "--token", dep.token!, "--out", INSTANCE, "--min-notice", "60", "--grace", "60"]);
+  await run("operator", "operator", ["deploy", "--yes", ...cards.flatMap((c) => ["--cards", c]), "--registry", dep.registry!, "--auditor-id", String(AUDITOR_ID), "--token", dep.token!, "--out", INSTANCE, "--min-notice", "60", "--grace", "60"]);
   const inst = loadInstance(INSTANCE) as DeployedInstance;
   assert.ok(inst.deployed);
   log(`instance ${inst.contract}`);
