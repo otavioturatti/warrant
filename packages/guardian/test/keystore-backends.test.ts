@@ -13,7 +13,7 @@ import { KEYCHAIN_SERVICE, keychainAddCommand, keychainProtector } from "../src/
 import { passphraseProtector } from "../src/keystore/passphrase.js";
 import { ForeignKeyError, KeystoreUnavailableError } from "../src/keystore/protector.js";
 import type { ProcessRunner, RunResult } from "../src/keystore/run.js";
-import { SECRET_SERVICE_LABEL, secretServiceProtector } from "../src/keystore/secret-service.js";
+import { findSecretTool, SECRET_SERVICE_LABEL, secretServiceProtector } from "../src/keystore/secret-service.js";
 
 interface Call {
   command: string;
@@ -163,14 +163,35 @@ test("secret-service: lookup reads the key; not found is foreign, no service is 
   assert.throws(() => noCollection.protect(KEY, KEY_ID), KeystoreUnavailableError);
 });
 
-test("secret-service: available only on a system with secret-tool on the PATH and a session bus", () => {
+test("secret-service: available only on a system with secret-tool in a system folder and a session bus", () => {
   const exists = (p: string) => p === "/usr/bin/secret-tool" || p === "/run/user/1000/bus";
   assert.equal(secretServiceProtector({ platform: "linux", env: { PATH: "/usr/bin", DBUS_SESSION_BUS_ADDRESS: "x" }, exists }).available(), true);
   assert.equal(secretServiceProtector({ platform: "linux", env: { PATH: "/usr/bin", XDG_RUNTIME_DIR: "/run/user/1000" }, exists }).available(), true);
   assert.equal(secretServiceProtector({ platform: "linux", env: { PATH: "/usr/bin" }, exists }).available(), false, "no session bus (a server over ssh without a user session)");
-  assert.equal(secretServiceProtector({ platform: "linux", env: { PATH: "/opt/bin", DBUS_SESSION_BUS_ADDRESS: "x" }, exists }).available(), false, "no secret-tool");
+  const elsewhere = (p: string) => p === "/opt/bin/secret-tool";
+  assert.equal(secretServiceProtector({ platform: "linux", env: { PATH: "/opt/bin", DBUS_SESSION_BUS_ADDRESS: "x" }, exists: elsewhere }).available(), false, "no secret-tool in a system folder");
   assert.equal(secretServiceProtector({ platform: "win32", env: { PATH: "/usr/bin", DBUS_SESSION_BUS_ADDRESS: "x" }, exists }).available(), false);
   assert.equal(secretServiceProtector({ platform: "darwin", env: { PATH: "/usr/bin", DBUS_SESSION_BUS_ADDRESS: "x" }, exists }).available(), false);
+});
+
+test("secret-service: only a secret-tool from a system folder gets the key, whatever the PATH says (audit G10)", () => {
+  // npm run puts node_modules/.bin first in the PATH; a relative entry is worse.
+  const planted = ["/home/g/w11/node_modules/.bin/secret-tool", "bin/secret-tool", "./secret-tool"];
+  const env = { PATH: "/home/g/w11/node_modules/.bin:bin:.:/usr/bin", DBUS_SESSION_BUS_ADDRESS: "x" };
+  const calls: { command: string }[] = [];
+  const run: ProcessRunner = (command, _args, o) => {
+    calls.push({ command });
+    return ok(o?.input ? "" : KEY.toString("hex"));
+  };
+  const both = (p: string) => p === "/usr/bin/secret-tool" || planted.includes(p);
+  const p = secretServiceProtector({ run, platform: "linux", env, exists: both });
+  assert.equal(p.available(), true);
+  p.protect(KEY, KEY_ID);
+  assert.deepEqual([...new Set(calls.map((c) => c.command))], ["/usr/bin/secret-tool"]);
+  const onlyPlanted = (p: string) => planted.includes(p);
+  assert.equal(secretServiceProtector({ run, platform: "linux", env, exists: onlyPlanted }).available(), false, "a secret-tool found only outside the system folders is not used");
+  assert.equal(findSecretTool(onlyPlanted), null);
+  assert.equal(findSecretTool((p) => p === "/run/current-system/sw/bin/secret-tool"), "/run/current-system/sw/bin/secret-tool", "NixOS keeps it there");
 });
 
 // ------------------------------------------------------------- passphrase
