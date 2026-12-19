@@ -271,6 +271,10 @@ const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
       `outro comando do guardião está rodando com ${m[1]} (processo ${m[2]}${m[3] ? ` em ${m[3]}` : ""}, desde ${m[4]}): espere ele terminar, ou pare-o (Ctrl+C na janela dele), e rode este comando de novo. Dois comandos ao mesmo tempo podem sortear cada um o seu polinômio da DKG ou os seus nonces. Se nenhum comando do guardião estiver rodando, apague ${m[5]}`,
   ],
   [/^refusing to approve warrant (\d+): (\d+) automatic check\(s\) failed \(see review \d+\)\. The recommendation is to reject it\.$/, (m) => `não aprovo a ordem ${m[1]}: ${checksFailed(m[2]!, "automática")} (veja npm run guardian -- review ${m[1]}). A recomendação é recusar.`],
+  [
+    /^approving warrant (\d+) also endorses its authority (\S+), which is still pending, and this approval did not include that endorsement\. Nothing was written\. Run review \d+ again: it says so, and the question names the authority$/,
+    (m) => `aprovar a ordem ${m[1]} também endossa a autoridade ${m[2]}, que ainda está pendente, e esta aprovação não incluiu esse endosso. Nada foi gravado. Rode npm run guardian -- review ${m[1]} de novo: a revisão diz isso, e a pergunta dá o nome da autoridade`,
+  ],
   [/^refusing to approve the extension of warrant (\d+): (\d+) check\(s\) failed \(see review \d+\)$/, (m) => `não aprovo a prorrogação da ordem ${m[1]}: ${checksFailed(m[2]!)} (veja npm run guardian -- review ${m[1]})`],
   [/^you already voted for this extension of warrant (\d+); a vote from another guardian applies it$/, (m) => `você já votou nesta prorrogação da ordem ${m[1]}; o voto de outro guardião a aplica`],
   [/^warrant (\d+) has no extension request from its authority$/, (m) => `a ordem ${m[1]} não tem pedido de prorrogação da autoridade`],

@@ -199,8 +199,10 @@ export async function openWarrant(chain: WarrantApi, auth: AuthorityIdentity, o:
 
 /**
  * The instance file with the sealed copies of a court order filed under its
- * commitment, and the authority's name (public: it is how the guardians know
- * the operator vouched for it). The text itself is never written.
+ * commitment, and the authority's name (public: the chain keeps only its
+ * hash, and the guardians' review shows it). The name is the authority's own
+ * claim, not a vouch: what vouches for an authority is the guardians'
+ * endorsement on chain (audit G4). The text itself is never written.
  */
 export function recordSealed(file: InstanceFile, auth: AuthorityIdentity, commitment: Uint8Array, doc: SealedDocument): InstanceFile {
   return withSealedDocument({ ...file, labels: { ...(file.labels ?? {}), [auth.address]: auth.label } }, toHex(commitment), doc);

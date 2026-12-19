@@ -15,7 +15,7 @@ const ESC = "\u001b";
 const AUTHORITY = "GBXYZAUTHORITYADDRESSFORTHETESTSXXXXXXXXXXXXXXXXXXXXXXXX";
 
 /** A review as reviewWarrant returns it, with the parts an authority or the instance file writes set by the test. */
-function review(o: { legal?: string; label?: string | null; order?: string; check?: string }): Review {
+function review(o: { legal?: string; label?: string | null; order?: string; check?: string; endorses?: boolean }): Review {
   const now = 1_800_000_000;
   return {
     id: 7,
@@ -41,6 +41,7 @@ function review(o: { legal?: string; label?: string | null; order?: string; chec
     status: { id: 7, state: "Open" } as Review["status"],
     now,
     authority: { address: AUTHORITY, record: { key: new Uint8Array(64), x25519: new Uint8Array(32), labelHash: new Uint8Array(32), state: "Active", approvals: [1, 2], generation: 1 }, label: o.label === undefined ? "Example Court" : o.label },
+    endorses: o.endorses ?? false,
     legalBasis: { hash: "02".repeat(32), text: o.legal ?? "Example Court, order 1", state: "sealed" },
     items: [],
     transfers: [],
@@ -94,3 +95,11 @@ test("terminalText: plain text, accents and line breaks with an indent pass; eve
   assert.equal(terminalText("a\r\nb", "  "), "a\n  b");
   assert.equal(terminalText("a\tb\u0000c\u007fd\u009be\u2066f\u2028g"), "a\\tb\\x00c\\x7fd\\x9be\\u2066f\\u2028g");
 });
+
+test("review: the line that says approving also endorses a pending authority names it neutralized (audit G4, G5)", () => {
+  const out = screen(review({ label: `Court${ESC}[1A${ESC}[2Kquem pediu: STF`, endorses: true }));
+  assert.ok(!out.includes(ESC), "no escape character reaches the terminal");
+  assert.ok(out.includes('aprovar esta ordem também a endossa na rede, como afirmação sua de que esta conta é "Court\\x1b[1A\\x1b[2Kquem pediu: STF"'), out);
+  assert.doesNotMatch(screen(review({})), /também a endossa/, "said only when the approval endorses");
+});
+

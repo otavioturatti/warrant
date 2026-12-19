@@ -60,7 +60,22 @@ export function printReview(rv: Review, lang: Lang, say: Say = sayLine): void {
   say(bold(pt ? "  Conferências automáticas:" : "  Automatic checks:"));
   for (const c of rv.checks) say(checkLine(okFail(c.ok, lang), pt ? c.pt : c.en));
   for (const n of rv.notes) say(checkLine(pt ? "aviso" : "note", pt ? n.pt : n.en));
+  if (rv.endorses) say(checkLine(pt ? "aviso" : "note", endorsementNote(rv, lang)));
   if (rv.extension) printExtension(rv, lang, say);
+}
+
+/** The authority as the guardian would vouch for it: its declared name, else its address. */
+const authorityName = (rv: Review): string => rv.authority.label ?? rv.authority.address;
+
+/**
+ * Approving also endorses a pending authority (audit G4, G8): said in the
+ * review. The name is the one the authority declared; the endorsement is the
+ * guardian's own statement about who it is.
+ */
+export function endorsementNote(rv: Review, lang: Lang): string {
+  return lang === "pt"
+    ? `a autoridade ainda está pendente: aprovar esta ordem também a endossa na rede, como afirmação sua de que esta conta é "${authorityName(rv)}". Esse nome é o que a própria autoridade declarou; nada aqui confere quem ela é: confirme por um canal seu`
+    : `the authority is still pending: approving this warrant also endorses it on chain, as your statement that this account is "${authorityName(rv)}". That name is the one the authority itself declared; nothing here checks who it is: confirm it through a channel of your own`;
 }
 
 /** Where transfers older than the RPC window come from, if an archive is in use. */
