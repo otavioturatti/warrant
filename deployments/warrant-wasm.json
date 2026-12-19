@@ -4,6 +4,7 @@
   "pins": [
     {
       "name": "warrant-skeleton",
+      "role": "gate",
       "commit": "60c8019df0211f54ce74ce5b90d9beaa403a5259",
       "crate": "contracts/warrant",
       "artifact": "target/wasm32v1-none/release/warrant.wasm",
@@ -16,6 +17,7 @@
     },
     {
       "name": "warrant-proof-bench",
+      "role": "bench",
       "commit": "2658744c67e7ae69a64260d43f7b7e3c477cfa88",
       "crate": "contracts/warrant",
       "artifact": "target/wasm32v1-none/release/warrant.wasm",
@@ -28,6 +30,9 @@
     },
     {
       "name": "warrant-cycle-1",
+      "role": "instance",
+      "supersededBy": "warrant-phase4",
+      "lacks": "the fixes of the internal review (docs/INTERNAL_REVIEW.md): dkg_timeout, blame of a silent signer in pop_restart, votes of suspended guardians not counted, low-order X25519 keys refused, ShareRevealed; and every feature of the phases after it",
       "commit": "153b7688cb8c535b45c186fabc93207ab1b09846",
       "crate": "contracts/warrant",
       "artifact": "target/wasm32v1-none/release/warrant.wasm",
@@ -40,6 +45,9 @@
     },
     {
       "name": "warrant-cycle-2",
+      "role": "instance",
+      "supersededBy": "warrant-phase4",
+      "lacks": "the fixes of the internal review (docs/INTERNAL_REVIEW.md): dkg_timeout, blame of a silent signer in pop_restart, votes of suspended guardians not counted, low-order X25519 keys refused, ShareRevealed; and every feature of the phases after it",
       "commit": "a20133f923e78f8f150aa1179671be76d52fac66",
       "crate": "contracts/warrant",
       "artifact": "target/wasm32v1-none/release/warrant.wasm",
@@ -52,6 +60,9 @@
     },
     {
       "name": "warrant-phase2",
+      "role": "instance",
+      "supersededBy": "warrant-phase4",
+      "lacks": "the fixes of the internal review (docs/INTERNAL_REVIEW.md): dkg_timeout, blame of a silent signer in pop_restart, votes of suspended guardians not counted, low-order X25519 keys refused, ShareRevealed; and the phase 3 changes (threshold proof of possession, verifiable DKG blame, storage lifetimes per instance)",
       "commit": "cec059a2d14708ebb6493cc3e95e179ef35912ca",
       "crate": "contracts/warrant",
       "artifact": "target/wasm32v1-none/release/warrant.wasm",
@@ -64,6 +75,9 @@
     },
     {
       "name": "warrant-phase3",
+      "role": "instance",
+      "supersededBy": "warrant-phase4",
+      "lacks": "the fixes of the internal review (docs/INTERNAL_REVIEW.md): dkg_timeout, blame of a silent signer in pop_restart, votes of suspended guardians not counted, low-order X25519 keys refused, ShareRevealed",
       "commit": "e48f51cd3ec0daacfe9cc52497405e88974c1f6a",
       "crate": "contracts/warrant",
       "artifact": "target/wasm32v1-none/release/warrant.wasm",
@@ -77,6 +91,7 @@
     },
     {
       "name": "warrant-phase4",
+      "role": "instance",
       "commit": "ed0f3bf43973ee8f8f0c4b3182c54bbb88d7887f",
       "crate": "contracts/warrant",
       "artifact": "target/wasm32v1-none/release/warrant.wasm",
@@ -90,6 +105,7 @@
     },
     {
       "name": "warrant-rfc9591",
+      "role": "instance",
       "commit": "9bf33ffe1c6a897959fa6ee918e4abb05924e71d",
       "crate": "contracts/warrant",
       "artifact": "target/wasm32v1-none/release/warrant.wasm",

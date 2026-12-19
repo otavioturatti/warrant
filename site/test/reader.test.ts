@@ -55,7 +55,7 @@ test("the browser's path, a live read merged with the archive and rechecked, cou
   assert.equal(live.snapshot!.transfers.length, 0);
   const { record, conflicts } = mergeRecord(archive.records[rec.contract]!, live);
   assert.deepEqual(conflicts, []);
-  const r = recheck(record.snapshot!, pins.map((p) => p.sha256));
+  const r = recheck(record.snapshot!, pins);
   assert.deepEqual([r.ok, r.warn, r.fail], [27, 2, 0], r.lines.filter((l) => l.verdict !== "ok").map((l) => l.text).join("\n"));
 });
 

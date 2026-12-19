@@ -160,7 +160,7 @@ export function boot(o: BootOptions): Page {
         defer(() => {
           const rec = e.live ? displayed(e) : e.archived;
           try {
-            e.recheck = rec?.snapshot ? recheck(rec.snapshot, pins.map((p) => p.sha256)) : null;
+            e.recheck = rec?.snapshot ? recheck(rec.snapshot, pins) : null;
           } catch (err) {
             e.recheck = null;
             e.liveError = e.liveError ?? `the recheck stopped: ${err instanceof Error ? err.message : String(err)}`;

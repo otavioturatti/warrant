@@ -26,7 +26,7 @@ import { pathToFileURL } from "node:url";
 import { errorMessage, explorerContract, loadInstance, type Instance } from "@warrant/chain";
 
 import { ArchiveTransferLookup, loadArchive } from "../../guardian/src/archive.js";
-import { evidenceChecks, setupChecks, warrantChecks, type CheckLine, type Evidence } from "./checks.js";
+import { evidenceChecks, setupChecks, warrantChecks, type CheckLine, type Evidence, type Pinned } from "./checks.js";
 import { collect, type CollectOptions, type InstanceInfo, type InstanceReader } from "./collect.js";
 import { readEvidence } from "./evidence.js";
 import { pinnedBuilds } from "./facts.js";
@@ -177,7 +177,7 @@ export async function liveSnapshot(info: InstanceInfo, d: VerifyDeps, opts: Coll
  * K, every K_i, the registry key) and the evidence's warrant are always
  * checked too, and the verdict counts them.
  */
-function verifySnapshot(s: Snapshot, a: VerifyArgs, out: Sink, pinned: readonly string[], evidenceWarrant?: number): CheckLine[] {
+function verifySnapshot(s: Snapshot, a: VerifyArgs, out: Sink, pinned: readonly Pinned[], evidenceWarrant?: number): CheckLine[] {
   const all: CheckLine[] = [];
   const everything = !a.setup && a.warrants.length === 0 && !a.evidence;
   if (a.setup || everything || a.evidence !== undefined) {

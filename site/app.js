@@ -3156,7 +3156,12 @@
       format: r.format,
       readAt: r.readAt,
       stateFrom: r.stateFrom ?? null,
-      build: { name: pin?.name ?? null, commit: pin?.commit ?? null, sha256: r.wasmSha256 },
+      build: {
+        name: pin?.name ?? null,
+        commit: pin?.commit ?? null,
+        sha256: r.wasmSha256,
+        caveat: pin?.role === "gate" || pin?.role === "bench" ? `not a build for an instance (${pin.role === "gate" ? "the gate skeleton" : "a cost bench"})` : pin?.supersededBy ? `superseded by ${pin.supersededBy}: it lacks ${pin.lacks ?? "later security fixes"}` : null
+      },
       mode: r.mode,
       registry: s.registry,
       auditorId: s.auditorId,
@@ -4718,6 +4723,17 @@
     );
     return out;
   }
+  function codeLine(w, pins, file) {
+    const pin = pins.find((p) => p.sha256 === w);
+    if (!pin) return fail(`the instance runs wasm ${short(w)}${file}, which is not a pinned build of deployments/warrant-wasm.json: its code is not this repository's`);
+    const which = pin.name ? ` (${pin.name}${pin.commit ? `, built from commit ${pin.commit.slice(0, 7)} of this repository` : ""})` : " (built from a commit of this repository)";
+    if (pin.role === "gate" || pin.role === "bench")
+      return fail(`the instance runs wasm ${short(w)}${file}, the pinned build ${pin.name ?? short(w)}, which is ${pin.role === "gate" ? "the gate skeleton" : "a cost bench"} and not a build for a Warrant instance: it does not hold the protocol's checks`);
+    if (pin.supersededBy)
+      return warn(`the instance runs wasm ${short(w)}${file}, the pinned build ${pin.name ?? short(w)}, superseded by ${pin.supersededBy}: it lacks ${pin.lacks ?? "the security fixes of the builds after it"}`);
+    if (file) return warn(`the instance runs wasm ${short(w)}${file}, a pinned build of deployments/warrant-wasm.json${which}: no ledger entry was read, so the code it runs now is not checked`);
+    return ok(`the instance runs wasm ${short(w)}, a pinned build of deployments/warrant-wasm.json${which}`);
+  }
   function setupChecks(s, pinned) {
     const out = [];
     const addrs = new Set(s.guardians.map((g) => g.address));
@@ -4750,9 +4766,8 @@
     } else if (pinned) {
       const w = s.wasmSha256;
       const file = s.wasmFrom === "instance-file" ? " (from the instance file, not read from the ledger)" : "";
-      out.push(
-        w === void 0 ? fail("the wasm the instance runs could not be read") : !pinned.includes(w) ? fail(`the instance runs wasm ${short(w)}${file}, which is not a pinned build of deployments/warrant-wasm.json: its code is not this repository's`) : file ? warn(`the instance runs wasm ${short(w)}${file}, a pinned build of deployments/warrant-wasm.json: no ledger entry was read, so the code it runs now is not checked`) : ok(`the instance runs wasm ${short(w)}, a pinned build of deployments/warrant-wasm.json (built from a commit of this repository)`)
-      );
+      const pins = pinned.map((p) => typeof p === "string" ? { sha256: p } : p);
+      out.push(w === void 0 ? fail("the wasm the instance runs could not be read") : codeLine(w, pins, file));
     }
     const gk = s.groupKey;
     if (!gk) {
@@ -5541,7 +5556,7 @@
         "dl",
         { class: "fields" },
         field("Contract", contractLink(v.contract)),
-        field("Code", v.build.name ? [`pinned build ${v.build.name}`, h("span", { class: "muted" }, ` (built from commit ${v.build.commit?.slice(0, 7)}; wasm `), hash(v.build.sha256, "SHA-256 of the wasm the instance runs"), h("span", { class: "muted" }, ")")] : v.build.sha256 ? ["wasm ", hash(v.build.sha256, "SHA-256"), h("span", { class: "no" }, " (not a build pinned in deployments/warrant-wasm.json)")] : h("span", { class: "muted" }, "not read")),
+        field("Code", v.build.name ? [`pinned build ${v.build.name}`, h("span", { class: "muted" }, ` (built from commit ${v.build.commit?.slice(0, 7)}; wasm `), hash(v.build.sha256, "SHA-256 of the wasm the instance runs"), h("span", { class: "muted" }, ")"), v.build.caveat ? h("span", { class: "no" }, ` ${v.build.caveat}`) : null] : v.build.sha256 ? ["wasm ", hash(v.build.sha256, "SHA-256"), h("span", { class: "no" }, " (not a build pinned in deployments/warrant-wasm.json)")] : h("span", { class: "muted" }, "not read")),
         field("Threshold", "2 of 3 guardians, fixed in the contract"),
         field("Registry", modeText(v)),
         field("Auditor key", v.registryHoldsGroupKey === true ? h("span", { class: "yes" }, `The registry's key for auditor id ${v.auditorId} is the guardians' group key${v.keyEpoch !== null ? ` (key ceremony epoch ${v.keyEpoch}${v.confirmedBy.length ? `, confirmed by guardians ${v.confirmedBy.join(", ")}` : ""})` : ""}. `) : v.registryHoldsGroupKey === false ? h("span", { class: "no" }, "The registry's key is not the guardians' group key. ") : h("span", { class: "muted" }, "not read. "), tx(v.keySetTx, "key written")),
@@ -5677,7 +5692,7 @@
         defer(() => {
           const rec = e.live ? displayed(e) : e.archived;
           try {
-            e.recheck = rec?.snapshot ? recheck(rec.snapshot, pins.map((p) => p.sha256)) : null;
+            e.recheck = rec?.snapshot ? recheck(rec.snapshot, pins) : null;
           } catch (err) {
             e.recheck = null;
             e.liveError = e.liveError ?? `the recheck stopped: ${err instanceof Error ? err.message : String(err)}`;

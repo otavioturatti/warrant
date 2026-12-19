@@ -261,11 +261,40 @@ function revealedShareChecks(d: DkgEpochJson, verification: readonly string[]): 
 }
 
 /**
- * `pinned`: SHA-256 of the Warrant builds pinned in deployments/warrant-wasm.json; when given, the instance must run one of them.
+ * A build of deployments/warrant-wasm.json, as setupChecks compares the instance's code with it. A bare SHA-256
+ * is a current instance build with no name (tests). `role` "gate" or "bench": not a build for an instance (a
+ * failure); `supersededBy`: an instance build replaced by a later one with security fixes (a warning naming
+ * what it lacks). Only a current instance build is an ok.
+ */
+export interface PinnedBuild {
+  sha256: string;
+  name?: string;
+  commit?: string;
+  role?: "instance" | "gate" | "bench";
+  supersededBy?: string;
+  lacks?: string;
+}
+export type Pinned = string | PinnedBuild;
+
+/** The line on the code the instance runs, `w`, given the pinned builds. */
+function codeLine(w: string, pins: readonly PinnedBuild[], file: string): CheckLine {
+  const pin = pins.find((p) => p.sha256 === w);
+  if (!pin) return fail(`the instance runs wasm ${short(w)}${file}, which is not a pinned build of deployments/warrant-wasm.json: its code is not this repository's`);
+  const which = pin.name ? ` (${pin.name}${pin.commit ? `, built from commit ${pin.commit.slice(0, 7)} of this repository` : ""})` : " (built from a commit of this repository)";
+  if (pin.role === "gate" || pin.role === "bench")
+    return fail(`the instance runs wasm ${short(w)}${file}, the pinned build ${pin.name ?? short(w)}, which is ${pin.role === "gate" ? "the gate skeleton" : "a cost bench"} and not a build for a Warrant instance: it does not hold the protocol's checks`);
+  if (pin.supersededBy)
+    return warn(`the instance runs wasm ${short(w)}${file}, the pinned build ${pin.name ?? short(w)}, superseded by ${pin.supersededBy}: it lacks ${pin.lacks ?? "the security fixes of the builds after it"}`);
+  if (file) return warn(`the instance runs wasm ${short(w)}${file}, a pinned build of deployments/warrant-wasm.json${which}: no ledger entry was read, so the code it runs now is not checked`);
+  return ok(`the instance runs wasm ${short(w)}, a pinned build of deployments/warrant-wasm.json${which}`);
+}
+
+/**
+ * `pinned`: the Warrant builds pinned in deployments/warrant-wasm.json; when given, the instance must run a current one.
  * An empty list (no pins found: not a checkout of the repository) leaves the code unchecked, a SKIP line, never an ok.
  * Leaving it out entirely is for the unit tests of the other checks: every tool passes the list.
  */
-export function setupChecks(s: Snapshot, pinned?: readonly string[]): CheckLine[] {
+export function setupChecks(s: Snapshot, pinned?: readonly Pinned[]): CheckLine[] {
   const out: CheckLine[] = [];
   const addrs = new Set(s.guardians.map((g) => g.address));
   out.push(
@@ -302,15 +331,8 @@ export function setupChecks(s: Snapshot, pinned?: readonly string[]): CheckLine[
   } else if (pinned) {
     const w = s.wasmSha256;
     const file = s.wasmFrom === "instance-file" ? " (from the instance file, not read from the ledger)" : "";
-    out.push(
-      w === undefined
-        ? fail("the wasm the instance runs could not be read")
-        : !pinned.includes(w)
-          ? fail(`the instance runs wasm ${short(w)}${file}, which is not a pinned build of deployments/warrant-wasm.json: its code is not this repository's`)
-          : file
-            ? warn(`the instance runs wasm ${short(w)}${file}, a pinned build of deployments/warrant-wasm.json: no ledger entry was read, so the code it runs now is not checked`)
-            : ok(`the instance runs wasm ${short(w)}, a pinned build of deployments/warrant-wasm.json (built from a commit of this repository)`),
-    );
+    const pins = pinned.map((p) => (typeof p === "string" ? { sha256: p } : p));
+    out.push(w === undefined ? fail("the wasm the instance runs could not be read") : codeLine(w, pins, file));
   }
 
   const gk = s.groupKey;

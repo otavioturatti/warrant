@@ -8,7 +8,7 @@
 import { sha256 } from "@noble/hashes/sha2";
 import { fromHex, publishedOrderMatches, toHex } from "@warrant/core";
 
-import { setupChecks, warrantChecks, isoTime, type CheckLine } from "./checks.js";
+import { setupChecks, warrantChecks, isoTime, type CheckLine, type Pinned } from "./checks.js";
 import type { EventJson, Snapshot, TxJson, WarrantJson } from "./snapshot.js";
 
 const EXPLORER = "https://stellar.expert/explorer/testnet";
@@ -371,7 +371,7 @@ footer{margin-top:48px;padding-top:12px;border-top:1px solid var(--line);color:v
 `;
 
 /** `pinned`: the pinned builds (facts.ts), so the report counts the same facts as npm run verify. */
-export function renderReport(s: Snapshot, pinned?: readonly string[]): string {
+export function renderReport(s: Snapshot, pinned?: readonly Pinned[]): string {
   const setup = setupChecks(s, pinned);
   const all = [...setup, ...s.warrants.flatMap((w) => warrantChecks(s, w.id))];
   const warrants = s.warrants.length ? s.warrants.map((w) => warrantArticle(s, w)).join("\n") : `<p class="muted">No warrant yet.</p>`;

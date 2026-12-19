@@ -33,7 +33,9 @@ export { ARCHIVE_PATH, REPO_ROOT, SITE_DIR };
 
 export function loadPins(root = REPO_ROOT): Pin[] {
   const file = JSON.parse(readFileSync(join(root, "deployments/warrant-wasm.json"), "utf8")) as { pins: (Pin & { crate: string })[] };
-  return file.pins.filter((p) => p.crate === "contracts/warrant").map((p) => ({ name: p.name, sha256: p.sha256, commit: p.commit }));
+  return file.pins
+    .filter((p) => p.crate === "contracts/warrant")
+    .map((p) => ({ name: p.name, sha256: p.sha256, commit: p.commit, ...(p.role ? { role: p.role } : {}), ...(p.supersededBy ? { supersededBy: p.supersededBy } : {}), ...(p.lacks ? { lacks: p.lacks } : {}) }));
 }
 
 export function loadReferenceFile(root = REPO_ROOT): Record<string, unknown> {

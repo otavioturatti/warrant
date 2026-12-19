@@ -50,7 +50,7 @@ function factsIn(lines: string[]): number {
 
 test("the pinned builds come from deployments/warrant-wasm.json, and none outside a checkout", () => {
   const pins = pinnedBuilds();
-  assert.ok(pins.includes("a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e"));
+  assert.ok(pins.some((p) => p.sha256 === "a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e" && p.name === "warrant-phase4"));
   assert.deepEqual(pinnedBuilds(tmp()), []);
 });
 

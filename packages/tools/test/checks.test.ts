@@ -26,6 +26,7 @@ import {
 import { FAST_PROFILE } from "../../chain/testing/memory.js";
 import { openWarrant, requestExtension, scopeFromTransfers } from "../../cli/src/authority-core.js";
 import { classifyItem, computeState, evidenceChecks, setupChecks, warrantChecks, type CheckLine } from "../src/checks.js";
+import { pinnedBuilds } from "../src/facts.js";
 import { parseSnapshot, toJsonText, unhex, type Snapshot, type WarrantRecordJson } from "../src/snapshot.js";
 import { sha256 } from "@noble/hashes/sha2";
 
@@ -556,4 +557,30 @@ test("warrant: a published legal basis that does not match its commitment fails,
   const early = clone(await sc.snapshot());
   early.ledgerTime = early.warrants[0]!.warrant.noticeAt - 10;
   assert.ok(has(warrantChecks(early, sc.id), "warn", /legal basis is public before the notice date/));
+});
+
+// Audit of Dec 18, F9: any pin of contracts/warrant was an ok, the gate skeleton and the builds before the internal review's fixes included.
+test("setup: only the builds with the internal review's fixes are an ok; superseded builds warn and name what they lack, gate and bench builds fail", async () => {
+  const sc = await scenario();
+  const s = await sc.snapshot();
+  const pins = pinnedBuilds();
+  const lineFor = (name: string) => {
+    const sha = pins.find((p) => p.name === name)!.sha256;
+    return setupChecks({ ...s, wasmSha256: sha }, pins).find((l) => /the instance runs wasm/.test(l.text))!;
+  };
+  for (const name of ["warrant-skeleton", "warrant-proof-bench"]) {
+    const l = lineFor(name);
+    assert.equal(l.verdict, "fail", `${name}: ${l.verdict} ${l.text}`);
+    assert.match(l.text, new RegExp(`${name}.*not a build for a Warrant instance`));
+  }
+  for (const name of ["warrant-cycle-1", "warrant-cycle-2", "warrant-phase2", "warrant-phase3"]) {
+    const l = lineFor(name);
+    assert.equal(l.verdict, "warn", `${name}: ${l.verdict} ${l.text}`);
+    assert.match(l.text, new RegExp(`${name}, superseded by warrant-phase4: it lacks .*internal review`));
+  }
+  for (const name of ["warrant-phase4", "warrant-rfc9591"]) {
+    const l = lineFor(name);
+    assert.equal(l.verdict, "ok", `${name}: ${l.verdict} ${l.text}`);
+    assert.match(l.text, new RegExp(`a pinned build of deployments/warrant-wasm\\.json \\(${name}, built from commit [0-9a-f]{7}`));
+  }
 });

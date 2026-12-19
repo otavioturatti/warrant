@@ -13,7 +13,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 
-import { evidenceChecks, type Evidence } from "../checks.js";
+import { evidenceChecks, type Evidence, type Pinned } from "../checks.js";
 import { factLines, pinnedBuilds } from "../facts.js";
 import { REPO_ROOT, demoDir } from "../infra.js";
 import { renderReport } from "../report.js";
@@ -34,7 +34,7 @@ export interface ReplayOptions {
   fast: boolean;
   fixtures?: string;
   /** The pinned builds the recorded instance must run (default: this checkout's, facts.ts); undefined for none. */
-  pinned?: readonly string[];
+  pinned?: readonly Pinned[];
   outDir?: string;
   out?: Sink;
 }

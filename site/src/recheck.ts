@@ -7,7 +7,7 @@
  * count as packages/tools/src/facts.ts.
  */
 
-import { setupChecks, warrantChecks, type CheckLine } from "../../packages/tools/src/checks.js";
+import { setupChecks, warrantChecks, type CheckLine, type Pinned } from "../../packages/tools/src/checks.js";
 import type { Snapshot } from "../../packages/tools/src/snapshot.js";
 
 export interface Recheck {
@@ -21,7 +21,7 @@ export interface Recheck {
   ms: number;
 }
 
-export function recheck(s: Snapshot, pinned: readonly string[] | undefined): Recheck {
+export function recheck(s: Snapshot, pinned: readonly Pinned[] | undefined): Recheck {
   const t0 = Date.now();
   const lines = [...setupChecks(s, pinned && pinned.length > 0 ? pinned : undefined), ...s.warrants.flatMap((w) => warrantChecks(s, w.id))];
   const count = (v: CheckLine["verdict"]) => lines.filter((l) => l.verdict === v).length;
