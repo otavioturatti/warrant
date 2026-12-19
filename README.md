@@ -326,8 +326,8 @@ npm run guardian -- --help
 If the authority asks to move a notice date, `npm run guardian` shows the
 request, with the new order (sealed to you) checked against its hash on chain, and asks
 "Approve this extension? (y/n)". One step at a time: `npm run guardian -- review <warrantId>`,
-then `npm run guardian -- extend <warrantId>`. `approve` and `extend` ask before writing anything;
-without a terminal they act only with `--confirm <code>`, the code that `review` shows.
+then `npm run guardian -- extend <warrantId>`. `approve`, `extend` and `reshare <id>` ask before writing anything;
+without a terminal they act only with `--confirm <code>`, the code their screen and `review` (`status` for `reshare`) show.
 
 On Windows, if PowerShell refuses to run `npm`, use `npm.cmd` instead of `npm`
 in every command; [packages/guardian](packages/guardian/README.md) explains

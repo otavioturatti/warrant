@@ -79,8 +79,10 @@ new set opens every transfer made before.
    with its address and X25519 key, whether the instance file names it, and,
    in red, a card that carries another key for an address that has one now,
    then asks "Approve replacing the guardians? (y/n)"
-   (`npm run guardian -- reshare <id>` shows the same and approves without
-   asking). Check each new key against the card its holder sent you. A card
+   (`npm run guardian -- reshare <id>` shows the same and asks too; without a
+   terminal it approves only with `--confirm` and the code that its screen
+   and `status` show, a code that changes if anything on the screen
+   changes). Check each new key against the card its holder sent you. A card
    in red is refused unless the guardian of that address confirmed its new
    key by another channel and the command gets `--allow-key-change`. The
    cards shown are recorded on this computer, and its share is dealt to
@@ -101,8 +103,9 @@ new set opens every transfer made before.
    in a redistribution it proposed or approved on that computer, to the cards
    it saw. The current guardian that did not approve does not deal: if one of
    the two approvers cannot deal (it lost its share), that guardian runs
-   `npm run guardian -- reshare <id>`, which shows the same screen, records
-   its agreement and deals. When two dealers that stay in the new set check
+   `npm run guardian -- reshare <id>`, which shows the same screen, asks as
+   in step 4 (or takes that screen's `--confirm` code), records its agreement
+   and deals. When two dealers that stay in the new set check
    out, the first new guardian to confirm leaves a dealer that is leaving out
    of the dealer set, so a guardian being removed cannot stall its removal
    with a bad subshare. Each
