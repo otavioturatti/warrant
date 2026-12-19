@@ -64,14 +64,16 @@ export function writeSecretJson(path: string, value: unknown): void {
 
 /**
  * Reads a secret JSON file, tightening its mode if someone loosened it. A
- * file still in clear text (or sealed by the previous passphrase mode) is
- * rewritten sealed when the folder has a vault.
+ * file sealed by the previous passphrase mode is rewritten sealed. The vault
+ * is opened first: opening it may migrate the folder, and the file is read as
+ * it is after that. A file in clear text in an encrypted folder stops the
+ * command (keystore/vault.ts).
  */
 export function readSecretJson<T>(path: string): T | null {
   if (!existsSync(path)) return null;
   if (POSIX && (statSync(path).mode & 0o077) !== 0) chmodSync(path, 0o600);
-  const parsed = JSON.parse(readFileSync(path, "utf8")) as unknown;
   const vault = vaultFor(homeOf(path));
+  const parsed = JSON.parse(readFileSync(path, "utf8")) as unknown;
   const { value, old } = vault.read(parsed, path);
   if (old && vault.backend !== null) writeFileAtomic(path, `${vault.seal(JSON.stringify(value, null, 2))}\n`, true);
   return value as T;

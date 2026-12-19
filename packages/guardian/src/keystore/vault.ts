@@ -27,7 +27,11 @@
  * guardian command opens it: every file is read and checked first, then
  * keystore.json is written, then each file is replaced by its sealed form
  * (home.ts: temporary file, then rename; on Linux and macOS the clear bytes
- * are also overwritten).
+ * are also overwritten). Only a folder without keystore.json is migrated:
+ * once the folder is encrypted, a secret file in clear text did not come
+ * from this program (anyone who can only write to the folder could plant
+ * one, for example nonces it knows), so it stops the command, unread and
+ * left as it is.
  */
 
 import { createHash, randomBytes } from "node:crypto";
@@ -179,6 +183,10 @@ export function secretFiles(home: string): string[] {
 const isLegacy = (v: unknown) => isSealed(v) && (v as { kdf?: { name?: string } }).kdf?.name === "scrypt";
 const isEnvelope = (v: unknown) => isSealed(v) && (v as { key?: { name?: string } }).key?.name === "keystore";
 
+/** A secret file in clear text inside an encrypted folder: refused, never used nor re-encrypted (audit G3). */
+export const clearInSealedFolder = (path: string, home: string) =>
+  `${path} is in clear text, but ${home} is encrypted (keystore.json): this program never writes a secret file there in clear text, so it came from outside (a copy put back, another account or program, or an encryption of the folder that stopped halfway). It was not used and not re-encrypted. Move it out of ${home} and run the command again; if it held your share or identity, restore your backup (npm run guardian -- restore <file>), or tell the operator`;
+
 const needPassphraseFor = (path: string) => `${path} is encrypted with a passphrase: set WARRANT_PASSPHRASE_FILE to a file that holds it (or WARRANT_PASSPHRASE) and run the command again`;
 
 /** One folder's way of reading and writing its secret files. */
@@ -201,11 +209,15 @@ export class Vault {
 
   /**
    * The value of a parsed secret file, and whether it is still in an old
-   * form (clear, or sealed by the previous passphrase mode) that a vault with
-   * a data key rewrites.
+   * form that a vault with a data key rewrites: sealed by the previous
+   * passphrase mode, or in clear text while the folder has no data key yet
+   * (the migration). Clear text in a folder with a data key is refused.
    */
   read(parsed: unknown, path: string): { value: unknown; old: boolean } {
-    if (!isSealed(parsed)) return { value: parsed, old: true };
+    if (!isSealed(parsed)) {
+      if (this.key) throw new Error(clearInSealedFolder(path, this.home));
+      return { value: parsed, old: true };
+    }
     if (isLegacy(parsed)) {
       if (this.passphrase === null) throw new PassphraseNeeded(needPassphraseFor(path), "open");
       return { value: JSON.parse(openSealed(parsed, this.passphrase, path)) as unknown, old: true };
@@ -297,6 +309,8 @@ export function openVault(homeIn: string, c: VaultContext = {}): Vault {
       throw err;
     }
     const target: ProtectorName = choice !== "auto" ? choice : fromEnv !== null ? "passphrase" : ks.backend;
+    // Every file is read and checked before anything is written (a clear file planted in the folder stops here).
+    const planned = new Vault(home, ks.backend, key, ks.keyId, pass, []).plan(files);
     const notes: VaultNote[] = [];
     if (target !== ks.backend) {
       const record = usable(target).protect(key, ks.keyId);
@@ -309,7 +323,7 @@ export function openVault(homeIn: string, c: VaultContext = {}): Vault {
       notes.push({ kind: "switched", backend: target, from: ks.backend, files: 0 });
     }
     const v = new Vault(home, target, key, ks.keyId, pass, notes);
-    const n = v.apply(v.plan(files));
+    const n = v.apply(planned);
     if (n > 0) notes.push({ kind: "migrated", backend: target, files: n });
     return v;
   }
