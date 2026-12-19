@@ -12,15 +12,18 @@
  * The Warrant contract treats both fields as opaque: it never reads the
  * register, as it never reads the token. The guardians check, before they
  * approve or deliver, that the anchor exists, was written by the
- * organization, holds the digest of the register they were shown, and that
- * r_e is the R of record i (`checkRecordItem`).
+ * organization, holds the digest of the register they were shown, that r_e
+ * is the R of record i, and that record i may be opened: its R is a usable
+ * point other than H and K, repeats no other record's R, and carries a valid
+ * proof that the organization knew its r when it sealed it (`checkRecordItem`,
+ * with `recordProblem` of records.ts).
  */
 
 import { FeeBumpTransaction, Operation, TransactionBuilder, type rpc, type xdr } from "@stellar/stellar-sdk";
 import { TESTNET, rpcServer } from "@warrant/chain";
 import { toHex, type ScopeItem } from "@warrant/core";
 
-import { registerDigest, type SealedRegister } from "./records.js";
+import { recordProblem, registerDigest, type SealedRegister } from "./records.js";
 
 /** One manage_data operation of a transaction: who wrote which name and value. */
 export interface DataEntry {
@@ -72,7 +75,9 @@ export async function checkRecordItem(view: RegisterView, item: ScopeItem): Prom
   const rec = view.register.records[index];
   if (!rec || rec.index !== index) return { ok: false, en: `${label}: the register has no record ${index}` };
   if (!same(rec.R, item.rE)) return { ok: false, en: `${label}: the point in the scope differs from the record's R` };
-  return { ok: true, en: `${label}: the point in the scope is the record's R, in the register whose digest the organization anchored on chain` };
+  const problem = recordProblem(view.register, index);
+  if (problem) return { ok: false, en: `${label}: ${problem}` };
+  return { ok: true, en: `${label}: the point in the scope is the record's R, in the register whose digest the organization anchored on chain; the R is unique and the organization proved it knew its r` };
 }
 
 /** Anchors read from the testnet RPC (which keeps transactions for a limited window). */

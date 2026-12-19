@@ -16,12 +16,28 @@
  * R_e (packages/core/src/threshold.ts). Every record draws a fresh r, so the
  * S of one record opens no other.
  *
+ * Each record also carries a Schnorr proof that its sealer knew r:
+ *
+ *   pok = proof of knowledge of r with R = r*H, domain "WARRANT_RECORD_POK_V1",
+ *         context register id (32) || K (64) || be32(index)
+ *
+ * A guardian multiplies by k_i whatever point a record carries. Without the
+ * proof, an organization that sealed carefully and deleted every r could
+ * still anchor, later, a new version of the register with an extra record
+ * R' = R_j + t*H: a warrant for it gives S' = k*R', and S' - t*K opens record
+ * j while the trail names the extra one. The proof needs log_H R' = r_j + t,
+ * which it no longer knows. The guardians also refuse an R that repeats
+ * another record's, the identity, H (its S is K, public) and K
+ * (`recordProblem`, called by anchor.ts). What the proof cannot stop: a
+ * sealer that relates two points while it still knows both r (README, "The
+ * sealer's choices").
+ *
  * The organization anchors a digest of the sealed register on chain
  * (anchor.ts), so a record replaced later, even by one sealed to the same key,
  * no longer matches:
  *
- *   commit_i = SHA-256("WARRANT_RECORD_COMMIT_V1" || register id || be32(i) || R || nonce || be32(len) || sealed)
- *   digest   = SHA-256("WARRANT_REGISTER_V1" || register id || K || be32(n) || commit_0 || ... || commit_{n-1})
+ *   commit_i = SHA-256("WARRANT_RECORD_COMMIT_V2" || register id || be32(i) || R || pok || nonce || be32(len) || sealed)
+ *   digest   = SHA-256("WARRANT_REGISTER_V2" || register id || K || be32(n) || commit_0 || ... || commit_{n-1})
  */
 
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
@@ -38,15 +54,20 @@ import {
   mul,
   pointFromBytes,
   pointToBytes,
+  proofFromBytes,
+  proofToBytes,
+  proveSchnorr,
   secureScalar,
   toHex,
+  verifySchnorr,
   type Point,
   type ScalarSource,
 } from "@warrant/core";
 
 export const RECORD_TAG = "WARRANT_RECORD_V1";
-export const RECORD_COMMIT_TAG = "WARRANT_RECORD_COMMIT_V1";
-export const REGISTER_TAG = "WARRANT_REGISTER_V1";
+export const RECORD_POK_TAG = "WARRANT_RECORD_POK_V1";
+export const RECORD_COMMIT_TAG = "WARRANT_RECORD_COMMIT_V2";
+export const REGISTER_TAG = "WARRANT_REGISTER_V2";
 
 const NONCE = 12;
 const TAG = 16;
@@ -57,6 +78,8 @@ export interface SealedRecord {
   index: number;
   /** R = r*H, 64 bytes: the r_e of a scope item that names it. */
   R: Uint8Array;
+  /** Proof of knowledge of r (48 bytes, c || z), bound to the register id, K and the index. */
+  pok: Uint8Array;
   nonce: Uint8Array;
   /** Ciphertext and tag. */
   sealed: Uint8Array;
@@ -93,6 +116,46 @@ function recordInfo(registerId: Uint8Array, K: Uint8Array, index: number, R: Uin
   return concat(utf8(RECORD_TAG), registerId, K, be32(index), R);
 }
 
+/** The context of a record's proof of knowledge of r: register id || K || be32(index). */
+export function recordPokCtx(registerId: Uint8Array, K: Uint8Array, index: number): Uint8Array {
+  return concat(registerId, K, be32(index));
+}
+
+/** Whether record `rec`'s proof shows its sealer knew log_H R, for this register id, key and index. Never throws. */
+export function verifyRecordPok(registerId: Uint8Array, K: Uint8Array, rec: SealedRecord): boolean {
+  try {
+    return rec.pok instanceof Uint8Array && rec.pok.length === 48 && verifySchnorr(RECORD_POK_TAG, proofFromBytes(rec.pok), pointFromBytes(rec.R), recordPokCtx(registerId, K, rec.index));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Why record `index` of the register must not be opened, or null if it may:
+ * its R is not a usable point, is H or the group key, repeats the R of
+ * another record, or has no valid proof that the sealer knew its r.
+ */
+export function recordProblem(register: SealedRegister, index: number): string | null {
+  const rec = register.records[index];
+  if (!rec || rec.index !== index) return `the register has no record ${index}`;
+  const hex = toHex(rec.R);
+  let R: Point;
+  try {
+    R = pointFromBytes(rec.R);
+  } catch {
+    return "the record's R is not a usable point";
+  }
+  if (!isUsablePoint(R)) return "the record's R is not a usable point";
+  if (hex === toHex(pointToBytes(H))) return "the record's R is H: its opening point would be the group key itself, which is public";
+  if (hex === toHex(register.K)) return "the record's R is the group key K";
+  const twin = register.records.find((x) => x !== rec && toHex(x.R) === hex);
+  if (twin) return `the record's R repeats the R of record ${twin.index}: one opening would open both`;
+  if (!verifyRecordPok(register.id, register.K, rec)) {
+    return `the record has no valid proof that its sealer knew r (${RECORD_POK_TAG}, bound to the register, K and index ${index}): its point could be related to another record's, and the opening could open that record instead`;
+  }
+  return null;
+}
+
 function recordKey(S: Point, R: Uint8Array, info: Uint8Array): Uint8Array {
   return new Uint8Array(hkdfSync("sha256", pointToBytes(S), R, info, 32));
 }
@@ -102,12 +165,15 @@ export function sealRecord(K: Point, registerId: Uint8Array, index: number, payl
   if (!isUsablePoint(K)) throw new Error("the group key must be a valid point other than the identity");
   if (registerId.length !== 32) throw new Error("a register id has 32 bytes");
   const r = rng();
-  const R = pointToBytes(mul(r, H));
-  const info = recordInfo(registerId, pointToBytes(K), index, R);
+  const Rp = mul(r, H);
+  const R = pointToBytes(Rp);
+  const Kb = pointToBytes(K);
+  const pok = proofToBytes(proveSchnorr(RECORD_POK_TAG, r, Rp, recordPokCtx(registerId, Kb, index)));
+  const info = recordInfo(registerId, Kb, index, R);
   const nonce = new Uint8Array(randomBytes(NONCE));
   const c = createCipheriv("chacha20-poly1305", recordKey(mul(r, K), R, info), nonce, { authTagLength: TAG });
   c.setAAD(info, { plaintextLength: payload.length });
-  return { index, R, nonce, sealed: concat(c.update(payload), c.final(), c.getAuthTag()) };
+  return { index, R, pok, nonce, sealed: concat(c.update(payload), c.final(), c.getAuthTag()) };
 }
 
 /** Seals every payload to K, record i at index i, under a fresh register id unless one is given. */
@@ -150,7 +216,7 @@ export function combinePartialPoints(partials: ReadonlyMap<number, Point>, thres
 }
 
 export function recordCommitment(registerId: Uint8Array, rec: SealedRecord): Uint8Array {
-  return sha256(concat(utf8(RECORD_COMMIT_TAG), registerId, be32(rec.index), rec.R, rec.nonce, be32(rec.sealed.length), rec.sealed));
+  return sha256(concat(utf8(RECORD_COMMIT_TAG), registerId, be32(rec.index), rec.R, rec.pok, rec.nonce, be32(rec.sealed.length), rec.sealed));
 }
 
 /** The 32 bytes the organization anchors on chain for the whole register. */
@@ -164,18 +230,21 @@ export function registerDigest(register: SealedRegister): Uint8Array {
 export interface SealedRegisterJson {
   id: string;
   groupKey: string;
-  records: { index: number; R: string; nonce: string; sealed: string }[];
+  records: { index: number; R: string; pok: string; nonce: string; sealed: string }[];
 }
 
 export function registerToJson(r: SealedRegister): SealedRegisterJson {
-  return { id: toHex(r.id), groupKey: toHex(r.K), records: r.records.map((x) => ({ index: x.index, R: toHex(x.R), nonce: toHex(x.nonce), sealed: toHex(x.sealed) })) };
+  return { id: toHex(r.id), groupKey: toHex(r.K), records: r.records.map((x) => ({ index: x.index, R: toHex(x.R), pok: toHex(x.pok), nonce: toHex(x.nonce), sealed: toHex(x.sealed) })) };
 }
 
 export function registerFromJson(j: SealedRegisterJson): SealedRegister {
   const reg: SealedRegister = {
     id: fromHex(j.id),
     K: fromHex(j.groupKey),
-    records: j.records.map((x) => ({ index: x.index, R: fromHex(x.R), nonce: fromHex(x.nonce), sealed: fromHex(x.sealed) })),
+    records: j.records.map((x) => {
+      if (typeof x.pok !== "string") throw new Error(`record ${x.index} has no proof of knowledge of r (pok): a register sealed before ${RECORD_COMMIT_TAG}`);
+      return { index: x.index, R: fromHex(x.R), pok: fromHex(x.pok), nonce: fromHex(x.nonce), sealed: fromHex(x.sealed) };
+    }),
   };
   pointFromBytes(reg.K);
   for (const x of reg.records) pointFromBytes(x.R);
