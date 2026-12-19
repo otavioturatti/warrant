@@ -75,7 +75,7 @@ Windows 11: [docs/EVIDENCE.md](docs/EVIDENCE.md), section 10; macOS was not trie
 
 On Dec 19, 2026, `npm test` runs 473 tests and `npm run test:repo` runs 61
 repository checks, all passing on Linux (the Dec 18 set, 457 tests, also on Windows 11); 4 skip where they need another system's keystore or Unix file modes;
-`cargo test --release` runs 109 contract tests and ignores 5 (the four cost runs in wasm and the vector writer).
+`cargo test --release` runs 111 contract tests and ignores 5 (the four cost runs in wasm and the vector writer).
 
 **The transparency page.** Open [site/index.html](site/index.html) in a
 browser, no command needed: every instance this repository ran on the testnet
