@@ -11,10 +11,9 @@ import { setupChecks, warrantChecks, type CheckLine } from "./checks.js";
 import { REPO_ROOT } from "./infra.js";
 import type { Snapshot } from "./snapshot.js";
 
-/** SHA-256 of the Warrant builds pinned in deployments/warrant-wasm.json under `root`; undefined when there is none. */
-export function pinnedBuilds(root: string = REPO_ROOT): string[] | undefined {
-  const pins = warrantPins(root).map((p) => p.sha256);
-  return pins.length > 0 ? pins : undefined;
+/** SHA-256 of the Warrant builds pinned in deployments/warrant-wasm.json under `root`; empty when there is none (setupChecks then says the code was not checked). */
+export function pinnedBuilds(root: string = REPO_ROOT): string[] {
+  return warrantPins(root).map((p) => p.sha256);
 }
 
 export function factLines(s: Snapshot, pinned: readonly string[] | undefined): CheckLine[] {

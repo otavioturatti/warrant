@@ -5,11 +5,12 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdtempSync as mkdtempSyncFs, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync as mkdtempSyncFs, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
+import { REPO_ROOT } from "../src/infra.js";
 import { parseVerifyArgs, runVerify, type VerifyDeps } from "../src/verify.js";
 import { toJsonText } from "../src/snapshot.js";
 import { LEGAL, approveWith, evidence, passNotice, publish, publishTexts, scenario, type Scenario } from "./helpers.js";
@@ -27,10 +28,18 @@ after(() => {
 
 const tmp = () => mkdtempSync(join(tmpdir(), "warrant-verify-"));
 
+/** A folder with the repository's pinned builds and nothing else (no demo instance, no reference file): verify compares the code with them. */
+function pinnedRoot(): string {
+  const d = tmp();
+  mkdirSync(join(d, "deployments"));
+  copyFileSync(join(REPO_ROOT, "deployments/warrant-wasm.json"), join(d, "deployments/warrant-wasm.json"));
+  return d;
+}
+
 function deps(sc: Scenario | null, out: string[], extra: Partial<VerifyDeps> = {}): VerifyDeps {
   return {
     out: (l) => out.push(l),
-    root: tmp(),
+    root: pinnedRoot(),
     env: {},
     reader: () => {
       if (!sc) throw new Error("no network in this test");
@@ -200,4 +209,41 @@ test("a scope R_e that could not be compared with the chain is NOT CHECKED: exit
   assert.match(text, /R_e not checkable here/);
   assert.match(text, /1 NOT checked/, text.split("\n").slice(-2).join("\n"));
   assert.equal(code, 3, `exit ${code} with the scope's R_e never compared with the chain`);
+});
+
+// Audit of Dec 18, F1: an evidence package stands on its instance, so --evidence checks the setup and the warrant too.
+test("--evidence: an instance whose executable is a CAP-85 external reference is REJECTED (exit 1), as plain verify fails it", async () => {
+  const sc = await scenario();
+  await approveWith(sc, null);
+  const ev = await evidence(sc);
+  passNotice(sc);
+  await publish(sc);
+  sc.chain.exe = { kind: "external-ref" };
+  const file = join(tmp(), "ev.json");
+  writeFileSync(file, JSON.stringify(ev));
+  const all: string[] = [];
+  assert.equal(await runVerify(parseVerifyArgs(["--contract", sc.info.contract]), deps(sc, all)), 1, "plain verify does fail on the executable");
+  const out: string[] = [];
+  const code = await runVerify(parseVerifyArgs(["--evidence", file, "--contract", sc.info.contract]), deps(sc, out));
+  const text = out.join("\n");
+  assert.equal(code, 1, `--evidence exit ${code}:\n${text}`);
+  assert.match(text, /FAIL .*not a plain Wasm hash/);
+  assert.match(text, /verdict: REJECTED/);
+});
+
+test("--evidence: outside a checkout (no pinned builds to compare the code with) the verdict is at most PENDING, exit 3", async () => {
+  const sc = await scenario();
+  await approveWith(sc, null);
+  const ev = await evidence(sc);
+  passNotice(sc);
+  await publish(sc);
+  const file = join(tmp(), "ev.json");
+  writeFileSync(file, JSON.stringify(ev));
+  const out: string[] = [];
+  const code = await runVerify(parseVerifyArgs(["--evidence", file, "--contract", sc.info.contract]), deps(sc, out, { root: tmp() }));
+  const text = out.join("\n");
+  assert.match(text, /SKIP .*not compared with any pinned build/);
+  assert.match(text, /verdict: PENDING/);
+  assert.doesNotMatch(text, /ACCEPTED/);
+  assert.equal(code, 3, text);
 });

@@ -171,16 +171,23 @@ export async function liveSnapshot(info: InstanceInfo, d: VerifyDeps): Promise<S
   return collect(reader, full);
 }
 
-function verifySnapshot(s: Snapshot, a: VerifyArgs, out: Sink, pinned?: readonly string[]): CheckLine[] {
+/**
+ * The setup and the warrants asked for. An evidence package stands on the
+ * instance it names: with --evidence the setup (the code the instance runs,
+ * K, every K_i, the registry key) and the evidence's warrant are always
+ * checked too, and the verdict counts them.
+ */
+function verifySnapshot(s: Snapshot, a: VerifyArgs, out: Sink, pinned: readonly string[], evidenceWarrant?: number): CheckLine[] {
   const all: CheckLine[] = [];
   const everything = !a.setup && a.warrants.length === 0 && !a.evidence;
-  if (a.setup || everything) {
+  if (a.setup || everything || a.evidence !== undefined) {
     sectionHead(out, "Setup: guardians, key creation, registry");
     const l = setupChecks(s, pinned);
     printLines(out, l);
     all.push(...l);
   }
-  const ids = a.warrants.length ? a.warrants : everything ? s.warrants.map((w) => w.id) : [];
+  const asked = a.warrants.length ? a.warrants : everything ? s.warrants.map((w) => w.id) : [];
+  const ids = evidenceWarrant !== undefined && !asked.includes(evidenceWarrant) && s.warrants.some((w) => w.id === evidenceWarrant) ? [...asked, evidenceWarrant] : asked;
   for (const id of ids) {
     sectionHead(out, `Warrant ${id}`);
     const l = warrantChecks(s, id);
@@ -192,25 +199,46 @@ function verifySnapshot(s: Snapshot, a: VerifyArgs, out: Sink, pinned?: readonly
   return all;
 }
 
-function evidenceSection(s: Snapshot, path: string, out: Sink): { lines: CheckLine[]; code: number } {
-  sectionHead(out, `Evidence ${path}`);
-  let e: Evidence;
+/** The contract reference/testnet.json names under `root`, or null (no file, not deployed yet, unreadable). */
+function referenceContract(root: string): string | null {
   try {
-    e = readEvidence(path);
-  } catch (err) {
-    out(red(`  ${errorMessage(err)}`));
-    return { lines: [], code: 1 };
+    const f = JSON.parse(readFileSync(join(root, "reference", "testnet.json"), "utf8")) as { contract?: unknown };
+    return typeof f.contract === "string" ? f.contract : null;
+  } catch {
+    return null;
   }
+}
+
+/**
+ * The evidence package against the chain. `instance`: the lines of the setup
+ * and of the evidence's warrant, printed above. ACCEPTED only when none of
+ * them failed and none was left unchecked: an opening is worth what the
+ * instance it stands on is worth (its code, its key, its registry).
+ */
+function evidenceSection(s: Snapshot, e: Evidence, path: string, out: Sink, instance: CheckLine[], reference: string | null): { lines: CheckLine[]; code: number } {
+  sectionHead(out, `Evidence ${path}`);
+  out(`  instance ${s.contract}${reference === s.contract ? " (the reference instance of reference/testnet.json)" : ""}`);
+  if (reference !== null && reference !== s.contract) out(yellow(`  this is not the reference instance named in reference/testnet.json (${reference}): make sure it is the instance the court relied on`));
   if (e.contract !== s.contract) {
     out(red(`  the evidence is for contract ${e.contract}, not ${s.contract}`));
     return { lines: [], code: 1 };
   }
   const r = evidenceChecks(s, e);
   printLines(out, r.lines);
-  const colour = r.verdict === "ACCEPTED" ? green : r.verdict === "PENDING" ? yellow : red;
-  out(`  verdict: ${colour(r.verdict)}${r.verdict === "PENDING" ? " (consistent so far; the scope is still sealed, run again after the notice date)" : ""}`);
-  return { lines: r.lines, code: r.verdict === "REJECTED" ? 1 : 0 };
+  const failed = instance.filter((l) => l.verdict === "fail").length;
+  const skipped = instance.filter((l) => l.verdict === "unchecked").length;
+  const verdict = r.verdict === "REJECTED" || failed > 0 ? "REJECTED" : r.verdict === "PENDING" || skipped > 0 ? "PENDING" : "ACCEPTED";
+  const why: string[] = [];
+  if (failed > 0 && r.verdict !== "REJECTED") why.push(`the instance it stands on fails ${failed} check(s) above (its code, key, registry or warrant)`);
+  if (verdict === "PENDING" && skipped > 0) why.push(`${skipped} fact(s) about the instance could not be checked (the SKIP lines above)`);
+  if (verdict === "PENDING" && r.verdict === "PENDING") why.push("consistent so far; the scope is still sealed, run again after the notice date");
+  const colour = verdict === "ACCEPTED" ? green : verdict === "PENDING" ? yellow : red;
+  out(`  verdict: ${colour(verdict)}${why.length ? ` (${why.join("; ")})` : ""}`);
+  return { lines: r.lines, code: verdict === "REJECTED" ? 1 : 0 };
 }
+
+/** The exit code of several results: a failure (1) first, then an incomplete run (3), then bad usage (2). */
+const worst = (...codes: number[]): number => (codes.includes(1) ? 1 : codes.includes(INCOMPLETE) ? INCOMPLETE : codes.includes(2) ? 2 : 0);
 
 // ---------------------------------------------------------------- watch
 
@@ -268,6 +296,15 @@ async function watch(info: InstanceInfo, a: VerifyArgs, d: VerifyDeps): Promise<
 export async function runVerify(a: VerifyArgs, d: VerifyDeps): Promise<number> {
   const out = d.out;
   out(bold("Warrant verifier") + dim(a.snapshot ? " (recorded snapshot, no network)" : " (read-only: testnet RPC, signs nothing)"));
+  let ev: Evidence | undefined;
+  if (a.evidence) {
+    try {
+      ev = readEvidence(a.evidence);
+    } catch (err) {
+      out(red(`evidence ${a.evidence}: ${errorMessage(err)}`));
+      return 1;
+    }
+  }
   let s: Snapshot;
   if (a.snapshot) {
     s = parseSnapshot(readFileSync(a.snapshot, "utf8"), a.snapshot);
@@ -286,15 +323,15 @@ export async function runVerify(a: VerifyArgs, d: VerifyDeps): Promise<number> {
     out(`instance ${s.contract} (${r.source}), ledger ${s.ledger} at ${s.takenAt}`);
     out(dim(`  ${explorerContract(s.contract)}`));
   }
-  // The builds this repository pins (none outside a checkout of it, as in the unit tests).
-  const lines = verifySnapshot(s, a, out, pinnedBuilds(d.root));
+  // The builds this repository pins: none outside a checkout of it, and then the code the instance runs is not checked (a SKIP line).
+  const lines = verifySnapshot(s, a, out, pinnedBuilds(d.root), ev?.warrant);
   let code = 0;
-  if (a.evidence) {
-    const e = evidenceSection(s, a.evidence, out);
+  if (ev && a.evidence) {
+    const e = evidenceSection(s, ev, a.evidence, out, [...lines], referenceContract(d.root));
     lines.push(...e.lines);
     code = e.code;
   }
-  return Math.max(code, summary(out, lines));
+  return worst(code, summary(out, lines));
 }
 
 export function liveDeps(archivePath?: string): VerifyDeps {

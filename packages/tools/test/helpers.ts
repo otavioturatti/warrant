@@ -10,7 +10,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { TESTNET, parseInstance, type DeliveryItem, type DeployedInstance } from "@warrant/chain";
+import { TESTNET, parseInstance, warrantPins, type DeliveryItem, type DeployedInstance } from "@warrant/chain";
 import {
   be32,
   bundleHash,
@@ -31,6 +31,7 @@ import { approveAndDeliver, dkgStep, guardianContext, type GuardianContext } fro
 import { initIdentity } from "../../guardian/src/identity.js";
 import { loadShare } from "../../guardian/src/secrets.js";
 import { collect, type InstanceInfo, type InstanceReader } from "../src/collect.js";
+import { REPO_ROOT } from "../src/infra.js";
 import { evidenceFromOpening } from "../src/evidence.js";
 import { rogueBundle, type RogueMode } from "../src/demo/rogue.js";
 import { eventRefJson, type Snapshot, type TransferJson } from "../src/snapshot.js";
@@ -46,6 +47,8 @@ const fresh = () => {
   return join(d, "home");
 };
 const utf8 = (s: string) => new TextEncoder().encode(s);
+/** The build the in-memory contract plays: the current pin of contracts/warrant. */
+export const CURRENT_WASM = warrantPins(REPO_ROOT).at(-1)!.sha256;
 export const LEGAL = "Example Court, testnet fiction: order 2026-12-15/demo-1";
 
 export interface Scenario {
@@ -73,6 +76,8 @@ export async function scenario(): Promise<Scenario> {
   const homes = [fresh(), fresh(), fresh()];
   const ids = await Promise.all(homes.map((h, i) => initIdentity(h, { label: `guardian ${i + 1}`, fund: async () => "funded" })));
   const chain = new MemoryWarrant(ids.map((r) => ({ address: r.identity.address, x25519: r.identity.box.publicKey })));
+  // It runs the current pinned build, as a new instance does.
+  chain.wasm = CURRENT_WASM;
   const published = new Map<string, DeliveryItem[]>();
   const publish = chain.publishDelivery.bind(chain);
   chain.publishDelivery = async (signer, id, g, items) => {

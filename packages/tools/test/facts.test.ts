@@ -50,8 +50,8 @@ function factsIn(lines: string[]): number {
 
 test("the pinned builds come from deployments/warrant-wasm.json, and none outside a checkout", () => {
   const pins = pinnedBuilds();
-  assert.ok(pins && pins.includes("a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e"));
-  assert.equal(pinnedBuilds(tmp()), undefined);
+  assert.ok(pins.includes("a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e"));
+  assert.deepEqual(pinnedBuilds(tmp()), []);
 });
 
 test("the offline replay, the report page, npm run report and npm run verify count the same facts for the recording", { skip: !existsSync(SNAP) }, async () => {

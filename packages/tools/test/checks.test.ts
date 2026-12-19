@@ -415,6 +415,7 @@ test("setup: an instance whose executable is not a plain Wasm hash fails; the in
   assert.ok(has(setupChecks(await sc.snapshot(), pins), "fail", /not a plain Wasm hash .*: it is missing from the ledger/));
   // No ledger entry read at all (the in-memory contract): the instance file stands in, and the check says so.
   sc.chain.exe = null;
+  sc.chain.wasm = null;
   const file = parseSnapshot(toJsonText(await sc.snapshot()));
   assert.equal(file.wasmSha256, pins[0]);
   assert.equal(file.wasmFrom, "instance-file");

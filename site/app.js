@@ -4712,6 +4712,8 @@
     for (const g of s.guardians.filter((x) => x.suspended)) out.push(warn(`guardian ${g.index} is suspended (violation in warrant ${g.suspendedIn ?? "?"})`));
     if (s.executable !== void 0) {
       out.push(fail(`the instance's executable ${NOT_PLAIN_WASM}: it is ${s.executable}`));
+    } else if (pinned && pinned.length === 0) {
+      out.push(unchecked("the code the instance runs was not compared with any pinned build: no deployments/warrant-wasm.json here (run npm run verify from a checkout of the repository)"));
     } else if (pinned) {
       const w = s.wasmSha256;
       const file = s.wasmFrom === "instance-file" ? " (from the instance file, not read from the ledger)" : "";

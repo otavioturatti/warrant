@@ -260,7 +260,11 @@ function revealedShareChecks(d: DkgEpochJson, verification: readonly string[]): 
   return out;
 }
 
-/** `pinned`: SHA-256 of the Warrant builds pinned in deployments/warrant-wasm.json; when given, the instance must run one of them. */
+/**
+ * `pinned`: SHA-256 of the Warrant builds pinned in deployments/warrant-wasm.json; when given, the instance must run one of them.
+ * An empty list (no pins found: not a checkout of the repository) leaves the code unchecked, a SKIP line, never an ok.
+ * Leaving it out entirely is for the unit tests of the other checks: every tool passes the list.
+ */
 export function setupChecks(s: Snapshot, pinned?: readonly string[]): CheckLine[] {
   const out: CheckLine[] = [];
   const addrs = new Set(s.guardians.map((g) => g.address));
@@ -273,6 +277,8 @@ export function setupChecks(s: Snapshot, pinned?: readonly string[]): CheckLine[
   if (s.executable !== undefined) {
     // Only a plain Wasm hash pins the code (the Stellar security notice on CAP-85 cited in docs/THREAT_MODEL.md).
     out.push(fail(`the instance's executable ${NOT_PLAIN_WASM}: it is ${s.executable}`));
+  } else if (pinned && pinned.length === 0) {
+    out.push(unchecked("the code the instance runs was not compared with any pinned build: no deployments/warrant-wasm.json here (run npm run verify from a checkout of the repository)"));
   } else if (pinned) {
     const w = s.wasmSha256;
     const file = s.wasmFrom === "instance-file" ? " (from the instance file, not read from the ledger)" : "";
