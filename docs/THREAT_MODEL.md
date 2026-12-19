@@ -224,12 +224,17 @@ and check each archived transfer against its signed transaction: a tampered or
 swapped entry fails, and so does an entry whose transaction is not a
 `confidential_transfer` to the token, is not signed by the sender of the
 transfer, or whose event does not carry the `r_e_point`, the recipient and the
-ciphertexts the sender signed. The file's own SHA-256 is computed by whoever
+ciphertexts the sender signed. A transfer a sponsor paid for comes inside a
+fee bump: its events and the archive carry the fee bump's hash, and these
+checks read the inner transaction, the one the sender signed (the sponsor's
+signature does not count). The file's own SHA-256 is computed by whoever
 writes it, so none of that proves that the transaction entered a ledger: the
 guardian then asks the testnet's Horizon, a source outside the file, and uses
 the entry only if Horizon knows the transaction, says it succeeded (the token's
 verifier accepted its proof), at the ledger the archive says, with the same
-envelope. That ledger, Horizon's, is the one that decides "older than the RPC
+envelope, as the transaction that entered the ledger (Horizon also answers for
+the hash of the transaction inside a fee bump; such an entry is refused). That
+ledger, Horizon's, is the one that decides "older than the RPC
 window": an archived transaction inside the window that the RPC does not know
 is refused (the RPC is asked first, and the file is never used for a recent
 transfer). What the archive cannot do: prove it is complete (an
