@@ -73,8 +73,8 @@ npm run test:site         # the page's tests, and its archive compared with the 
 `npm run doctor -- --fix` extends what is about to expire. Times on Linux and
 Windows 11: [docs/EVIDENCE.md](docs/EVIDENCE.md), section 10; macOS was not tried.
 
-On Dec 18, 2026, `npm test` runs 457 tests and `npm run test:repo` runs 61
-repository checks, all passing on Linux and on Windows 11; 4 skip where they need another system's keystore or Unix file modes;
+On Dec 19, 2026, `npm test` runs 489 tests and `npm run test:repo` runs 61
+repository checks, run on Linux; 4 skip where they need another system's keystore or Unix file modes;
 `cargo test --release` runs 109 contract tests and ignores 5 (the four cost runs in wasm and the vector writer).
 
 **The transparency page.** Open [site/index.html](site/index.html) in a
@@ -325,14 +325,9 @@ npm run guardian -- --help
 
 If the authority asks to move a notice date, `npm run guardian` shows the
 request, with the new order (sealed to you) checked against its hash on chain, and asks
-"Approve this extension? (y/n)". One step at a time, the same is
-`npm run guardian -- review <warrantId>`, then
-`npm run guardian -- extend <warrantId>`.
-
-`approve` and `extend` show what they decide on and ask before writing
-anything. Without a terminal (an AI assistant's shell, a script) they write
-nothing unless `--confirm <code>` carries the code that the review shows:
-`npm run guardian -- approve <warrantId> --confirm <code>`.
+"Approve this extension? (y/n)". One step at a time: `npm run guardian -- review <warrantId>`,
+then `npm run guardian -- extend <warrantId>`. `approve` and `extend` ask before writing anything;
+without a terminal they act only with `--confirm <code>`, the code that `review` shows.
 
 On Windows, if PowerShell refuses to run `npm`, use `npm.cmd` instead of `npm`
 in every command; [packages/guardian](packages/guardian/README.md) explains
