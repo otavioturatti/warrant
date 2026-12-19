@@ -33,13 +33,17 @@ const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "
  * getLedgerEntries returns (base64) in `xdr`. The layout up to the executable
  * is fixed: CONTRACT_DATA (6), extension 0, the contract's address
  * (SC_ADDRESS_TYPE_CONTRACT, 1, then 32 bytes), the key
- * SCV_LEDGER_KEY_CONTRACT_INSTANCE (20), the durability, the value
- * SCV_CONTRACT_INSTANCE (19), then the executable's type at byte 56.
+ * SCV_LEDGER_KEY_CONTRACT_INSTANCE (20), the durability (PERSISTENT, 1), the
+ * value SCV_CONTRACT_INSTANCE (19), then the executable's type at byte 56.
+ * `contractId`: the 32 bytes of the contract asked for; an entry of another
+ * contract (a mixed-up or false answer) is refused.
  */
-export function executableOf(entry: Uint8Array): Executable {
+export function executableOf(entry: Uint8Array, contractId?: Uint8Array): Executable {
   const v = new DataView(entry.buffer, entry.byteOffset, entry.byteLength);
   const at = (o: number) => (o + 4 <= entry.length ? v.getInt32(o) : null);
   if (at(0) !== 6 || at(4) !== 0 || at(8) !== 1 || at(44) !== 20 || at(52) !== 19) return { kind: "unknown", detail: "the ledger entry is not a contract instance entry" };
+  if (at(48) !== 1) return { kind: "unknown", detail: "the instance entry is not persistent" };
+  if (contractId && (contractId.length !== 32 || entry.subarray(12, 44).some((b, i) => b !== contractId[i]))) return { kind: "unknown", detail: "the ledger entry returned is the instance of another contract" };
   const type = at(56);
   switch (type) {
     case 0:
@@ -63,7 +67,8 @@ export interface RawEntries {
 /** The executable of the instance under `instanceKey`, from the raw entry (no SDK decoding, which throws on types it does not know). */
 export async function readExecutable(server: RawEntries, instanceKey: xdr.LedgerKey): Promise<Executable> {
   const e = (await server._getLedgerEntries(instanceKey)).entries?.[0];
-  return e ? executableOf(Uint8Array.from(atob(e.xdr), (c) => c.charCodeAt(0))) : { kind: "not-live" };
+  const asked = new Uint8Array(instanceKey.contractData().contract().contractId() as unknown as Uint8Array);
+  return e ? executableOf(Uint8Array.from(atob(e.xdr), (c) => c.charCodeAt(0)), asked) : { kind: "not-live" };
 }
 
 /** The wasm hash when the executable is a plain Wasm hash; otherwise null. */

@@ -80,3 +80,18 @@ test("an SDK decode that meets a type-2 executable elsewhere fails closed, with 
   assert.match(toError(new Error("XDR Read Error: unknown ContractExecutableType member for value 5")).message, /executable has type 5/);
   assert.equal(toError(new Error("other")).message, "other");
 });
+
+// Audit of Dec 18, F14: the entry's contract id (bytes 12 to 44) and its durability were not compared with the key asked for.
+test("readExecutable refuses an instance entry of another contract, or a temporary one: a mixed-up answer is not a pinned build", async () => {
+  const raw = (b: Buffer) => ({ _getLedgerEntries: async (..._k: xdr.LedgerKey[]) => ({ entries: [{ xdr: b.toString("base64") }] }) });
+  const keyOf = (c: string) => xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({ contract: new Address(c).toScAddress(), key: xdr.ScVal.scvLedgerKeyContractInstance(), durability: xdr.ContractDataDurability.persistent() }));
+  const other = "CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO";
+  const exe = await readExecutable(raw(wasmEntry()), keyOf(other));
+  assert.notEqual(exe.kind, "wasm", JSON.stringify(exe));
+  assert.match(notPlainWasm(exe), /another contract/);
+  const temporary = wasmEntry();
+  temporary.writeInt32BE(0, 48); // ContractDataDurability TEMPORARY
+  const t = await readExecutable(raw(temporary), keyOf(CONTRACT));
+  assert.notEqual(t.kind, "wasm", JSON.stringify(t));
+  assert.deepEqual(await readExecutable(raw(wasmEntry()), keyOf(CONTRACT)), { kind: "wasm", sha256: HASH });
+});

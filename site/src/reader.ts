@@ -35,7 +35,7 @@ import type { EventJson, ExtensionJson, TransferJson, TxJson, ViolationJson } fr
 
 import type { InstanceRecord, Mode, OlderState, OlderWarrant } from "./archive.js";
 import { RpcError, pool, type Rpc } from "./rpc.js";
-import { addr, contractInstanceKey, decodeScVal, fromBase64, invokeEnvelope, jsonSafe, toHex, toNative, u32, type ScVal } from "./xdr.js";
+import { addr, contractInstanceKey, decodeScVal, decodeStrKey, fromBase64, invokeEnvelope, jsonSafe, toHex, toNative, u32, type ScVal } from "./xdr.js";
 
 /** A read the contract refused with one of its own errors. */
 export class ContractFailure extends Error {
@@ -91,8 +91,8 @@ export async function instanceEntry(rpc: Rpc, contract: string): Promise<{ wasm:
   const e = res.entries?.[0];
   if (!e) return null;
   if (e.liveUntilLedgerSeq !== undefined && e.liveUntilLedgerSeq < res.latestLedger) return null;
-  // The executable's type from the bytes: a CAP-85 external reference (type 2) is named, not misread.
-  const executable = executableOf(fromBase64(e.xdr));
+  // The executable's type from the bytes: a CAP-85 external reference (type 2) is named, not misread; an entry of another contract is refused.
+  const executable = executableOf(fromBase64(e.xdr), decodeStrKey(contract).payload);
   return { wasm: wasmOf(executable), executable, liveUntil: e.liveUntilLedgerSeq ?? null, latest: res.latestLedger };
 }
 

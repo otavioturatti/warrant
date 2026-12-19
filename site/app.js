@@ -3206,10 +3206,12 @@
   // packages/chain/src/executable.ts
   var NOT_PLAIN_WASM = "is not a plain Wasm hash (a CAP-85 external reference can be repointed by its owner)";
   var hex2 = (b) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
-  function executableOf(entry) {
+  function executableOf(entry, contractId) {
     const v = new DataView(entry.buffer, entry.byteOffset, entry.byteLength);
     const at = (o) => o + 4 <= entry.length ? v.getInt32(o) : null;
     if (at(0) !== 6 || at(4) !== 0 || at(8) !== 1 || at(44) !== 20 || at(52) !== 19) return { kind: "unknown", detail: "the ledger entry is not a contract instance entry" };
+    if (at(48) !== 1) return { kind: "unknown", detail: "the instance entry is not persistent" };
+    if (contractId && (contractId.length !== 32 || entry.subarray(12, 44).some((b, i) => b !== contractId[i]))) return { kind: "unknown", detail: "the ledger entry returned is the instance of another contract" };
     const type = at(56);
     switch (type) {
       case 0:
@@ -4251,7 +4253,7 @@
     const e = res.entries?.[0];
     if (!e) return null;
     if (e.liveUntilLedgerSeq !== void 0 && e.liveUntilLedgerSeq < res.latestLedger) return null;
-    const executable = executableOf(fromBase64(e.xdr));
+    const executable = executableOf(fromBase64(e.xdr), decodeStrKey(contract).payload);
     return { wasm: wasmOf(executable), executable, liveUntil: e.liveUntilLedgerSeq ?? null, latest: res.latestLedger };
   }
   async function latestLedger(rpc) {
