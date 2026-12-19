@@ -1,6 +1,8 @@
 /**
- * A decision taken by command (audit G7): `approve <id>`, `extend <id>` and
- * `reshare <id>` show what they decide on and ask before writing anything. At a terminal
+ * A decision taken by command (audit G7): `approve <id>` and `extend <id>`
+ * show what they decide on and ask before writing anything. decideReshare
+ * does the same for `reshare <id>`; it is wired in when this branch joins the
+ * one that reworks the redistribution screen (audit G6). At a terminal
  * the question comes after the screen; without one (an AI assistant's shell,
  * a script) nothing is written unless `--confirm <code>` carries the code
  * that this screen, or `review <id>`, shows. The code is bound to what was

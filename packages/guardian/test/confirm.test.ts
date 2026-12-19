@@ -93,7 +93,7 @@ const codeIn = (text: string, command: string, id: number): string => {
   return m[1]!;
 };
 
-test("args: approve, extend and reshare <id> take --confirm with the 8-character code; anything else is refused", () => {
+test("args: approve and extend take --confirm with the 8-character code; anything else is refused", () => {
   assert.deepEqual(parseArgs(["approve", "3", "--confirm", "AB12cd34"]), { command: "approve", id: 3, wait: 900, confirm: "ab12cd34" });
   assert.deepEqual(parseArgs(["approve", "3", "--confirm=ab12cd34", "--wait", "1m"]), { command: "approve", id: 3, wait: 60, confirm: "ab12cd34" });
   assert.deepEqual(parseArgs(["extend", "4", "--confirm", "0011aabb"]), { command: "extend", id: 4, confirm: "0011aabb" });
@@ -102,11 +102,6 @@ test("args: approve, extend and reshare <id> take --confirm with the 8-character
   assert.deepEqual(parseArgs(["extend", "4"]), { command: "extend", id: 4 });
   // PowerShell's npm.ps1 drops the --: npm keeps --confirm as its own setting and hands the code on as a word.
   assert.deepEqual(parseArgs(["approve", "3", "ab12cd34"], { npm_config_confirm: "true" }), { command: "approve", id: 3, wait: 900, confirm: "ab12cd34" });
-  assert.deepEqual(parseArgs(["reshare", "2", "--confirm", "ab12cd34"]), { command: "reshare", id: 2, confirm: "ab12cd34" });
-  assert.deepEqual(parseArgs(["reshare", "2", "ab12cd34"], { npm_config_confirm: "true" }), { command: "reshare", id: 2, confirm: "ab12cd34" });
-  assert.deepEqual(parseArgs(["reshare", "2"]), { command: "reshare", id: 2 });
-  assert.throws(() => parseArgs(["reshare", "--cards", "a", "--cards", "b", "--cards", "c", "--confirm", "ab12cd34"]), /reshare needs three guardian cards/);
-  assert.throws(() => parseArgs(["reshare", "2", "--confirm", "x"]), /--confirm needs the 8-character code/);
   assert.throws(() => parseArgs(["approve", "3", "--confirm", "yes"]), /--confirm needs the 8-character code/);
   assert.throws(() => parseArgs(["extend", "4", "--confirm", "ab12cd3"]), /--confirm needs the 8-character code/);
 });
@@ -206,7 +201,7 @@ test("review shows the code to approve by command only while this guardian still
   assert.equal(g2.endorses, true);
 });
 
-test("reshare <id> asks after the screen of the redistribution; without a terminal it approves only with that screen's code (audit G7)", async () => {
+test("decideReshare, for reshare <id> once joined with the G6 branch: asks after the screen; without a terminal, only with that screen's code (audit G7)", async () => {
   const { chain, ctxs, ids } = await setup();
   const { decideReshare, reshareFooter } = await import("../src/decide.js");
   // Guardian 1 proposes a refresh of the shares (the same three cards).

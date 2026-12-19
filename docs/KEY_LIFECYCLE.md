@@ -75,9 +75,7 @@ new set opens every transfer made before.
    back.
 4. A second current guardian runs `npm run guardian`, which shows who stays,
    leaves and joins and asks "Approve replacing the guardians? (y/n)"
-   (`npm run guardian -- reshare <id>` shows the same and asks too; without a
-   terminal it approves only with `--confirm` and the code that `status`
-   shows). Its share is
+   (`npm run guardian -- reshare <id>` approves without asking). Its share is
    dealt to the new guardians right away. From this approval until the
    redistribution ends, no warrant opens and nobody votes on a warrant
    (extensions and endorsements go on); a warrant left undecided when it
