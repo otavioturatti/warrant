@@ -316,3 +316,23 @@ test("--evidence whose transfer cannot be read (older than the RPC window, no --
   assert.match(text, /verdict: PENDING/, text);
   assert.equal(code, 3, text);
 });
+
+// Audit of Dec 18, F5: only a reference file that says contract null is "not deployed yet" (exit 0); a broken one is an error.
+const BROKEN_REFERENCES = [
+  ["not JSON", "{ not json"],
+  ["a mainnet file", JSON.stringify({ network: "mainnet", contract: "CAX5XZXMSXRMJ4DKCVSDPFUQ246WFS2UZKYGKOWTOBGVAYSZGMUHMX7Y" })],
+  ["an invalid contract id", JSON.stringify({ network: "testnet", contract: "not-a-contract" })],
+] as const;
+
+test("--reference: an unreadable, mainnet or invalid reference file, or none at all, exits 2, not 0", async () => {
+  for (const [what, body] of BROKEN_REFERENCES) {
+    const root = tmp();
+    mkdirSync(join(root, "reference"));
+    writeFileSync(join(root, "reference/testnet.json"), body);
+    const out: string[] = [];
+    const code = await runVerify(parseVerifyArgs(["--reference"]), deps(null, out, { root }));
+    assert.equal(code, 2, `${what}: exit ${code}: ${out.join(" | ")}`);
+  }
+  const out: string[] = [];
+  assert.equal(await runVerify(parseVerifyArgs(["--reference"]), deps(null, out, { root: tmp() })), 2, out.join(" | "));
+});

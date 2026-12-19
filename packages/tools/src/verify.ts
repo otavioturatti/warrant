@@ -139,7 +139,12 @@ function summary(out: Sink, lines: CheckLine[]): number {
 }
 
 /** The instance to read: --instance, --contract, --reference, the demo's, or the reference file. */
-export async function resolveInstance(a: Pick<VerifyArgs, "contract" | "token" | "instance" | "reference">, d: VerifyDeps): Promise<{ info: InstanceInfo; source: string } | { missing: string }> {
+/**
+ * `missing` with `notYet`: the instance file says contract null (the reference instance before its guardians
+ * run it), the one case --reference exits 0 for. Without it: no file, or a file that is unreadable, of another
+ * network or malformed, an error.
+ */
+export async function resolveInstance(a: Pick<VerifyArgs, "contract" | "token" | "instance" | "reference">, d: VerifyDeps): Promise<{ info: InstanceInfo; source: string } | { missing: string; notYet?: true }> {
   if (a.contract) {
     return { info: { contract: a.contract, registry: "", auditorId: -1, token: a.token ?? "" }, source: "--contract" };
   }
@@ -155,7 +160,7 @@ export async function resolveInstance(a: Pick<VerifyArgs, "contract" | "token" |
   }
   if (!inst.deployed) {
     const what = path === reference ? "The reference instance with the three real guardians" : `The instance in ${path}`;
-    return { missing: `${what} does not exist yet (contract is null${inst.note ? `: ${inst.note}` : ""}). Run npm run demo to see a full instance on the testnet, or npm run verify -- --snapshot fixtures/demo/snapshot.json offline.` };
+    return { missing: `${what} does not exist yet (contract is null${inst.note ? `: ${inst.note}` : ""}). Run npm run demo to see a full instance on the testnet, or npm run verify -- --snapshot fixtures/demo/snapshot.json offline.`, notYet: true };
   }
   return { info: infoOf(inst), source: path === reference ? "reference/testnet.json" : path === demo ? "the demo (.warrant-demo/instance.json)" : path };
 }
@@ -310,7 +315,7 @@ export async function runVerify(a: VerifyArgs, d: VerifyDeps): Promise<number> {
     const r = await resolveInstance(a, d);
     if ("missing" in r) {
       out(r.missing);
-      return a.reference ? 0 : 2;
+      return a.reference && r.notYet ? 0 : 2;
     }
     if (d.archiveToken !== undefined && r.info.token && d.archiveToken !== r.info.token) {
       out(yellow(`--archive holds the events of token ${d.archiveToken}, not of this instance's token ${r.info.token}: it is not used`));

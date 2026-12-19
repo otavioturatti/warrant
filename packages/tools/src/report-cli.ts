@@ -37,7 +37,7 @@ export async function runReport(argv: string[], d: VerifyDeps, cwd = d.root): Pr
     const r = await resolveInstance({ contract: opt("--contract"), token: opt("--token"), instance: opt("--instance"), reference: argv.includes("--reference") }, d);
     if ("missing" in r) {
       d.out(r.missing);
-      return argv.includes("--reference") ? 0 : 2;
+      return argv.includes("--reference") && r.notYet ? 0 : 2;
     }
     d.out(dim(`reading ${r.info.contract} (${r.source}) from the testnet...`));
     s = await liveSnapshot(r.info, d);

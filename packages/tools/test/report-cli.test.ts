@@ -59,3 +59,16 @@ test("the reference instance that does not exist yet is explained, not an error"
   assert.equal(code, 0);
   assert.match(out.join("\n"), /does not exist yet/);
 });
+
+// Audit of Dec 18, F5: the same rule as npm run verify -- --reference.
+test("--reference with an unreadable, mainnet or invalid reference file is an error (exit 2), not the not-yet case", async () => {
+  const { mkdirSync } = await import("node:fs");
+  for (const body of ["{ not json", JSON.stringify({ network: "mainnet", contract: "CAX5XZXMSXRMJ4DKCVSDPFUQ246WFS2UZKYGKOWTOBGVAYSZGMUHMX7Y" }), JSON.stringify({ network: "testnet", contract: "not-a-contract" })]) {
+    const dir = mkdtempSync(join(tmpdir(), "warrant-report-"));
+    mkdirSync(join(dir, "reference"));
+    writeFileSync(join(dir, "reference/testnet.json"), body);
+    const out: string[] = [];
+    const code = await runReport(["--reference"], { out: (l) => out.push(l), root: dir, env: {}, reader: () => { throw new Error("offline"); }, sleep: async () => undefined });
+    assert.equal(code, 2, `${body}: ${out.join(" | ")}`);
+  }
+});
