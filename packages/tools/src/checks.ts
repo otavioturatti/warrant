@@ -624,6 +624,8 @@ export interface Evidence {
 export interface EvidenceResult {
   lines: CheckLine[];
   verdict: "ACCEPTED" | "PENDING" | "REJECTED";
+  /** PENDING because the scope or a used bundle is still sealed (run again after the notice date). */
+  sealed?: boolean;
 }
 
 export function evidenceChecks(s: Snapshot, e: Evidence): EvidenceResult {
@@ -636,7 +638,10 @@ export function evidenceChecks(s: Snapshot, e: Evidence): EvidenceResult {
   out.push(w.decision === "Approved" ? ok(`warrant ${e.warrant} was approved by guardians [${w.approvals.join(",")}]`) : fail(`warrant ${e.warrant} is ${w.decision}, not approved`));
 
   const t = transferOf(s, e.event);
-  if (!t) out.push(fail(`${eventName(s, e.event)}: the transfer is not readable (not in the snapshot or older than the RPC window)`));
+  if (!t)
+    out.push(
+      unchecked(`${eventName(s, e.event)}: the transfer could not be read (not in the snapshot, or older than the RPC window: npm run verify -- --archive <file> reads it from the token's event archive), so the opening was NOT compared with C_transfer`, e.event.txHash),
+    );
   else {
     const opens = commit(BigInt(e.amount), BigInt(e.rTransfer)).equals(pointFromBytes(unhex(t.cTransfer)));
     out.push(
@@ -694,5 +699,5 @@ export function evidenceChecks(s: Snapshot, e: Evidence): EvidenceResult {
   }
   const failed = out.some((l) => l.verdict === "fail");
   const skipped = out.some((l) => l.verdict === "unchecked");
-  return { lines: out, verdict: failed ? "REJECTED" : pending || skipped ? "PENDING" : "ACCEPTED" };
+  return { lines: out, verdict: failed ? "REJECTED" : pending || skipped ? "PENDING" : "ACCEPTED", ...(pending ? { sealed: true } : {}) };
 }

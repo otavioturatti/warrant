@@ -27,7 +27,7 @@ import { errorMessage, explorerContract, loadInstance, type Instance } from "@wa
 
 import { ArchiveTransferLookup, loadArchive } from "../../guardian/src/archive.js";
 import { evidenceChecks, setupChecks, warrantChecks, type CheckLine, type Evidence } from "./checks.js";
-import { collect, type InstanceInfo, type InstanceReader } from "./collect.js";
+import { collect, type CollectOptions, type InstanceInfo, type InstanceReader } from "./collect.js";
 import { readEvidence } from "./evidence.js";
 import { pinnedBuilds } from "./facts.js";
 import { REPO_ROOT, demoDir } from "./infra.js";
@@ -161,9 +161,9 @@ export async function resolveInstance(a: Pick<VerifyArgs, "contract" | "token" |
 }
 
 /** The instance read live. The registry and the auditor id are always the contract's config(); what the instance file names is compared with them. */
-export async function liveSnapshot(info: InstanceInfo, d: VerifyDeps): Promise<Snapshot> {
+export async function liveSnapshot(info: InstanceInfo, d: VerifyDeps, opts: CollectOptions = {}): Promise<Snapshot> {
   const { reader, info: full } = d.reader(info);
-  return collect(reader, full);
+  return collect(reader, full, opts);
 }
 
 /**
@@ -222,11 +222,13 @@ function evidenceSection(s: Snapshot, e: Evidence, path: string, out: Sink, inst
   printLines(out, r.lines);
   const failed = instance.filter((l) => l.verdict === "fail").length;
   const skipped = instance.filter((l) => l.verdict === "unchecked").length;
+  const skippedHere = r.lines.filter((l) => l.verdict === "unchecked").length;
   const verdict = r.verdict === "REJECTED" || failed > 0 ? "REJECTED" : r.verdict === "PENDING" || skipped > 0 ? "PENDING" : "ACCEPTED";
   const why: string[] = [];
   if (failed > 0 && r.verdict !== "REJECTED") why.push(`the instance it stands on fails ${failed} check(s) above (its code, key, registry or warrant)`);
   if (verdict === "PENDING" && skipped > 0) why.push(`${skipped} fact(s) about the instance could not be checked (the SKIP lines above)`);
-  if (verdict === "PENDING" && r.verdict === "PENDING") why.push("consistent so far; the scope is still sealed, run again after the notice date");
+  if (verdict === "PENDING" && skippedHere > 0) why.push(`${skippedHere} fact(s) of the evidence could not be checked (the SKIP lines above)`);
+  if (verdict === "PENDING" && r.sealed) why.push("consistent so far; the scope is still sealed, run again after the notice date");
   const colour = verdict === "ACCEPTED" ? green : verdict === "PENDING" ? yellow : red;
   out(`  verdict: ${colour(verdict)}${why.length ? ` (${why.join("; ")})` : ""}`);
   return { lines: r.lines, code: verdict === "REJECTED" ? 1 : 0 };
@@ -314,7 +316,8 @@ export async function runVerify(a: VerifyArgs, d: VerifyDeps): Promise<number> {
       out(yellow(`--archive holds the events of token ${d.archiveToken}, not of this instance's token ${r.info.token}: it is not used`));
     }
     if (a.watch !== undefined) return watch(r.info, a, d);
-    s = await liveSnapshot(r.info, d);
+    // The evidence's transfer is read even while the scope is sealed (before the notice date nothing else names it).
+    s = await liveSnapshot(r.info, d, ev ? { transfers: [{ event: ev.event }] } : {});
     out(`instance ${s.contract} (${r.source}), ledger ${s.ledger} at ${s.takenAt}`);
     out(dim(`  ${explorerContract(s.contract)}`));
   }

@@ -287,3 +287,32 @@ test("--contract without --token: a scope R_e read from whatever contract the tr
   assert.match(text, /SKIP .*no token was named/);
   assert.equal(code, 3);
 });
+
+// Audit of Dec 18, F4: live, before the notice date the scope is sealed, so the collector never read the evidence's transfer.
+test("--evidence before the notice date: the evidence's transfer is read, the verdict is PENDING (exit 0), not REJECTED", async () => {
+  const sc = await scenario();
+  await approveWith(sc, null);
+  const ev = await evidence(sc);
+  const file = join(tmp(), "ev.json");
+  writeFileSync(file, JSON.stringify(ev));
+  const out: string[] = [];
+  const code = await runVerify(parseVerifyArgs(["--evidence", file, "--contract", sc.info.contract]), deps(sc, out));
+  const text = out.join("\n");
+  assert.match(text, /ok +amount \d+ and r_transfer open C_transfer/, text);
+  assert.match(text, /verdict: PENDING/, text);
+  assert.equal(code, 0, text);
+});
+
+test("--evidence whose transfer cannot be read (older than the RPC window, no --archive): not checked, PENDING and exit 3, never ACCEPTED", async () => {
+  const sc = await publishedScenario();
+  const ev = await evidence(sc);
+  const file = join(tmp(), "ev.json");
+  writeFileSync(file, JSON.stringify(ev));
+  const blind = { ...sc.reader, transfer: async () => null };
+  const out: string[] = [];
+  const code = await runVerify(parseVerifyArgs(["--evidence", file, "--contract", sc.info.contract]), deps(sc, out, { reader: () => ({ reader: blind, info: sc.info }) }));
+  const text = out.join("\n");
+  assert.match(text, /SKIP .*the transfer could not be read/, text);
+  assert.match(text, /verdict: PENDING/, text);
+  assert.equal(code, 3, text);
+});
