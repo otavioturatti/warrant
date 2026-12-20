@@ -45,10 +45,11 @@ facts checked (26 ok, the 2 expected warnings, 0 failed) and the evidence
 package ACCEPTED; `npm run verify` on the `demo:pop` instance found 24 facts,
 all ok. These counts are those of that run; later commits added checks, so
 `npm run verify` reports more facts today. Evidence in
-`contracts/warrant/evidence/testnet-pop.json` and `fixtures/demo`, costs in
-[COSTS.md](COSTS.md).
-Read again today with `npm run verify -- --snapshot fixtures/demo/snapshot.json`,
-the recorded `--full` run gives 29 facts (27 ok, the same 2 warnings, 0
+`contracts/warrant/evidence/testnet-pop.json` and
+`contracts/warrant/evidence/testnet-demo-live-dec16.json`, costs in
+[COSTS.md](COSTS.md). Read again on Dec 20 with `npm run verify -- --snapshot
+fixtures/demo/snapshot.json`, before the recording of that day replaced it in
+`fixtures/demo`, that run gave 29 facts (27 ok, the same 2 warnings, 0
 failed): the extra fact is the check that the instance runs a pinned build.
 
 ## Summary
