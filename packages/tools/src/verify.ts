@@ -11,7 +11,7 @@
  *   npm run verify -- --snapshot <file>     verify a recorded snapshot, no network (fixtures/demo)
  *   npm run verify -- --archive <file>      transfers older than the RPC's 7 days from npm run archive's file
  *
- * Instance: --instance <file>, or --contract C... [--token C...]. Exit code 0
+ * Instance: one of --instance <file>, --contract C... [--token C...], --reference or --snapshot. Exit code 0
  * when every fact was checked and the records are consistent (misbehaviour that
  * the contract recorded is a warning, not a failure), 1 when something does not
  * check, 2 on bad usage or an unreadable instance file, 3 when nothing failed
@@ -112,6 +112,12 @@ export function parseVerifyArgs(argv: string[]): VerifyArgs {
         throw new Error(`unknown option ${k} (npm run verify -- --help)`);
     }
   }
+  // Combinations that would check less than they seem to are refused (verification of Dec 20, N5).
+  const sources = (["contract", "instance", "reference", "snapshot"] as const).filter((n) => (n === "reference" ? a.reference : a[n] !== undefined));
+  if (sources.length > 1) throw new Error(`give one instance: ${sources.map((n) => `--${n}`).join(" and ")} name different things`);
+  if (a.token !== undefined && a.contract === undefined) throw new Error("--token goes with --contract: an instance file or a snapshot names its own token");
+  if (a.watch !== undefined && a.evidence !== undefined) throw new Error("--watch gives no verdict: check --evidence without --watch");
+  if (a.watch !== undefined && a.snapshot !== undefined) throw new Error("--watch reads the network again and again: a --snapshot does not change");
   return a;
 }
 
@@ -319,7 +325,9 @@ export async function runVerify(a: VerifyArgs, d: VerifyDeps): Promise<number> {
     const r = await resolveInstance(a, d);
     if ("missing" in r) {
       out(r.missing);
-      return a.reference && r.notYet ? 0 : 2;
+      // The reference instance not deployed yet is a fact, exit 0; an evidence package with no instance to stand on was not checked.
+      if (ev) out(red(`the evidence package was NOT checked: it names contract ${ev.contract}; run npm run verify -- --evidence ${a.evidence} --contract ${ev.contract}`));
+      return a.reference && r.notYet && !ev ? 0 : 2;
     }
     if (d.archiveToken !== undefined && r.info.token && d.archiveToken !== r.info.token) {
       out(yellow(`--archive holds the events of token ${d.archiveToken}, not of this instance's token ${r.info.token}: it is not used`));

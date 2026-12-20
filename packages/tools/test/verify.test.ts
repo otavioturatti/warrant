@@ -160,6 +160,36 @@ test("--evidence: ACCEPTED after publication (exit 0), REJECTED when altered (ex
   assert.match(out2.join("\n"), /REJECTED/);
 });
 
+// Verification of Dec 20, N5: --evidence with --watch watched and never gave a verdict (exit 0), and --contract beat --instance in silence.
+test("combinations that check nothing they seem to are refused: --watch with --evidence or --snapshot, two instances, --token without --contract", () => {
+  const C = "CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW";
+  const T = "CBUXL5PPMPQFK43P3EDYLGNNFZZ62BCARPITCNEVTBT62WHZLUEBOI3M";
+  for (const [argv, why] of [
+    [["--evidence", "e.json", "--watch", "60", "--contract", C], /--watch gives no verdict: check --evidence without --watch/],
+    [["--watch", "--snapshot", "s.json"], /--watch reads the network again and again: a --snapshot does not change/],
+    [["--contract", C, "--instance", "f.json"], /give one instance: --contract and --instance/],
+    [["--reference", "--contract", C], /give one instance: --contract and --reference/],
+    [["--snapshot", "s.json", "--instance", "f.json"], /give one instance: --instance and --snapshot/],
+    [["--instance", "f.json", "--token", T], /--token goes with --contract: an instance file or a snapshot names its own token/],
+    [["--token", T], /--token goes with --contract/],
+  ] as const) assert.throws(() => parseVerifyArgs([...argv]), why, argv.join(" "));
+  assert.equal(parseVerifyArgs(["--contract", C, "--token", T, "--watch", "5"]).watch, 5);
+  assert.equal(parseVerifyArgs(["--evidence", "e.json", "--contract", C, "--token", T]).token, T);
+});
+
+test("--reference --evidence with contract null checks no evidence: exit 2, not 0", async () => {
+  const root = tmp();
+  const { mkdirSync } = await import("node:fs");
+  mkdirSync(join(root, "reference"));
+  writeFileSync(join(root, "reference/testnet.json"), JSON.stringify({ network: "testnet", contract: null, note: "pending" }));
+  const sc = await publishedScenario();
+  const file = join(tmp(), "evidence.json");
+  writeFileSync(file, JSON.stringify(await evidence(sc)));
+  const out: string[] = [];
+  assert.equal(await runVerify(parseVerifyArgs(["--reference", "--evidence", file]), deps(null, out, { root })), 2, out.join("\n"));
+  assert.match(out.join("\n"), /the evidence package was NOT checked/);
+});
+
 test("--reference with contract null says the reference instance does not exist yet", async () => {
   const root = tmp();
   const { mkdirSync } = await import("node:fs");
