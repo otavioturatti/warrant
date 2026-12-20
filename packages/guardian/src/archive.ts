@@ -95,6 +95,16 @@ export function parseArchive(text: string, source: string): ArchiveFile {
   if (f.kind !== "warrant-token-events" || f.version !== 1) throw new Error(`${source}: not a Warrant event archive`);
   if (f.network !== "testnet" || f.networkPassphrase !== TESTNET.passphrase) throw new Error(`${source}: the archive is not of the testnet`);
   if (archiveDigest(f) !== f.sha256) throw new Error(`${source}: the content does not match its sha256 (the archive was changed)`);
+  // The digest is computed by whoever writes the file: it says nothing about the fields (verification of 20/12, V4).
+  const ledger = (n: unknown): boolean => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+  if (!ledger(f.fromLedger) || !ledger(f.toLedger) || f.fromLedger > f.toLedger) throw new Error(`${source}: the ledgers it covers are not numbers (the archive was changed)`);
+  const hash = (h: unknown): boolean => typeof h === "string" && /^[0-9a-f]{64}$/.test(h);
+  const event = (e: Partial<ArchivedEvent>): boolean =>
+    ledger(e.ledger) && typeof e.id === "string" && /^\d+-\d+$/.test(e.id) && hash(e.txHash) && Array.isArray(e.topic) && e.topic.every((t) => typeof t === "string") && typeof e.value === "string";
+  const envelopes = f.envelopes !== null && typeof f.envelopes === "object" ? Object.entries(f.envelopes) : null;
+  if (!Array.isArray(f.events) || !f.events.every(event) || envelopes === null || !envelopes.every(([k, v]) => hash(k) && typeof v === "string")) {
+    throw new Error(`${source}: an event of the archive is not in the form npm run archive writes (the archive was changed)`);
+  }
   return f;
 }
 

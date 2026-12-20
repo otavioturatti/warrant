@@ -37,11 +37,15 @@ export const KEYSTORE_ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]
   [
     /^(.+) is in clear text, but (.+) is encrypted \(keystore\.json\): this program never writes a secret file there in clear text, .*$/,
     (m) =>
-      `${m[1]} está em texto claro, mas ${m[2]} está cifrada (keystore.json): este programa nunca grava ali um arquivo secreto em texto claro, então ele veio de fora (uma cópia posta de volta, outra conta ou programa, ou uma cifragem da pasta que parou no meio). Ele não foi usado nem cifrado de novo. Tire-o de ${m[2]} e rode o comando de novo; se ele guardava a sua parte ou a sua identidade, restaure a sua cópia de segurança (npm run guardian -- restore <arquivo>), ou avise o operador`,
+      `${m[1]} está em texto claro, mas ${m[2]} está cifrada (keystore.json): este programa nunca grava ali um arquivo secreto em texto claro, então ele veio de fora (uma cópia posta de volta, outra conta ou programa, ou um arquivo alterado enquanto uma cifragem da pasta estava inacabada). Ele não foi usado nem cifrado de novo. Tire-o de ${m[2]} e rode o comando de novo; se ele guardava a sua parte ou a sua identidade, restaure a sua cópia de segurança (npm run guardian -- restore <arquivo>), ou avise o operador`,
+  ],
+  [
+    /^(.+): the list of an unfinished encryption does not open with its data key \(keystore\.json was changed\)\. Restore your backup, or tell the operator$/,
+    (m) => `${m[1]}: a lista de uma cifragem inacabada não abre com a chave de dados dela (keystore.json foi alterado). Restaure a sua cópia de segurança, ou avise o operador`,
   ],
   [/^(.+) does not open with the data key of (.+) \(the file was changed\)$/, (m) => `${m[1]} não abre com a chave de dados de ${m[2]} (o arquivo foi alterado)`],
   [/^(.+): not a keystore file this version reads$/, (m) => `${m[1]}: arquivo do cofre num formato que esta versão não lê`],
-  [/^(.+): not valid JSON \((.*)\)$/, (m) => `${m[1]}: não é um JSON válido (${m[2]})`],
+  [/^(.+): not valid JSON(?: \(at position (\d+)\))?$/, (m) => `${m[1]}: não é um JSON válido${m[2] === undefined ? "" : ` (na posição ${m[2]})`}`],
   [/^no passphrase was set after three tries; nothing was written$/, () => "nenhuma senha foi criada em três tentativas; nada foi gravado"],
   [/^cancelled at the passphrase prompt$/, () => "cancelado na pergunta da senha"],
   [/^(backup|restore) needs a file name: npm run guardian -- \w+ <file>$/, (m) => `${m[1]} precisa do nome de um arquivo: npm run guardian -- ${m[1]} <arquivo>`],

@@ -68,7 +68,7 @@ import { errorText, onceEach, render, when, type GuardianEvent, type Lang } from
 import { runBackup, runRestore } from "./keystore/backup.js";
 import { keystoreLine, openKeystore } from "./keystore/session.js";
 import { keystoreLabel, vaultFor } from "./keystore/vault.js";
-import { askText, askYesNo, bold, dim, green, okFail, red, say, terminalText, warn, yellow } from "./ui.js";
+import { askText, askYesNo, bold, dim, green, okFail, red, say, terminalLine, terminalText, warn, yellow } from "./ui.js";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const INTERACTIVE_WAIT = 60 * 60;
@@ -202,7 +202,7 @@ async function connect(lang: Lang, allowDeparted = false): Promise<Session | nul
   const instance = loadInstance(path);
   if (!instance.deployed) {
     say(pt ? `Instância de referência: ainda não implantada (${path}).` : `reference instance: not deployed yet (${path})`);
-    say(dim(pt ? `Rode git pull quando ${operator(lang)} avisar que ela está pronta.` : instance.note));
+    say(dim(pt ? `Rode git pull quando ${operator(lang)} avisar que ela está pronta.` : terminalText(instance.note)));
     return null;
   }
   const chain = new WarrantClient(instance.contract, instance.deployedLedger);
@@ -276,7 +276,7 @@ function printStatusHeader(s: Session, lang: Lang): void {
   const pt = lang === "pt";
   say(bold(pt ? "Warrant: guardião (testnet)" : "Warrant guardian (testnet)"));
   row(pt ? "pasta" : "home", s.home);
-  row(pt ? "endereço" : "address", `${s.identity.address}${s.identity.label ? ` (${terminalText(s.identity.label)})` : ""}`);
+  row(pt ? "endereço" : "address", `${s.identity.address}${s.identity.label ? ` (${terminalLine(s.identity.label)})` : ""}`);
   row(pt ? "instância" : "instance", `${s.instance.contract} ${dim(`(${s.instance.source})`)}`);
   say(`  ${" ".repeat(15)}${explorerContract(s.instance.contract)}`);
   const joining = s.ctx.joining;
@@ -418,7 +418,7 @@ async function cmdExtend(id: number, confirm: string | undefined, lang: Lang): P
     process.exitCode = d.exitCode;
     return;
   }
-  await approveExtension(s.ctx, id, emitter(lang));
+  await approveExtension(s.ctx, id, emitter(lang), d.seen);
 }
 
 async function cmdReshare(cmd: ({ cards: string[] } | { id: number; confirm?: string }) & { allowKeyChange?: boolean }, lang: Lang): Promise<void> {
@@ -540,7 +540,8 @@ async function interactive(lang: Lang): Promise<void> {
       say(red(t(`Alguma conferência da prorrogação FALHOU. Não aprove; mande esta tela para ${operator(lang)}.`, `Some check of the extension FAILED. Do not approve; send this output to ${operator(lang)}.`)));
       continue;
     }
-    if (await askYesNo(render(lang, { kind: "ask-extend", id }), lang)) await approveExtension(s.ctx, id, emit);
+    const seen = { newNoticeAt: rv.extension.newNoticeAt, orderHash: rv.extension.orderHash };
+    if (await askYesNo(render(lang, { kind: "ask-extend", id }), lang)) await approveExtension(s.ctx, id, emit, seen);
     else say(t("Nada foi feito. Rode o mesmo comando quando decidir.", "Nothing was done. Run the same command when you decide."));
   }
   const after = await warrantWork(s.ctx);

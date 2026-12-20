@@ -9,11 +9,11 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { chmodSync, closeSync, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
-import { homedir, hostname } from "node:os";
+import { chmodSync, closeSync, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
+import { constants, homedir, hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
-import { homeOf, vaultFor } from "./keystore/vault.js";
+import { homeOf, parseSecretJson, vaultFor } from "./keystore/vault.js";
 
 const POSIX = process.platform !== "win32";
 
@@ -72,13 +72,14 @@ export function writeSecretJson(path: string, value: unknown): void {
  * file sealed by the previous passphrase mode is rewritten sealed. The vault
  * is opened first: opening it may migrate the folder, and the file is read as
  * it is after that. A file in clear text in an encrypted folder stops the
- * command (keystore/vault.ts).
+ * command (keystore/vault.ts). A file that is not valid JSON stops it too,
+ * with an error that quotes nothing of the file (parseSecretJson).
  */
 export function readSecretJson<T>(path: string): T | null {
   if (!existsSync(path)) return null;
   if (POSIX && (statSync(path).mode & 0o077) !== 0) chmodSync(path, 0o600);
   const vault = vaultFor(homeOf(path));
-  const parsed = JSON.parse(readFileSync(path, "utf8")) as unknown;
+  const parsed = parseSecretJson(readFileSync(path, "utf8"), path);
   const { value, old } = vault.read(parsed, path);
   if (old && vault.backend !== null) writeFileAtomic(path, `${vault.seal(JSON.stringify(value, null, 2))}\n`, true);
   return value as T;
@@ -131,6 +132,8 @@ export function removeSecretFile(path: string): void {
 // ------------------------------------------------------------------- lock
 
 const LOCK = "guardian.lock";
+/** Held for an instant by the one command that takes a stale lock over. */
+const BREAK = "guardian.lock.break";
 
 interface LockFile {
   pid: number;
@@ -168,6 +171,50 @@ function holderOf(path: string): LockFile | null {
   return running(f.pid) ? holder : null;
 }
 
+/** Tests run a second command here, between seeing a stale lock and taking it over, as a race would. */
+export const lockSeam = { staleSeen: (): void => {} };
+
+const readText = (path: string): string | null => {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return null;
+  }
+};
+
+/** Waits a little without returning to the event loop (the lock is taken before anything else runs). */
+const pause = (ms: number): void => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+/**
+ * Removes the stale lock `seen` (verification of 20/12, V7): only one command
+ * at a time does it (a second lock file of its own, created new), and only if
+ * the lock is still the one it saw stale; another command may have taken it
+ * over meanwhile, and its fresh lock stays. False when another command is
+ * doing it right now.
+ */
+function breakStale(path: string, brk: string, seen: string | null): boolean {
+  let fd: number;
+  try {
+    fd = openSync(brk, "wx", 0o600);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+    // Another command is at it (an instant), or one died at it long ago.
+    try {
+      if (Date.now() - statSync(brk).mtimeMs > 10_000) rmSync(brk, { force: true });
+    } catch {
+      // Gone already.
+    }
+    return false;
+  }
+  closeSync(fd);
+  try {
+    if (readText(path) === seen) rmSync(path, { force: true });
+  } finally {
+    rmSync(brk, { force: true });
+  }
+  return true;
+}
+
 export const homeBusy = (home: string, h: LockFile) =>
   `another guardian command is running with ${home} (process ${h.pid}${h.host && h.host !== hostname() ? ` on ${h.host}` : ""}, started ${h.startedAt}): wait for it to end, or stop it (Ctrl+C in its window), and run this command again. Two commands at once could each draw their own DKG polynomial or nonces. If no guardian command is running, delete ${join(home, LOCK)}`;
 
@@ -188,9 +235,11 @@ export function lockHome(home: string): () => void {
       fd = openSync(path, "wx", 0o600);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+      const seen = readText(path);
       const h = holderOf(path);
-      if (h !== null || attempt > 0) throw new Error(homeBusy(home, h ?? { pid: 0, host: "", startedAt: "just now" }));
-      rmSync(path, { force: true });
+      if (h !== null || attempt >= 20) throw new Error(homeBusy(home, h ?? { pid: 0, host: "", startedAt: "just now" }));
+      lockSeam.staleSeen();
+      if (!breakStale(path, join(home, BREAK), seen)) pause(25);
       continue;
     }
     try {
@@ -200,11 +249,18 @@ export function lockHome(home: string): () => void {
     }
     break;
   }
+  wipeLeftTemps(home);
   let held = true;
+  // Ctrl+C or a termination signal ends the command as before, and the lock goes with it (verification of 20/12, V7).
+  const onSignal = (sig: NodeJS.Signals) => {
+    release();
+    process.exit(128 + (constants.signals[sig] ?? 0));
+  };
   const release = () => {
     if (!held) return;
     held = false;
     process.removeListener("exit", release);
+    for (const s of LOCK_SIGNALS) process.removeListener(s, onSignal);
     try {
       if (readFileSync(path, "utf8") === mine) rmSync(path, { force: true });
     } catch {
@@ -212,5 +268,46 @@ export function lockHome(home: string): () => void {
     }
   };
   process.on("exit", release);
+  for (const s of LOCK_SIGNALS) process.on(s, onSignal);
   return release;
 }
+
+/** The temporary name writeFileAtomic gives a file: <file>.<pid>.<12 hex>.tmp. */
+const TEMP = /^.+\.(\d+)\.[0-9a-f]{12}\.tmp$/;
+
+/**
+ * Wipes the temporary files a command left when it died while writing
+ * (verification of 20/12, I2): with names of their own they are never
+ * written over, and one may hold a secret (sealed, or in clear text with
+ * WARRANT_KEYSTORE=off). Runs with the folder taken, so no command of this
+ * computer is writing; a file whose process still runs is left alone.
+ */
+function wipeLeftTemps(home: string): void {
+  const dirs = [home];
+  const inst = join(home, "instances");
+  try {
+    for (const c of readdirSync(inst)) dirs.push(join(inst, c));
+  } catch {
+    // No instance yet.
+  }
+  for (const d of dirs) {
+    let names: string[];
+    try {
+      names = readdirSync(d);
+    } catch {
+      continue;
+    }
+    for (const n of names) {
+      const m = TEMP.exec(n);
+      if (!m || running(Number(m[1]))) continue;
+      try {
+        removeSecretFile(join(d, n));
+      } catch {
+        // Gone already, or not a file: left as it is.
+      }
+    }
+  }
+}
+
+/** The signals that stop a command: Ctrl+C, a termination request, the terminal closing (on every system that has them). */
+const LOCK_SIGNALS: NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP"];

@@ -31,15 +31,19 @@
  * once the folder is encrypted, a secret file in clear text did not come
  * from this program (anyone who can only write to the folder could plant
  * one, for example nonces it knows), so it stops the command, unread and
- * left as it is.
+ * left as it is. The one exception is a migration that stopped halfway (a
+ * power cut, a write error; verification of 20/12, V6): while it runs,
+ * keystore.json carries the list of the files it planned with the SHA-256
+ * of each one's bytes, sealed with the data key, and the next run seals
+ * exactly those files, as they were, then drops the list.
  */
 
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 
 import { ensureDir, writeFileAtomic } from "../home.js";
-import { aeadOpen, aeadSeal, CIPHER, isSealed, openSealed, passphraseFromEnv, type ScryptParams } from "../passphrase.js";
+import { aeadOpen, aeadSeal, CIPHER, isSealed, openSealed, passphraseFromEnv, type AeadBox, type ScryptParams } from "../passphrase.js";
 import { dpapiProtector } from "./dpapi.js";
 import { keychainProtector } from "./keychain.js";
 import { passphraseProtector } from "./passphrase.js";
@@ -130,18 +134,57 @@ interface KeystoreFile {
   keyId: string;
   createdAt: string;
   record: ProtectorRecord;
+  /** While a migration runs: the files it planned and their SHA-256, sealed with the data key. */
+  migrating?: AeadBox;
 }
 
 const KEY_ID = /^[0-9a-f]{32}$/;
 const envelopeHeader = (keyId: string) => `warrant-sealed:1|keystore:${keyId}|${CIPHER}`;
 
 function readJson(path: string): unknown {
-  const text = readFileSync(path, "utf8");
+  return readJsonHashed(path).parsed;
+}
+
+/**
+ * JSON.parse for the text of a file that may hold a secret: the error names
+ * the file and, when the parser gives it, the position, never a piece of the
+ * text (verification of 20/12, N3: for an unexpected character V8 quotes
+ * about 10 characters on each side of it, so a share in clear text with one
+ * wrong character printed 8 hex characters of the share). The parser's
+ * error is not kept as the cause either.
+ */
+export function parseSecretJson(text: string, path: string): unknown {
+  let at: string | undefined;
   try {
     return JSON.parse(text) as unknown;
   } catch (err) {
-    throw new Error(`${path}: not valid JSON (${(err as Error).message})`);
+    at = /at position (\d+)/.exec(err instanceof Error ? err.message : "")?.[1];
   }
+  throw new Error(`${path}: not valid JSON${at === undefined ? "" : ` (at position ${at})`}`);
+}
+
+/** A JSON file and the SHA-256 of the bytes it was parsed from. */
+function readJsonHashed(path: string): { parsed: unknown; sha256: string } {
+  const bytes = readFileSync(path);
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  return { parsed: parseSecretJson(bytes.toString("utf8"), path), sha256 };
+}
+
+/** A file's name inside the folder, the same on every system. */
+const inFolder = (home: string, path: string): string => relative(home, path).split(sep).join("/");
+
+/** The associated data of the list of an unfinished migration (not the one of a secret file). */
+const migratingHeader = (keyId: string) => `${envelopeHeader(keyId)}|migrating`;
+
+/** The list of an unfinished migration: file name in the folder -> SHA-256 of the clear bytes it planned to seal. */
+function openMigrating(path: string, ks: KeystoreFile, key: Buffer): Map<string, string> | null {
+  if (ks.migrating === undefined) return null;
+  const text = aeadOpen(key, migratingHeader(ks.keyId), ks.migrating);
+  const list = text === null ? null : (JSON.parse(text) as Array<{ file?: unknown; sha256?: unknown }>);
+  if (!Array.isArray(list) || !list.every((e) => typeof e.file === "string" && typeof e.sha256 === "string")) {
+    throw new Error(`${path}: the list of an unfinished encryption does not open with its data key (keystore.json was changed). Restore your backup, or tell the operator`);
+  }
+  return new Map(list.map((e) => [e.file as string, e.sha256 as string]));
 }
 
 function readKeystore(path: string): KeystoreFile | null {
@@ -149,7 +192,8 @@ function readKeystore(path: string): KeystoreFile | null {
   const k = readJson(path) as Partial<KeystoreFile>;
   const record = k.record as unknown;
   const recordOk = record !== null && typeof record === "object" && Object.values(record as object).every((x) => typeof x === "string");
-  if (k.warrantKeystore !== 1 || !PROTECTOR_NAMES.includes(k.backend as ProtectorName) || !KEY_ID.test(k.keyId ?? "") || !recordOk) {
+  const migratingOk = k.migrating === undefined || (k.migrating !== null && typeof k.migrating === "object" && Object.values(k.migrating).every((x) => typeof x === "string"));
+  if (k.warrantKeystore !== 1 || !PROTECTOR_NAMES.includes(k.backend as ProtectorName) || !KEY_ID.test(k.keyId ?? "") || !recordOk || !migratingOk) {
     throw new Error(`${path}: not a keystore file this version reads`);
   }
   return k as KeystoreFile;
@@ -185,9 +229,12 @@ const isEnvelope = (v: unknown) => isSealed(v) && (v as { key?: { name?: string 
 
 /** A secret file in clear text inside an encrypted folder: refused, never used nor re-encrypted (audit G3). */
 export const clearInSealedFolder = (path: string, home: string) =>
-  `${path} is in clear text, but ${home} is encrypted (keystore.json): this program never writes a secret file there in clear text, so it came from outside (a copy put back, another account or program, or an encryption of the folder that stopped halfway). It was not used and not re-encrypted. Move it out of ${home} and run the command again; if it held your share or identity, restore your backup (npm run guardian -- restore <file>), or tell the operator`;
+  `${path} is in clear text, but ${home} is encrypted (keystore.json): this program never writes a secret file there in clear text, so it came from outside (a copy put back, another account or program, or a file changed while an encryption of the folder was unfinished). It was not used and not re-encrypted. Move it out of ${home} and run the command again; if it held your share or identity, restore your backup (npm run guardian -- restore <file>), or tell the operator`;
 
 const needPassphraseFor = (path: string) => `${path} is encrypted with a passphrase: set WARRANT_PASSPHRASE_FILE to a file that holds it (or WARRANT_PASSPHRASE) and run the command again`;
+
+/** Tests stop a migration halfway here (a power cut, a write error), the same on every system. */
+export const vaultSeam = { beforeSeal: (_path: string): void => {} };
 
 /** One folder's way of reading and writing its secret files. */
 export class Vault {
@@ -199,6 +246,8 @@ export class Vault {
     readonly keyId: string | null,
     private readonly passphrase: string | null,
     readonly notes: VaultNote[],
+    /** The clear files an unfinished migration planned (name in the folder -> SHA-256), which it may still seal. */
+    private readonly resume: Map<string, string> | null = null,
   ) {}
 
   /** The text to store for a secret file: sealed with the data key, or as it is in clear mode. */
@@ -213,19 +262,20 @@ export class Vault {
    * passphrase mode, or in clear text while the folder has no data key yet
    * (the migration). Clear text in a folder with a data key is refused.
    */
-  read(parsed: unknown, path: string): { value: unknown; old: boolean } {
+  read(parsed: unknown, path: string, sha256?: string): { value: unknown; old: boolean } {
     if (!isSealed(parsed)) {
-      if (this.key) throw new Error(clearInSealedFolder(path, this.home));
+      const planned = this.resume !== null && sha256 !== undefined && this.resume.get(inFolder(this.home, path)) === sha256;
+      if (this.key && !planned) throw new Error(clearInSealedFolder(path, this.home));
       return { value: parsed, old: true };
     }
     if (isLegacy(parsed)) {
       if (this.passphrase === null) throw new PassphraseNeeded(needPassphraseFor(path), "open");
-      return { value: JSON.parse(openSealed(parsed, this.passphrase, path)) as unknown, old: true };
+      return { value: parseSecretJson(openSealed(parsed, this.passphrase, path), path), old: true };
     }
     this.mustHoldKeyOf(parsed, path);
     const text = aeadOpen(this.key!, envelopeHeader(this.keyId!), parsed as { nonce?: string; ciphertext?: string; tag?: string });
     if (text === null) throw new Error(`${path} does not open with the data key of ${join(this.home, KEYSTORE_FILE)} (the file was changed)`);
-    return { value: JSON.parse(text) as unknown, old: false };
+    return { value: parseSecretJson(text, path), old: false };
   }
 
   private mustHoldKeyOf(parsed: unknown, path: string): void {
@@ -236,22 +286,25 @@ export class Vault {
   }
 
   /** The files still in an old form, read and opened before anything is written (a wrong passphrase changes nothing). */
-  plan(files: string[]): Array<{ path: string; value: unknown }> {
-    const out: Array<{ path: string; value: unknown }> = [];
+  plan(files: string[]): Array<{ path: string; value: unknown; sha256: string }> {
+    const out: Array<{ path: string; value: unknown; sha256: string }> = [];
     for (const path of files) {
-      const parsed = readJson(path);
+      const { parsed, sha256 } = readJsonHashed(path);
       if (isEnvelope(parsed)) {
         this.mustHoldKeyOf(parsed, path);
         continue;
       }
-      out.push({ path, value: this.read(parsed, path).value });
+      out.push({ path, value: this.read(parsed, path, sha256).value, sha256 });
     }
     return out;
   }
 
   /** Replaces each planned file by its sealed form; the number of files rewritten. */
   apply(plan: Array<{ path: string; value: unknown }>): number {
-    for (const p of plan) writeFileAtomic(p.path, `${this.seal(JSON.stringify(p.value, null, 2))}\n`, true);
+    for (const p of plan) {
+      vaultSeam.beforeSeal(p.path);
+      writeFileAtomic(p.path, `${this.seal(JSON.stringify(p.value, null, 2))}\n`, true);
+    }
     return plan.length;
   }
 }
@@ -309,12 +362,16 @@ export function openVault(homeIn: string, c: VaultContext = {}): Vault {
       throw err;
     }
     const target: ProtectorName = choice !== "auto" ? choice : fromEnv !== null ? "passphrase" : ks.backend;
-    // Every file is read and checked before anything is written (a clear file planted in the folder stops here).
-    const planned = new Vault(home, ks.backend, key, ks.keyId, pass, []).plan(files);
+    // Every file is read and checked before anything is written (a clear file planted in the folder stops here, unless
+    // it is one that a migration which stopped halfway planned to seal, with the same bytes).
+    const resume = openMigrating(ksPath, ks, key);
+    const planned = new Vault(home, ks.backend, key, ks.keyId, pass, [], resume).plan(files);
     const notes: VaultNote[] = [];
+    let now: KeystoreFile = ks;
     if (target !== ks.backend) {
       const record = usable(target).protect(key, ks.keyId);
-      writeKeystore(ksPath, { ...ks, backend: target, record });
+      now = { ...ks, backend: target, record };
+      writeKeystore(ksPath, now);
       try {
         protectorOf(ks.backend).forget(ks.record, ks.keyId);
       } catch {
@@ -324,6 +381,10 @@ export function openVault(homeIn: string, c: VaultContext = {}): Vault {
     }
     const v = new Vault(home, target, key, ks.keyId, pass, notes);
     const n = v.apply(planned);
+    if (resume !== null) {
+      const { migrating: _done, ...finished } = now;
+      writeKeystore(ksPath, finished);
+    }
     if (n > 0) notes.push({ kind: "migrated", backend: target, files: n });
     return v;
   }
@@ -368,9 +429,13 @@ export function openVault(homeIn: string, c: VaultContext = {}): Vault {
     chosen = { p, record: p.protect(key, keyId) };
   }
   ensureDir(home);
-  writeKeystore(ksPath, { warrantKeystore: 1, backend: chosen.p.name, keyId, createdAt: new Date().toISOString(), record: chosen.record });
+  const created: KeystoreFile = { warrantKeystore: 1, backend: chosen.p.name, keyId, createdAt: new Date().toISOString(), record: chosen.record };
+  // While the files are sealed one by one, keystore.json lists them, sealed: a stop halfway is finished by the next run.
+  const list = pending.map((p) => ({ file: inFolder(home, p.path), sha256: p.sha256 }));
+  writeKeystore(ksPath, list.length > 0 ? { ...created, migrating: aeadSeal(key, migratingHeader(keyId), JSON.stringify(list)) } : created);
   const v = new Vault(home, chosen.p.name, key, keyId, pass, []);
   const n = v.apply(pending);
+  if (list.length > 0) writeKeystore(ksPath, created);
   if (n > 0) v.notes.push({ kind: "migrated", backend: chosen.p.name, files: n });
   return v;
 }

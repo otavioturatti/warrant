@@ -178,8 +178,9 @@ test("extend <id> shows the extension and asks; without a terminal it votes only
   const code = codeIn(blind.text(), "extend", id);
   assert.deepEqual(await chain.extensionVotes(id), [], "not voted");
   assert.deepEqual(await decideExtension(ctxs[2]!, id, "pt", asker({ tty: false }).io, "00000000"), { act: false, exitCode: 2 });
-  assert.deepEqual(await decideExtension(ctxs[2]!, id, "pt", asker({ tty: false }).io, code), { act: true, endorse: false });
-  await approveExtension(ctxs[2]!, id, () => {});
+  const d = await decideExtension(ctxs[2]!, id, "pt", asker({ tty: false }).io, code);
+  assert.deepEqual(d, { act: true, endorse: false, seen: { newNoticeAt: req.newNoticeAt, orderHash: toHex(req.orderHash) } });
+  await approveExtension(ctxs[2]!, id, () => {}, d.act ? d.seen : undefined);
   assert.deepEqual((await chain.extensionVotes(id)).map((v) => v.guardian), [3]);
 
   const tty = asker({ tty: true, answers: [false] });

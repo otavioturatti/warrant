@@ -1249,11 +1249,27 @@ async function extensionReview(ctx: GuardianContext, id: number, w: Warrant, req
 
 // ---------------------------------------------------------------- vote, deliver, publish
 
-/** Votes for the authority's pending extension request with exactly its parameters; two votes apply it. */
-export async function approveExtension(ctx: GuardianContext, id: number, emit: (e: GuardianEvent) => void): Promise<TxResult> {
+/** The extension request a guardian's screen showed and the guardian said yes to (decide.ts). */
+export interface ExtensionSeen {
+  newNoticeAt: number;
+  /** The commitment of the order, hex. */
+  orderHash: string;
+}
+
+/**
+ * Votes for the authority's pending extension request with exactly its
+ * parameters; two votes apply it. With `seen`, the request the guardian's
+ * screen showed: the authority can swap its pending request at any moment
+ * (the contract allows it), so a request that is not that one any more is
+ * not voted (verification of 20/12, the crypto addendum).
+ */
+export async function approveExtension(ctx: GuardianContext, id: number, emit: (e: GuardianEvent) => void, seen?: ExtensionSeen): Promise<TxResult> {
   const rv = await reviewWarrant(ctx, id);
   const x = rv.extension;
   if (!x) throw new Error(`warrant ${id} has no extension request from its authority`);
+  if (seen && (seen.newNoticeAt !== x.newNoticeAt || seen.orderHash !== x.orderHash)) {
+    throw new Error(`the extension request of warrant ${id} changed after it was shown: nothing was voted. Run review ${id} again`);
+  }
   if (x.myVote) throw new Error(`you already voted for this extension of warrant ${id}; a vote from another guardian applies it`);
   const failed = x.checks.filter((c) => !c.ok);
   if (failed.length > 0) throw new Error(`refusing to approve the extension of warrant ${id}: ${failed.length} check(s) failed (see review ${id})`);

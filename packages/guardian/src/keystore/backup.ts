@@ -27,7 +27,7 @@ import { readSecretJson, writeNewFile, writePublicText, writeSecretJson } from "
 import { cardOf, loadIdentity } from "../identity.js";
 import { openSealed, sealText, SEAL_DEFAULTS, type ScryptParams } from "../passphrase.js";
 import type { KeystoreIO } from "./session.js";
-import { secretFiles, vaultFor } from "./vault.js";
+import { parseSecretJson, secretFiles, vaultFor } from "./vault.js";
 import { keystoreLine } from "./session.js";
 import { askHidden, say } from "../ui.js";
 
@@ -76,7 +76,7 @@ export function importBackup(home: string, file: string, passphrase: string): Re
     outer = {};
   }
   if (outer.warrantBackup !== 1 || outer.sealed === undefined) throw new Error(`restore: ${file} is not a Warrant backup`);
-  const inner = JSON.parse(openSealed(outer.sealed, passphrase, file)) as { files?: Record<string, unknown> };
+  const inner = parseSecretJson(openSealed(outer.sealed, passphrase, file), file) as { files?: Record<string, unknown> };
   const entries = Object.entries(inner.files ?? {});
   for (const [rel] of entries) if (!ENTRY.test(rel)) throw new Error(`restore: ${file} holds an entry this version does not restore: ${rel}`);
   const identity = inner.files?.["identity.json"];

@@ -31,6 +31,19 @@ function confirmCode(v: string | undefined, cmd: string): { confirm?: string } {
   return { confirm: v.toLowerCase() };
 }
 
+/**
+ * A yes/no option as npm hands it on when PowerShell dropped the `--`
+ * (verification of 20/12, V5): "true" for the option, an empty value for
+ * `--no-<name>` and `--<name>=false`. Only "true" is a yes; any other value
+ * is refused rather than read as one.
+ */
+function npmFlag(env: Env, name: string): boolean {
+  const v = env[`npm_config_${name.replace(/-/g, "_")}`];
+  if (v === undefined || v === "" || v === "false") return false;
+  if (v === "true") return true;
+  throw new Error(`--${name} takes no value: write it to allow, leave it out not to`);
+}
+
 function warrantId(v: string | undefined, cmd: string): number {
   if (v === undefined || !/^\d+$/.test(v) || Number(v) < 1) throw new Error(`${cmd} needs a warrant id (a number such as 1): npm run guardian -- ${cmd} <warrantId>`);
   return Number(v);
@@ -120,11 +133,12 @@ export function parseArgs(argv: string[], env: Env = {}): Command {
       // carries another x25519 key for an address that has one.
       const cards: string[] = [];
       const pos: string[] = [];
-      let allow = env.npm_config_allow_key_change !== undefined;
+      let allow = npmFlag(env, "allow-key-change");
       let confirm: string | undefined;
       for (let i = 0; i < rest.length; i += 1) {
         const a = rest[i]!;
         if (a === "--allow-key-change") allow = true;
+        else if (a.startsWith("--allow-key-change=")) throw new Error("--allow-key-change takes no value: write it to allow, leave it out not to");
         else if (a === "--cards" || a === "--confirm") {
           const v = rest[i + 1];
           if (v === undefined || v.startsWith("--")) throw new Error(`${a} needs a value`);
