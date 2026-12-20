@@ -1159,8 +1159,15 @@ did not answer, also one whose silence the floor drops: `blamed` in
 proof, never forge it: it can close the set after a lone honest commitment
 and answer (the honest signer, gone, is blamed), then stay away from the
 next session (the other honest signer commits alone, nobody is blamed), and
-repeat. A guardian client SHOULD stay until the set closes and answer, which
-ends the cycle; so do two honest guardians that commit in the same session.
+repeat. A guardian client SHOULD stay in the session while its commitment
+stands alone and answer when the set closes; when the session window ends
+first, it SHOULD withdraw the commitment with `pop_restart` (nobody
+answered, so nobody is blamed) and leave without making a new one. A
+saboteur then pairs only with a guardian that is there to answer, and a
+silent saboteur sits out the next session. A client that commits and leaves
+at once does not end the cycle (the reference client does this in a run
+with no wait; its runs that wait do the above); two honest guardians that
+commit in the same session end it too.
 
 #### `propose_authority`
 
@@ -2162,9 +2169,11 @@ R of the proof of possession
   `CardsMismatch`, 76). A bundle of more than `MAX_BUNDLE_ITEMS` items stays
   unpublishable, a limit stated in `publish_delivery`, and a saboteur can
   delay the proof of possession, a limit stated in `pop_restart`. For
-  guardian clients: stay in a proof-of-possession session until its signer
-  set closes, and answer; deal only in a redistribution its operator proposed,
-  approved or agreed to, to exactly the cards it saw, and refuse a card that
+  guardian clients: stay in a proof-of-possession session while one's
+  commitment stands alone, answer when the set closes, and withdraw the
+  commitment with `pop_restart` when the window ends first; deal only in a
+  redistribution its operator proposed, approved or agreed to, to exactly
+  the cards it saw, and refuse a card that
   gives a current guardian's address another X25519 key; never answer a
   complaint of one's own and reveal at most one point per epoch; record each
   proof-of-possession response, with its session and signer set, and erase
@@ -2173,8 +2182,11 @@ R of the proof of possession
   authenticate, and the shares from generation 2 on, which the X25519 key of
   a guardian's card opens again. The reference implementation changed too,
   without changing this specification: its guardian client checks the
-  instance's token, registry and auditor id against the chain, confirms an
-  archived transfer on Horizon (also one sent inside a fee bump), refuses a
+  instance's token, registry and auditor id against the chain, stays in a
+  proof-of-possession session, in a run that waits, while its commitment
+  stands alone and withdraws it by restarting the session when the window
+  ends, confirms an archived transfer on Horizon (also one sent inside a
+  fee bump), refuses a
   secret file in clear text in an encrypted folder, and shows what it
   decides on and asks before it approves a warrant, an extension or a
   redistribution by command; its verifier no longer counts a fact it

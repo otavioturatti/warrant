@@ -200,6 +200,48 @@ test("silence keeps a guardian out of the next session only: one honest guardian
   assert.deepEqual((await chain.popState(1))!.signers, [1, 3]);
 });
 
+/** A run of next --wait that lasts a few real milliseconds; each poll moves the chain clock by `step` seconds and calls `during`. */
+const waitingRun = (chain: MemoryWarrant, step: number, during: (poll: number) => Promise<void>) => {
+  let poll = 0;
+  return {
+    waitSeconds: 0.05,
+    sleep: async () => {
+      await new Promise((r) => setTimeout(r, 30));
+      chain.clock += step;
+      poll += 1;
+      await during(poll);
+    },
+  };
+};
+
+test("a run that waits stays while its commitment stands alone, past its own wait, so a signer that closes the set later meets an answer (verification of Dec 20, N4)", async () => {
+  const { chain, proc, events, dkg } = await setup();
+  await dkg();
+  // Guardian 1 runs next --wait and commits; guardian 2 (the saboteur) closes the set only after that wait is over, and answers.
+  const w = waitingRun(chain, 60, async (poll) => {
+    if (poll !== 4) return;
+    await popStep(await proc(2));
+    await popStep(await proc(2));
+  });
+  await runNext(await proc(1), { ...w, emit: (e) => events.push({ who: 1, e }) });
+  const ps = (await chain.popState(1))!;
+  assert.deepEqual([ps.session, ps.signers, ps.responses.map((r) => r.guardian).sort(), ps.blamed], [1, [1, 2], [1, 2], []], "guardian 1 answered: nobody is blamed");
+  assert.ok((await chain.groupKey())!.inRegistry, "the proof is done");
+});
+
+test("a run that waits withdraws a lone commitment when the session window ends: it restarts the session and does not commit again past its wait (verification of Dec 20, N4)", async () => {
+  const { chain, proc, events, dkg } = await setup();
+  await dkg();
+  const w = waitingRun(chain, 600, async () => {});
+  await runNext(await proc(1), { ...w, emit: (e) => events.push({ who: 1, e }) });
+  const ps = (await chain.popState(1))!;
+  assert.deepEqual([ps.session, ps.commitments.map((c) => c.guardian), ps.blamed], [2, [], []], "a new session, with no commitment of guardian 1 left to pair with");
+  assert.deepEqual(chain.txs.filter((t) => t.method === "pop_commit" || t.method === "pop_restart").map((t) => t.method), ["pop_commit", "pop_restart"]);
+  // The saboteur can no longer close a set with guardian 1's old commitment: session 2 holds none of it.
+  await popStep(await proc(2));
+  assert.deepEqual((await chain.popState(1))!.commitments.map((c) => c.guardian), [2]);
+});
+
 test("a new session never reuses the nonces of an earlier one", async () => {
   const { chain, proc, dkg } = await setup();
   await dkg();

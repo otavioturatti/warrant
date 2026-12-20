@@ -717,7 +717,9 @@ export async function runDkg(ctx: GuardianContext, o: RunOptions): Promise<"done
       let link = r.link;
       if (ctx.mode === "Bound") {
         // The key is final once the quorum proved possession of it to the #983 registry.
-        const p = await popStep(ctx);
+        // A run that waits commits only within its wait, and stays past it while its commitment stands alone (at most
+        // until the session window ends, when popStep withdraws it): the guardian answers when the set closes (verification of Dec 20, N4).
+        const p = await popStep(ctx, { commit: o.waitSeconds === 0 || Date.now() < deadline });
         if (p.kind === "acted") {
           acted = true;
           o.emit({ kind: "pop-acted", step: p.step, session: p.session, link: explorerTx(p.tx.hash), silent: p.silent });
@@ -729,7 +731,8 @@ export async function runDkg(ctx: GuardianContext, o: RunOptions): Promise<"done
           const step = p.kind === "waiting" ? p.step : "pop2";
           if (lastWait !== step) o.emit({ kind: "dkg-waiting", step });
           lastWait = step;
-          if (Date.now() >= deadline) return "waiting";
+          const holding = p.kind === "waiting" && p.holding === true && o.waitSeconds > 0;
+          if (Date.now() >= deadline && !holding) return "waiting";
           await sleep(POLL_SECONDS);
           continue;
         }
@@ -762,7 +765,8 @@ export async function runDkg(ctx: GuardianContext, o: RunOptions): Promise<"done
 
 export type PopOutcome =
   | { kind: "acted"; step: PopStepName; session: number; tx: TxResult; silent: number[] }
-  | { kind: "waiting"; step: "pop1" | "pop2"; session: number }
+  /** `holding`: this guardian's commitment stands alone in the session; leaving now would let a signer that closes the set later get it blamed. */
+  | { kind: "waiting"; step: "pop1" | "pop2"; session: number; holding?: boolean }
   /** The contract left this guardian out of the current session (a wrong partial in this epoch, or silence after committing in the session before). */
   | { kind: "blamed"; session: number }
   /** The proof exists; `leftOut` when the contract left this guardian out of it. */
@@ -791,7 +795,7 @@ const popSet = (ps: PopState): [PopCommitment, PopCommitment] => signerSet(ps.co
  * runs next (the contract blames a signer that committed and stayed silent
  * while the other answered).
  */
-export async function popStep(ctx: GuardianContext): Promise<PopOutcome> {
+export async function popStep(ctx: GuardianContext, o: { commit?: boolean } = {}): Promise<PopOutcome> {
   const { chain, home, index: me } = ctx;
   const contract = chain.contractId;
   const gk = await chain.groupKey();
@@ -814,7 +818,16 @@ export async function popStep(ctx: GuardianContext): Promise<PopOutcome> {
   if (ps.signers.length === 0) {
     // Round 1: the first two commitments fix the signer set.
     if (ps.blamed.includes(me)) return { kind: "blamed", session: ps.session };
-    if (ps.commitments.some((c) => c.guardian === me)) return { kind: "waiting", step: "pop1", session: ps.session };
+    if (ps.commitments.some((c) => c.guardian === me)) {
+      // A lone commitment past the session window is withdrawn: this guardian restarts the session (nobody answered,
+      // so nobody is blamed), and a signer that closes the set later cannot pair with it once it has gone (verification of Dec 20, N4).
+      // A restart the contract refused (the set closed meanwhile, or the proof is done) is looked at again on the next poll.
+      const r = await restart();
+      if (r?.kind === "acted") return r;
+      return { kind: "waiting", step: "pop1", session: ps.session, holding: true };
+    }
+    // A run past its wait makes no new commitment: it could not stay for the answer.
+    if (o.commit === false) return { kind: "waiting", step: "pop1", session: ps.session };
     const share = loadShare(home, contract);
     if (!share || share.epoch !== epoch) throw new Error(`this computer has no share for key epoch ${epoch}`);
     const n = popNoncesFor(home, contract, epoch, ps.session, me, share.share);
@@ -1284,10 +1297,9 @@ export async function approveAndDeliver(ctx: GuardianContext, id: number, o: App
   const w = rv.warrant;
   if (w.rejections.includes(ctx.index)) throw new Error(`you already rejected warrant ${id}`);
   if (w.decision === "Rejected") throw new Error(`warrant ${id} was rejected by two guardians`);
+  // Already delivered: nothing left to do. Otherwise an approved warrant takes a third approver until it expires, also after two deliveries (the contract allows it: verification of Dec 20, N1), so an approver that never delivers, or delivers a bundle that opens nothing, cannot hold it.
+  if (w.delivered.includes(ctx.index)) return;
   if (!w.approvals.includes(ctx.index)) {
-    // An approved warrant takes a third approver until it expires, also after two deliveries (the contract allows it since
-    // the verification of Dec 20, N1): one of them may be junk, so an approver that never delivers, or delivers junk,
-    // cannot keep the warrant from being served. A guardian that already delivered stops in the loop below.
     const auth = rv.authority.record!;
     if (auth.state === "Pending" && !auth.approvals.includes(ctx.index)) {
       if (o.endorse === false) {
