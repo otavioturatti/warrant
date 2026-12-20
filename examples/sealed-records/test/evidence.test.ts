@@ -6,7 +6,9 @@
  *     says what runs on chain and what does not;
  *   - every transaction and account the README cites is in the recorded run;
  *   - the recorded run replays offline: the anchored digest, the opening of
- *     record 1 from its recorded opening point, the other records sealed;
+ *     record 1 from its recorded opening point, the other records sealed,
+ *     each record's proof of knowledge of r, and the later register whose
+ *     record 3 is related to record 1 and has no valid proof;
  *   - nothing in the example holds a secret key, a personal path or a CPF
  *     that passes the check digits.
  *
@@ -19,12 +21,12 @@ import { dirname, join, relative, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { fromHex, pointFromBytes, toHex } from "@warrant/core";
+import { H, fromHex, mul, pointFromBytes, pointToBytes, toHex } from "@warrant/core";
 
 import { FICTITIOUS_BENEFICIARIES, cpfCheckDigitsValid, decodeBeneficiary } from "../src/beneficiary.js";
 import { recordsOutput } from "../src/output.js";
 import { stillSealed } from "../src/record-authority.js";
-import { openRecord, registerDigest, registerFromJson, type SealedRegisterJson } from "../src/records.js";
+import { openRecord, recordProblem, registerDigest, registerFromJson, type SealedRegisterJson } from "../src/records.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DIR = resolve(HERE, "..");
@@ -49,6 +51,12 @@ interface Evidence {
     violations: number;
   };
   warrant2: { refusal: string; rejectedBy: number[]; state: string };
+  warrant3: {
+    laterRegister: { anchorTx: string; digest: string; extra: SealedRegisterJson["records"][number]; t: string };
+    refusal: string;
+    rejectedBy: number[];
+    state: string;
+  };
   transactions: { hash: string; who: string; what: string }[];
 }
 const evidence = (): Evidence => JSON.parse(read("evidence/testnet-records.json")) as Evidence;
@@ -111,6 +119,23 @@ test("the recorded run replays offline: the anchored digest, the opening of reco
   const hashes = e.transactions.map((t) => t.hash);
   assert.ok(hashes.every((h) => /^[0-9a-f]{64}$/.test(h)));
   assert.equal(new Set(hashes).size, hashes.length);
+});
+
+test("the recorded run: every record proves its r; the later register's record 3 is record 1's point plus t*H, has no valid proof, and was rejected", () => {
+  const e = evidence();
+  const reg = registerFromJson(e.register);
+  for (const r of reg.records) assert.equal(recordProblem(reg, r.index), null, `record ${r.index}`);
+  const x = e.warrant3.laterRegister;
+  const later = registerFromJson({ ...e.register, records: [...e.register.records, x.extra] });
+  assert.equal(toHex(registerDigest(later)), x.digest, "the later register hashes to its anchored digest");
+  assert.ok(e.transactions.some((t) => t.hash === x.anchorTx && /manage_data/.test(t.what)), "the second anchor transaction is recorded");
+  assert.equal(x.extra.index, 3);
+  const t = BigInt(`0x${x.t}`);
+  assert.equal(toHex(pointToBytes(pointFromBytes(fromHex(x.extra.R)).subtract(mul(t, H)))), e.register.records[1]!.R, "record 3's point is record 1's plus t*H");
+  assert.match(recordProblem(later, 3) ?? "", /no valid proof/);
+  assert.match(e.warrant3.refusal, /no valid proof that its sealer knew r/);
+  assert.deepEqual(e.warrant3.rejectedBy, [2, 3]);
+  assert.equal(e.warrant3.state, "Rejected");
 });
 
 /** Every file of the example, except this one (it holds the patterns it looks for). */
