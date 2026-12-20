@@ -62,15 +62,24 @@ What Warrant defends against and what it does not. The cryptography is in
   reports before the key exists; it delivers its partials only for a warrant
   approved on that computer, to the authority keys that review read; it
   reveals at most one point of its DKG polynomial per epoch, never for a
-  complaint by itself; and a proof-of-possession nonce pair answers one
-  challenge, written down before the answer goes out. What still rests on the
-  RPC is in the rows "A lying RPC" below, in the review of warrants, which
-  checks transfers through it and reads the authority's keys from it (the
-  instance file names authorities, not their keys), and in the clock: the
-  ledger time comes from the RPC, so one that reports a later time gets a
-  warrant's scope and bundles published to it before the notice date (the
-  contract would refuse the transaction, but the RPC has read it). A
-  deployment for real use needs RPC providers chosen by each guardian.
+  complaint by itself; a proof-of-possession nonce pair answers one
+  challenge, written down before the answer goes out; and it publishes a
+  warrant's scope and bundles only when both the ledger time the RPC reports
+  and this computer's clock have passed the notice date (an RPC that reported
+  a later time used to receive the revealing transaction early: the contract
+  refuses it, but the RPC has read which events the warrant names). What
+  still rests on the RPC is in the rows "A lying RPC" below and in the review
+  of warrants, which checks transfers through it and reads the authority's
+  keys from it (the instance file names authorities, not their keys); the
+  RPC can also hide or delay what is on chain, which costs liveness, not
+  secrets. A deployment for real use needs RPC providers chosen by each
+  guardian.
+- **The guardian's computer clock is right.** It is the second clock of the
+  notice date: a computer whose clock runs ahead, together with a lying RPC,
+  publishes a scope before its notice date. A clock more than five minutes
+  behind the ledger at a notice date is reported (the command publishes
+  nothing and says the RPC may be lying); a clock that runs behind only
+  delays the publication.
 - The OpenZeppelin verifier is correct: the auditor ciphertexts in a transfer
   are well formed, so a threshold opening yields the true amount, and the
   transfer proof binds `R_e = r_e·H` to an `r_e` the sender knows.

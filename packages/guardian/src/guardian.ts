@@ -1392,11 +1392,34 @@ async function tolerate<T>(p: Promise<T>, names: string[]): Promise<T | null> {
   }
 }
 
+/**
+ * This computer's clock, in seconds. The in-memory contract of the tests and of the offline demo stands in for it
+ * with `localNow()`, its own simulated time, which they move with the ledger's; the network client has no such
+ * method, so a real run reads the operating system's clock.
+ */
+function localNow(ctx: GuardianContext): number {
+  const simulated = (ctx.chain as { localNow?: () => number }).localNow;
+  return typeof simulated === "function" ? simulated.call(ctx.chain) : Math.floor(Date.now() / 1000);
+}
+
+/** How far this computer's clock may lag the ledger at a notice date before the command says so. */
+const CLOCK_SKEW = 300;
+
 /** At the notice date: reveal the scope and publish every delivered bundle not yet published. */
 export async function publishWarrant(ctx: GuardianContext, id: number, emit: (e: GuardianEvent) => void): Promise<boolean> {
   let w = await getWarrant(ctx, id);
   if (!ctx.publicTrail || w.decision !== "Approved" || w.delivered.length === 0) return false;
   if ((await ctx.chain.now()) < w.noticeAt) return false;
+  // The ledger time comes from the RPC: one that reports a later time would receive the scope and its salt before the
+  // notice date (the contract refuses the transaction, but the RPC has read it). So this computer's clock must say
+  // so too (verification of Dec 20).
+  const local = localNow(ctx);
+  if (local < w.noticeAt) {
+    if (w.noticeAt - local <= CLOCK_SKEW) return false;
+    throw new Error(
+      `the network says the notice date of warrant ${id} has passed, but this computer's clock says it is ${w.noticeAt - local} s away: nothing was published. If this computer's clock is right, the RPC is not telling the truth; tell the operator`,
+    );
+  }
   // A warrant of an earlier generation: this guardian's slot in its envelopes is its index in that generation.
   const me = await indexIn(ctx, w.generation, await ctx.chain.generation());
   if (me === null) return false;

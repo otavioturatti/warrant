@@ -268,6 +268,10 @@ export class MemoryWarrant implements WarrantApi {
   async now(): Promise<number> {
     return this.clock;
   }
+  /** The computer's clock in a simulation: the same simulated time as the ledger (the guardian command reads it in place of the system clock; the network client has no such method). */
+  localNow(): number {
+    return this.clock;
+  }
   async config(): Promise<Config> {
     return { registry: this.registryId, auditorId: this.auditorId, profile: this.profile, mode: this.mode, ttl: { trail: 0xffffffff, working: 518_400 } };
   }

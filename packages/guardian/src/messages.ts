@@ -338,6 +338,10 @@ const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
     (m) => `entrega da ordem ${m[1]} recusada: a rede a mostra com escopo, autoridade, época ou geração diferentes dos que você aprovou neste computador. Não aja nesta instância e avise o operador`,
   ],
   [
+    /^the network says the notice date of warrant (\d+) has passed, but this computer's clock says it is (\d+) s away: nothing was published\. If this computer's clock is right, the RPC is not telling the truth; tell the operator$/,
+    (m) => `a rede diz que a data de aviso da ordem ${m[1]} já passou, mas o relógio deste computador diz que faltam ${m[2]} s: nada foi publicado. Se o relógio deste computador está certo, o RPC não está dizendo a verdade; avise o operador`,
+  ],
+  [
     /^refusing to deliver warrant (\d+): the network shows authority (\S+) with keys that are not the ones of your review on this computer\. Do not act on this instance and tell the operator$/,
     (m) => `entrega da ordem ${m[1]} recusada: a rede mostra a autoridade ${m[2]} com chaves que não são as da sua revisão neste computador. Não aja nesta instância e avise o operador`,
   ],
