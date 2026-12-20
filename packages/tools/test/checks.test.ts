@@ -597,17 +597,20 @@ test("setup: only the builds with the internal review's fixes are an ok; superse
   for (const name of ["warrant-cycle-1", "warrant-cycle-2", "warrant-phase2", "warrant-phase3"]) {
     const l = lineFor(name);
     assert.equal(l.verdict, "warn", `${name}: ${l.verdict} ${l.text}`);
-    assert.match(l.text, new RegExp(`${name}, superseded by warrant-phase4: it lacks .*internal review`));
+    // Verification of Dec 20 (round 2), R3: the line names the current build, the end of the chain, and all it lacks.
+    assert.match(l.text, new RegExp(`${name}, superseded \\(the current build is warrant-dec20\\): it lacks .*internal review.*audit of Dec 18.*verification of Dec 20`));
+    assert.doesNotMatch(l.text, /superseded by warrant-phase4/);
   }
   for (const name of ["warrant-phase4", "warrant-rfc9591", "warrant-reshare"]) {
     const l = lineFor(name);
     assert.equal(l.verdict, "warn", `${name}: ${l.verdict} ${l.text}`);
-    assert.match(l.text, new RegExp(`${name}, superseded by warrant-dec18: it lacks .*audit of Dec 18`));
+    assert.match(l.text, new RegExp(`${name}, superseded \\(the current build is warrant-dec20\\): it lacks .*audit of Dec 18.*verification of Dec 20`));
+    assert.doesNotMatch(l.text, /superseded by warrant-dec18/);
   }
   for (const name of ["warrant-dec18"]) {
     const l = lineFor(name);
     assert.equal(l.verdict, "warn", `${name}: ${l.verdict} ${l.text}`);
-    assert.match(l.text, new RegExp(`${name}, superseded by warrant-dec20: it lacks .*verification of Dec 20`));
+    assert.match(l.text, new RegExp(`${name}, superseded \\(the current build is warrant-dec20\\): it lacks .*verification of Dec 20`));
   }
   for (const name of ["warrant-dec20"]) {
     const l = lineFor(name);

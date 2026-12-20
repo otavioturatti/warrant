@@ -68,6 +68,9 @@ test("opened from disk with no network, the archive alone fills the page and the
   // The instances that name a token (the reference one, the demo, the two guide cycles) have one more ok: its check (verification of Dec 20, N1).
   // Each of these instances runs warrant-phase4 or warrant-rfc9591, which warrant-dec18 superseded: the pinned-build check warns.
   assert.deepEqual(counts, { CAX5XZXM: [11, 1, 0], CBIVJ4Q4: [27, 3, 0], CAX2FGFY: [23, 1, 0], CDHOTIGS: [28, 1, 0], CBTVBT2P: [35, 1, 0], CBFDC27W: [10, 1, 0], CAUKTL2V: [10, 1, 0] });
+  // Verification of Dec 20 (round 2), R3: the card names the current build, the end of the supersededBy chain.
+  assert.match(text, /superseded \(the current build is warrant-dec20\): it lacks/);
+  assert.doesNotMatch(text, /superseded by warrant-dec18/);
   // The sealed-orders run: published legal bases checked against their commitments, and one still sealed.
   assert.match(text, /published at the notice date; with its salt it opens the commitment made at opening/);
   assert.match(text, /sealed: the text is encrypted to each guardian until the notice date; only this salted commitment is public/);
