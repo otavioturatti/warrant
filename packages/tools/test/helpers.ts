@@ -10,7 +10,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { TESTNET, parseInstance, warrantPins, type DeliveryItem, type DeployedInstance } from "@warrant/chain";
+import { TESTNET, parseInstance, tokenPins, warrantPins, type DeliveryItem, type DeployedInstance, type TokenWiring } from "@warrant/chain";
 import {
   be32,
   bundleHash,
@@ -50,6 +50,20 @@ const utf8 = (s: string) => new TextEncoder().encode(s);
 /** The build the in-memory contract plays: the current pin of contracts/warrant. */
 export const CURRENT_WASM = warrantPins(REPO_ROOT).at(-1)!.sha256;
 export const LEGAL = "Example Court, testnet fiction: order 2026-12-15/demo-1";
+
+/** The pins a named token is judged with (chain/token.ts), from this checkout. */
+export const TOKEN_PINS = tokenPins(REPO_ROOT);
+
+/** The pinned token, wired to `registry` and to the shared testnet verifier (deployments/confidential-token.json), as the network shows the reference token. */
+export const tokenWiringOf = (registry: string): TokenWiring => ({
+  token: { kind: "wasm", sha256: TOKEN_PINS.tokenWasm[0]! },
+  auditor: registry,
+  verifier: "CAEYQ5TWWCWHX74KDVMBLUVQY3ZHT7SYXKYVGXWKUQ6VI2FDDAS5HZXS",
+  verifierExecutable: { kind: "wasm", sha256: TOKEN_PINS.verifierWasm[0]! },
+  verifierHasAdmin: false,
+  verifierRoles: [],
+  verificationKeys: { ...TOKEN_PINS.verificationKeys },
+});
 
 export interface Scenario {
   chain: MemoryWarrant;
@@ -134,6 +148,8 @@ export async function scenario(): Promise<Scenario> {
     transfer: async (ref) => tjson.find((t) => t.event.txHash === toHex(ref.txHash) && t.event.eventIndex === ref.eventIndex) ?? null,
     events: async () => ({ events: [], gaps: [] }),
     txs: async () => [],
+    // The token as the network shows the reference one: the pinned code, wired to this contract's registry and to the shared verifier.
+    tokenWiring: async () => tokenWiringOf(chain.registryId),
   };
   const sc: Scenario = {
     chain,

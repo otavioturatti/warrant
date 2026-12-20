@@ -20,7 +20,7 @@ import { initIdentity } from "../../guardian/src/identity.js";
 import { setupChecks, warrantChecks, type CheckLine } from "../src/checks.js";
 import type { Snapshot } from "../src/snapshot.js";
 
-import { approveWith, passNotice, publish, scenario, type Scenario } from "./helpers.js";
+import { TOKEN_PINS, approveWith, passNotice, publish, scenario, type Scenario } from "./helpers.js";
 
 const made: string[] = [];
 after(() => {
@@ -76,7 +76,7 @@ test("verify: a redistribution is recomputed from its dealings; K, the registry 
   // The DKG's K_i are still checked, against generation 1.
   assert.ok(has(lines, "ok", /K_3 recomputed/));
   // Warrant 1, opened in generation 1, is still checked against generation 1's K_i: no violation.
-  assert.deepEqual(fails(warrantChecks(s, 1)), []);
+  assert.deepEqual(fails(warrantChecks(s, 1, TOKEN_PINS)), []);
   assert.equal(s.warrants.find((w) => w.id === 1)!.warrant.generation, 1);
 });
 
@@ -121,7 +121,7 @@ test("verify: a warrant opened after the redistribution is checked against the n
   await publishTrail(sc.chain, sc.auth, w.id);
   const s = await sc.snapshot();
   assert.equal(s.warrants.find((x) => x.id === w.id)!.warrant.generation, 2);
-  const lines = warrantChecks(s, w.id);
+  const lines = warrantChecks(s, w.id, TOKEN_PINS);
   assert.deepEqual(fails(lines), []);
   assert.ok(!has(lines, "warn", /violation/i), lines.filter((l) => l.verdict !== "ok").map((l) => l.text).join("\n"));
 });

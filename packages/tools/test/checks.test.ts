@@ -31,7 +31,7 @@ import { parseSnapshot, toJsonText, unhex, type Snapshot, type WarrantRecordJson
 import { sha256 } from "@noble/hashes/sha2";
 
 import { approveAndDeliver, approveExtension, rejectWarrant } from "../../guardian/src/guardian.js";
-import { LEGAL, approveWith, evidence, passNotice, publish, publishTexts, scenario } from "./helpers.js";
+import { LEGAL, TOKEN_PINS, approveWith, evidence, passNotice, publish, publishTexts, scenario } from "./helpers.js";
 
 const fails = (lines: CheckLine[]) => lines.filter((l) => l.verdict === "fail");
 const has = (lines: CheckLine[], verdict: CheckLine["verdict"], re: RegExp) => lines.some((l) => l.verdict === verdict && re.test(l.text));
@@ -68,7 +68,7 @@ test("setup: a forged proof of knowledge or commitment fails", async () => {
 test("warrant: approved and delivered, scope sealed until the notice date", async () => {
   const sc = await scenario();
   await approveWith(sc, "disguise");
-  const lines = warrantChecks(await sc.snapshot(), sc.id);
+  const lines = warrantChecks(await sc.snapshot(), sc.id, TOKEN_PINS);
   assert.deepEqual(fails(lines), []);
   assert.ok(has(lines, "ok", /state Delivered/));
   assert.ok(has(lines, "ok", /approvals \[2,1\]|approvals \[1,2\]/));
@@ -79,7 +79,7 @@ test("warrant: nobody publishes after notice + grace, LATE is reported with the 
   const sc = await scenario();
   await approveWith(sc, "disguise");
   passNotice(sc);
-  const lines = warrantChecks(await sc.snapshot(), sc.id);
+  const lines = warrantChecks(await sc.snapshot(), sc.id, TOKEN_PINS);
   assert.deepEqual(fails(lines), []);
   assert.ok(has(lines, "ok", /state Late/));
   assert.ok(has(lines, "warn", /LATE: .*unpublished deliveries of guardians 1 and 2|LATE: .*guardians 2 and 1/));
@@ -91,7 +91,7 @@ test("warrant: the disguised item is recomputed as WrongPoint, names the smuggle
   passNotice(sc);
   await publish(sc);
   const s = await sc.snapshot();
-  const lines = warrantChecks(s, sc.id);
+  const lines = warrantChecks(s, sc.id, TOKEN_PINS);
   assert.deepEqual(fails(lines), []);
   assert.ok(has(lines, "ok", /revealed scope \(1 event\(s\)\) hashes to the scope_hash/));
   assert.ok(has(lines, "ok", /transfer 1 .*: the scope's R_e is the transfer's R_e on chain/));
@@ -122,16 +122,16 @@ test("warrant: a violator that left is checked by its address, not by the index 
   s.guardians = [s.guardians[0]!, newcomer, s.guardians[2]!];
   // Its suspension follows its address (guardian_suspended with index 0: it had left).
   s.events.push({ name: "guardian_suspended", txHash: "ab".repeat(32), ledger: 1, closedAt: "2026-12-18T00:00:00Z", topics: [0], data: { address: old.address, warrant: sc.id } });
-  let lines = warrantChecks(s, sc.id);
+  let lines = warrantChecks(s, sc.id, TOKEN_PINS);
   assert.deepEqual(fails(lines), []);
   assert.ok(has(lines, "ok", /guardian 2 of generation 1 \(.+\) left the guardians, and its address is suspended on chain \(warrant 1\)/));
   // With no suspension of that address on record, it fails, whoever holds index 2 now.
   s.events = s.events.filter((e) => e.name !== "guardian_suspended");
-  lines = warrantChecks(s, sc.id);
+  lines = warrantChecks(s, sc.id, TOKEN_PINS);
   assert.ok(has(lines, "fail", /guardian 2 of generation 1 \(.+\) has a violation but its address is not suspended/));
   // A newcomer suspended at index 2 does not stand in for it.
   s.guardians[1] = { ...newcomer, suspended: true, suspendedIn: 9 };
-  assert.ok(has(warrantChecks(s, sc.id), "fail", /guardian 2 of generation 1 \(.+\) has a violation but its address is not suspended/));
+  assert.ok(has(warrantChecks(s, sc.id, TOKEN_PINS), "fail", /guardian 2 of generation 1 \(.+\) has a violation but its address is not suspended/));
 });
 
 test("warrant: the label variant is OutOfScope", async () => {
@@ -139,7 +139,7 @@ test("warrant: the label variant is OutOfScope", async () => {
   await approveWith(sc, "label");
   passNotice(sc);
   await publish(sc);
-  const lines = warrantChecks(await sc.snapshot(), sc.id);
+  const lines = warrantChecks(await sc.snapshot(), sc.id, TOKEN_PINS);
   assert.deepEqual(fails(lines), []);
   assert.ok(has(lines, "warn", /VIOLATION guardian 2, slot 1: transfer 2 .*is not in the scope: OutOfScope/));
   assert.ok(has(lines, "ok", /violations recomputed here equal the contract's: OutOfScope by guardian 2/));
@@ -159,11 +159,11 @@ test("warrant: a third guardian that joined an approved warrant and delivered in
   passNotice(sc);
   await publish(sc);
   const s = await sc.snapshot();
-  const lines = warrantChecks(s, sc.id);
+  const lines = warrantChecks(s, sc.id, TOKEN_PINS);
   assert.deepEqual(fails(lines), []);
   assert.ok(has(lines, "ok", /approvals \[2,1,3\]/));
   assert.ok(has(lines, "ok", /guardian 3 delivered \(it approved; before expiry\)/));
-  assert.equal(evidenceChecks(s, ev).verdict, "ACCEPTED", JSON.stringify(evidenceChecks(s, ev).lines, null, 1));
+  assert.equal(evidenceChecks(s, ev, TOKEN_PINS).verdict, "ACCEPTED", JSON.stringify(evidenceChecks(s, ev, TOKEN_PINS).lines, null, 1));
 });
 
 test("warrant: honest guardians give zero violations", async () => {
@@ -171,7 +171,7 @@ test("warrant: honest guardians give zero violations", async () => {
   await approveWith(sc, null);
   passNotice(sc);
   await publish(sc);
-  const lines = warrantChecks(await sc.snapshot(), sc.id);
+  const lines = warrantChecks(await sc.snapshot(), sc.id, TOKEN_PINS);
   assert.deepEqual(fails(lines), []);
   assert.ok(has(lines, "ok", /violations recomputed here equal the contract's: none/));
   assert.ok(!lines.some((l) => /VIOLATION/.test(l.text)));
@@ -185,15 +185,15 @@ test("warrant: a snapshot whose violations were removed, or whose published bund
   const s = await sc.snapshot();
   const a = clone(s);
   a.warrants[0]!.violations = [];
-  assert.ok(has(warrantChecks(a, sc.id), "fail", /violations differ/));
+  assert.ok(has(warrantChecks(a, sc.id, TOKEN_PINS), "fail", /violations differ/));
   const b = clone(s);
   const it = b.warrants[0]!.published.find((p) => p.guardian === 1)!.items[0]!;
   it.u = b.warrants[0]!.published.find((p) => p.guardian === 2)!.items[0]!.u;
-  assert.ok(has(warrantChecks(b, sc.id), "fail", /guardian 1: published bundle does NOT match its commitment/));
+  assert.ok(has(warrantChecks(b, sc.id, TOKEN_PINS), "fail", /guardian 1: published bundle does NOT match its commitment/));
   const c = clone(s);
   c.warrants[0]!.scope!.salt = "00".repeat(32);
-  assert.ok(has(warrantChecks(c, sc.id), "fail", /revealed scope does NOT match scope_hash/));
-  assert.ok(has(warrantChecks(s, 9), "fail", /warrant 9 does not exist/));
+  assert.ok(has(warrantChecks(c, sc.id, TOKEN_PINS), "fail", /revealed scope does NOT match scope_hash/));
+  assert.ok(has(warrantChecks(s, 9, TOKEN_PINS), "fail", /warrant 9 does not exist/));
 });
 
 test("evidence: pending while the scope is sealed, accepted after publication, rejected when altered", async () => {
@@ -202,19 +202,19 @@ test("evidence: pending while the scope is sealed, accepted after publication, r
   const ev = await evidence(sc);
   assert.equal(ev.amount, "250000000");
   assert.deepEqual(ev.guardians, [1, 2]);
-  const before = evidenceChecks(await sc.snapshot(), ev);
+  const before = evidenceChecks(await sc.snapshot(), ev, TOKEN_PINS);
   assert.equal(before.verdict, "PENDING", JSON.stringify(before.lines, null, 1));
   assert.ok(has(before.lines, "ok", /open C_transfer/));
   passNotice(sc);
   await publish(sc);
   const s = await sc.snapshot();
-  const after = evidenceChecks(s, ev);
+  const after = evidenceChecks(s, ev, TOKEN_PINS);
   assert.equal(after.verdict, "ACCEPTED", JSON.stringify(after.lines, null, 1));
   assert.ok(has(after.lines, "ok", /guardian 2: its published item for this event has the scope's point and a valid delivery proof/));
-  assert.equal(evidenceChecks(s, { ...ev, amount: "250000001" }).verdict, "REJECTED");
-  assert.equal(evidenceChecks(s, { ...ev, guardians: [1] }).verdict, "REJECTED");
-  assert.equal(evidenceChecks(s, { ...ev, bundleHashes: { ...ev.bundleHashes, "1": "00".repeat(32) } }).verdict, "REJECTED");
-  assert.equal(evidenceChecks(s, { ...ev, event: { ...ev.event, txHash: sc.t2.event.txHash.reduce((h, b) => h + b.toString(16).padStart(2, "0"), "") } }).verdict, "REJECTED");
+  assert.equal(evidenceChecks(s, { ...ev, amount: "250000001" }, TOKEN_PINS).verdict, "REJECTED");
+  assert.equal(evidenceChecks(s, { ...ev, guardians: [1] }, TOKEN_PINS).verdict, "REJECTED");
+  assert.equal(evidenceChecks(s, { ...ev, bundleHashes: { ...ev.bundleHashes, "1": "00".repeat(32) } }, TOKEN_PINS).verdict, "REJECTED");
+  assert.equal(evidenceChecks(s, { ...ev, event: { ...ev.event, txHash: sc.t2.event.txHash.reduce((h, b) => h + b.toString(16).padStart(2, "0"), "") } }, TOKEN_PINS).verdict, "REJECTED");
 });
 
 test("computeState follows INTERFACE.md section 4", () => {
@@ -265,7 +265,7 @@ test("warrant: a BadProof the contract recorded (challenge_item, gaps branch) is
   passNotice(sc);
   await publish(sc);
   const s = await sc.snapshot();
-  const before = warrantChecks(s, sc.id);
+  const before = warrantChecks(s, sc.id, TOKEN_PINS);
   assert.deepEqual(fails(before), []);
   assert.ok(has(before, "warn", /guardian 2, slot 0: .*delivery proof does NOT verify \(BadProof/));
 
@@ -276,7 +276,7 @@ test("warrant: a BadProof the contract recorded (challenge_item, gaps branch) is
   const g2 = challenged.guardians.find((g) => g.index === 2)!;
   g2.suspended = true;
   g2.suspendedIn = sc.id;
-  const after = warrantChecks(challenged, sc.id);
+  const after = warrantChecks(challenged, sc.id, TOKEN_PINS);
   assert.deepEqual(fails(after), []);
   assert.ok(has(after, "ok", /BadProof by guardian 2/));
 
@@ -285,7 +285,7 @@ test("warrant: a BadProof the contract recorded (challenge_item, gaps branch) is
   const g1item = wrong.warrants[0]!.published.find((p) => p.guardian === 1)!.items[0]!;
   wrong.warrants[0]!.violations = [{ guardian: 1, kind: "BadProof", event: g1item.event, slot: 0, recordedAt: s.ledgerTime }];
   wrong.guardians.find((g) => g.index === 1)!.suspended = true;
-  assert.ok(has(warrantChecks(wrong, sc.id), "fail", /BadProof/));
+  assert.ok(has(warrantChecks(wrong, sc.id, TOKEN_PINS), "fail", /BadProof/));
 });
 
 test("setup: a key made without a disqualified dealer is recomputed over the dealers left (review C3)", async () => {
@@ -408,7 +408,7 @@ test("warrant: the earlier approval of a guardian suspended since does not count
   assert.equal((await sc.chain.guardians())[1]!.suspended, true);
   await sc.chain.approve(sc.ctxs[0]!.identity.keypair, w2.id);
   assert.equal((await sc.chain.warrant(w2.id))!.decision, "Pending", "the suspended guardian's approval no longer decides");
-  const lines = warrantChecks(await sc.snapshot(), w2.id);
+  const lines = warrantChecks(await sc.snapshot(), w2.id, TOKEN_PINS);
   assert.deepEqual(fails(lines), []);
 });
 
@@ -453,19 +453,19 @@ test("setup: an instance whose executable is not a plain Wasm hash fails; the in
 test("warrant: the legal basis is sealed until the notice date; then its published text and salt open the commitment", async () => {
   const sc = await scenario();
   await approveWith(sc, null);
-  const before = warrantChecks(await sc.snapshot(), sc.id);
+  const before = warrantChecks(await sc.snapshot(), sc.id, TOKEN_PINS);
   assert.deepEqual(fails(before), []);
   assert.ok(has(before, "info", /legal basis: sealed until the notice date .*only its salted commitment [0-9a-f]{8}\.\.\.[0-9a-f]{6} is public, with one sealed copy for each of guardians 1, 2, 3/));
   const snap = await sc.snapshot();
   assert.ok(!JSON.stringify(snap).includes(LEGAL), "the snapshot carries no order text before the notice date");
   passNotice(sc);
   await publish(sc);
-  const unpublished = warrantChecks(await sc.snapshot(), sc.id);
+  const unpublished = warrantChecks(await sc.snapshot(), sc.id, TOKEN_PINS);
   assert.ok(has(unpublished, "warn", /legal basis: warrant 1 was approved and its notice date passed, but the authority has not published the text/));
   await publishTexts(sc);
   const after = await sc.snapshot();
   assert.equal(after.warrants[0]!.legalText, LEGAL);
-  const lines = warrantChecks(after, sc.id);
+  const lines = warrantChecks(after, sc.id, TOKEN_PINS);
   assert.deepEqual(fails(lines), []);
   assert.ok(has(lines, "ok", /legal basis: the text published at the notice date, with its salt, opens the commitment made when the warrant was opened/));
 });
@@ -480,7 +480,7 @@ test("warrant: an applied extension whose order is sealed and not published afte
   const w = s.warrants[0]!;
   const order = "ab".repeat(32);
   w.extensions.push({ orderHash: order, previousNoticeAt: w.warrant.noticeAt, newNoticeAt: w.warrant.noticeAt, approvers: [1, 2], recordedAt: w.warrant.noticeAt - 5, orderSealedFor: [1, 2, 3] });
-  const lines = warrantChecks(s, sc.id);
+  const lines = warrantChecks(s, sc.id, TOKEN_PINS);
   assert.ok(has(lines, "warn", /extension order abababab\.\.\.ababab: the extension was applied and the notice date passed, but the authority has not published the text/));
   assert.ok(has(lines, "ok", /legal basis: the text published at the notice date/));
   // Runs from before the texts were sealed have no sealed copy to publish: no new warning for them.
@@ -489,7 +489,7 @@ test("warrant: an applied extension whose order is sealed and not published afte
   delete w.legalSealedFor;
   delete w.legalText;
   delete w.legalSalt;
-  assert.ok(!warrantChecks(s, sc.id).some((l) => l.verdict === "warn" && /legal basis|extension order/.test(l.text)));
+  assert.ok(!warrantChecks(s, sc.id, TOKEN_PINS).some((l) => l.verdict === "warn" && /legal basis|extension order/.test(l.text)));
 });
 
 test("warrant: the text of a warrant never approved stays sealed after the notice date, a normal state (no warning, nothing late); published on purpose, it is still checked", async () => {
@@ -503,13 +503,13 @@ test("warrant: the text of a warrant never approved stays sealed after the notic
     await publishTexts(sc);
     const snap = await sc.snapshot();
     assert.equal(snap.warrants[0]!.legalText, undefined, "the authority publishes nothing by default");
-    const lines = warrantChecks(snap, sc.id);
+    const lines = warrantChecks(snap, sc.id, TOKEN_PINS);
     assert.deepEqual(fails(lines), []);
     assert.ok(has(lines, "ok", new RegExp(`legal basis: stays sealed, as it should: warrant 1 was ${how === "rejected" ? "rejected" : "never approved \\(it expired\\)"}; only its salted commitment [0-9a-f.]+ is public`)), how);
     assert.ok(!lines.some((l) => l.verdict === "warn"), how);
     assert.ok(!lines.some((l) => /not published yet|has not published/.test(l.text)), how);
     await publishTexts(sc, { unapproved: true });
-    const pub = warrantChecks(await sc.snapshot(), sc.id);
+    const pub = warrantChecks(await sc.snapshot(), sc.id, TOKEN_PINS);
     assert.ok(has(pub, "ok", /legal basis: the text published at the notice date, with its salt, opens the commitment/), how);
   }
 });
@@ -529,7 +529,7 @@ test("warrant: an extension applied while the warrant was pending follows the wa
   const snap = await sc.snapshot();
   assert.equal(snap.warrants[0]!.status.state, "Expired");
   assert.equal(snap.warrants[0]!.extensions[0]!.orderText, undefined, "publish without --unapproved leaves the extension order sealed");
-  const lines = warrantChecks(snap, sc.id);
+  const lines = warrantChecks(snap, sc.id, TOKEN_PINS);
   assert.deepEqual(lines.filter((l) => l.verdict === "warn").map((l) => l.text), []);
   assert.ok(has(lines, "ok", /extension order [0-9a-f.]+: stays sealed, as it should: warrant 1 was never approved \(it expired\)/));
 });
@@ -543,9 +543,9 @@ test("warrant: a text in the clear that matches the plain SHA-256 reads as an ol
   delete w.legalSalt;
   delete w.legalSealedFor;
   s.ledgerTime = w.warrant.noticeAt - 10;
-  assert.ok(has(warrantChecks(s, sc.id), "warn", /legal basis is public before the notice date/));
+  assert.ok(has(warrantChecks(s, sc.id, TOKEN_PINS), "warn", /legal basis is public before the notice date/));
   s.ledgerTime = w.warrant.noticeAt + 10;
-  assert.ok(has(warrantChecks(s, sc.id), "info", /legal basis: kept in the clear by an older run/));
+  assert.ok(has(warrantChecks(s, sc.id, TOKEN_PINS), "info", /legal basis: kept in the clear by an older run/));
 });
 
 test("warrant: in an instance that seals its order texts, an approved warrant with neither a sealed copy nor a published text after the notice date is a warning too; an empty list of copies is no copy", async () => {
@@ -556,11 +556,11 @@ test("warrant: in an instance that seals its order texts, an approved warrant wi
   const s = clone(await sc.snapshot());
   assert.equal(s.sealedOrders, true, "the instance file has the sealedDocuments map");
   delete s.warrants[0]!.legalSealedFor;
-  assert.ok(has(warrantChecks(s, sc.id), "warn", /legal basis: warrant 1 was approved and its notice date passed, but the instance file has neither a sealed copy nor the published text/));
+  assert.ok(has(warrantChecks(s, sc.id, TOKEN_PINS), "warn", /legal basis: warrant 1 was approved and its notice date passed, but the instance file has neither a sealed copy nor the published text/));
   s.warrants[0]!.legalSealedFor = [];
-  assert.ok(has(warrantChecks(s, sc.id), "warn", /neither a sealed copy nor the published text/));
+  assert.ok(has(warrantChecks(s, sc.id, TOKEN_PINS), "warn", /neither a sealed copy nor the published text/));
   delete s.sealedOrders;
-  assert.ok(!warrantChecks(s, sc.id).some((l) => l.verdict === "warn" && /legal basis/.test(l.text)), "an older instance file, without the map, expects nothing");
+  assert.ok(!warrantChecks(s, sc.id, TOKEN_PINS).some((l) => l.verdict === "warn" && /legal basis/.test(l.text)), "an older instance file, without the map, expects nothing");
 });
 
 test("warrant: a published legal basis that does not match its commitment fails, and one public before the notice date is a warning", async () => {
@@ -571,13 +571,13 @@ test("warrant: a published legal basis that does not match its commitment fails,
   await publishTexts(sc);
   const s = clone(await sc.snapshot());
   s.warrants[0]!.legalText = `${LEGAL}, and transfer 2 too`;
-  assert.ok(has(warrantChecks(s, sc.id), "fail", /legal basis: the published text does NOT match the commitment on chain/));
+  assert.ok(has(warrantChecks(s, sc.id, TOKEN_PINS), "fail", /legal basis: the published text does NOT match the commitment on chain/));
   const t = clone(await sc.snapshot());
   t.warrants[0]!.legalSalt = "00".repeat(32);
-  assert.ok(has(warrantChecks(t, sc.id), "fail", /does NOT match the commitment/));
+  assert.ok(has(warrantChecks(t, sc.id, TOKEN_PINS), "fail", /does NOT match the commitment/));
   const early = clone(await sc.snapshot());
   early.ledgerTime = early.warrants[0]!.warrant.noticeAt - 10;
-  assert.ok(has(warrantChecks(early, sc.id), "warn", /legal basis is public before the notice date/));
+  assert.ok(has(warrantChecks(early, sc.id, TOKEN_PINS), "warn", /legal basis is public before the notice date/));
 });
 
 // Audit of Dec 18, F9: any pin of contracts/warrant was an ok, the gate skeleton and the builds before the internal review's fixes included.
@@ -620,12 +620,12 @@ test("warrant: a published item with a point that is not canonical is a VIOLATIO
   const b = clone(await sc.snapshot());
   const it = b.warrants[0]!.published.find((p) => p.guardian === 1)!.items[0]!;
   it.u = "ff".repeat(64);
-  const lines = warrantChecks(b, sc.id);
+  const lines = warrantChecks(b, sc.id, TOKEN_PINS);
   assert.ok(has(lines, "warn", /VIOLATION guardian 1, slot 0: .*delivery proof does NOT verify \(BadProof/), lines.map((l) => `${l.verdict} ${l.text}`).join("\n"));
   const ev = await evidence(sc);
   const e = clone(await sc.snapshot());
   for (const p of e.warrants[0]!.published) for (const x of p.items) x.v = "ff".repeat(64);
-  const r = evidenceChecks(e, ev);
+  const r = evidenceChecks(e, ev, TOKEN_PINS);
   assert.equal(r.verdict, "REJECTED");
   assert.ok(has(r.lines, "fail", /no valid published item for this event/));
 });

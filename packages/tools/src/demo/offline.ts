@@ -13,6 +13,8 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 
+import { tokenPins } from "@warrant/chain";
+
 import { evidenceChecks, type Evidence, type Pinned } from "../checks.js";
 import { factLines, pinnedBuilds } from "../facts.js";
 import { REPO_ROOT, demoDir } from "../infra.js";
@@ -58,7 +60,8 @@ export async function replay(o: ReplayOptions): Promise<number> {
   out(bold("Recomputed here, offline, from the recorded public data"));
   const s = parseSnapshot(readFileSync(join(dir, "snapshot.json"), "utf8"), "snapshot.json");
   const pinned = "pinned" in o ? o.pinned : pinnedBuilds();
-  const lines = factLines(s, pinned);
+  const token = tokenPins(REPO_ROOT);
+  const lines = factLines(s, pinned, token);
   for (const l of lines) if (l.verdict === "fail" || l.verdict === "warn" || l.verdict === "unchecked") out(checkLine(l));
   const t = tally(lines);
   const counted = t.ok + t.warn + t.fail;
@@ -71,7 +74,7 @@ export async function replay(o: ReplayOptions): Promise<number> {
   const evPath = join(dir, "evidence.json");
   if (existsSync(evPath)) {
     const e = JSON.parse(readFileSync(evPath, "utf8")) as Evidence;
-    const ev = evidenceChecks(s, e);
+    const ev = evidenceChecks(s, e, token);
     out(`  evidence package of warrant ${e.warrant} checked against the recorded chain data: ${ev.verdict === "ACCEPTED" ? green(ev.verdict) : red(ev.verdict)}`);
     if (ev.verdict === "REJECTED") code = 1;
   }
@@ -79,7 +82,7 @@ export async function replay(o: ReplayOptions): Promise<number> {
   mkdirSync(outDir, { recursive: true });
   // Its own name, so a live demo's warrant-report.html in the same folder is never overwritten.
   const report = join(outDir, "warrant-report-offline.html");
-  writeFileSync(report, renderReport(s, pinned));
+  writeFileSync(report, renderReport(s, pinned, token));
   const shown = relative(process.cwd(), report);
   out(`  audit report written: ${shown.startsWith("..") ? report : shown} (one file, opens offline)`);
   out(dim("  the same checks run live with npm run verify; npm run demo runs it all again on the testnet"));
@@ -100,5 +103,5 @@ export function recordFixtures(from: string, to = FIXTURES, page = REPORT_PAGE):
   writeFileSync(join(to, "snapshot.json"), snap);
   copyFileSync(join(from, `evidence-warrant-${st.warrantId ?? 1}.json`), join(to, "evidence.json"));
   mkdirSync(dirname(page), { recursive: true });
-  writeFileSync(page, renderReport(parseSnapshot(snap, "snapshot.json"), pinnedBuilds()));
+  writeFileSync(page, renderReport(parseSnapshot(snap, "snapshot.json"), pinnedBuilds(), tokenPins(REPO_ROOT)));
 }

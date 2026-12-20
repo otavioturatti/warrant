@@ -73,7 +73,7 @@ npm run test:site         # the page's tests, and its archive compared with the 
 `npm run doctor -- --fix` extends what is about to expire. Times on Linux and
 Windows 11: [docs/EVIDENCE.md](docs/EVIDENCE.md), section 10; macOS was not tried.
 
-On Dec 20, 2026, `npm test` runs 607 tests and `npm run test:repo` runs 61
+On Dec 20, 2026, `npm test` runs 629 tests and `npm run test:repo` runs 64
 repository checks, run on Linux; 4 skip where they need another system's keystore or Unix file modes;
 `cargo test --release` runs 121 contract tests and ignores 5 (the four cost runs in wasm and the vector writer).
 
@@ -263,7 +263,7 @@ A guardian must read the order, so a dishonest one can still warn the target: th
   id to the contract, which writes the key only with a proof of possession.
 - **Pinned build.** Each Warrant build we deployed, in [deployments/warrant-wasm.json](deployments/warrant-wasm.json)
   with its wasm SHA-256 and commit; `npm run verify` passes only `warrant-phase4` and `warrant-rfc9591` (the
-  current one), and warns on the older builds; CI rebuilds each from its commit and compares the hash.
+  current one), warns on older instance builds, fails the gate skeleton and cost bench; CI rebuilds and compares each.
 - **Gate runs.** The first testnet runs, on Dec 15, 2026, by the `gate:*`
   scripts in [examples/gate](examples/gate/README.md).
 

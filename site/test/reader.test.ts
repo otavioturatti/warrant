@@ -56,8 +56,9 @@ test("the browser's path, a live read merged with the archive and rechecked, cou
   const { record, conflicts } = mergeRecord(archive.records[rec.contract]!, live);
   assert.deepEqual(conflicts, []);
   const r = recheck(record.snapshot!, pins);
+  // 27 ok with the token's check (verification of Dec 20, N1): the page reads the token's wiring as npm run verify does.
   // Two warnings the demo plants (guardian 2 suspended, its violation) and the build, warrant-phase4, superseded by warrant-dec18.
-  assert.deepEqual([r.ok, r.warn, r.fail], [26, 3, 0], r.lines.filter((l) => l.verdict !== "ok").map((l) => l.text).join("\n"));
+  assert.deepEqual([r.ok, r.warn, r.fail], [27, 3, 0], r.lines.filter((l) => l.verdict !== "ok").map((l) => l.text).join("\n"));
 });
 
 test("an instance in Bound mode reads its binding in the #983 registry and its proof of possession", async () => {
@@ -182,4 +183,11 @@ test("the page's latest ledger time comes from the RPC or the read fails, never 
   await assert.rejects(latestLedger(none), /getLedgers returned no close time for ledger 5/);
   const given = (async (method: string) => (method === "getLatestLedger" ? { sequence: 5 } : { ledgers: [{ ledgerCloseTime: "1766000000" }] })) as unknown as Parameters<typeof latestLedger>[0];
   assert.deepEqual(await latestLedger(given), { sequence: 5, closeTime: 1766000000 });
+});
+
+// Verification of Dec 20, N13: a closeTime from getLatestLedger was taken as Number(...) unchecked; "the chain's time or none" held only on the getLedgers path.
+test("the page refuses a close time from getLatestLedger that is not a positive whole number of seconds, as it does on the getLedgers path", async () => {
+  const head = (closeTime: unknown) => (async (method: string) => (method === "getLatestLedger" ? { sequence: 1000, closeTime } : { ledgers: [] })) as never;
+  for (const bad of ["soon", "", "-5", "0", "1.5", "99999999999999999999"]) await assert.rejects(latestLedger(head(bad)), /close time .*ledger 1000/, JSON.stringify(bad));
+  assert.deepEqual(await latestLedger(head("1766000000")), { sequence: 1000, closeTime: 1766000000 });
 });

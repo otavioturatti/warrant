@@ -5,7 +5,7 @@
  * data (collect.ts) and on recorded data (fixtures/demo, --offline).
  */
 
-import type { Authority, Dealing, DeliveryItem, DkgStatus, EventRef, GroupKey, GuardianInfo, Profile, RevealedScope, ScopeItem, Violation, Warrant, WarrantStatus } from "@warrant/chain";
+import type { Authority, Dealing, DeliveryItem, DkgStatus, EventRef, GroupKey, GuardianInfo, Profile, RevealedScope, ScopeItem, TokenWiring, Violation, Warrant, WarrantStatus } from "@warrant/chain";
 import { fromHex, toHex, type TransferEventJson } from "@warrant/core";
 
 export const SNAPSHOT_VERSION = 1;
@@ -235,6 +235,16 @@ export interface Snapshot {
   named?: { registry?: string; auditorId?: number; guardians?: { index: number; address: string; x25519: string }[] };
   /** The confidential token the transfers were read from; "" when none was named (--contract without --token), and then no R_e counts as checked. */
   token: string;
+  /**
+   * What that token is wired to, read on the network (its code, its registry, its verifier: chain/token-rules.ts
+   * judges it against the pins). Absent in snapshots taken before Dec 20, 2026 and from readers that do not read
+   * it: the token is then not confirmed, and no R_e of it counts as checked.
+   */
+  tokenWiring?: TokenWiring;
+  /** The ledger tokenWiring was read at, when it is not this snapshot's (a reading added to an older recording). */
+  tokenWiringLedger?: number;
+  /** Why tokenWiring could not be read. */
+  tokenWiringError?: string;
   profile: Profile;
   guardians: GuardianJson[];
   epoch: number;

@@ -32,6 +32,8 @@ export interface Step {
 export interface GuardianView {
   index: number;
   address: string;
+  /** The guardian's X25519 key on chain (hex), or null when the record has none (older builds). */
+  x25519: string | null;
   label: string | null;
   suspended: boolean;
   suspendedIn: number | null;
@@ -314,7 +316,7 @@ function normalize(r: InstanceRecord) {
       publicTrail: s.profile.publicTrail as boolean | null,
       profileName: s.profile.name as string | null,
       grace: s.profile.grace as number | null,
-      guardians: s.guardians.map((g) => ({ index: g.index, address: g.address, label: g.label ?? null, suspended: g.suspended, suspendedIn: g.suspendedIn })),
+      guardians: s.guardians.map((g) => ({ index: g.index, address: g.address, x25519: g.x25519, label: g.label ?? null, suspended: g.suspended, suspendedIn: g.suspendedIn })),
       groupKey: s.groupKey?.key ?? null,
       keyEpoch: s.groupKey?.epoch ?? null,
       confirmedBy: s.dkg.find((d) => d.epoch === s.groupKey?.epoch)?.confirmed ?? [],
@@ -356,7 +358,7 @@ function normalize(r: InstanceRecord) {
     publicTrail: o?.publicTrail ?? null,
     profileName: o?.profileName ?? null,
     grace: o?.grace ?? null,
-    guardians: (o?.guardians ?? []).map((g) => ({ ...g, label: null as string | null })),
+    guardians: (o?.guardians ?? []).map((g) => ({ ...g, x25519: null as string | null, label: null as string | null })),
     groupKey: o?.groupKey ?? null,
     keyEpoch: null as number | null,
     confirmedBy: [] as number[],

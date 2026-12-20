@@ -11,6 +11,7 @@
  */
 
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,10 +19,11 @@ import { test } from "node:test";
 
 import { Keypair } from "@stellar/stellar-sdk";
 import { x25519Keypair } from "@warrant/core";
-import { formatCard } from "@warrant/chain";
+import { formatCard, warrantPins } from "@warrant/chain";
 
 import { parseCommandLine } from "../../cli/src/args.js";
 import { deploySummary, planDeploy } from "../../cli/src/deploy-plan.js";
+import { defaultWarrantWasm } from "../../cli/src/wasm.js";
 import { REPO_ROOT } from "../src/infra.js";
 
 const REGISTRY = "CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU";
@@ -89,6 +91,22 @@ test("operator deploy refuses unknown options, extra arguments and an auditor id
   }
 });
 
+// Verification of Dec 20, N3: --force=no replaced a deployed instance file and --yes=no skipped the confirmation.
+test("a flag takes no value: --force=no, --yes=false and the like are refused, not read as yes", () => {
+  const flags = ["local-build", "force", "yes", "grant-unpinned"];
+  for (const f of flags) {
+    for (const v of ["no", "false", "0", "", "true"]) assert.throws(() => parseCommandLine(["deploy", `--${f}=${v}`], flags), new RegExp(`--${f} is a flag and takes no value`), `--${f}=${v}`);
+  }
+  assert.deepEqual(parseCommandLine(["deploy", "--force", "--out=x.json"], flags).opts, { force: ["true"], out: ["x.json"] }, "an option with a value still takes --name=value");
+  const s = setup();
+  try {
+    assert.throws(() => plan(s, argv(s.cards, "--force=no"), { WARRANT_INSTANCE: s.deployed }), /--force is a flag and takes no value/);
+    assert.throws(() => plan(s, argv(s.cards, "--yes=no", "--out", join(s.dir, "new.json"))), /--yes is a flag and takes no value/);
+  } finally {
+    rmSync(s.dir, { recursive: true, force: true });
+  }
+});
+
 test("operator deploy of a wasm that is not pinned gets no registry role unless --grant-unpinned, and the summary says so", () => {
   const s = setup();
   const out = ["--out", join(s.dir, "new.json")];
@@ -109,4 +127,32 @@ test("operator deploy of a wasm that is not pinned gets no registry role unless 
   } finally {
     rmSync(s.dir, { recursive: true, force: true });
   }
+});
+
+// Verification of Dec 20, N11 (c): deploy took the last contracts/warrant pin whatever it was for.
+test("deploy with no --wasm uploads the last current instance build, not a later gate, bench or superseded pin", () => {
+  const root = mkdtempSync(join(tmpdir(), "warrant-opwasm-role-"));
+  try {
+    const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+    const builds = { instance: Buffer.from("\0asm instance"), bench: Buffer.from("\0asm bench"), gate: Buffer.from("\0asm gate"), old: Buffer.from("\0asm old") };
+    mkdirSync(join(root, "deployments"));
+    mkdirSync(join(root, "wasm/warrant"), { recursive: true });
+    for (const b of Object.values(builds)) writeFileSync(join(root, "wasm/warrant", `warrant-${sha(b).slice(0, 8)}.wasm`), b);
+    const pin = (name: keyof typeof builds, more: object) => ({ name, crate: "contracts/warrant", sha256: sha(builds[name]), commit: "0".repeat(40), ...more });
+    const pins = [pin("instance", { role: "instance" }), pin("bench", { role: "bench" }), pin("gate", { role: "gate" }), pin("old", { role: "instance", supersededBy: "instance" })];
+    writeFileSync(join(root, "deployments/warrant-wasm.json"), JSON.stringify({ pins }));
+    const w = defaultWarrantWasm(root);
+    assert.equal(w.sha256, sha(builds.instance), w.source);
+    assert.equal(w.source, "pinned build instance");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// Verification of Dec 20, N11 (c): a new pin with no role would count as a current instance build. A guard on the data,
+// green today: whoever adds a pin must say what it is for.
+test("every contracts/warrant pin of the repository says what it is for", () => {
+  const pins = warrantPins(REPO_ROOT);
+  assert.ok(pins.length > 0);
+  for (const p of pins) assert.ok(p.role === "instance" || p.role === "gate" || p.role === "bench", `${p.name}: no role in deployments/warrant-wasm.json`);
 });

@@ -7,10 +7,11 @@
 import assert from "node:assert/strict";
 import { copyFileSync, mkdirSync, mkdtempSync as mkdtempSyncFs, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 
 import { Keypair } from "@stellar/stellar-sdk";
+import { warrantPins } from "@warrant/chain";
 import { H, pointToBytes } from "@warrant/core";
 
 import { REPO_ROOT } from "../src/infra.js";
@@ -32,11 +33,17 @@ after(() => {
 
 const tmp = () => mkdtempSync(join(tmpdir(), "warrant-verify-"));
 
-/** A folder with the repository's pinned builds and nothing else (no demo instance, no reference file): verify compares the code with them. */
+/**
+ * A folder with the repository's pins and nothing else (no demo instance, no reference file): verify compares the
+ * code with the pinned builds, and the named token with the token's pins (wasm/SHA256SUMS, the SDK's verification
+ * keys, the pinned verifiers).
+ */
 function pinnedRoot(): string {
   const d = tmp();
-  mkdirSync(join(d, "deployments"));
-  copyFileSync(join(REPO_ROOT, "deployments/warrant-wasm.json"), join(d, "deployments/warrant-wasm.json"));
+  for (const f of ["deployments/warrant-wasm.json", "deployments/confidential-token.json", "wasm/SHA256SUMS", ...["register", "withdraw", "transfer", "spender_transfer", "set_spender"].map((c) => `vendor/confidential-sdk/circuits/vks/${c}.vk.bin`)]) {
+    mkdirSync(dirname(join(d, f)), { recursive: true });
+    copyFileSync(join(REPO_ROOT, f), join(d, f));
+  }
   return d;
 }
 
@@ -72,6 +79,31 @@ test("arguments: modes, instance, watch interval; unknown options are refused", 
   assert.equal(parseVerifyArgs(["--reference"]).reference, true);
   assert.throws(() => parseVerifyArgs(["--warrant", "x"]), /warrant/);
   assert.throws(() => parseVerifyArgs(["--nope"]), /unknown option/);
+});
+
+// Verification of Dec 20, N10: an instance on a superseded build gave ACCEPTED, the WARN only in the lines above.
+test("--evidence on an instance that runs a superseded build: the verdict names it", async () => {
+  const old = warrantPins(REPO_ROOT).find((p) => p.supersededBy && p.role !== "gate" && p.role !== "bench");
+  assert.ok(old, "a superseded instance build is pinned");
+  const sc = await publishedScenario();
+  sc.chain.wasm = old.sha256;
+  const file = join(tmp(), "ev.json");
+  writeFileSync(file, JSON.stringify(await evidence(sc)));
+  const out: string[] = [];
+  const code = await runVerify(parseVerifyArgs(["--evidence", file, "--contract", sc.info.contract]), deps(sc, out));
+  const text = out.join("\n");
+  assert.match(text, /WARN .*superseded by/, text);
+  assert.match(text, /verdict: \S*ACCEPTED\S* \(the instance runs a superseded build, [^)]*: the WARN above\)/, text);
+  assert.equal(code, 0, text);
+});
+
+// Verification of Dec 20, N9: offline, the verdict said ACCEPTED with nothing but the header to say it was a file's word.
+test("--snapshot with --evidence: the verdict says it was reached against a recorded file, not the chain", async () => {
+  const out: string[] = [];
+  const code = await runVerify(parseVerifyArgs(["--snapshot", join(REPO_ROOT, "fixtures/demo/snapshot.json"), "--evidence", join(REPO_ROOT, "fixtures/demo/evidence.json")]), deps(null, out));
+  const text = out.join("\n");
+  assert.equal(code, 0, text);
+  assert.match(text, /verdict: \S*ACCEPTED\S* \(against the recorded snapshot [^)]*snapshot\.json, not the chain: worth what that file is worth\)/, text);
 });
 
 test("a recorded snapshot is verified offline: setup and every warrant, exit 0 with warnings for misbehaviour", async () => {
@@ -152,6 +184,36 @@ test("--evidence: ACCEPTED after publication (exit 0), REJECTED when altered (ex
   const out2: string[] = [];
   assert.equal(await runVerify(parseVerifyArgs(["--evidence", bad, "--contract", sc.info.contract]), deps(sc, out2)), 1);
   assert.match(out2.join("\n"), /REJECTED/);
+});
+
+// Verification of Dec 20, N5: --evidence with --watch watched and never gave a verdict (exit 0), and --contract beat --instance in silence.
+test("combinations that check nothing they seem to are refused: --watch with --evidence or --snapshot, two instances, --token without --contract", () => {
+  const C = "CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW";
+  const T = "CBUXL5PPMPQFK43P3EDYLGNNFZZ62BCARPITCNEVTBT62WHZLUEBOI3M";
+  for (const [argv, why] of [
+    [["--evidence", "e.json", "--watch", "60", "--contract", C], /--watch gives no verdict: check --evidence without --watch/],
+    [["--watch", "--snapshot", "s.json"], /--watch reads the network again and again: a --snapshot does not change/],
+    [["--contract", C, "--instance", "f.json"], /give one instance: --contract and --instance/],
+    [["--reference", "--contract", C], /give one instance: --contract and --reference/],
+    [["--snapshot", "s.json", "--instance", "f.json"], /give one instance: --instance and --snapshot/],
+    [["--instance", "f.json", "--token", T], /--token goes with --contract: an instance file or a snapshot names its own token/],
+    [["--token", T], /--token goes with --contract/],
+  ] as const) assert.throws(() => parseVerifyArgs([...argv]), why, argv.join(" "));
+  assert.equal(parseVerifyArgs(["--contract", C, "--token", T, "--watch", "5"]).watch, 5);
+  assert.equal(parseVerifyArgs(["--evidence", "e.json", "--contract", C, "--token", T]).token, T);
+});
+
+test("--reference --evidence with contract null checks no evidence: exit 2, not 0", async () => {
+  const root = tmp();
+  const { mkdirSync } = await import("node:fs");
+  mkdirSync(join(root, "reference"));
+  writeFileSync(join(root, "reference/testnet.json"), JSON.stringify({ network: "testnet", contract: null, note: "pending" }));
+  const sc = await publishedScenario();
+  const file = join(tmp(), "evidence.json");
+  writeFileSync(file, JSON.stringify(await evidence(sc)));
+  const out: string[] = [];
+  assert.equal(await runVerify(parseVerifyArgs(["--reference", "--evidence", file]), deps(null, out, { root })), 2, out.join("\n"));
+  assert.match(out.join("\n"), /the evidence package was NOT checked/);
 });
 
 test("--reference with contract null says the reference instance does not exist yet", async () => {
@@ -291,7 +353,8 @@ test("--contract without --token: a scope R_e read from whatever contract the tr
 });
 
 // Audit of Dec 18, F4: live, before the notice date the scope is sealed, so the collector never read the evidence's transfer.
-test("--evidence before the notice date: the evidence's transfer is read, the verdict is PENDING (exit 0), not REJECTED", async () => {
+// Verification of Dec 20, N14: that PENDING exited with 0, as ACCEPTED does, so `verify --evidence ... && accept` could not tell them apart.
+test("--evidence before the notice date: the evidence's transfer is read, the verdict is PENDING, exit 3 (incomplete), not REJECTED and not 0", async () => {
   const sc = await scenario();
   await approveWith(sc, null);
   const ev = await evidence(sc);
@@ -302,7 +365,7 @@ test("--evidence before the notice date: the evidence's transfer is read, the ve
   const text = out.join("\n");
   assert.match(text, /ok +amount \d+ and r_transfer open C_transfer/, text);
   assert.match(text, /verdict: PENDING/, text);
-  assert.equal(code, 0, text);
+  assert.equal(code, 3, text);
 });
 
 test("--evidence whose transfer cannot be read (older than the RPC window, no --archive): not checked, PENDING and exit 3, never ACCEPTED", async () => {
@@ -424,6 +487,20 @@ test("a transfer whose reading failed is not readable, with the reason in what w
   const text = out.join("\n");
   assert.match(text, /not available: transfer [0-9a-f]+#0 not readable \(the transaction calls CAX5XZXM, not the token\)/, text);
   assert.equal(code, 3, text);
+});
+
+// Verification of Dec 20, N7: the try/catch of LiveReader.transfer (audit F8) had no test that went through it.
+test("LiveReader.transfer: a transaction of an unexpected shape makes that transfer unreadable, with its reason, and does not throw", async () => {
+  const ref = { txHash: Buffer.alloc(32, 0xab), eventIndex: 0 };
+  const odd = { switch: () => { throw new Error("an envelope of an unexpected shape"); } };
+  let asked = 0;
+  const server = { getTransaction: async () => ((asked += 1), { status: "SUCCESS", envelopeXdr: odd, ledger: 1 }) };
+  // No token named: the reader asks the transaction which contract it called, and the envelope cannot say.
+  const r = new LiveReader({ contract: "CAX5XZXMSXRMJ4DKCVSDPFUQ246WFS2UZKYGKOWTOBGVAYSZGMUHMX7Y", registry: "", auditorId: 0, token: "" }, null, { server: server as never, raw: async () => ({}) });
+  assert.equal(await r.transfer(ref), null);
+  assert.equal(asked, 1, "the transaction was read");
+  assert.match(r.whyNot(ref) ?? "(no reason)", /an envelope of an unexpected shape/);
+  assert.equal(r.whyNot({ txHash: Buffer.alloc(32, 0xcd), eventIndex: 0 }), undefined, "only that transfer");
 });
 
 // Audit of Dec 18, F15: when getLedgers returned no ledger, the close time silently became this computer's clock.

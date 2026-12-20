@@ -1,7 +1,9 @@
 /**
  * Which Warrant wasm `npm run operator -- deploy` uploads when no --wasm is
  * given: the pinned build (the last contracts/warrant pin of
- * deployments/warrant-wasm.json), from the copy in wasm/warrant/ checked
+ * deployments/warrant-wasm.json that is a current build for an instance: not
+ * the gate skeleton, a cost bench or a superseded build, the same rule as
+ * deploy-plan.ts and the checks of verify), from the copy in wasm/warrant/ checked
  * against its pin, so the operator needs no Rust toolchain. A local build of
  * contracts/warrant is used only when it is that same build; any other local
  * build (an old commit, a change not pinned yet) is refused unless the
@@ -27,7 +29,10 @@ const HOW = "run stellar contract build in contracts/warrant, or pass --wasm <pa
 
 export function defaultWarrantWasm(root: string, o: { localBuild?: boolean } = {}): WasmChoice {
   const built = join(root, "contracts/warrant/target/wasm32v1-none/release/warrant.wasm");
-  const pin = warrantPins(root).pop();
+  // Not merely the last pin: a later gate, bench or superseded pin is not what an instance should run (verification of Dec 20, N11 c).
+  const pin = warrantPins(root)
+    .filter((p) => (p.role ?? "instance") === "instance" && !p.supersededBy)
+    .pop();
   const local = existsSync(built) ? readFileSync(built) : null;
   if (o.localBuild) {
     if (!local) throw new Error(`--local-build: there is no local build at ${built}; run stellar contract build in contracts/warrant`);

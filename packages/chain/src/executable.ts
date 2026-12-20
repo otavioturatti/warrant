@@ -36,14 +36,15 @@ const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "
  * SCV_LEDGER_KEY_CONTRACT_INSTANCE (20), the durability (PERSISTENT, 1), the
  * value SCV_CONTRACT_INSTANCE (19), then the executable's type at byte 56.
  * `contractId`: the 32 bytes of the contract asked for; an entry of another
- * contract (a mixed-up or false answer) is refused.
+ * contract (a mixed-up or false answer) is refused. Required, so that a new
+ * reader cannot forget it (verification of Dec 20, N2).
  */
-export function executableOf(entry: Uint8Array, contractId?: Uint8Array): Executable {
+export function executableOf(entry: Uint8Array, contractId: Uint8Array): Executable {
   const v = new DataView(entry.buffer, entry.byteOffset, entry.byteLength);
   const at = (o: number) => (o + 4 <= entry.length ? v.getInt32(o) : null);
   if (at(0) !== 6 || at(4) !== 0 || at(8) !== 1 || at(44) !== 20 || at(52) !== 19) return { kind: "unknown", detail: "the ledger entry is not a contract instance entry" };
   if (at(48) !== 1) return { kind: "unknown", detail: "the instance entry is not persistent" };
-  if (contractId && (contractId.length !== 32 || entry.subarray(12, 44).some((b, i) => b !== contractId[i]))) return { kind: "unknown", detail: "the ledger entry returned is the instance of another contract" };
+  if (contractId.length !== 32 || entry.subarray(12, 44).some((b, i) => b !== contractId[i])) return { kind: "unknown", detail: "the ledger entry returned is the instance of another contract" };
   const type = at(56);
   switch (type) {
     case 0:

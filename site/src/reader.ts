@@ -9,6 +9,8 @@
  * conversions (packages/chain/src/scval.ts).
  */
 
+import { sha256 } from "@noble/hashes/sha2";
+
 import { ERROR_NAMES } from "../../packages/chain/src/errors.js";
 import { NOT_PLAIN_WASM, executableOf, notPlainWasm, wasmOf, type Executable } from "../../packages/chain/src/executable.js";
 import {
@@ -29,13 +31,14 @@ import {
   toWarrantStatus,
 } from "../../packages/chain/src/scval.js";
 import type { PublishedDocument, SealedDocument } from "../../packages/chain/src/instance.js";
+import type { TokenWiring } from "../../packages/chain/src/token-rules.js";
 import type { DeliveryItem, EventRef, WarrantApi } from "../../packages/chain/src/types.js";
 import { collect, type InstanceInfo, type InstanceReader, type NamedGuardian } from "../../packages/tools/src/collect.js";
 import type { EventJson, ExtensionJson, TransferJson, TxJson, ViolationJson } from "../../packages/tools/src/snapshot.js";
 
 import type { InstanceRecord, Mode, OlderState, OlderWarrant } from "./archive.js";
 import { RpcError, pool, type Rpc } from "./rpc.js";
-import { addr, contractInstanceKey, decodeScVal, decodeStrKey, fromBase64, invokeEnvelope, jsonSafe, toHex, toNative, u32, type ScVal } from "./xdr.js";
+import { addr, contractDataKey, contractInstanceKey, decodeContractData, decodeScVal, decodeStrKey, fromBase64, invokeEnvelope, jsonSafe, sym, toHex, toNative, u32, type ScVal } from "./xdr.js";
 
 /** A read the contract refused with one of its own errors. */
 export class ContractFailure extends Error {
@@ -99,7 +102,12 @@ export async function instanceEntry(rpc: Rpc, contract: string): Promise<{ wasm:
 /** The latest ledger and its close time. */
 export async function latestLedger(rpc: Rpc): Promise<{ sequence: number; closeTime: number }> {
   const l = (await rpc("getLatestLedger")) as { sequence: number; closeTime?: string };
-  if (l.closeTime !== undefined) return { sequence: l.sequence, closeTime: Number(l.closeTime) };
+  if (l.closeTime !== undefined) {
+    // The same rule on both paths: a time that is not a whole number of seconds is no time (verification of Dec 20, N13).
+    const t = /^\d+$/.test(String(l.closeTime)) ? Number(l.closeTime) : NaN;
+    if (!Number.isSafeInteger(t) || t <= 0) throw new Error(`getLatestLedger returned the close time ${JSON.stringify(l.closeTime)} for ledger ${l.sequence}, not a time: the time of the chain is unknown, read again`);
+    return { sequence: l.sequence, closeTime: t };
+  }
   const res = (await rpc("getLedgers", { startLedger: l.sequence, pagination: { limit: 1 } })) as { ledgers?: { ledgerCloseTime: string }[] };
   // The chain's time or none: the states are recomputed from it, never from the browser's clock (audit of Dec 18, F15).
   const closeTime = Number(res.ledgers?.[0]?.ledgerCloseTime);
@@ -385,6 +393,75 @@ export class FetchReader implements InstanceReader {
   async txs(): Promise<TxJson[]> {
     return [];
   }
+
+  /** The named token's wiring, read as chain/token.ts reads it (judged by the checks with the pins built into the page). */
+  tokenWiring(token: string): Promise<TokenWiring> {
+    return readTokenWiring(this.rpc, token);
+  }
+}
+
+// ---------------------------------------------------------------- the confidential token a file names
+
+const ascii = new TextDecoder();
+
+/** "Auditor", "VerificationKey:2": a storage key as one string, as chain/token.ts names it. */
+function keyName(k: ScVal): string {
+  const one = (v: ScVal): string => (v.t === "symbol" || v.t === "string" ? ascii.decode(v.v) : v.t === "u32" ? String(v.v) : `<${v.t}>`);
+  return k.t === "vec" ? (k.v ?? []).map(one).join(":") : one(k);
+}
+
+/** A contract's instance as the token check reads it: what it runs, its instance storage by key name, its ExistingRoles (null when unread). */
+async function contractRead(rpc: Rpc, contract: string): Promise<{ executable: Executable; storage: Map<string, ScVal>; roles: string[] | null }> {
+  const res = (await rpc("getLedgerEntries", { keys: [contractInstanceKey(contract)] })) as { entries?: { xdr: string }[] };
+  const e = res.entries?.[0];
+  if (!e) return { executable: { kind: "not-live" }, storage: new Map(), roles: null };
+  // Only the entry of the contract asked for (an answer for another contract is an unknown executable).
+  const executable = executableOf(fromBase64(e.xdr), decodeStrKey(contract).payload);
+  const storage = new Map<string, ScVal>();
+  if (executable.kind !== "wasm") return { executable, storage, roles: null };
+  const d = decodeContractData(e.xdr);
+  if (d.val.t === "instance") for (const kv of d.val.storage ?? []) storage.set(keyName(kv.key), kv.val);
+  return { executable, storage, roles: await rolesOf(rpc, contract) };
+}
+
+/** OpenZeppelin's ExistingRoles of `contract` (a persistent entry): the roles that hold an account; null when absent or not that entry. */
+async function rolesOf(rpc: Rpc, contract: string): Promise<string[] | null> {
+  const key: ScVal = { t: "vec", v: [sym("ExistingRoles")] };
+  const res = (await rpc("getLedgerEntries", { keys: [contractDataKey(contract, key)] })) as { entries?: { xdr: string }[] };
+  const e = res.entries?.[0];
+  if (!e) return null;
+  try {
+    const d = decodeContractData(e.xdr);
+    const same = d.contract === contract && d.durability === 1 && keyName(d.key) === "ExistingRoles" && d.key.t === "vec";
+    if (!same || d.val.t !== "vec") return null;
+    const roles = (d.val.v ?? []).map((r) => (r.t === "symbol" ? ascii.decode(r.v) : null));
+    return roles.every((r): r is string => r !== null) ? roles : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What `token` runs and is wired to (its registry, its verifier: code, admin, roles, keys), as chain/token.ts reads it with the SDK. */
+export async function readTokenWiring(rpc: Rpc, token: string): Promise<TokenWiring> {
+  const t = await contractRead(rpc, token);
+  const addressOf = (v: ScVal | undefined): string | null => (v?.t === "address" ? v.v : null);
+  const auditor = addressOf(t.storage.get("Auditor"));
+  const verifier = addressOf(t.storage.get("Verifier"));
+  const v = verifier ? await contractRead(rpc, verifier) : null;
+  const verificationKeys: Record<string, string> = {};
+  for (const [k, val] of v?.storage ?? []) {
+    const m = /^VerificationKey:(\d+)$/.exec(k);
+    if (m && val.t === "bytes") verificationKeys[m[1]!] = toHex(sha256(val.v));
+  }
+  return {
+    token: t.executable,
+    auditor,
+    verifier,
+    verifierExecutable: v ? v.executable : null,
+    verifierHasAdmin: v ? v.storage.has("Admin") : false,
+    verifierRoles: v ? v.roles : null,
+    verificationKeys,
+  };
 }
 
 // ---------------------------------------------------------------- older builds, field by field

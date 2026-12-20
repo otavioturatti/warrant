@@ -51,6 +51,10 @@ interface Net {
   verifierAdmin?: boolean;
   /** A circuit whose key differs from the SDK bundle. */
   badKey?: number;
+  /** The token's verifier: the pinned one unless given (the same code and keys at another address). */
+  verifier?: string;
+  /** The verifier's ExistingRoles: none unless given; null when it cannot be read. */
+  roles?: readonly string[] | null;
 }
 
 /** The ledger as the guardian reads it: the token and its verifier, as wired by `n`. */
@@ -62,15 +66,15 @@ function network(n: Net = {}): (id: string) => Promise<ContractInstanceRead> {
         storage: new Map([
           ["Admin", addr("GC7NPP34FI2URIZEIIBSIAC4C3FTKDE32VFWM2ZBJTQLSYNUEBDGR7Q5")],
           ["Auditor", addr(n.auditor ?? REGISTRY)],
-          ["Verifier", addr(VERIFIER)],
+          ["Verifier", addr(n.verifier ?? VERIFIER)],
         ]),
       };
     }
-    if (id === VERIFIER) {
+    if (id === (n.verifier ?? VERIFIER)) {
       const storage = new Map<string, xdr.ScVal>();
       for (const t of Object.keys(VK_NAMES).map(Number)) storage.set(`VerificationKey:${t}`, xdr.ScVal.scvBytes(t === n.badKey ? Buffer.from("not the key") : vkBytes(t)));
       if (n.verifierAdmin) storage.set("Admin", addr("GC7NPP34FI2URIZEIIBSIAC4C3FTKDE32VFWM2ZBJTQLSYNUEBDGR7Q5"));
-      return { executable: { kind: "wasm", sha256: n.verifierWasm ?? PINS.verifierWasm[0]! }, storage };
+      return { executable: { kind: "wasm", sha256: n.verifierWasm ?? PINS.verifierWasm[0]! }, storage, roles: n.roles === undefined ? [] : n.roles === null ? null : [...n.roles] };
     }
     return { executable: { kind: "not-live" }, storage: new Map() };
   };
@@ -125,6 +129,10 @@ for (const [name, net, why] of [
   ["a token whose verifier runs other code", { verifierWasm: "cd".repeat(32) }, /does not run the pinned verifier code/],
   ["a token whose verifier holds another transfer key", { badKey: CIRCUIT_TYPE.Transfer }, /does not hold the SDK's verification keys \(circuits 2\)/],
   ["a token whose verifier still has an admin", { verifierAdmin: true }, /still has an admin/],
+  // Verification of Dec 20, V1: the verifier's past is covered only by its pinned address and recorded history.
+  ["a token wired to the same verifier code and keys at an address this repository does not pin", { verifier: OTHER }, /is not one this repository pins \(deployments\/confidential-token\.json\)/],
+  ["a token whose verifier still has a manager", { roles: ["manager"] }, /holds accounts in the roles manager, which can change its verification keys/],
+  ["a token whose verifier's list of roles cannot be read", { roles: null }, /list of roles of the verifier C\w+ of the token C\w+ could not be read/],
 ] as const) {
   test(`binding: ${name} is refused: review fails, approve refuses, deliver refuses`, async () => {
     const { chain, ctxs, id, authority } = await scenario(net);

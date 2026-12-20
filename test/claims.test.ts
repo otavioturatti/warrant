@@ -279,3 +279,30 @@ test("the README states how many tests npm test and npm run test:repo declare", 
   assert.ok(readme.includes(`\`npm test\` runs ${declared("test")} tests`), `README.md must say that npm test runs ${declared("test")} tests`);
   assert.ok(readme.includes(`\`npm run test:repo\` runs ${declared("test:repo")} repository checks`), `README.md must say that npm run test:repo runs ${declared("test:repo")} repository checks`);
 });
+
+// Verification of Dec 20, N6: a section said the archive still refused fee bumps after the archive learned to read them.
+test("the threat model describes sponsored transfers in the archive as packages/guardian/src/archive.ts reads them", () => {
+  const code = read("packages/guardian/src/archive.ts");
+  assert.match(code, /tx instanceof FeeBumpTransaction \? tx\.innerTransaction : tx/, "the archive reads the inner transaction of a fee bump");
+  const tm = flat("docs/THREAT_MODEL.md");
+  assert.doesNotMatch(tm, /(still )?refuses a fee-bump transaction|sponsored transfer older than the RPC's window cannot be read/i);
+  assert.match(tm, /A sponsored transfer\.\*\* [^*]*archive[^*]*inner transaction/);
+});
+
+// Verification of Dec 20, N11 (a): the README said verify "warns on the older builds", but the gate skeleton and the cost bench fail.
+test("the README says what verify does with each kind of pinned build, as checks.ts does", () => {
+  const pins = (JSON.parse(read("deployments/warrant-wasm.json")) as { pins: { name: string; role?: string }[] }).pins;
+  assert.ok(pins.some((p) => p.role === "gate") && pins.some((p) => p.role === "bench"), "the pins have a gate skeleton and a cost bench");
+  const readme = flat("README.md");
+  assert.doesNotMatch(readme, /and warns on the older builds;/);
+  assert.match(readme, /warns on older instance builds, fails the gate skeleton and cost bench/);
+});
+
+// Verification of Dec 20, F13 remnant: the threat model said a copy of ~/.warrant opens only in that account, but the
+// authority's and the operator's files in the same folder are plain JSON (packages/cli/src/store.ts).
+test("the threat model says only the guardian's files in a copy of ~/.warrant need that account, not the whole folder", () => {
+  const tm = flat("docs/THREAT_MODEL.md");
+  assert.doesNotMatch(tm, /A copy of `~\/\.warrant` opens only in that account/);
+  assert.doesNotMatch(tm, /protects copies of `~\/\.warrant`/);
+  assert.match(tm, /The guardian's encrypted files in a copy of `~\/\.warrant` open only in that account on that computer/);
+});

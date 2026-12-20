@@ -83,6 +83,30 @@ What Warrant defends against and what it does not. The cryptography is in
 - The OpenZeppelin verifier is correct: the auditor ciphertexts in a transfer
   are well formed, so a threshold opening yields the true amount, and the
   transfer proof binds `R_e = r_e·H` to an `r_e` the sender knows.
+- The history recorded for the pinned verifiers is the chain's. A verifier is
+  read only as it is now: one that runs the pinned code and holds the SDK's
+  keys today could have held other keys when the transfers were made, or keep
+  a manager who can swap them. So the token check accepts only the verifiers
+  of `deployments/confidential-token.json` (four on testnet: the shared one,
+  `CAEYQ5...HZXS`, and the three of the pop runs), each with the record of its
+  whole life, read from the testnet RPC on Dec 20, 2026 (ledgers 6221390 to
+  6342299): deployed from the pinned code by one account with that account as
+  admin and manager (the constructor's arguments, read from the deployment
+  transaction), the five keys of the SDK bundle registered once each, then the
+  manager role and the admin renounced; eight events in all, none updating a
+  key. From the renunciation on, the pinned code lets no one change a key (no
+  upgrade function, `update_verification_key` only for a manager, no admin to
+  grant that role, and a key registered once cannot be registered again);
+  before it, no key other than the SDK's was ever registered, and a circuit
+  with no key yet refuses every proof. The check also reads, on every run,
+  that the verifier has no admin and no account in any role. What is trusted
+  is that one reading: that the RPC listed every event of those contracts, and
+  that OpenZeppelin v0.8.0's verifier emits an event for every key it writes
+  and keeps `ExistingRoles` as its code reads. The RPC keeps about seven days,
+  so the record is checked from now on against the archive or an explorer
+  (stellar.expert), not the RPC. A token wired to any other verifier,
+  including a new one from `deployVerifier` (the doctor, or the demo when the
+  shared verifier is down), is refused until its record is added.
 - The SDK is a correct reference. Openings are compared with the
   `auditTransfer` of `brozorec/stellar-confidential-token-sdk`, a personal
   repository marked not audited, and the OpenZeppelin circuits it carries.
@@ -106,7 +130,7 @@ What Warrant defends against and what it does not. The cryptography is in
 | A guardian suspended while a warrant is pending | Only votes and endorsements of guardians not suspended count, so the two guardians left still decide | Built, tested | |
 | One guardian opens an event alone | One partial is not `k·R_e`; combination needs two valid partials | Built, tested | |
 | An opening for one event is reused on another | Each event's `R_e = r_e·H` comes from the sender's wallet, which draws a fresh `r_e` per operation (the SDK does); delivery proofs are bound to the event, the warrant and the guardian | Built, tested | A fresh `r_e` is the sender's wallet's responsibility: Warrant does not check that two events carry different `R_e` (neither the contract nor `review` compares them). A wallet that reused `r_e` would make the opening of one of its events open the other |
-| The authority puts a false `R_e` in the scope, or cites a transfer that never entered a ledger | Each guardian's `review` checks every `R_e` against the transfer event of the token. The token is not taken from the instance file alone: the guardian reads on chain that it runs the pinned code of OpenZeppelin's confidential token (`wasm/SHA256SUMS`), that it is wired to the registry of the Warrant contract's own `config()`, and that its verifier runs the pinned verifier code, has no admin and holds the SDK's verification keys; the file's registry and auditor id must match that config. A transfer is read from the RPC or, only when it is older than the RPC keeps, from the archive, where the entry must be a `confidential_transfer` to the token, signed by the sender, whose event carries the `r_e_point`, the recipient and the ciphertexts the sender signed, and which the testnet's Horizon confirms as successful, at the same ledger, with the same envelope; the review says which source it used | Built, run on testnet (the RPC path); token and archive checks tested offline, and the token check read against the reference instance's token | The contract itself cannot read the token. The archive path trusts the SDF's Horizon as the RPC path trusts the SDF's RPC; if Horizon forgets a transaction, the transfer is refused, never accepted |
+| The authority puts a false `R_e` in the scope, or cites a transfer that never entered a ledger | Each guardian's `review` checks every `R_e` against the transfer event of the token. The token is not taken from the instance file alone: the guardian reads on chain that it runs the pinned code of OpenZeppelin's confidential token (`wasm/SHA256SUMS`), that it is wired to the registry of the Warrant contract's own `config()`, and that its verifier is one pinned by address with the record of its whole history (`deployments/confidential-token.json`), runs the pinned verifier code, has no admin and no account in any role, and holds the SDK's verification keys; the file's registry and auditor id must match that config. A transfer is read from the RPC or, only when it is older than the RPC keeps, from the archive, where the entry must be a `confidential_transfer` to the token, signed by the sender, whose event carries the `r_e_point`, the recipient and the ciphertexts the sender signed, and which the testnet's Horizon confirms as successful, at the same ledger, with the same envelope; the review says which source it used | Built, run on testnet (the RPC path); token and archive checks tested offline, and the token check read against the reference instance's token | The contract itself cannot read the token. What the token's verifier held in the past rests on the recorded history of the pinned verifiers (the assumption above). The archive path trusts the SDF's Horizon as the RPC path trusts the SDF's RPC; if Horizon forgets a transaction, the transfer is refused, never accepted |
 | A guardian delivers an item outside the scope, or labels another event's point as an event in scope | Committed bundle; at publication the contract records `OutOfScope` or `WrongPoint` and suspends the guardian | Built, run on testnet (both kinds) | Recorded at publication, not prevented at delivery. This deters misuse of the official delivery channel only: a guardian that sends its partial through a side channel instead is undetectable (section "Collusion") |
 | A guardian delivers a wrong partial with an invalid proof | The authority's `verifyDelivery` fails before combining; after publication anyone sends `challenge_item` and the contract records `BadProof` and suspends the guardian | Built, run on testnet | Not checked at delivery, on purpose (it would reveal the event before the notice date) |
 | Guardians and authority sit on the trail | `LATE` after `notice_at + grace`, recorded by anyone with `flag_late`, naming the unpublished guardians; any one guardian can publish every bundle it can open | Built, run on testnet | Section "LATE" below |
@@ -124,7 +148,7 @@ What Warrant defends against and what it does not. The cryptography is in
 | Static Diffie-Hellman oracle on a guardian's share | Answers only for `R_e` of real transfers in an approved warrant, at most 8 per warrant; every such `R_e` has a logarithm `r_e` its sender knows (the transfer proof binds it), so the sender could compute `k_i·R_e = r_e·K_i` itself | Built | Argument from the knowledge soundness of the transfer proof and the correctness of the on-chain verifier, not a formal proof. It holds on the RPC path and on the archive path, where Horizon must confirm that the transaction succeeded (so the token's verifier accepted its proof), for a token whose code, registry and verifier the guardian checked on chain; the sealed-records example has no proof of knowledge of `r`. Grumpkin's `q - 1` has divisors that help these attacks, but they need one approved warrant per chained query (`docs/PROTOCOL.md`, section 13) |
 | The RPC forgets a transfer before a guardian reviews it | `npm run archive` keeps the token's events and signed envelopes; `review` and `verify -- --archive` read it | Built, tested (the archive-only path with a fake RPC) | Section "RPC window" below |
 | Metadata of a warrant | Scope and number of events are sealed (padded to 8), and so are the texts of the court orders (padded to 256-byte buckets), until the notice date | Built | Existence, authority and timing of a warrant are public on purpose (section "Tipping off") |
-| A guardian's computer is lost, stolen or copied, or its folder leaks (a backup, a synced folder, a disk image) | The secret files (`share.json`, `identity.json`) are encrypted at rest by default. The data key is held by the system keystore of the guardian's account: Windows DPAPI, the macOS keychain, the Linux Secret Service, or a passphrase where none answers (`docs/PROTOCOL.md`, section 14). A copy of `~/.warrant` opens only in that account on that computer. Someone who can only write to the folder (another account with inherited rights, a mounted or synced folder) cannot plant a file in clear text for the command to use, such as proof-of-possession nonces they know: once `keystore.json` exists, a clear secret file stops the command and is left unread | Built, tested (DPAPI run on Windows, the Secret Service run on Linux; the keychain has a real test in the CI matrix, not run by hand) | Malware running as the guardian's account can ask the keystore for the data key, as the guardian command does, and read the share; so can whoever uses that account while it is unlocked. Two such compromises open everything (section "Collusion") |
+| A guardian's computer is lost, stolen or copied, or its folder leaks (a backup, a synced folder, a disk image) | The secret files (`share.json`, `identity.json`) are encrypted at rest by default. The data key is held by the system keystore of the guardian's account: Windows DPAPI, the macOS keychain, the Linux Secret Service, or a passphrase where none answers (`docs/PROTOCOL.md`, section 14). The guardian's encrypted files in a copy of `~/.warrant` open only in that account on that computer (the authority's and the operator's files, when the same folder holds them, are plain JSON: see "The secrets of the authority and the operator are not encrypted"). Someone who can only write to the folder (another account with inherited rights, a mounted or synced folder) cannot plant a file in clear text for the command to use, such as proof-of-possession nonces they know: once `keystore.json` exists, a clear secret file stops the command and is left unread | Built, tested (DPAPI run on Windows, the Secret Service run on Linux; the keychain has a real test in the CI matrix, not run by hand) | Malware running as the guardian's account can ask the keystore for the data key, as the guardian command does, and read the share; so can whoever uses that account while it is unlocked. Two such compromises open everything (section "Collusion") |
 | A guardian loses its folder (a broken disk, a reinstalled system, a copy taken to another computer) | With 2 of 3 the two other guardians still open every warrant; an optional backup (`npm run guardian -- backup`, sealed with a passphrase) restores the folder on another computer or account | Built, tested | Without a backup that share is gone and the instance runs with two guardians and no margin |
 | A guardian must leave the set, or a share may have leaked | A redistribution of the shares: two current guardians approve, the current guardians deal their shares to three new cards, the new guardians check their subshares and confirm, and `K` stays (no registry call, so it works in `Bound` mode and after the admin renounced); `docs/PROTOCOL.md`, section 15 | Built, run on testnet (guardian 3 replaced by guardian 4, `evidence/testnet-reshare.json`) | The contract cannot erase a share: a guardian that left and kept its share, with any other old share of the same generation that was not erased, still gives `k` and opens every transfer under `K`, past and future, for good. The guardian command erases old shares, which nobody can check. From generation 2 on, erasing `share.json` does not erase a share: it comes back from the chain with the guardian's `identity.json` (section "Known limits"). What a departed guardian saw stays known to it |
 | Two guardians replace the third without its consent | Nothing prevents it: any two current guardians propose and approve a redistribution. Both steps are public events (`reshare_proposed`, `reshare_vote`, `reshare_approved`) | By design, declared | Before this version the set was fixed for the life of the instance. No public delay between the approval and the dealings in which the guardian being removed, or the issuer, could react off chain. Two guardians that collude already open everything (section "Collusion"); with a redistribution they can also hand the third seat to an accomplice |
@@ -335,9 +359,22 @@ What a dishonest or broken RPC can no longer turn into an `ok` (audit of Dec
   redistributions with no event to date them) is a SKIP line, never an `ok`:
   `npm run verify` then exits with 3, and the page says "Not fully checked"
   instead of "Rechecked here". With `--evidence` the setup and the warrant are
-  checked too: a failure gives REJECTED, a SKIP at most PENDING. Without
+  checked too: a failure gives REJECTED, a SKIP at most PENDING, and PENDING
+  (a SKIP, or a scope still sealed) exits with 3, never 0. Without
   `--token` (or `--instance`) the transfer behind an `R_e` is read from
   whatever contract its transaction called, so that check is a SKIP.
+- **The token.** A token named by `--token` or by the instance file is not
+  taken as the confidential token (verification of Dec 20, N1): `npm run
+  verify` and the page read what it runs and is wired to and judge it with
+  the rules of the guardians' review (`packages/chain/src/token-rules.ts`):
+  the pinned code of OpenZeppelin's confidential token, wired to the
+  contract's own registry and to a verifier pinned by address, with no admin,
+  no account in any role and the SDK's keys. A token that is not fails the
+  setup, the scope's `R_e` and the opening of an evidence package (REJECTED).
+  A token that could not be read, a snapshot taken before that reading
+  existed, or a run outside a checkout with no pins is a SKIP (the page
+  carries the pins it was built with). The reading goes through the same RPC
+  as everything else.
 - **The instance file.** The registry and the auditor id come from the
   contract's `config()`; a file that names another registry, id, guardian
   address or X25519 key fails, and a guardian's label is shown only on the
@@ -345,15 +382,20 @@ What a dishonest or broken RPC can no longer turn into an `ok` (audit of Dec
 - **A sponsored transfer.** A transfer sent inside a fee-bump envelope is read
   from its inner transaction, and a transfer that cannot be read is a gap with
   its reason; one such transfer no longer stops the run. The guardian's event
-  archive (`packages/guardian/src/archive.ts`) still refuses a fee-bump
-  transaction, so a sponsored transfer older than the RPC's window cannot be
-  read from the archive.
+  archive (`packages/guardian/src/archive.ts`) reads it the same way: the
+  entry is kept under the fee bump's hash, the one its events carry, the
+  checks read the inner transaction, and only the sender's signature on it
+  counts (the archive section above). So a sponsored transfer older than the
+  RPC's window is read from the archive like any other.
 - **A malformed published item.** A point a guardian published that does not
   decode is a failed delivery proof (`BadProof`), in the verifier, the page
   and the authority's opening, not an exception that stops them.
 - **The event archive.** `npm run archive` asks again for a transfer whose
   transaction the RPC did not return, ends with a WARNING and exit code 1 when
-  one is still missing, and asks for it again on every later run.
+  one is still missing, and asks for it again on every later run while the
+  RPC may still have it. Once its ledger is older than the RPC's window it is
+  lost for good: named in a plain line, not asked for, no exit code 1 (a cron
+  job that stayed red for ever would be ignored); the archive still lacks it.
 
 **The secrets of the authority and the operator are not encrypted.** The
 guardian's keystore covers only the guardian's folder. The authority's and
@@ -406,7 +448,8 @@ and accepted for this version:
   version does not offer.
 
 - **A share is as safe as the guardian's account.** The encryption at rest
-  protects copies of `~/.warrant` and other accounts, not malware or another
+  protects the guardian's files in copies of `~/.warrant` and from other
+  accounts, not malware or another
   person acting as the guardian's own account, which can ask the same keystore
   for the data key. The folder is bound to one account on one computer; the
   backup is the way to move it. On a computer where no system keystore answers

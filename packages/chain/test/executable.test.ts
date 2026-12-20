@@ -11,12 +11,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { Address, xdr } from "@stellar/stellar-sdk";
+import { Address, StrKey, xdr } from "@stellar/stellar-sdk";
 
 import { executableLabel, executableOf, notPlainWasm, readExecutable, retrying, toError, wasmOf, type Executable } from "../src/index.js";
 
 const CONTRACT = "CDIHT3EWGS3M2MQBHK4P2DOPKQBUTIB3Q4TYN5QMJPPEELPBTWX3OMVQ";
 const HASH = "ab".repeat(32);
+/** The 32 bytes of CONTRACT: the id every entry below is read for. */
+const ID = StrKey.decodeContract(CONTRACT);
 
 /** A contract instance entry (LedgerEntryData) as getLedgerEntries returns it, base64, in `xdr`. */
 function entry(exe: xdr.ContractExecutable): Buffer {
@@ -47,20 +49,20 @@ test("the executable is read from the raw entry: a plain Wasm hash, a Stellar as
     [withType(2), { kind: "external-ref" }, "external-ref"],
   ];
   for (const [bytes, want, label] of cases) {
-    assert.deepEqual(executableOf(bytes), want);
+    assert.deepEqual(executableOf(bytes, ID), want);
     assert.equal(executableLabel(want), label, "infra labels each kind apart");
   }
-  assert.equal(wasmOf(executableOf(wasmEntry())), HASH);
-  assert.equal(wasmOf(executableOf(withType(2))), null, "only a plain Wasm hash is a wasm hash");
-  const seven = executableOf(withType(7));
+  assert.equal(wasmOf(executableOf(wasmEntry(), ID)), HASH);
+  assert.equal(wasmOf(executableOf(withType(2), ID)), null, "only a plain Wasm hash is a wasm hash");
+  const seven = executableOf(withType(7), ID);
   assert.equal(seven.kind, "unknown");
   assert.equal(executableLabel(seven), "unknown");
   assert.match(notPlainWasm(seven), /executable type 7/);
-  assert.equal(executableOf(wasmEntry().subarray(0, 70)).kind, "unknown", "a hash cut short is not a hash");
-  assert.equal(executableOf(Buffer.from([0, 0, 0, 6])).kind, "unknown", "an entry cut short");
+  assert.equal(executableOf(wasmEntry().subarray(0, 70), ID).kind, "unknown", "a hash cut short is not a hash");
+  assert.equal(executableOf(Buffer.from([0, 0, 0, 6]), ID).kind, "unknown", "an entry cut short");
   const other = wasmEntry();
   other.writeInt32BE(3, 44); // a contract data entry under another key (SCV_U32), not the instance
-  assert.equal(executableOf(other).kind, "unknown");
+  assert.equal(executableOf(other, ID).kind, "unknown");
   assert.match(notPlainWasm({ kind: "external-ref" }), /CAP-85 external reference, which its owner can repoint to other code/);
   assert.equal(executableLabel({ kind: "not-live" }), null, "an instance that is not live has no executable");
 });

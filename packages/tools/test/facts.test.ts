@@ -87,6 +87,8 @@ test("the live demo counts its facts with the same function as the replay", () =
   const src = readFileSync(join(REPO_ROOT, "packages", "tools", "src", "demo", "main.ts"), "utf8");
   const step = src.slice(src.indexOf("async function stepVerify"), src.indexOf("// ---------------------------------------------------------------- main"));
   assert.match(step, /factLines\(snap, pinnedBuilds\(\)\)/);
-  assert.match(step, /renderReport\(snap, pinnedBuilds\(\)\)/);
+  assert.match(step, /renderReport\(snap, pinnedBuilds\(\), tokenPins\(REPO_ROOT\)\)/);
+  // The evidence package is judged with the token's pins too (verification of Dec 20, N1).
+  assert.match(step, /evidenceChecks\(snap, [^\n]*, tokenPins\(REPO_ROOT\)\)/);
   assert.doesNotMatch(step, /setupChecks\(/);
 });

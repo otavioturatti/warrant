@@ -23,6 +23,15 @@ keys, would also pass; to compare the recording with the chain, run
 `npm run verify -- --contract <contract> --token <token>` with the contract and
 token named in `snapshot.json`.
 
+`snapshot.json` also holds what its token is wired to (`tokenWiring`), which
+the checks judge against the pins (verification of Dec 20, 2026, N1). The
+recording is from Dec 16, before verify read it: that reading was added on
+Dec 20 at ledger 6342535 (`tokenWiringLedger`), from the testnet RPC. None of
+it can change after the fact: the token sets its registry and verifier only in
+its constructor, neither contract can be upgraded, and the verifier's admin
+and manager were renounced before the token existed
+(`deployments/confidential-token.json`).
+
 Nothing here is secret. The demo's keys, the guardians' shares and the
 authority's key stay in `.warrant-demo/`, which git ignores. The demo runs its
 guardians with `WARRANT_KEYSTORE=off`: their folders in `.warrant-demo/` stay

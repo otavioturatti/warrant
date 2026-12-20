@@ -3,7 +3,7 @@
  * testnet (live.ts) or, in the tests, the in-memory contract. Only reads.
  */
 
-import { notPlainWasm, type DeliveryItem, type EventRef, type PublishedDocument, type SealedDocument, type WarrantApi } from "@warrant/chain";
+import { notPlainWasm, type DeliveryItem, type EventRef, type PublishedDocument, type SealedDocument, type TokenWiring, type WarrantApi } from "@warrant/chain";
 
 import {
   SNAPSHOT_VERSION,
@@ -49,6 +49,8 @@ export interface InstanceReader {
   events(fromLedger: number | undefined): Promise<{ events: EventJson[]; gaps: string[] }>;
   /** Transactions by hash; unknown ones are left out. */
   txs(hashes: string[]): Promise<TxJson[]>;
+  /** What the confidential token `token` is wired to, read on the network; a reader without it leaves the token unconfirmed. */
+  tokenWiring?(token: string): Promise<TokenWiring>;
 }
 
 export interface InstanceInfo {
@@ -171,6 +173,16 @@ export async function collect(reader: InstanceReader, info: InstanceInfo, opts: 
   }
   const gk = await chain.groupKey();
   const registryKey = await reader.registryKey(config.registry, config.auditorId);
+  // The token the transfers are read from is only named (by --token or the instance file): what it runs and is
+  // wired to is read here and judged by the checks against the pins (verification of Dec 20, N1).
+  let tokenRead: Pick<Snapshot, "tokenWiring" | "tokenWiringError"> = {};
+  if (info.token && reader.tokenWiring) {
+    try {
+      tokenRead = { tokenWiring: await reader.tokenWiring(info.token) };
+    } catch (err) {
+      tokenRead = { tokenWiringError: err instanceof Error ? err.message : String(err) };
+    }
+  }
   const reshareFields = await collectGenerations(chain, (i, address) => labelOf(info, i, address));
 
   const { events, gaps: eventGaps } = await reader.events(info.deployedLedger);
@@ -265,6 +277,7 @@ export async function collect(reader: InstanceReader, info: InstanceInfo, opts: 
     registryFrom: "config" as const,
     ...(named ? { named } : {}),
     token: info.token,
+    ...tokenRead,
     profile: config.profile,
     guardians,
     epoch,

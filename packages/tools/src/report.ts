@@ -8,6 +8,8 @@
 import { sha256 } from "@noble/hashes/sha2";
 import { fromHex, publishedOrderMatches, toHex } from "@warrant/core";
 
+import type { TokenPins } from "@warrant/chain";
+
 import { setupChecks, warrantChecks, isoTime, type CheckLine, type Pinned } from "./checks.js";
 import type { EventJson, Snapshot, TxJson, WarrantJson } from "./snapshot.js";
 
@@ -234,7 +236,7 @@ function legalBasisCell(commitment: string, noticeAt: number, now: number, w: Wa
   return `${head} ${status}<blockquote>${esc(w.legalText)}</blockquote>`;
 }
 
-function warrantArticle(s: Snapshot, w: WarrantJson): string {
+function warrantArticle(s: Snapshot, w: WarrantJson, token: TokenPins | undefined): string {
   const r = w.warrant;
   const auth = s.authorities.find((a) => a.address === r.authority);
   const state = w.status.state;
@@ -272,7 +274,7 @@ function warrantArticle(s: Snapshot, w: WarrantJson): string {
   const tl = timeline(s, w);
   tl.entries.sort((a, b) => (a.t ?? Number.MAX_SAFE_INTEGER) - (b.t ?? Number.MAX_SAFE_INTEGER) || (a.ledger ?? 0) - (b.ledger ?? 0));
   const items = tl.entries.map((e) => `<li class="${e.tone}"><span class="when">${e.t ? time(e.t) : ""}</span><span class="what">${esc(e.text).replace(/^LATE/, "<strong>LATE</strong>")}${e.tx ? ` ${txLink(e.tx)}` : ""}</span></li>`).join("");
-  const lines = warrantChecks(s, w.id);
+  const lines = warrantChecks(s, w.id, token);
   return `<article class="warrant" id="warrant-${w.id}"><header><h3>Warrant ${w.id}</h3>${badge(state, STATE_TONE[state] ?? "neutral")}</header>
 <dl class="facts">${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}</dl>
 <h4>Scope</h4>${scope}
@@ -370,11 +372,11 @@ footer{margin-top:48px;padding-top:12px;border-top:1px solid var(--line);color:v
 @media print{html{background:#fff}body{box-shadow:none;padding:0;max-width:none}a{border:0;color:var(--ink)}details{display:block}article.warrant{break-inside:avoid}}
 `;
 
-/** `pinned`: the pinned builds (facts.ts), so the report counts the same facts as npm run verify. */
-export function renderReport(s: Snapshot, pinned?: readonly Pinned[]): string {
-  const setup = setupChecks(s, pinned);
-  const all = [...setup, ...s.warrants.flatMap((w) => warrantChecks(s, w.id))];
-  const warrants = s.warrants.length ? s.warrants.map((w) => warrantArticle(s, w)).join("\n") : `<p class="muted">No warrant yet.</p>`;
+/** `pinned` and `token`: the pinned builds and the token's pins (facts.ts, chain/token.ts), so the report counts the same facts as npm run verify. */
+export function renderReport(s: Snapshot, pinned?: readonly Pinned[], token?: TokenPins): string {
+  const setup = setupChecks(s, pinned, token);
+  const all = [...setup, ...s.warrants.flatMap((w) => warrantChecks(s, w.id, token))];
+  const warrants = s.warrants.length ? s.warrants.map((w) => warrantArticle(s, w, token)).join("\n") : `<p class="muted">No warrant yet.</p>`;
   const gaps = s.gaps.length ? `<p><strong>Not available:</strong> ${s.gaps.map(esc).join("; ")}.</p>` : "";
   return `<!DOCTYPE html>
 <html lang="en">

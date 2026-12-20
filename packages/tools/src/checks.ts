@@ -18,8 +18,8 @@
  *                   approved warrant
  */
 
-import { NOT_PLAIN_WASM, TESTNET } from "@warrant/chain";
-import type { Profile, WarrantState } from "@warrant/chain";
+import { NOT_PLAIN_WASM, TESTNET, tokenProblem, tokenProblemText } from "@warrant/chain";
+import type { Profile, TokenPins, WarrantState } from "@warrant/chain";
 import { sha256 } from "@noble/hashes/sha2";
 import {
   H,
@@ -322,7 +322,32 @@ function codeLine(w: string, pins: readonly PinnedBuild[], file: string): CheckL
  * An empty list (no pins found: not a checkout of the repository) leaves the code unchecked, a SKIP line, never an ok.
  * Leaving it out entirely is for the unit tests of the other checks: every tool passes the list.
  */
-export function setupChecks(s: Snapshot, pinned?: readonly Pinned[]): CheckLine[] {
+/**
+ * Whether the snapshot's token is the confidential token the contract's transfers come from (verification of
+ * Dec 20, N1): its wiring, as read with the snapshot, judged by chain/token-rules.ts against `pins` (tokenPins of a
+ * checkout, or the copy built into the page), the rules of the guardians' review. Null when no token was named
+ * (the R_e lines then say so). A token not read, or no pins to compare it with, is a SKIP, never an ok.
+ */
+export function tokenVerdict(s: Snapshot, pins: TokenPins | undefined): { verdict: "ok" | "fail" | "unchecked"; text: string } | null {
+  if (!s.token) return null;
+  const t = short(s.token);
+  if (s.tokenWiringError !== undefined) return { verdict: "unchecked", text: `the token ${t} could not be read on the network (${s.tokenWiringError}), so that it is the instance's confidential token is NOT checked` };
+  if (!s.tokenWiring) return { verdict: "unchecked", text: `this snapshot has no reading of the token ${t} (taken before Dec 20, 2026, or by a reader that does not read it), so that it is the instance's confidential token is NOT checked` };
+  if (!pins || pins.tokenWasm.length === 0 || pins.verifierWasm.length === 0 || Object.keys(pins.verificationKeys).length === 0 || pins.verifiers.length === 0)
+    return { verdict: "unchecked", text: `the token ${t} was compared with no pin (wasm/SHA256SUMS, the SDK's verification keys and deployments/confidential-token.json are not here: run from a checkout of the repository)` };
+  const problem = tokenProblem(s.tokenWiring, s.registry, pins);
+  if (problem) return { verdict: "fail", text: tokenProblemText(problem, s.token, s.registry).en };
+  const at = s.tokenWiringLedger !== undefined ? ` (read at ledger ${s.tokenWiringLedger}; none of it can change)` : "";
+  return {
+    verdict: "ok",
+    text: `token ${t}: the pinned code of OpenZeppelin's confidential token, wired to this contract's registry ${short(s.registry)} and to a pinned verifier (deployments/confidential-token.json) with the SDK's verification keys, no admin and no account in any role${at}`,
+  };
+}
+
+const lineOf = (v: { verdict: "ok" | "fail" | "unchecked"; text: string }, tx?: string): CheckLine => ({ verdict: v.verdict, text: v.text, ...(tx ? { tx } : {}) });
+
+/** `token`: the pins the snapshot's token is judged with (tokenVerdict); left out, a named token is a SKIP. */
+export function setupChecks(s: Snapshot, pinned?: readonly Pinned[], token?: TokenPins): CheckLine[] {
   const out: CheckLine[] = [];
   const addrs = new Set(s.guardians.map((g) => g.address));
   out.push(
@@ -343,6 +368,8 @@ export function setupChecks(s: Snapshot, pinned?: readonly Pinned[]): CheckLine[
     else if (g.address !== n.address) out.push(fail(`the instance file names guardian ${n.index} as ${short(n.address)}, but the chain's guardian ${n.index} is ${short(g.address)}: the file does not describe this instance (no label is shown for it)`));
     else if (g.x25519 !== n.x25519) out.push(fail(`the instance file names guardian ${n.index} with X25519 key ${short(n.x25519)}, but the chain has ${short(g.x25519)} for ${short(g.address)} (no label is shown for it)`));
   }
+  const tv = tokenVerdict(s, token);
+  if (tv) out.push(lineOf(tv));
   // The instance file only names the registry and the auditor id; the contract's config() is what the token and the key use.
   if (s.named?.registry !== undefined && (s.named.registry !== s.registry || s.named.auditorId !== s.auditorId)) {
     out.push(
@@ -509,7 +536,8 @@ function orderTextLine(what: string, commitment: string, o: { text?: string; sal
     : warn(`${what}: ${why}, but the instance file has neither a sealed copy nor the published text (only its commitment ${short(commitment)} is public); the authority files and publishes it with npm run authority -- publish ${a.warrant} --record`);
 }
 
-export function warrantChecks(s: Snapshot, id: number): CheckLine[] {
+/** `token`: the pins the snapshot's token is judged with (tokenVerdict); left out, a named token is a SKIP. */
+export function warrantChecks(s: Snapshot, id: number, token?: TokenPins): CheckLine[] {
   const wj = s.warrants.find((x) => x.id === id);
   if (!wj) return [fail(`warrant ${id} does not exist in ${short(s.contract)} (there are ${s.warrants.length})`)];
   const w = wj.warrant;
@@ -592,7 +620,11 @@ export function warrantChecks(s: Snapshot, id: number): CheckLine[] {
       out.push(
         unchecked(`${eventName(s, it.event)}: the scope's R_e is the R_e of that transaction's event, but no token was named (--contract without --token), so that it is a transfer of the instance's confidential token is NOT checked: run with --token C... or --instance <file>`),
       );
-    else out.push(ok(`${eventName(s, it.event)}: the scope's R_e is the transfer's R_e on chain`));
+    else {
+      // The R_e matches the event of the token the file or --token names; it counts only for a confirmed token (N1).
+      const tv = tokenVerdict(s, token)!;
+      out.push(tv.verdict === "ok" ? ok(`${eventName(s, it.event)}: the scope's R_e is the transfer's R_e on chain`) : lineOf({ verdict: tv.verdict, text: `${eventName(s, it.event)}: the scope's R_e is the R_e of that event, but ${tv.text}` }));
+    }
   }
 
   // Published bundles.
@@ -698,7 +730,8 @@ export interface EvidenceResult {
   sealed?: boolean;
 }
 
-export function evidenceChecks(s: Snapshot, e: Evidence): EvidenceResult {
+/** `token`: the pins the snapshot's token is judged with (tokenVerdict); left out, a named token is a SKIP. */
+export function evidenceChecks(s: Snapshot, e: Evidence, token?: TokenPins): EvidenceResult {
   const out: CheckLine[] = [];
   if (e.kind !== "warrant-evidence" || e.version !== 1 || e.network !== "testnet") return { lines: [fail("not a Warrant evidence file (kind, version or network)")], verdict: "REJECTED" };
   if (e.contract !== s.contract) return { lines: [fail(`evidence names contract ${short(e.contract)}, the snapshot is of ${short(s.contract)}`)], verdict: "REJECTED" };
@@ -714,12 +747,15 @@ export function evidenceChecks(s: Snapshot, e: Evidence): EvidenceResult {
     );
   else {
     const opens = commit(BigInt(e.amount), BigInt(e.rTransfer)).equals(pointFromBytes(unhex(t.cTransfer)));
+    const tv = tokenVerdict(s, token);
     out.push(
       !opens
         ? fail(`amount and r_transfer do NOT open C_transfer of ${eventName(s, e.event)}`, e.event.txHash)
         : !s.token
           ? unchecked(`amount and r_transfer open C_transfer of ${eventName(s, e.event)}, but no token was named (--contract without --token), so that it is a transfer of the instance's confidential token is NOT checked`, e.event.txHash)
-          : ok(`amount ${e.amount} and r_transfer open C_transfer of ${eventName(s, e.event)} (from the transaction's arguments on chain)`, e.event.txHash),
+          : tv && tv.verdict !== "ok"
+            ? lineOf({ verdict: tv.verdict, text: `amount and r_transfer open C_transfer of ${eventName(s, e.event)}, but ${tv.text}` }, e.event.txHash)
+            : ok(`amount ${e.amount} and r_transfer open C_transfer of ${eventName(s, e.event)} (from the transaction's arguments on chain)`, e.event.txHash),
     );
     if (e.senderBalance !== undefined && e.senderBlinding !== undefined && t.cSpendNew) {
       const opensSpend = commit(BigInt(e.senderBalance), BigInt(e.senderBlinding)).equals(pointFromBytes(unhex(t.cSpendNew)));

@@ -513,10 +513,15 @@ export function encodeScVal(v: ScVal): string {
 
 /** LedgerKey of a contract's instance entry (CONTRACT_DATA, key SCV_LEDGER_KEY_CONTRACT_INSTANCE, persistent). */
 export function contractInstanceKey(contract: string): string {
+  return contractDataKey(contract, { t: "instanceKey" });
+}
+
+/** LedgerKey of a persistent CONTRACT_DATA entry of `contract` under `key`. */
+export function contractDataKey(contract: string, key: ScVal): string {
   const w = new XdrWriter();
   w.i32(6); // LedgerEntryType CONTRACT_DATA
   writeAddress(w, contract);
-  writeScVal(w, { t: "instanceKey" });
+  writeScVal(w, key);
   w.i32(1); // ContractDataDurability PERSISTENT
   return toBase64(w.bytes());
 }

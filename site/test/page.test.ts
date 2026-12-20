@@ -65,8 +65,9 @@ test("opened from disk with no network, the archive alone fills the page and the
   for (const c of cases.slice(1)) assert.match(c.textContent, /Demonstration\. Three guardian accounts on one computer/);
 
   const counts = Object.fromEntries(page.entries.filter((e) => e.recheck).map((e) => [e.contract.slice(0, 8), [e.recheck!.ok, e.recheck!.warn, e.recheck!.fail]]));
+  // The instances that name a token (the reference one, the demo, the two guide cycles) have one more ok: its check (verification of Dec 20, N1).
   // Each of these instances runs warrant-phase4 or warrant-rfc9591, which warrant-dec18 superseded: the pinned-build check warns.
-  assert.deepEqual(counts, { CAX5XZXM: [10, 1, 0], CBIVJ4Q4: [26, 3, 0], CAX2FGFY: [23, 1, 0], CDHOTIGS: [27, 1, 0], CBTVBT2P: [34, 1, 0], CBFDC27W: [10, 1, 0], CAUKTL2V: [10, 1, 0] });
+  assert.deepEqual(counts, { CAX5XZXM: [11, 1, 0], CBIVJ4Q4: [27, 3, 0], CAX2FGFY: [23, 1, 0], CDHOTIGS: [28, 1, 0], CBTVBT2P: [35, 1, 0], CBFDC27W: [10, 1, 0], CAUKTL2V: [10, 1, 0] });
   // The sealed-orders run: published legal bases checked against their commitments, and one still sealed.
   assert.match(text, /published at the notice date; with its salt it opens the commitment made at opening/);
   assert.match(text, /sealed: the text is encrypted to each guardian until the notice date; only this salted commitment is public/);
@@ -105,8 +106,8 @@ function withReference(): { archive: typeof archive; contract: string } {
   const a = structuredClone(archive);
   const source = a.records[RUNS[0]!.contract]!;
   const contract = encodeStrKey(VERSION.C, new Uint8Array(32).fill(11));
-  const g1 = source.snapshot!.guardians.find((g) => g.index === 1)!.address;
-  a.reference = { file: { ...a.reference.file, contract, guardians: [{ index: 1, address: g1, label: "First guardian" }] }, record: { ...structuredClone(source), contract } };
+  const g1 = source.snapshot!.guardians.find((g) => g.index === 1)!;
+  a.reference = { file: { ...a.reference.file, contract, guardians: [{ index: 1, address: g1.address, x25519: `x25519:${g1.x25519}`, label: "First guardian" }] }, record: { ...structuredClone(source), contract } };
   return { archive: a, contract };
 }
 
@@ -136,6 +137,20 @@ test("a guardian label of the reference file is shown only when its address is t
   await page.done;
   const first = doc.getElementById("cases")!.childNodes[0] as FakeElement;
   assert.doesNotMatch(first.textContent, /First guardian/);
+});
+
+// Verification of Dec 20, N12: the page checked the label's address but not its X25519 key, which verify compares.
+test("a guardian label of the reference file is shown only when its address and its X25519 key are the chain's guardian's", async () => {
+  const { archive: a } = withReference();
+  const g = (a.reference.file.guardians as { index: number; address: string; x25519: string; label: string }[])[0]!;
+  for (const x25519 of [`x25519:${"00".repeat(32)}`, undefined]) {
+    a.reference.file = { ...a.reference.file, guardians: [{ index: g.index, address: g.address, ...(x25519 ? { x25519 } : {}), label: g.label }] };
+    const doc = pageDocument();
+    const page = boot({ document: doc as unknown as Document, archive: a, href: "file:///x/site/index.html", fetch: undefined, offline: true, defer: sync });
+    await page.done;
+    const first = doc.getElementById("cases")!.childNodes[0] as FakeElement;
+    assert.doesNotMatch(first.textContent, /First guardian/, `x25519 ${x25519 ?? "(none)"}`);
+  }
 });
 
 test("a copy served over the web reads reference/testnet.json next to it and the named instance live", async () => {
