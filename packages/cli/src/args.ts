@@ -8,6 +8,7 @@ export interface Parsed {
   opts: Record<string, string[]>;
 }
 
+/** `flags`: the options that take no value (on when given); `--name=value` is refused for them. */
 export function parseCommandLine(argv: string[], flags: string[] = []): Parsed {
   const [command = "help", ...rest] = argv;
   const pos: string[] = [];
@@ -20,6 +21,8 @@ export function parseCommandLine(argv: string[], flags: string[] = []): Parsed {
     }
     const eq = a.indexOf("=");
     const name = eq >= 0 ? a.slice(2, eq) : a.slice(2);
+    // A flag is on when given and off when left out: --force=no would otherwise read as yes (verification of Dec 20, N3).
+    if (eq >= 0 && flags.includes(name)) throw new Error(`--${name} is a flag and takes no value: give --${name} alone, or leave it out`);
     let v: string;
     if (eq >= 0) v = a.slice(eq + 1);
     else if (flags.includes(name)) v = "true";

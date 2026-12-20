@@ -89,6 +89,22 @@ test("operator deploy refuses unknown options, extra arguments and an auditor id
   }
 });
 
+// Verification of Dec 20, N3: --force=no replaced a deployed instance file and --yes=no skipped the confirmation.
+test("a flag takes no value: --force=no, --yes=false and the like are refused, not read as yes", () => {
+  const flags = ["local-build", "force", "yes", "grant-unpinned"];
+  for (const f of flags) {
+    for (const v of ["no", "false", "0", "", "true"]) assert.throws(() => parseCommandLine(["deploy", `--${f}=${v}`], flags), new RegExp(`--${f} is a flag and takes no value`), `--${f}=${v}`);
+  }
+  assert.deepEqual(parseCommandLine(["deploy", "--force", "--out=x.json"], flags).opts, { force: ["true"], out: ["x.json"] }, "an option with a value still takes --name=value");
+  const s = setup();
+  try {
+    assert.throws(() => plan(s, argv(s.cards, "--force=no"), { WARRANT_INSTANCE: s.deployed }), /--force is a flag and takes no value/);
+    assert.throws(() => plan(s, argv(s.cards, "--yes=no", "--out", join(s.dir, "new.json"))), /--yes is a flag and takes no value/);
+  } finally {
+    rmSync(s.dir, { recursive: true, force: true });
+  }
+});
+
 test("operator deploy of a wasm that is not pinned gets no registry role unless --grant-unpinned, and the summary says so", () => {
   const s = setup();
   const out = ["--out", join(s.dir, "new.json")];
