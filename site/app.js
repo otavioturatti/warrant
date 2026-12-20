@@ -5999,14 +5999,14 @@
     {
       contract: "CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW",
       token: "CBUXL5PPMPQFK43P3EDYLGNNFZZ62BCARPITCNEVTBT62WHZLUEBOI3M",
-      name: "Full demo",
-      title: "The recorded npm run demo -- --full",
+      name: "Full demo, Dec 16",
+      title: "The npm run demo -- --full recorded on Dec 16, on the build warrant-phase4",
       summary: "One warrant for one real confidential transfer. Guardians 1 and 2 approve and deliver; guardian 2 slips in a partial of another transfer on purpose. The notice date moves under a new order two guardians approve, nobody publishes in time and anyone records LATE; at publication the contract records guardian 2's WrongPoint violation and suspends it, then checks one published proof on request.",
       date: "2026-12-16",
       guardians: `${ONE_COMPUTER}, three separate guardian processes`,
       evidence: [
         { label: "docs/EVIDENCE.md, section 5", href: doc2("docs/EVIDENCE.md", "5-dec-16-the-recorded-npm-run-demo------full-on-warrant-phase4") },
-        { label: "fixtures/demo", href: doc2("fixtures/demo/README.md") }
+        { label: "contracts/warrant/evidence/testnet-demo-live-dec16.json", href: doc2("contracts/warrant/evidence/testnet-demo-live-dec16.json") }
       ],
       labels: { GCLQL24F55WG2AUXJEAYY76EQ5DLZTK2OUTHK367DTJL43C66AUOPVBZ: "Example Court (testnet fiction)" },
       transferLabels: {
