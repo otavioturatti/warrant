@@ -380,6 +380,7 @@ const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
   [/^unknown command "(.*)" \(see npm run guardian -- --help\)$/, (m) => `comando desconhecido "${m[1]}" (veja npm run guardian -- --help)`],
   [/^unknown option --(\S+) \(see npm run guardian -- --help\)$/, (m) => `opção desconhecida --${m[1]} (veja npm run guardian -- --help)`],
   [/^--(\S+) needs a value$/, (m) => `--${m[1]} precisa de um valor`],
+  [/^--(\S+) takes no value: write it to allow, leave it out not to$/, (m) => `--${m[1]} não leva valor: escreva-a para permitir, deixe-a de fora para não permitir`],
   [/^unexpected argument "(.*)" \(see npm run guardian -- --help\)$/, (m) => `argumento inesperado "${m[1]}" (veja npm run guardian -- --help)`],
   [/^not a duration: "(.*)" \(use 30s, 15m, 2h or 1d\)$/, (m) => `não é uma duração: "${m[1]}" (use 30s, 15m, 2h ou 1d)`],
   [/^(.+) is encrypted with a passphrase: set WARRANT_PASSPHRASE_FILE to a file that holds it \(or WARRANT_PASSPHRASE\) and run the command again$/, (m) => `${m[1]} está cifrado com uma senha: defina WARRANT_PASSPHRASE_FILE com o caminho de um arquivo que contenha a senha (ou WARRANT_PASSPHRASE) e rode o comando de novo`],
