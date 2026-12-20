@@ -253,8 +253,10 @@ unanswered, so one against each honest dealer fails the epoch, and it can do so
 again every epoch until it is taken out of the instance; against its bad round the cheated guardian
 neither complains nor confirms, and says once, in red, naming that guardian,
 that its round is on the network but cannot be verified as signed by its own
-key and that a key made without this computer must not be used: redeploy the
-instance without that guardian (`dkg-dealer-unverified`). The contract can
+key and that a key made without this computer must not be used; since it is
+that guardian or the RPC that cheats, it says to check that guardian's round
+transactions on another RPC or on Horizon before redeploying the instance
+without it (`dkg-dealer-unverified`). The contract can
 still make the key with the other two after a day, with no share for the
 cheated guardian, whose "no share" error then names that guardian too; the
 warning is what stands between that key and its use. A lying RPC can raise the same warning
