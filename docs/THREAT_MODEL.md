@@ -50,16 +50,27 @@ What Warrant defends against and what it does not. The cryptography is in
   ledger through an RPC endpoint it does not authenticate (the one endpoint in
   `packages/chain/src/network.ts`, the same for the three guardians) and sends
   its transactions through it. A lying RPC could show a redistribution, a DKG
-  complaint or a proof-of-possession session that is not on chain, and keep
-  the answer to itself (audit of Dec 18, K1 to K3 and P2). So the command
-  hands over no secret on what the RPC says alone: it deals its share only to
-  a redistribution proposed, approved or agreed to on that computer, with the
-  cards the person saw; it reveals at most one point of its DKG polynomial
-  per epoch, never for a complaint by itself; and a proof-of-possession nonce
-  pair answers one challenge, written down before the answer goes out. What
-  still rests on the RPC is in the rows "A lying RPC" below and in the review
-  of warrants, which checks transfers through it. A deployment for real use
-  needs RPC providers chosen by each guardian.
+  complaint, a proof-of-possession session, other X25519 keys for the
+  guardians, or an approval of a warrant that is not on chain, and keep the
+  answer to itself (audit of Dec 18, K1 to K3 and P2; verification of Dec 20,
+  N1). So the command hands over no share, point of a polynomial or nonce on
+  what the RPC says alone: it deals its share only to a redistribution
+  proposed, approved or agreed to on that computer, with the cards the person
+  saw; it seals round 2 of the DKG and every delivery envelope only to the
+  guardian keys of the instance file (the repository's), refuses when the
+  network shows other guardians, and refuses a redistribution the network
+  reports before the key exists; it delivers its partials only for a warrant
+  approved on that computer, to the authority keys that review read; it
+  reveals at most one point of its DKG polynomial per epoch, never for a
+  complaint by itself; and a proof-of-possession nonce pair answers one
+  challenge, written down before the answer goes out. What still rests on the
+  RPC is in the rows "A lying RPC" below, in the review of warrants, which
+  checks transfers through it and reads the authority's keys from it (the
+  instance file names authorities, not their keys), and in the clock: the
+  ledger time comes from the RPC, so one that reports a later time gets a
+  warrant's scope and bundles published to it before the notice date (the
+  contract would refuse the transaction, but the RPC has read it). A
+  deployment for real use needs RPC providers chosen by each guardian.
 - The OpenZeppelin verifier is correct: the auditor ciphertexts in a transfer
   are well formed, so a threshold opening yields the true amount, and the
   transfer proof binds `R_e = r_e·H` to an `r_e` the sender knows.
@@ -110,6 +121,8 @@ What Warrant defends against and what it does not. The cryptography is in
 | Two guardians replace the third without its consent | Nothing prevents it: any two current guardians propose and approve a redistribution. Both steps are public events (`reshare_proposed`, `reshare_vote`, `reshare_approved`) | By design, declared | Before this version the set was fixed for the life of the instance. No public delay between the approval and the dealings in which the guardian being removed, or the issuer, could react off chain. Two guardians that collude already open everything (section "Collusion"); with a redistribution they can also hand the third seat to an accomplice |
 | A proposal names a staying guardian's address with another X25519 key (found in the audit of Dec 18, P1: one malicious guardian proposes a "refresh" with guardian 1's key swapped for one of its own; one honest approval and the dealings that follow give it two points of each honest dealer's line, hence `k`) | The contract does not tie a card's key to the owner of its address. The guardian command shows every new card with its X25519 key and whether the instance file names it, flags in red a card that carries another key for an address that has one, and refuses to propose, approve or deal with such a card unless told `--allow-key-change`; a guardian whose own address appears with another key is told so | Built, tested (`reshare-consent.test.ts`) | A card for a new address carries whatever key its holder sent: the person who approves checks it against the card received by another channel. A guardian client without this check is still exposed |
 | A lying RPC shows a redistribution that is not on chain, or swaps its cards, to receive a guardian's subshares (audit of Dec 18, K1 and P2) | The command deals only in a redistribution this computer proposed, approved or agreed to (`npm run guardian -- reshare <id>` in the dealing phase), recorded with the cards the person saw (`consent-reshare<id>.json`), and only when the cards on chain are exactly those; a guardian that did not approve does not deal (G6). The approval screen shows who proposed and who approved | Built, tested (`reshare-consent.test.ts`) | A lying RPC can still show a proposal that is not on chain and ask for an approval: the person checks each new card on the screen. A dealing sealed to cards the person approved opens only for those cards' holders |
+| A lying RPC shows its own X25519 keys for the other guardians, with a redistribution (in progress or cancelled) whose cards are the instance file's, to receive round 2 of the DKG (verification of Dec 20, N1: two points of each line, hence `k`, with no complaint on chain) | Round 2 and every delivery envelope are sealed only to the instance file's keys, and nothing is sealed when the network's guardians differ. A redistribution reported before the key exists is refused (the contract refuses one then). A file that already lists a redistribution's new guardians is taken only once the key exists and when it keeps the current ones in `previousGuardians`, which must be the network's; `npm run operator -- update-guardians` writes them from the file as published, not from its RPC | Built, tested (`rpc-guardian-keys.test.ts`) | The instance file is the reference: a wrong file published by the operator (or a repository it does not control) is trusted as much as before |
+| A lying RPC shows a warrant as approved by this guardian, or the authority with its own keys, to receive partials `k_i·R_e` for events it chooses (verification of Dec 20, `deliverWarrant`: with one endpoint for the three guardians, two partials of the same `R_e` open that transfer, with no approval by anyone) | `approve` writes `approval-warrant<id>.json` on that computer once the review passes: scope hash, authority, its key `A` and X25519 key, epoch, generation. `next` delivers only with that record, when the warrant and the authority on the network still match it, and encrypts to the recorded keys | Built, tested (`deliver-rpc.test.ts`) | The authority's keys are what the RPC showed at the review: one that lies already then, about the authority of a warrant the person approves, receives the partials of that warrant's events (the amounts the authority would have opened; not `k_i`, not other events). The instance file names authorities by address and label, not by key |
 | A lying RPC invents DKG complaints to collect revealed points (audit of Dec 18, K2: two points of each dealer's line give `k`) | The command reveals at most one point of its polynomial per epoch, writes down whom it revealed to before the answer goes out, and never answers a complaint by itself; a second complaint against it in the same epoch goes unanswered, and the contract decides it against the dealer after a day | Built, tested (`dkg-reveal.test.ts`) | An RPC alone gets one point of each line, which says nothing about `k`. A lying RPC together with one malicious guardian still learns `k` during the ceremony: it invents, for each honest dealer, a complaint by the other honest guardian, and the malicious guardian holds the other point of each line. An honest dealer that receives two real complaints is disqualified instead of answering both; the key is made by the other two |
 | New guardians confirm without holding shares of the new generation (wrong software, another dealer set, bad intent), and the old shares are erased | Each confirmation carries a Schnorr proof of possession of `k'_i`, checked on chain against the `K'_i` the contract computed; the generation starts only after all three, and only then do the guardian commands erase the old shares | Built, tested | |
 | A dealer in a redistribution shifts the key (deals `k_j + delta`), or makes every new share `k` | The contract refuses a dealing whose `b0` is not the dealer's `K_j` of the current generation, computes every `K'_i = K + i·B1` itself from public points, and refuses `B1` or a `K'_i` at infinity | Built, tested | |

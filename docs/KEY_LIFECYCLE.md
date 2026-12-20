@@ -69,11 +69,15 @@ new set opens every transfer made before.
 3. The operator may write the new guardians into the instance file and
    publish it (`git pull` for the reference instance):
    `npm run operator -- update-guardians --cards <new card>` (labels from the
-   cards given, else from the file). The commands work with the old file
-   until the redistribution completes, and with the new one meanwhile; if the
-   redistribution is cancelled, the commands keep working and say so, and the
-   operator runs `update-guardians` again, which writes the current guardians
-   back.
+   cards given, else from the file). It also keeps the current guardians in
+   `previousGuardians`, taken from the file as published (not from its RPC):
+   the guardian command takes a file that already lists the new guardians
+   only when the network's current guardians are exactly those, so a lying
+   RPC cannot pass its own keys off as theirs (verification of Dec 20, N1).
+   The commands work with the old file until the redistribution completes,
+   and with the new one meanwhile; if the redistribution is cancelled, the
+   commands keep working and say so, and the operator runs `update-guardians`
+   again, which writes the current guardians back.
 4. A second current guardian runs `npm run guardian`, which shows who
    proposed and who approved, who stays, leaves and joins, and each new card
    with its address and X25519 key, whether the instance file names it, and,
@@ -208,9 +212,11 @@ The same redistribution with the same three cards
 (`npm run guardian -- reshare --cards <card 1> --cards <card 2> --cards <card 3>`)
 gives every guardian a new share of the same key, in the spirit of proactive
 secret sharing (Herzberg, Jarecki, Krawczyk and Yung, 1995). A share that
-leaked before the refresh is then useless only if the other old shares are
-erased, which is the guardian command's job and cannot be checked from
-outside. Tested offline (contract test
+leaked before the refresh is then useless only if no other old share can be
+had: the guardian command erases `share.json`, which nobody can check from
+outside, and from generation 2 on that is not enough with the same cards,
+because each `identity.json` recomputes the old shares from the chain (next
+paragraph). Against that, refresh to new identities. Tested offline (contract test
 `a_proactive_refresh_keeps_the_cards_and_changes_every_share` in
 [src/test/reshare.rs](../contracts/warrant/src/test/reshare.rs)); not run on
 testnet.
@@ -244,9 +250,18 @@ and a new key, as a replacement of all three:
 Tested offline: `P4: a refresh to new identities leaves the new shares out
 of reach of the old identity.json files`, in
 [packages/guardian/test/reshare-new-identities.test.ts](../packages/guardian/test/reshare-new-identities.test.ts);
-not run on testnet. What remains: the new `identity.json` holds every future
-share of its guardian until the next refresh of this kind, and destroying a
-folder is erasure by its owner, which nobody can check. A key per
+not run on testnet. The protection starts only when the old folders are
+destroyed, not at the redistribution: until then each old `identity.json`
+still recomputes its old shares from the chain, and two of them give `k`.
+An old folder is destroyed only when it has no trail left to publish, which
+can be as late as the farthest notice date of a warrant it delivered for,
+because publishing needs its X25519 key: the command opens the sealed scope
+and its bundles on chain with that key at the notice date. The guardian
+command does not keep them in clear to publish without the key, so the old
+X25519 key cannot be erased at the redistribution. What remains: the new
+`identity.json` holds every future share of its guardian until the next
+refresh of this kind, and destroying a folder is erasure by its owner, which
+nobody can check. A key per
 redistribution, published on chain by each new guardian and erased after
 it, would make the new identities unnecessary; it is a contract change
 (below).
