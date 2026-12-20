@@ -318,7 +318,8 @@ async function main(): Promise<void> {
   // approve shows the review and asks (audit G7): guardian 1 answers yes in its terminal.
   const approver = guardian("g1", ["approve", "1", "--wait", "10m"], { policy: () => "y" });
   await sleep(12_000);
-  const p4 = await guardian("g4", [], { policy: (prompt) => (/Approve this warrant\? \(y\/n\)/.test(prompt) ? "y" : "n") });
+  // The question names the endorsement when approving also endorses the authority (audit G8): yes to it too.
+  const p4 = await guardian("g4", [], { policy: (prompt) => (/^Approve this warrant\?.*\(y\/n\)$/.test(prompt) ? "y" : "n") });
   const a1 = await approver;
   check("delivery recorded, guardians 1 and 4", /delivery recorded/.test(a1.text) && /delivery recorded/.test(p4.text));
   const st = await chain.status(1);
