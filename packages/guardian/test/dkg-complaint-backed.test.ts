@@ -111,7 +111,7 @@ test("K2 residue: a lying RPC that shows an honest guardian a round the dealer d
   assert.equal((await chain.dkgStatus(1)).complaints.length, 0);
 });
 
-test("K2 residue: no complaint either when the RPC shows no signed round, or one of another epoch or signed by someone else: the guardian waits and says so once", async () => {
+test("K2 residue: no complaint either when the RPC shows no signed round (the guardian waits and says so once), or another transaction behind the round event, of another epoch or signed by someone else (round 4: unverified)", async () => {
   const { chain, proc, keys } = await setup();
   const filed: number[] = [];
   const k1 = keys[0]!;
@@ -127,7 +127,8 @@ test("K2 residue: no complaint either when the RPC shows no signed round, or one
   };
   for (const [what, rounds] of Object.entries(offers)) {
     const out = await dkgStep(await proc(3, lying(chain, 3, 1, garbled(3), filed, rounds)));
-    assert.deepEqual([out.kind, out.kind === "waiting" && out.unbacked], ["waiting", 1], what);
+    const want = what === "none" ? { unbacked: 1, unverified: undefined } : { unbacked: undefined, unverified: { dealer: 1, why: "other" } };
+    assert.deepEqual([out.kind, out.kind === "waiting" && { unbacked: out.unbacked, unverified: out.unverified }], ["waiting", want], what);
   }
   assert.deepEqual(filed, []);
   const events: GuardianEvent[] = [];

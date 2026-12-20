@@ -18,7 +18,7 @@
  * CAP-71, which xdr-cap71.ts teaches the SDK).
  */
 
-import { Address, FeeBumpTransaction, Keypair, StrKey, Transaction, TransactionBuilder, hash, xdr } from "@stellar/stellar-sdk";
+import { Address, FeeBumpTransaction, Keypair, MuxedAccount, StrKey, Transaction, TransactionBuilder, hash, xdr } from "@stellar/stellar-sdk";
 
 import { ADDRESS_V2, ADDRESS_WITH_DELEGATES, withAddressPreimage, type AddressCredentialsWithDelegates } from "./xdr-cap71.js";
 
@@ -63,12 +63,20 @@ export function signedCall(envelope: string, q: SignedCallQuery): xdr.ScVal[] {
   const method = call.functionName().toString();
   if (method !== q.method) throw new Error(`the transaction calls ${method}, not ${q.method}`);
   const kp = Keypair.fromPublicKey(q.signer);
-  const source = op.source ?? inner.source;
+  const source = baseAccount(op.source ?? inner.source);
   const hashed = inner.hash();
   const bySource = source === q.signer && inner.signatures.some((s) => s.hint().equals(kp.signatureHint()) && kp.verify(hashed, s.signature()));
   if (bySource || authorizedBy(op.auth ?? [], call, kp, q)) return call.args();
   if (source === q.signer) throw new Error(`${q.signer} did not sign the transaction for this network, and no authorization entry of it verifies`);
   throw new Error(`the ${op.source !== undefined ? "operation's" : "transaction's"} source is ${source}, not ${q.signer}, and no authorization entry of it verifies`);
+}
+
+/**
+ * The account a source names: a muxed one (M..., SEP-23) is its base account's key with an id, and the base account
+ * signs (verification of Dec 20, round 4, T1 a: a dealer that sent from its own account written as M... went unseen).
+ */
+export function baseAccount(a: string): string {
+  return StrKey.isValidMed25519PublicKey(a) ? MuxedAccount.fromAddress(a, "0").baseAccount().accountId() : a;
 }
 
 /**
@@ -207,17 +215,18 @@ export function signedDkgRound2(envelope: string, q: SignedRoundQuery): { to: nu
  * Why a dealer's round cannot be verified (verification of Dec 20, round 3d): `unreadable`, the envelope does not
  * parse with this command's SDK (a newer format); `source`, the dealer's account is the source but did not sign the
  * transaction with its own key; `entry`, an authorization entry of the dealer's address for this very call does not
- * verify with the address's own key, or expired. Each is a dealer that authorized its round in a way this command
+ * verify with the address's own key, or expired; `other`, any other transaction behind the dealer's round event that
+ * is not its round as this command verifies it (a call through a contract, another epoch: round 4, T1 b). Each is a dealer that authorized its round in a way this command
  * cannot check (another signer of its account, a format newer than the SDK), or an RPC that is not telling the truth.
  */
-export type UnverifiedRound = "unreadable" | "source" | "entry";
+export type UnverifiedRound = "unreadable" | "source" | "entry" | "other";
 
 /**
- * Whether `envelope` is `q.dealer`'s own call to `method` in this epoch on this contract, claiming the dealer's
- * authority in a form signedCall does not take (UnverifiedRound); null when it is another call, makes no such
- * claim, or signedCall takes it. An envelope that does not parse at all is `unreadable`.
+ * Why `envelope`, a transaction the RPC shows behind `q.dealer`'s round event, is not that dealer's round `method`
+ * as signedDkgRound1 or signedDkgRound2 takes it (UnverifiedRound): any such transaction is one (round 4, T1 b).
+ * Call it only for an envelope they refused.
  */
-export function unverifiedDealerCall(envelope: string, q: SignedRoundQuery, method: string): UnverifiedRound | null {
+export function unverifiedDealerCall(envelope: string, q: SignedRoundQuery, method: string): UnverifiedRound {
   let tx: Transaction | FeeBumpTransaction;
   try {
     tx = TransactionBuilder.fromXDR(envelope, q.passphrase);
@@ -225,19 +234,19 @@ export function unverifiedDealerCall(envelope: string, q: SignedRoundQuery, meth
     return "unreadable";
   }
   const inner = tx instanceof FeeBumpTransaction ? tx.innerTransaction : tx;
-  if (inner.operations.length !== 1) return null;
+  if (inner.operations.length !== 1) return "other";
   const op = inner.operations[0]!;
-  if (op.type !== "invokeHostFunction" || op.func.switch() !== xdr.HostFunctionType.hostFunctionTypeInvokeContract()) return null;
+  if (op.type !== "invokeHostFunction" || op.func.switch() !== xdr.HostFunctionType.hostFunctionTypeInvokeContract()) return "other";
   const call = op.func.invokeContract();
-  if (Address.fromScAddress(call.contractAddress()).toString() !== q.contract || call.functionName().toString() !== method) return null;
-  if (u32Arg(call.args()[0]) !== q.epoch || addressArg(call.args()[1]) !== q.dealer) return null;
+  if (Address.fromScAddress(call.contractAddress()).toString() !== q.contract || call.functionName().toString() !== method) return "other";
+  if (u32Arg(call.args()[0]) !== q.epoch || addressArg(call.args()[1]) !== q.dealer) return "other";
   try {
     signedCall(envelope, { passphrase: q.passphrase, contract: q.contract, method, signer: q.dealer, ledger: q.ledger });
-    return null;
+    return "other"; // signed, but not a round that reads
   } catch {
     // not taken: does it claim the dealer's authority?
   }
-  if ((op.source ?? inner.source) === q.dealer) return "source";
+  if (baseAccount(op.source ?? inner.source) === q.dealer) return "source";
   const wanted = call.toXDR("base64");
   for (const entry of op.auth ?? []) {
     const cred = entry.credentials();
@@ -254,5 +263,5 @@ export function unverifiedDealerCall(envelope: string, q: SignedRoundQuery, meth
     const fn = entry.rootInvocation().function();
     if (who === q.dealer && fn.switch() === xdr.SorobanAuthorizedFunctionType.sorobanAuthorizedFunctionTypeContractFn() && fn.contractFn().toXDR("base64") === wanted) return "entry";
   }
-  return null;
+  return "other";
 }

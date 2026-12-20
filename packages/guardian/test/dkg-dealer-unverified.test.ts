@@ -58,6 +58,8 @@ test("a dealer whose bad box comes with a round authorized in a form the command
     ["entry", "another signer of M's account in an authorization entry", (t, _e, method, args) => signedInvocation(Keypair.random(), t.contractId, method, args, { auth: { by: m(), signer: Keypair.random(), kind: "address_v2" } })],
     ["source", "M's account as the source, the transaction signed by another signer", (t, _e, method, args) => signedInvocation(Keypair.random(), t.contractId, method, args, { source: m().publicKey() })],
     ["unreadable", "an envelope this SDK does not read", () => "AAAA"],
+    // Round 4, T1 b: M calls the Warrant from inside a contract of its own; its entry, signed with its own key, is rooted at the Warrant's call.
+    ["other", "M's own entry, the call made through a contract of M's", (t, _e, method, args) => signedInvocation(Keypair.random(), t.contractId, method, args, { via: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC", auth: { by: m() } })],
   ];
   let mk: Keypair;
   const m = () => mk;
@@ -103,15 +105,33 @@ test("a dealer whose bad box comes with a round authorized in a form the command
     await runDkg(await ctxOf(1), { waitSeconds: 0, emit: (e) => events.push(e), sleep: async () => {} });
     const told = events.filter((e) => e.kind === "dkg-dealer-unverified");
     assert.ok(told.length >= 1 && told.every((e) => JSON.stringify(e) === JSON.stringify(told[0])), JSON.stringify(events));
-    assert.match(render("en", told[0]!), /^Guardian 3's round is on the network but this computer cannot verify it was signed by guardian 3's own key; if the key of epoch 1 is created without this computer, do not use it: redeploy the instance without guardian 3\./);
-    assert.match(render("pt", told[0]!), /^A rodada do guardião 3 está na rede, mas este computador não consegue verificar que foi assinada pela chave do próprio guardião 3; se a chave da época 1 for criada sem este computador, não a use: refaça a instância sem o guardião 3\./);
+    const where = `contract ${chain.contractId}, epoch 1, dealer 3: the dkg_round1 and dkg_round2 events`;
+    const ondeh = `contrato ${chain.contractId}, época 1, repartidor 3: os eventos dkg_round1 e dkg_round2`;
+    assert.ok(
+      render("en", told[0]!).startsWith(
+        `Guardian 3's round is on the network but this computer cannot verify it was signed by guardian 3's own key: either guardian 3 or the RPC this computer reads is cheating. If the key of epoch 1 is created without this computer, do not use it; check guardian 3's round transactions (${where}) on another RPC or on Horizon before you redeploy the instance without guardian 3.`,
+      ),
+      render("en", told[0]!),
+    );
+    assert.ok(
+      render("pt", told[0]!).startsWith(
+        `A rodada do guardião 3 está na rede, mas este computador não consegue verificar que foi assinada pela chave do próprio guardião 3: ou o guardião 3 ou a RPC que este computador lê está trapaceando. Se a chave da época 1 for criada sem este computador, não a use; confira as transações da rodada do guardião 3 (${ondeh}) em outra RPC ou no Horizon antes de refazer a instância sem o guardião 3.`,
+      ),
+      render("pt", told[0]!),
+    );
     // The key made without guardian 1 (dkg_timeout, a day later): its "no share" names the suspect dealer.
     chain.clock += DKG_STEP_WINDOW + 1;
     await chain.dkgTimeout(ids[1]!.keypair, 1);
     assert.ok(await chain.groupKey(), `${what}: the key is made by the other two`);
     await assert.rejects(dkgStep(await ctxOf(1)), (err: Error) => {
-      assert.match(err.message, /^the group key was created without this computer's share, and guardian 3's round is on the network but this computer cannot verify it was signed by guardian 3's own key: do not use this key; redeploy the instance without guardian 3\./);
-      assert.match(errorText("pt", err.message), /^a chave do grupo foi criada sem a parte deste computador, e a rodada do guardião 3 está na rede.+refaça a instância sem o guardião 3\./);
+      assert.equal(
+        err.message,
+        `the group key was created without this computer's share, and guardian 3's round is on the network but this computer cannot verify it was signed by guardian 3's own key: either guardian 3 or the RPC this computer reads is cheating. Do not use this key; check guardian 3's round transactions (${where}) on another RPC or on Horizon before you redeploy the instance without guardian 3. Tell the operator of the instance`,
+      );
+      assert.equal(
+        errorText("pt", err.message),
+        `a chave do grupo foi criada sem a parte deste computador, e a rodada do guardião 3 está na rede, mas este computador não consegue verificar que foi assinada pela chave do próprio guardião 3: ou o guardião 3 ou a RPC que este computador lê está trapaceando. Não use esta chave; confira as transações da rodada do guardião 3 (${ondeh}) em outra RPC ou no Horizon antes de refazer a instância sem o guardião 3. Avise o operador da instância`,
+      );
       return true;
     }, what);
   }

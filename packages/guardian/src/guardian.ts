@@ -666,8 +666,9 @@ async function signedRoundsFail(ctx: GuardianContext, epoch: number, j: number):
   const r1 = dealer && t1 !== null ? signedDkgRound1(t1.envelope, { ...q, ledger: t1.ledger }) : null;
   const r2 = dealer && t2 !== null ? signedDkgRound2(t2.envelope, { ...q, ledger: t2.ledger }) : null;
   if (r1 === null || r2 === null) {
-    const unverified = (t: SignedTx | null, method: string) => (dealer && t !== null ? unverifiedDealerCall(t.envelope, { ...q, ledger: t.ledger }, method) : null);
-    return unverified(t1, "post_dkg") ?? unverified(t2, "post_dkg_shares") ?? "none";
+    // Any transaction behind j's round event that is not j's round as signed here (round 4, T1 b: a call through a contract, say).
+    const unverified = (t: SignedTx | null, r: unknown, method: string) => (dealer && t !== null && r === null ? unverifiedDealerCall(t.envelope, { ...q, ledger: t.ledger }, method) : null);
+    return unverified(t1, r1, "post_dkg") ?? unverified(t2, r2, "post_dkg_shares") ?? "none";
   }
   let verifies = false;
   try {
@@ -713,7 +714,7 @@ export async function dkgStep(ctx: GuardianContext): Promise<DkgOutcome> {
       else if (again?.kind === "unverified" && (!stored || stored.epoch !== epoch))
         // Round 3d: the key was made without this computer, and the dealer whose box failed authorized its round in a form this command cannot verify.
         throw new Error(
-          `the group key was created without this computer's share, and guardian ${again.dealer}'s round is on the network but this computer cannot verify it was signed by guardian ${again.dealer}'s own key: do not use this key; redeploy the instance without guardian ${again.dealer}. Tell the operator of the instance`,
+          `the group key was created without this computer's share, and guardian ${again.dealer}'s round is on the network but this computer cannot verify it was signed by guardian ${again.dealer}'s own key: either guardian ${again.dealer} or the RPC this computer reads is cheating. Do not use this key; check guardian ${again.dealer}'s round transactions (contract ${contract}, epoch ${epoch}, dealer ${again.dealer}: the dkg_round1 and dkg_round2 events) on another RPC or on Horizon before you redeploy the instance without guardian ${again.dealer}. Tell the operator of the instance`,
         );
       else if (!stored || stored.epoch !== epoch) {
         // A redistribution in progress names this guardian again: it gets a new share there (KEY_LIFECYCLE, a lost share).
@@ -897,7 +898,7 @@ export async function runDkg(ctx: GuardianContext, o: RunOptions): Promise<"done
     if (r.unsigned !== undefined) unsignedTold = r.unsigned;
     if (r.unbacked !== undefined && unbackedTold !== r.unbacked) o.emit({ kind: "dkg-complaint-unbacked", epoch: await ctx.chain.epoch(), dealer: r.unbacked });
     if (r.unbacked !== undefined) unbackedTold = r.unbacked;
-    if (r.unverified && unverifiedTold !== r.unverified.dealer) o.emit({ kind: "dkg-dealer-unverified", epoch: await ctx.chain.epoch(), dealer: r.unverified.dealer, why: r.unverified.why });
+    if (r.unverified && unverifiedTold !== r.unverified.dealer) o.emit({ kind: "dkg-dealer-unverified", contract: ctx.chain.contractId, epoch: await ctx.chain.epoch(), dealer: r.unverified.dealer, why: r.unverified.why });
     if (r.unverified) unverifiedTold = r.unverified.dealer;
     if (lastWait !== r.step) o.emit({ kind: "dkg-waiting", step: r.step });
     lastWait = r.step;

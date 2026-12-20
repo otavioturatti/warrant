@@ -154,3 +154,15 @@ for (const kind of ["address", "address_v2", "address_with_delegates"] as const)
     ];
     for (const [what, e] of no) assert.throws(() => signedCall(e, q), /the transaction's source is G[A-Z2-7]{55}, not G[A-Z2-7]{55}, and no authorization entry of it verifies/, what);
   });
+
+test("signedCall takes a source written as a muxed account (M...) of the signer's own key, not one of another key (verification of Dec 20, round 4, T1 a)", () => {
+  const kp = Keypair.random();
+  const args = [u32Val(1), new Address(kp.publicKey()).toScVal(), u32Val(3)];
+  const muxed = signedInvocation(kp, CONTRACT, "complain", args, { muxedId: "7" });
+  assert.match((TransactionBuilder.fromXDR(muxed, TESTNET.passphrase) as Transaction).source, /^M/);
+  assert.equal(signedCall(muxed, query(kp)).length, 3);
+  assert.equal(isSignedComplaint(muxed, { passphrase: TESTNET.passphrase, contract: CONTRACT, epoch: 1, accuser: kp.publicKey(), against: 3, ledger: 1 }), true);
+  const other = Keypair.random();
+  assert.throws(() => signedCall(signedInvocation(other, CONTRACT, "complain", args, { muxedId: "7" }), query(kp)), /source is G[A-Z2-7]{55}, not/);
+  assert.throws(() => signedCall(signedInvocation(other, CONTRACT, "complain", args, { muxedId: "7", source: kp.publicKey() }), query(kp)), /did not sign the transaction/);
+});

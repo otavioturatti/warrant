@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { Keypair } from "@stellar/stellar-sdk";
+import { Keypair, type xdr } from "@stellar/stellar-sdk";
 import { addrVal, bytesVal, parseInstance, structVal, u32Val, vecVal, type DeployedInstance } from "@warrant/chain";
 import { H, mul, pointToBytes, toHex } from "@warrant/core";
 
@@ -59,7 +59,10 @@ const bypass = (t: MemoryWarrant, p: string | symbol, r: unknown) => {
 };
 const asTx = (envelope: string | null) => (envelope === null ? null : { envelope, ledger: 7 });
 
-const kinds = ["address", "address_v2", "address_with_delegates"] as const;
+// "muxed": M sends from its own account written as M... (verification of Dec 20, round 4, T1 a).
+const kinds = ["address", "address_v2", "address_with_delegates", "muxed"] as const;
+const sent = (kind: (typeof kinds)[number], relayer: Keypair, m: Keypair, contract: string, method: string, args: xdr.ScVal[]) =>
+  kind === "muxed" ? signedInvocation(m, contract, method, args, { muxedId: "7" }) : signedInvocation(relayer, contract, method, args, { auth: { by: m, kind } });
 
 for (const kind of kinds)
   test(`S2 (${kind}): a dealer that sends its rounds through another account, authorizing them with an entry it signs, is complained against for the box it garbled, and guardian 1 gets its share`, async () => {
@@ -84,10 +87,9 @@ for (const kind of kinds)
             const d = await t.dealing(e, 3);
             if (!d) return null;
             const who = addrVal(m.address);
-            const auth = { by: m.keypair, kind };
-            if (round === 1) return asTx(signedInvocation(relayer, t.contractId, "post_dkg", [u32Val(e), who, bytesVal(d.a0), bytesVal(d.a1), bytesVal(d.pok)], { auth }));
+            if (round === 1) return asTx(sent(kind, relayer, m.keypair, t.contractId, "post_dkg", [u32Val(e), who, bytesVal(d.a0), bytesVal(d.a1), bytesVal(d.pok)]));
             if (d.shares.length === 0) return null;
-            return asTx(signedInvocation(relayer, t.contractId, "post_dkg_shares", [u32Val(e), who, vecVal(d.shares.map((s) => structVal({ to: u32Val(s.to), ciphertext: bytesVal(s.ciphertext) })))], { auth }));
+            return asTx(sent(kind, relayer, m.keypair, t.contractId, "post_dkg_shares", [u32Val(e), who, vecVal(d.shares.map((s) => structVal({ to: u32Val(s.to), ciphertext: bytesVal(s.ciphertext) })))]));
           };
         return bypass(t, p, r);
       },
@@ -116,7 +118,7 @@ for (const kind of kinds)
       get(t, p, r) {
         if (p === "complaintTx")
           return async (e: number, by: number, against: number) =>
-            by === 3 ? asTx(signedInvocation(relayer, t.contractId, "complain", [u32Val(e), addrVal(m.address), u32Val(against)], { auth: { by: m.keypair, kind } })) : t.complaintTx(e, by, against);
+            by === 3 ? asTx(sent(kind, relayer, m.keypair, t.contractId, "complain", [u32Val(e), addrVal(m.address), u32Val(against)])) : t.complaintTx(e, by, against);
         return bypass(t, p, r);
       },
     });
