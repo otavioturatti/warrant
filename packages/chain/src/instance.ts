@@ -35,6 +35,13 @@ export interface InstanceFile {
   auditorId?: number;
   token?: string;
   guardians?: InstanceGuardian[];
+  /**
+   * Written by update-guardians while a redistribution is on: the current
+   * guardians, when `guardians` already lists the new ones. The guardian
+   * command takes a file that lists the new guardians only when the network's
+   * current guardians are exactly these (the RPC is not authenticated).
+   */
+  previousGuardians?: InstanceGuardian[];
   /** Authority address to its human label (the contract stores only the label's SHA-256). */
   labels?: Record<string, string>;
   /**
@@ -77,6 +84,8 @@ export interface DeployedInstance {
   auditorId: number;
   token: string;
   guardians: InstanceGuardian[];
+  /** The current guardians, when `guardians` already lists a redistribution's new ones (see InstanceFile). */
+  previousGuardians?: InstanceGuardian[];
   labels: Record<string, string>;
   documents: Record<string, string>;
   sealedDocuments: Record<string, SealedDocument>;
@@ -105,13 +114,17 @@ export function parseInstance(json: unknown, source: string): Instance {
   if (!StrKey.isValidContract(f.contract)) throw new Error(`${source}: contract "${f.contract}" is not a C... contract id`);
   for (const k of ["registry", "token"] as const) if (!f[k] || !StrKey.isValidContract(f[k]!)) throw new Error(`${source}: ${k} is not a C... contract id`);
   if (!Number.isInteger(f.auditorId) || f.auditorId! < 0) throw new Error(`${source}: auditorId is missing`);
+  const check = (gs: InstanceGuardian[], many: string, one: string) => {
+    if (gs.length !== 3) throw new Error(`${source}: expected 3 ${many}, found ${gs.length}`);
+    gs.forEach((g, i) => {
+      if (g.index !== i + 1) throw new Error(`${source}: ${one} ${i + 1} has index ${g.index}`);
+      if (!StrKey.isValidEd25519PublicKey(g.address)) throw new Error(`${source}: ${one} ${g.index} address is not a G... account`);
+      x25519FromText(g.x25519);
+    });
+  };
   const gs = f.guardians ?? [];
-  if (gs.length !== 3) throw new Error(`${source}: expected 3 guardians, found ${gs.length}`);
-  gs.forEach((g, i) => {
-    if (g.index !== i + 1) throw new Error(`${source}: guardian ${i + 1} has index ${g.index}`);
-    if (!StrKey.isValidEd25519PublicKey(g.address)) throw new Error(`${source}: guardian ${g.index} address is not a G... account`);
-    x25519FromText(g.x25519);
-  });
+  check(gs, "guardians", "guardian");
+  if (f.previousGuardians !== undefined) check(f.previousGuardians, "previousGuardians", "previous guardian");
   return {
     deployed: true,
     source,
@@ -121,6 +134,7 @@ export function parseInstance(json: unknown, source: string): Instance {
     auditorId: f.auditorId!,
     token: f.token!,
     guardians: gs,
+    ...(f.previousGuardians ? { previousGuardians: f.previousGuardians } : {}),
     labels: { ...(f.labels ?? {}) },
     documents: { ...(f.documents ?? {}) },
     sealedDocuments: Object.fromEntries(Object.entries(f.sealedDocuments ?? {}).map(([k, d]) => [k, { ...d, boxes: { ...d.boxes } }])),

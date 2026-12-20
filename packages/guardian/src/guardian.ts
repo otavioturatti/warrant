@@ -57,6 +57,7 @@ import {
   type ExtensionRequest,
   type FoundTransfer,
   type GuardianInfo,
+  type InstanceGuardian,
   type PopState,
   type RegistryMode,
   type ReshareState,
@@ -136,7 +137,9 @@ import {
   eraseDkgPolynomials,
   erasePendingShares,
   listConsents,
+  loadApproval,
   loadConsent,
+  saveApproval,
   saveConsent,
   eraseUnmatchedShares,
   listPendingShares,
@@ -271,6 +274,10 @@ export async function guardianContext(i: ContextInput): Promise<GuardianContext>
   const guardians = await i.chain.guardians();
   const me = guardians.find((g) => g.address === address);
   const active = await i.chain.activeReshare();
+  // The contract refuses a redistribution before the key exists (KeyNotSet): one shown then is the RPC's own (N1).
+  if (active && !(await i.chain.groupKey())) {
+    throw new Error(`the network reports redistribution ${active.id}, but this instance has no key yet and the contract refuses a redistribution before it: the RPC is not telling the truth. Do not act on this instance and tell the operator`);
+  }
   // A share from a redistribution that was cancelled (or is already adopted) never stays on this computer.
   const swept = await sweepPendingShares(i.chain, i.home);
   await sweepConsents(i.chain, i.home);
@@ -301,17 +308,25 @@ export async function guardianContext(i: ContextInput): Promise<GuardianContext>
   let staleInstance: GuardianContext["staleInstance"] = null;
   if (!departed) {
     // The instance file lists the current guardians or, during a redistribution, the new ones (the operator may
-    // update it early); after a cancelled redistribution it may still list that one's new guardians.
-    const mismatch = (set: { address: string; x25519: Uint8Array }[]) =>
+    // update it early); after a cancelled redistribution it may still list that one's new guardians. The RPC is
+    // not authenticated, so the network's word that a redistribution names the file's guardians is not enough to
+    // take the current ones (and their X25519 keys) from the network alone (N1): the file then keeps the current
+    // guardians in previousGuardians (update-guardians writes them), and the network's must be exactly those.
+    const mismatch = (set: { address: string; x25519: Uint8Array }[], file: InstanceGuardian[] = i.instance.guardians) =>
       set.findIndex((g, k) => {
-        const f = i.instance.guardians[k];
+        const f = file[k];
         return !f || f.address !== g.address || !same(x25519FromText(f.x25519), g.x25519);
       });
     const bad = mismatch(guardians);
-    if (bad >= 0 && (!active || mismatch(active.newGuardians) >= 0)) {
+    if (bad >= 0) {
+      const prior = i.instance.previousGuardians;
+      const before = prior ? mismatch(guardians, prior) : bad;
       const last = active ? null : await latestReshare(i.chain);
-      if (last && last.phase === "Cancelled" && mismatch(last.newGuardians) < 0) staleInstance = { reshare: last.id };
-      else throw new Error(`the instance file ${i.instance.source} does not match the contract's guardian ${bad + 1}; run git pull, and if it still does not match, the operator runs npm run operator -- update-guardians and publishes the file`);
+      const listsNew = active ? mismatch(active.newGuardians) < 0 : !!last && last.phase === "Cancelled" && mismatch(last.newGuardians) < 0;
+      if (!listsNew || before >= 0 || !(await i.chain.groupKey())) {
+        throw new Error(`the instance file ${i.instance.source} does not match the contract's guardian ${(listsNew && before >= 0 ? before : bad) + 1}; run git pull, and if it still does not match, the operator runs npm run operator -- update-guardians and publishes the file`);
+      }
+      if (last) staleInstance = { reshare: last.id };
     }
     const myKey = me ? me.x25519 : active!.newGuardians[joining!.index - 1]!.x25519;
     if (!same(myKey, i.identity.box.publicKey)) throw new Error("the x25519 key on chain for your address is not the one in your ~/.warrant identity");
@@ -416,6 +431,27 @@ async function instanceBinding(inst: DeployedInstance, cfg: Config, src: { read:
     en: `token ${shortId(t)} on chain: the pinned code of OpenZeppelin's confidential token, wired to this contract's registry ${shortId(cfg.registry)} and to a verifier with the SDK's verification keys; the instance file's registry and auditor id ${cfg.auditorId} match the contract's config`,
     pt: `token ${shortId(t)} na rede: o código fixado do token confidencial da OpenZeppelin, ligado ao registro deste contrato, ${shortId(cfg.registry)}, e a um verificador com as chaves de verificação do SDK; o registro e o auditor id ${cfg.auditorId} do arquivo da instância conferem com a configuração do contrato`,
   };
+}
+
+/**
+ * The X25519 keys of the current guardians as the instance file lists them (N1). Round 2 of the DKG and every
+ * delivery envelope are sealed to these, never to keys the network alone shows: the RPC is not authenticated.
+ * The file lists the current guardians, or keeps them in previousGuardians while it already lists a
+ * redistribution's new ones. When the network's current guardians are neither, nothing is sealed.
+ */
+export function fileGuardianKeys(ctx: GuardianContext): Map<number, Uint8Array> {
+  let first = -1;
+  for (const list of [ctx.instance.guardians, ctx.instance.previousGuardians ?? []]) {
+    const bad = ctx.guardians.findIndex((g, k) => {
+      const f = list[k];
+      return !f || f.index !== g.index || f.address !== g.address || !same(x25519FromText(f.x25519), g.x25519);
+    });
+    if (bad < 0) return new Map(list.map((f) => [f.index, x25519FromText(f.x25519)]));
+    if (first < 0) first = bad;
+  }
+  throw new Error(
+    `refusing to seal for the guardians: the network's guardian ${first + 1} is not the one the instance file ${ctx.instance.source} lists; run git pull, and if it still does not match, do not act on this instance and tell the operator`,
+  );
 }
 
 /** The latest redistribution ever proposed on this instance, if any. */
@@ -607,9 +643,11 @@ export async function dkgStep(ctx: GuardianContext): Promise<DkgOutcome> {
     const mine = await chain.dealing(epoch, me);
     if (!mine || !same(mine.a0, pointToBytes(mul(coeffs[0]!, H)))) throw new Error(`the round 1 on chain is not this computer's polynomial. ${LOST}`);
     const d = dealingOf(me, coeffs, params);
+    // To the instance file's keys only: two points of each line under keys the RPC chose would give it k (N1).
+    const keys = fileGuardianKeys(ctx);
     const shares = ctx.guardians
       .filter((g) => g.index !== me)
-      .map((g) => ({ to: g.index, ciphertext: sealTo(g.x25519, scalarToBytes(d.shares.get(g.index)!), shareInfo(ctx, epoch, me, g.index)) }));
+      .map((g) => ({ to: g.index, ciphertext: sealTo(keys.get(g.index)!, scalarToBytes(d.shares.get(g.index)!), shareInfo(ctx, epoch, me, g.index)) }));
     const tx = await chain.postDkgShares(signer(ctx), epoch, shares);
     return { kind: "acted", step: "round2", tx };
   }
@@ -1248,6 +1286,7 @@ export async function approveAndDeliver(ctx: GuardianContext, id: number, o: App
   if (failed.length > 0) {
     throw new Error(`refusing to approve warrant ${id}: ${failed.length} automatic check(s) failed (see review ${id}). The recommendation is to reject it.`);
   }
+  recordWarrantApproval(ctx, id, rv);
   const w = rv.warrant;
   if (w.rejections.includes(ctx.index)) throw new Error(`you already rejected warrant ${id}`);
   if (w.decision === "Rejected") throw new Error(`warrant ${id} was rejected by two guardians`);
@@ -1286,13 +1325,36 @@ export async function approveAndDeliver(ctx: GuardianContext, id: number, o: App
   }
 }
 
-/** Encrypted partials for every event of the scope, sealed for the authority and the guardians, committed on chain. */
+/**
+ * What the person approves on this computer, written once the review passes and before any vote: the scope, the
+ * authority and the keys the review read, the epoch and the generation. deliverWarrant delivers only to such a
+ * record (verification of Dec 20): the network's word that this guardian approved is not enough.
+ */
+function recordWarrantApproval(ctx: GuardianContext, id: number, rv: Review): void {
+  const auth = rv.authority.record;
+  if (!auth) throw new Error(`the authority of warrant ${id} is not registered`);
+  const w = rv.warrant;
+  saveApproval(ctx.home, ctx.chain.contractId, { warrant: id, scopeHash: w.scopeHash, authority: w.authority, key: auth.key, x25519: auth.x25519, epoch: w.epoch, generation: w.generation });
+}
+
+/**
+ * Encrypted partials for every event of the scope, sealed for the authority and the guardians, committed on chain.
+ * Only for a warrant approved on this computer (its approval record), to the authority keys of that review and to
+ * the instance file's guardian keys: what the RPC alone says never releases a partial.
+ */
 export async function deliverWarrant(ctx: GuardianContext, id: number, emit: (e: GuardianEvent) => void): Promise<TxResult | null> {
   const w = await getWarrant(ctx, id);
   if (w.decision !== "Approved") throw new Error(`warrant ${id} is not approved (decision ${w.decision})`);
   if (!w.approvals.includes(ctx.index)) throw new Error(`you did not approve warrant ${id}; only approvers deliver`);
   if (w.delivered.includes(ctx.index)) return null;
   if (ctx.tokenCheck && !ctx.tokenCheck.ok) throw new Error(`refusing to deliver warrant ${id}: ${ctx.tokenCheck.en}`);
+  const mine = loadApproval(ctx.home, ctx.chain.contractId, id);
+  if (!mine) {
+    throw new Error(`this computer has no record that you approved warrant ${id} here, so it delivers nothing on the network's word alone: run npm run guardian -- approve ${id}, which shows the review again and delivers`);
+  }
+  if (!same(mine.scopeHash, w.scopeHash) || mine.authority !== w.authority || mine.epoch !== w.epoch || mine.generation !== w.generation) {
+    throw new Error(`refusing to deliver warrant ${id}: the network shows it with another scope, authority, epoch or generation than the one you approved on this computer. Do not act on this instance and tell the operator`);
+  }
   const share = loadShare(ctx.home, ctx.chain.contractId);
   if (!share || share.epoch !== w.epoch) throw new Error(`this computer has no share for key epoch ${w.epoch}`);
   if ((share.generation ?? 1) !== w.generation) throw new Error(`warrant ${id} was opened by the guardians of generation ${w.generation}; the share on this computer is of generation ${share.generation ?? 1}`);
@@ -1300,7 +1362,10 @@ export async function deliverWarrant(ctx: GuardianContext, id: number, emit: (e:
   if (!scope) throw new Error(`the sealed scope of warrant ${id} does not open or does not match scope_hash`);
   const auth = await ctx.chain.authority(w.authority);
   if (!auth) throw new Error(`the authority of warrant ${id} is not registered`);
-  const A = pointFromBytes(auth.key);
+  if (!same(auth.key, mine.key) || !same(auth.x25519, mine.x25519)) {
+    throw new Error(`refusing to deliver warrant ${id}: the network shows authority ${w.authority} with keys that are not the ones of your review on this computer. Do not act on this instance and tell the operator`);
+  }
+  const A = pointFromBytes(mine.key);
   const Ki = mul(share.share, H);
   const items: DeliveryItem[] = [];
   for (const it of scope.items) {
@@ -1311,7 +1376,8 @@ export async function deliverWarrant(ctx: GuardianContext, id: number, emit: (e:
     if (!verifyDelivery(d, Ki, t.transfer.rE, A, dctx)) throw new Error("internal error: a delivery proof did not verify");
     items.push({ event: it.event, rE: it.rE, u: pointToBytes(d.U), v: pointToBytes(d.V), proof: deliveryProofToBytes(d.proof) });
   }
-  const envelope = sealEnvelope([auth.x25519, ...ctx.guardians.map((g) => g.x25519)], encodeBundle(items), bundleInfo(ctx, id, ctx.index));
+  const keys = fileGuardianKeys(ctx);
+  const envelope = sealEnvelope([mine.x25519, ...ctx.guardians.map((g) => keys.get(g.index)!)], encodeBundle(items), bundleInfo(ctx, id, ctx.index));
   const tx = await ctx.chain.deliver(signer(ctx), id, bundleHash(id, ctx.index, items), envelope);
   emit({ kind: "delivered", id, link: link(tx) });
   return tx;
@@ -1326,11 +1392,34 @@ async function tolerate<T>(p: Promise<T>, names: string[]): Promise<T | null> {
   }
 }
 
+/**
+ * This computer's clock, in seconds. The in-memory contract of the tests and of the offline demo stands in for it
+ * with `localNow()`, its own simulated time, which they move with the ledger's; the network client has no such
+ * method, so a real run reads the operating system's clock.
+ */
+function localNow(ctx: GuardianContext): number {
+  const simulated = (ctx.chain as { localNow?: () => number }).localNow;
+  return typeof simulated === "function" ? simulated.call(ctx.chain) : Math.floor(Date.now() / 1000);
+}
+
+/** How far this computer's clock may lag the ledger at a notice date before the command says so. */
+const CLOCK_SKEW = 300;
+
 /** At the notice date: reveal the scope and publish every delivered bundle not yet published. */
 export async function publishWarrant(ctx: GuardianContext, id: number, emit: (e: GuardianEvent) => void): Promise<boolean> {
   let w = await getWarrant(ctx, id);
   if (!ctx.publicTrail || w.decision !== "Approved" || w.delivered.length === 0) return false;
   if ((await ctx.chain.now()) < w.noticeAt) return false;
+  // The ledger time comes from the RPC: one that reports a later time would receive the scope and its salt before the
+  // notice date (the contract refuses the transaction, but the RPC has read it). So this computer's clock must say
+  // so too (verification of Dec 20).
+  const local = localNow(ctx);
+  if (local < w.noticeAt) {
+    if (w.noticeAt - local <= CLOCK_SKEW) return false;
+    throw new Error(
+      `the network says the notice date of warrant ${id} has passed, but this computer's clock says it is ${w.noticeAt - local} s away: nothing was published. If this computer's clock is right, the RPC is not telling the truth; tell the operator`,
+    );
+  }
   // A warrant of an earlier generation: this guardian's slot in its envelopes is its index in that generation.
   const me = await indexIn(ctx, w.generation, await ctx.chain.generation());
   if (me === null) return false;
@@ -1668,6 +1757,8 @@ export async function reshareStep(ctx: GuardianContext): Promise<ReshareOutcome>
   // do, and as a new guardian it still confirms below.
   const share = current && !r.dealt.includes(me) ? await currentShare(ctx) : null;
   const agreed = share !== null ? consentState(ctx, r) : "no";
+  // A current guardian that has not dealt and has no share matching its K_i: it never deals in this redistribution.
+  const lost = current && !r.dealt.includes(me) && share === null;
   if (agreed === "other-cards") throw new Error(`refusing to deal in redistribution ${r.id}: the new guardians' cards on chain are not the ones approved on this computer. Do not approve it again; tell the other guardians and the operator.`);
   if (share !== null && agreed === "yes") {
     const d = dealReshare(me, share);
@@ -1702,16 +1793,19 @@ export async function reshareStep(ctx: GuardianContext): Promise<ReshareOutcome>
       // This confirmation fixes D, and every new guardian must then check out against all of D. A guardian that
       // leaves could deal good subshares to some new guardians and a bad one to another, get into D here and stall
       // its own removal, alone. So D is the dealers that stay in the new set when two of them check out; a dealer
-      // that leaves comes in only when the staying ones cannot deal (none of them still to deal, or half the
-      // window passed without them: one that lost its share never deals).
+      // that leaves comes in only when no staying guardian is left to deal. A staying guardian that has not dealt
+      // is awaited for the whole window (each step opens a new one), however late: a fallback after some hours
+      // let the guardian being removed into D whenever a staying one was late, or had not approved because the
+      // one being removed approved first (verification of Dec 20, N2). Only this guardian, when it knows it has no
+      // share (lost), leaves itself out: its own confirmation then fixes D with the dealer that leaves.
       const stays = (j: number) => r.newGuardians.some((c) => c.address === ctx.guardians[j - 1]?.address);
       const staying = dealings.filter((d) => stays(d.dealer));
       if (staying.length >= 2) {
         for (const d of dealings) if (!stays(d.dealer)) received.delete(d.dealer);
         dealings = staying;
       } else {
-        const awaited = [1, 2, 3].filter((j) => stays(j) && !r.dealt.includes(j) && ctx.guardians[j - 1] && !ctx.guardians[j - 1]!.suspended);
-        if (awaited.length > 0 && (await chain.now()) <= r.updatedAt + Math.floor(RESHARE_WINDOW / 2)) return reshareWaitOrTimeout(ctx, r, "deal");
+        const awaited = [1, 2, 3].filter((j) => stays(j) && !r.dealt.includes(j) && ctx.guardians[j - 1] && !ctx.guardians[j - 1]!.suspended && !(j === me && lost));
+        if (awaited.length > 0) return reshareWaitOrTimeout(ctx, r, "deal");
       }
     }
     if (dealings.length < 2) return reshareWaitOrTimeout(ctx, r, "deal");
@@ -1745,7 +1839,7 @@ export async function runReshare(ctx: GuardianContext, o: RunOptions): Promise<"
   if (a && k >= 0 && !same(a.newGuardians[k]!.x25519, ctx.identity.box.publicKey)) o.emit({ kind: "reshare-wrong-key", id: a.id, index: k + 1 });
   if (a && a.phase === "Dealing" && !a.dealt.includes(ctx.index) && !ctx.guardians[ctx.index - 1]!.suspended) {
     if ((await currentShare(ctx)) === null) o.emit({ kind: "reshare-no-share", id: a.id, joining: k >= 0 });
-    else if (consentState(ctx, a) === "no") o.emit({ kind: "reshare-not-dealt", id: a.id });
+    else if (consentState(ctx, a) === "no") o.emit({ kind: "reshare-not-dealt", id: a.id, needed: reshareWaitsForMe(ctx, a) });
   }
   for (;;) {
     const r = await reshareStep(ctx);
@@ -1861,6 +1955,29 @@ function consentState(ctx: GuardianContext, r: ReshareState): ReshareReview["con
   if (!c) return "no";
   const sameCards = c.generation === r.generation && c.cards.length === r.newGuardians.length && c.cards.every((x, k) => x.address === r.newGuardians[k]!.address && same(x.x25519, r.newGuardians[k]!.x25519));
   return sameCards ? "yes" : "other-cards";
+}
+
+/**
+ * The new guardians wait for this guardian's dealing in redistribution `r` (verification of Dec 20, N2): it stays,
+ * and fewer than two other staying guardians can deal, so the dealer that leaves is never taken while this one has
+ * not dealt. That happens when one of the approvals is from a guardian the redistribution removes: this guardian then
+ * did not approve, and nothing is dealt for it unless the person agrees.
+ */
+export function reshareWaitsForMe(ctx: GuardianContext, r: ReshareState): boolean {
+  const stays = (address: string) => r.newGuardians.some((c) => c.address === address);
+  const me = ctx.guardians[ctx.index - 1];
+  if (!me || !stays(me.address)) return false;
+  return ctx.guardians.filter((g) => g.index !== ctx.index && !g.suspended && stays(g.address)).length < 2;
+}
+
+/**
+ * A redistribution in its dealing phase that waits for this guardian's share, which it holds, and that this
+ * computer has not agreed to: `npm run guardian` asks the person to agree and deal now.
+ */
+export async function reshareAwaitsConsent(ctx: GuardianContext, r: ReshareState): Promise<boolean> {
+  const me = ctx.guardians[ctx.index - 1];
+  if (r.phase !== "Dealing" || !me || me.suspended || r.dealt.includes(ctx.index) || !reshareWaitsForMe(ctx, r)) return false;
+  return consentState(ctx, r) === "no" && (await currentShare(ctx)) !== null;
 }
 
 /** Who proposed and approved redistribution `r`, who stays and leaves, and each new card with its x25519 key, checked against the chain and the instance file. */

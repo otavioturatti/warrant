@@ -18,7 +18,7 @@ import { pointFromBytes, toHex } from "@warrant/core";
 
 import { MemoryTransfers, MemoryWarrant, syntheticTransfer } from "../../chain/testing/memory.js";
 import { createAuthority, openResult, openWarrant, publishTrail, registerAuthority, scopeFromTransfers } from "../../cli/src/authority-core.js";
-import { deliverWarrant, dkgStep, guardianContext, runNext, type GuardianContext } from "../src/guardian.js";
+import { approveAndDeliver, deliverWarrant, dkgStep, guardianContext, runNext, type GuardianContext } from "../src/guardian.js";
 import { initIdentity } from "../src/identity.js";
 import type { GuardianEvent } from "../src/messages.js";
 
@@ -54,7 +54,8 @@ async function setup(t: { after: (fn: () => void) => void }) {
     transfers.add(tr);
     const w = await openWarrant(chain, auth, { items: await scopeFromTransfers(transfers, [{ txHash: tr.event.txHash }]), legalText: legal, noticeIn: 240, expiresIn: 200 });
     instance.sealedDocuments[toHex(w.legalHash)] = w.legalDocument;
-    for (const c of ctxs.slice(0, 2)) await chain.approve(c.identity.keypair, w.id);
+    // Approved on the guardians' own computers (a delivery needs that record); the second approval also delivers.
+    for (const c of ctxs.slice(0, 2)) await approveAndDeliver(c, w.id, { waitSeconds: 0, emit: () => {} });
     return w.id;
   };
   return { chain, transfers, ctxs, auth, open };

@@ -61,3 +61,11 @@ test("instance: save then load round-trips, and a missing file says not deployed
   writeFileSync(path, "{ not json");
   assert.throws(() => loadInstance(path), /JSON/);
 });
+
+test("instance: previousGuardians, which update-guardians writes during a redistribution, is checked like the guardian list", () => {
+  const i = parseInstance({ ...deployed, previousGuardians: guardians }, "x.json");
+  assert.equal(i.deployed && i.previousGuardians?.[2]!.address, guardians[2]!.address);
+  assert.equal(parseInstance(deployed, "x.json").deployed && (parseInstance(deployed, "x.json") as { previousGuardians?: unknown }).previousGuardians, undefined);
+  assert.throws(() => parseInstance({ ...deployed, previousGuardians: guardians.slice(0, 2) }, "x.json"), /expected 3 previousGuardians/);
+  assert.throws(() => parseInstance({ ...deployed, previousGuardians: [guardians[0]!, { ...guardians[1]!, address: "GABC" }, guardians[2]!] }, "x.json"), /previous guardian 2 address/);
+});

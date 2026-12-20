@@ -36,7 +36,7 @@ const fresh = () => {
   return join(d, "home");
 };
 
-function instanceFor(chain: MemoryWarrant, ids: Identity[]): DeployedInstance {
+function instanceFor(chain: MemoryWarrant, ids: Identity[], previous?: Identity[]): DeployedInstance {
   return parseInstance(
     {
       network: "testnet",
@@ -45,6 +45,8 @@ function instanceFor(chain: MemoryWarrant, ids: Identity[]): DeployedInstance {
       auditorId: 0,
       token: "CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO",
       guardians: ids.map((id, i) => ({ index: i + 1, address: id.address, x25519: `x25519:${toHex(id.box.publicKey)}`, label: id.label })),
+      // As update-guardians writes it while the file already lists a redistribution's new guardians.
+      ...(previous ? { previousGuardians: previous.map((id, i) => ({ index: i + 1, address: id.address, x25519: `x25519:${toHex(id.box.publicKey)}`, label: id.label })) } : {}),
       labels: {},
       documents: {},
     },
@@ -69,7 +71,7 @@ test("P4: a refresh to new identities leaves the new shares out of reach of the 
   const contract = chain.contractId;
   const k = reconstructSecretTestOnly(new Map([[1, loadShare(homes[0]!, contract)!.share], [2, loadShare(homes[1]!, contract)!.share]]));
   // The operator writes the new cards into the instance file; each old folder keeps working with the file it has.
-  const updated = instanceFor(chain, ids.slice(3));
+  const updated = instanceFor(chain, ids.slice(3), ids.slice(0, 3));
   const ctx = (i: number, allowDeparted = false) => guardianContext({ home: homes[i]!, identity: ids[i]!, instance: i < 3 ? instance : updated, chain, transfers, allowDeparted });
 
   const id = await proposeReshare(await ctx(0), ids.slice(3).map((x) => ({ address: x.address, x25519: x.box.publicKey })), () => {});

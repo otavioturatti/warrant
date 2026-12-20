@@ -51,8 +51,13 @@ export type GuardianEvent =
   | { kind: "reshare-done"; generation: number; left: boolean; index: number; joined?: boolean }
   /** A current guardian without a share matching K_i: it does not deal; `joining`: it is one of the new guardians and gets a new share. */
   | { kind: "reshare-no-share"; id: number; joining: boolean }
-  /** A current guardian with a usable share that did not agree to this redistribution on this computer: it does not deal. */
-  | { kind: "reshare-not-dealt"; id: number }
+  /**
+   * A current guardian with a usable share that did not agree to this redistribution on this computer: it does not deal.
+   * `needed`: it stays and the new guardians wait for its dealing (one approval is from a guardian being removed).
+   */
+  | { kind: "reshare-not-dealt"; id: number; needed?: boolean }
+  /** npm run guardian: agree to redistribution `id` in its dealing phase and deal now (the new guardians wait for it). */
+  | { kind: "ask-reshare-deal"; id: number }
   /** This guardian's address is new guardian `index` of redistribution `id` with an x25519 key that is not its own. */
   | { kind: "reshare-wrong-key"; id: number; index: number }
   /** `reshare <id>` in the dealing phase: the person agreed to deal with the cards shown. */
@@ -253,15 +258,21 @@ export function render(lang: Lang, ev: GuardianEvent, contact: string | null = n
     case "reshare-no-share":
       if (ev.joining)
         return pt
-          ? `Troca de guardiões ${ev.id}: este computador não tem uma parte que confira com a sua K_i, então não redistribui nada; os outros dois guardiões redistribuem, e você recebe uma parte nova como guardião novo.`
-          : `redistribution ${ev.id}: this computer has no share matching your K_i, so it deals nothing; the other two guardians deal, and you receive a new share as a new guardian.`;
+          ? `Troca de guardiões ${ev.id}: este computador não tem uma parte que confira com a sua K_i, então não redistribui nada; os outros dois guardiões redistribuem, e você recebe uma parte nova como guardião novo. Rode npm run guardian -- next de novo depois que eles redistribuírem: se um deles sai, os outros guardiões novos esperam a sua confirmação, que vem primeiro.`
+          : `redistribution ${ev.id}: this computer has no share matching your K_i, so it deals nothing; the other two guardians deal, and you receive a new share as a new guardian. Run npm run guardian -- next again once they dealt: if one of them leaves, the other new guardians wait for your confirmation, which comes first.`;
       return pt
         ? `Troca de guardiões ${ev.id}: este computador não tem uma parte que confira com a sua K_i, então não redistribui nada; os outros dois guardiões redistribuem (2 de 3 ainda funcionam). Avise o operador da instância.`
         : `redistribution ${ev.id}: this computer has no share matching your K_i, so it deals nothing; the other two guardians deal (2 of 3 still work). Tell the operator of the instance.`;
     case "reshare-not-dealt":
+      if (ev.needed)
+        return pt
+          ? `Troca de guardiões ${ev.id}: os guardiões novos esperam a sua parte, e ela não foi redistribuída, porque você não aprovou esta troca neste computador (uma das aprovações é de um guardião que ela remove). Sem a sua parte a troca não termina e é cancelada depois de um dia sem progresso. Se você concorda com ela, rode npm run guardian (ou npm run guardian -- reshare ${ev.id}), confira os cartões novos e concorde em redistribuir agora.`
+          : `redistribution ${ev.id}: the new guardians wait for your dealing, and it is not dealt, because you did not approve this redistribution on this computer (one of its approvals is from a guardian it removes). Without your dealing it does not complete, and it is cancelled after a day without progress. If you agree with it, run npm run guardian (or npm run guardian -- reshare ${ev.id}), check the new cards, and agree to deal now.`;
       return pt
-        ? `Troca de guardiões ${ev.id}: você não aprovou esta troca neste computador, então a sua parte não é redistribuída. Se os outros dois guardiões não conseguirem redistribuir, npm run guardian -- reshare ${ev.id} mostra os cartões novos e redistribui a sua parte depois que você conferir.`
-        : `redistribution ${ev.id}: you did not approve it on this computer, so your share is not dealt. If the other two guardians cannot deal, npm run guardian -- reshare ${ev.id} shows the new cards and deals your share once you checked them.`;
+        ? `Troca de guardiões ${ev.id}: você não aprovou esta troca neste computador, então a sua parte não é redistribuída; outros dois guardiões redistribuem sem ela. Se um deles não redistribuir, npm run guardian -- reshare ${ev.id} mostra os cartões novos e redistribui a sua parte depois que você conferir.`
+        : `redistribution ${ev.id}: you did not approve it on this computer, so your share is not dealt; two other guardians deal without it. If one of them does not deal, npm run guardian -- reshare ${ev.id} shows the new cards and deals your share once you checked them.`;
+    case "ask-reshare-deal":
+      return pt ? "Concordar com esta troca e redistribuir a sua parte agora? (s/n)" : "Agree with this redistribution and deal your share now? (y/n)";
     case "reshare-wrong-key":
       return pt
         ? `Troca de guardiões ${ev.id}: o seu endereço aparece como guardião novo ${ev.index} com uma chave x25519 que NÃO é a sua; quem tem essa chave abriria as parcelas mandadas para você. Não aprove esta troca e avise os outros guardiões e o operador.`
@@ -319,6 +330,22 @@ const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
   [/^the authority of warrant (\d+) is not registered$/, (m) => `a autoridade da ordem ${m[1]} não está registrada`],
   [/^refusing to deliver: the R_e of event (\S+) in the scope is not the one on chain$/, (m) => `entrega recusada: o R_e do evento ${m[1]} no escopo não é o da rede`],
   [
+    /^this computer has no record that you approved warrant (\d+) here, so it delivers nothing on the network's word alone: run npm run guardian -- approve \d+, which shows the review again and delivers$/,
+    (m) => `este computador não tem registro de que você aprovou a ordem ${m[1]} aqui, e não entrega nada só porque a rede diz: rode npm run guardian -- approve ${m[1]}, que mostra a revisão de novo e entrega`,
+  ],
+  [
+    /^refusing to deliver warrant (\d+): the network shows it with another scope, authority, epoch or generation than the one you approved on this computer\. Do not act on this instance and tell the operator$/,
+    (m) => `entrega da ordem ${m[1]} recusada: a rede a mostra com escopo, autoridade, época ou geração diferentes dos que você aprovou neste computador. Não aja nesta instância e avise o operador`,
+  ],
+  [
+    /^the network says the notice date of warrant (\d+) has passed, but this computer's clock says it is (\d+) s away: nothing was published\. If this computer's clock is right, the RPC is not telling the truth; tell the operator$/,
+    (m) => `a rede diz que a data de aviso da ordem ${m[1]} já passou, mas o relógio deste computador diz que faltam ${m[2]} s: nada foi publicado. Se o relógio deste computador está certo, o RPC não está dizendo a verdade; avise o operador`,
+  ],
+  [
+    /^refusing to deliver warrant (\d+): the network shows authority (\S+) with keys that are not the ones of your review on this computer\. Do not act on this instance and tell the operator$/,
+    (m) => `entrega da ordem ${m[1]} recusada: a rede mostra a autoridade ${m[2]} com chaves que não são as da sua revisão neste computador. Não aja nesta instância e avise o operador`,
+  ],
+  [
     /^the group key was created, but this computer has no share for it(?: \(the one kept as (.+) does not match K_i\))?\. To get a new share, .+ Tell the operator of the instance; 2 of 3 guardians still work\.$/,
     (m) => `a chave do grupo foi criada, mas este computador não tem a parte dela${m[1] ? ` (a guardada como ${m[1]} não confere com K_i)` : ""}. ${RECOVERY_PT} Avise o operador da instância; 2 de 3 guardiões ainda funcionam.`,
   ],
@@ -329,6 +356,14 @@ const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
   [
     /^the instance file (.+) does not match the contract's guardian (\d+); run git pull, and if it still does not match, the operator runs npm run operator -- update-guardians and publishes the file$/,
     (m) => `o arquivo da instância ${m[1]} não confere com o guardião ${m[2]} do contrato; rode git pull e, se ainda não conferir, o operador roda npm run operator -- update-guardians e publica o arquivo`,
+  ],
+  [
+    /^the network reports redistribution (\d+), but this instance has no key yet and the contract refuses a redistribution before it: the RPC is not telling the truth\. Do not act on this instance and tell the operator$/,
+    (m) => `a rede mostra a troca ${m[1]}, mas esta instância ainda não tem chave e o contrato recusa troca antes dela: o RPC não está dizendo a verdade. Não aja nesta instância e avise o operador`,
+  ],
+  [
+    /^refusing to seal for the guardians: the network's guardian (\d+) is not the one the instance file (.+) lists; run git pull, and if it still does not match, do not act on this instance and tell the operator$/,
+    (m) => `nada foi selado para os guardiões: o guardião ${m[1]} da rede não é o que o arquivo da instância ${m[2]} lista; rode git pull e, se ainda não conferir, não aja nesta instância e avise o operador`,
   ],
   [/^the x25519 key on chain for your address is not the one in your ~\/\.warrant identity$/, () => "a chave x25519 do seu endereço na rede não é a da sua identidade em ~/.warrant"],
   [

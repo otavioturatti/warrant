@@ -41,8 +41,10 @@ import {
   approveAndDeliver,
   approveExtension,
   approveReshare,
+  consentReshare,
   guardianContext,
   proposeReshare,
+  reshareAwaitsConsent,
   runReshare,
   rejectWarrant,
   reviewReshare,
@@ -491,6 +493,18 @@ async function interactive(lang: Lang): Promise<void> {
     if (v.keyChanged) say(keyChangeAdvice(r.id, lang));
     else if (await askYesNo(render(lang, { kind: "ask-reshare", id: r.id }), lang)) {
       await approveReshare(s.ctx, r.id, emit, { seen: r });
+      await runReshare(s.ctx, { waitSeconds: 0, emit });
+    } else say(t("Nada foi feito. Rode o mesmo comando quando decidir.", "Nothing was done. Run the same command when you decide."));
+  } else if (r && (await reshareAwaitsConsent(s.ctx, r))) {
+    // Dealing without this guardian's approval, and the new guardians wait for its share: one of the approvals is
+    // from a guardian the redistribution removes (verification of Dec 20, N2). Asked as a vote is.
+    reshareAsked = true;
+    say("");
+    const v = printReshare(s, r, lang);
+    say("");
+    if (v.keyChanged) say(keyChangeAdvice(r.id, lang));
+    else if (await askYesNo(render(lang, { kind: "ask-reshare-deal", id: r.id }), lang)) {
+      await consentReshare(s.ctx, r.id, emit, { seen: r });
       await runReshare(s.ctx, { waitSeconds: 0, emit });
     } else say(t("Nada foi feito. Rode o mesmo comando quando decidir.", "Nothing was done. Run the same command when you decide."));
   }
