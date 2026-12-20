@@ -399,10 +399,10 @@ The first eight rows were read on Dec 17, 2026; quotes are from the linked page.
 11. **Publication depends on one honest guardian or the authority**; there is
     no time lock, and `LATE` makes silence visible.
 12. **Fees are mostly rent** ([docs/COSTS.md](docs/COSTS.md)), whose rates move
-    with each network. An honest warrant of one transfer cost 4.12 to 7.76 XLM
+    with each network. An honest warrant of one transfer cost 4.12 to 7.80 XLM
     on the testnet, an estimated 1.85 to 1.98 XLM on the mainnet; keeping the
     current wasm alive 30 more days, shared by every instance of the build,
-    would cost 212.05 XLM on the testnet and about 27.6 XLM on the mainnet.
+    would cost 213.21 XLM on the testnet and about 27.6 XLM on the mainnet.
 13. **No external review.** The internal adversarial review, not an audit, is
     in [docs/INTERNAL_REVIEW.md](docs/INTERNAL_REVIEW.md); [test-vectors/INSECURE](test-vectors/INSECURE/README.md)
     publishes test secrets on purpose.

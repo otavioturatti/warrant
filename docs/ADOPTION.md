@@ -56,17 +56,17 @@ Most of each fee is storage rent, whose rate follows each network's state.
 
 | What | Who pays | Testnet, XLM | Mainnet, XLM |
 |---|---|---|---|
-| Upload the wasm, once per network | anyone | 20.74 to 49.51 | about 110.4 |
-| Deploy, then grant the role or bind, once | issuer | 0.72 to 1.22 | 0.32 to 0.35 |
-| Create the key, once | guardians | 1.04 to 3.98 | 0.45 to 0.85 |
-| One warrant of one transfer, no extension or violation | authority, two guardians | 4.12 to 7.76 | 1.85 to 1.98 |
-| Move a notice date | authority, two guardians | 0.86 to 0.87 | 0.16 to 0.18 |
+| Upload the wasm, once per network | anyone | 20.74 to 49.78 | about 110.4 |
+| Deploy, then grant the role or bind, once | issuer | 0.72 to 1.23 | 0.32 to 0.35 |
+| Create the key, once | guardians | 1.04 to 4.00 | 0.45 to 0.85 |
+| One warrant of one transfer, no extension or violation | authority, two guardians | 4.12 to 7.80 | 1.85 to 1.98 |
+| Move a notice date | authority, two guardians | 0.87 | 0.16 to 0.18 |
 | `challenge_item` | anyone | 0.008 | 0.008 |
 | Instance alive 30 more days without calls | issuer (anyone may) | 0.22 to 0.40 | 0.05 |
-| Wasm alive 30 more days, shared by every instance | anyone | 212.05 (computed, current wasm) | about 27.6 |
+| Wasm alive 30 more days, shared by every instance | anyone | 213.21 (computed, current wasm) | about 27.6 |
 
-Per honest warrant in the Dec 20 demo, the authority paid about 5.64 XLM,
-each guardian about 1.04 XLM.
+Per honest warrant in the Dec 20 demo, the authority paid about 5.69 XLM,
+each guardian about 1.05 XLM.
 
 ## Clawback and mixed mode
 
