@@ -280,7 +280,7 @@ names their contract, deployed on Dec 18, 2026 with the pinned build
 the same day, each guardian on their own computer, with no complaint: the third
 confirmation made the key and wrote it into the registry
 ([transaction](https://stellar.expert/explorer/testnet/tx/fc629415ed25fb0b09d600a971bc71ec970e6e450dfac68cebf3368f0cef8890)),
-and `npm run verify -- --reference` checked 11 facts that day, all ok; today it checks 12, the same 11 ok and a warning that names the fixes its build lacks ([docs/EVIDENCE.md](docs/EVIDENCE.md), section 15).
+and `npm run verify -- --reference` checked 11 facts that day, all ok; today it also checks the instance's token, and warns that its build is superseded, naming the fixes it lacks: 12 facts, 11 ok ([docs/EVIDENCE.md](docs/EVIDENCE.md), section 15).
 
 What the guardian command reads, writes and contacts: [packages/guardian](packages/guardian/README.md).
 The commands below are the ones in the guides already sent to the guardians.

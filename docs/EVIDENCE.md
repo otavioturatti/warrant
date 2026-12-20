@@ -11,22 +11,21 @@ Two words used below:
 - **Pinned build.** Each Warrant contract build we deployed is recorded in
   [deployments/warrant-wasm.json](../deployments/warrant-wasm.json) under a
   name, with the SHA-256 of its wasm and the commit it was built from, and CI
-  rebuilds it from that commit. `warrant-phase2` to `warrant-phase4` are
-  earlier builds; `warrant-rfc9591` is the current one (section 8). Since Dec
-  19, 2026 each pin also says what it is for: `npm run verify` and the page
-  call a build an `ok` only when it is for an instance and no later build
-  superseded it (`warrant-phase4`, `warrant-rfc9591`); the older builds
-  (`warrant-cycle-1`, `warrant-cycle-2`, `warrant-phase2`, `warrant-phase3`)
-  give a warning that names the fixes of the internal review they lack, and
-  the gate skeleton and the cost bench fail.
+  rebuilds it from that commit. `warrant-phase2` to `warrant-phase4`,
+  `warrant-rfc9591`, `warrant-reshare` and `warrant-dec18` are earlier
+  builds; `warrant-dec20` is the current one (section 17). Each pin also says
+  what it is for: `npm run verify` and the page call a build `ok` only when it
+  is for an instance and no later build superseded it (today only
+  `warrant-dec20`); every superseded instance build gives a warning that
+  names the fixes it lacks, and the gate skeleton and the cost bench fail.
 - **Gate runs.** The first testnet runs, on Dec 15, 2026, made by the scripts
   in [examples/gate](../examples/gate/README.md) to check, before building the
   rest, that the idea works on the real OpenZeppelin contracts.
 
-In every run below but the last, the three guardians were three accounts on one machine:
-driven by one script in the gate runs and in `npm run demo:pop`, and three
+In every run below but section 15, the three guardians were three accounts on one machine:
+driven by one script in the gate runs and in `npm run demo:pop`, and
 separate processes with separate state folders in the guardian command runs
-(sections 2, 6, 7, 8, 11, 12, 13 and 14) and in `npm run demo`. That shows the protocol, not
+(sections 2, 6, 7, 8, 11 to 14, 16 and 17) and in `npm run demo`. That shows the protocol, not
 separate operators. The fees of these runs are in [COSTS.md](COSTS.md):
 `npm run costs` recomputes 96 of their transactions and prices them for the
 mainnet, in
@@ -138,9 +137,11 @@ at the registry's request for the bound contract's authorization.
 
 ## 5. Dec 16: the recorded `npm run demo -- --full` on `warrant-phase4`
 
-Contract `CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW`. The run is
-in [fixtures/demo](../fixtures/demo/README.md), its audit report in
-[report/index.html](report/index.html) and its fees in [COSTS.md](COSTS.md):
+Contract `CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW`. The run was
+the recording in [fixtures/demo](../fixtures/demo/README.md) until Dec 20,
+when the run of the current build replaced it (section 17); every line it
+printed is kept in
+[contracts/warrant/evidence/testnet-demo-live-dec16.json](../contracts/warrant/evidence/testnet-demo-live-dec16.json):
 
 | What | Evidence |
 |---|---|
@@ -329,7 +330,7 @@ run's folders (Stellar keys, X25519 and Grumpkin secrets, shares).
 
 A guardian whose share from a dealer does not verify complains; the dealer
 answers by revealing the share in clear, and the contract checks it against
-the dealer's round 1 commitments and decides. This ran on the current build in
+the dealer's round 1 commitments and decides. This ran on the build `warrant-phase4` in
 `Bound` mode, with a fresh #983 registry, on contract
 `CAJVPJ4SHX3MADQVHJ7F4WFWNUKDC6V3BUYVPPH2EXA3QBF4UC5BMCHP`
 (`npm run dkg-failures -- complaint`,
@@ -357,7 +358,9 @@ revealed share is public on chain by design. Writing this run brought up a gap
 in the guardian command, closed in the same change: a dealer that had already
 confirmed did not answer a complaint filed after its confirmation, and would
 have been disqualified a day later; it now answers whenever a complaint
-against it is open (`packages/guardian/test/complaint.test.ts`).
+against it is open (`packages/guardian/test/complaint.test.ts`). The same
+run was repeated on `warrant-dec18` on Dec 20 (section 16) and on the current
+build (section 17).
 
 ## 13. Dec 16 and 17: the two one-day deadlines of the DKG
 
@@ -398,11 +401,12 @@ in-memory contract in `packages/guardian/test/dkg-deadlines.test.ts`.
 A redistribution of the shares ([PROTOCOL.md](PROTOCOL.md), section 15):
 guardian 3 leaves, a guardian 4 joins, and the key, the registry key and every
 transfer made before stay as they were. Each new guardian proves on chain
-that it holds its new share before the generation starts. This build is not
-pinned yet: it is the local build of the redistribution branch (wasm SHA-256
-`36a86125...`, code of commit `ae406d7e`, after the code review; the coordinator pins the build
-after the merge), so while the run lasted the pins file held one more entry
-for it and was put back at the end. Four `WARRANT_HOME` folders, each command
+that it holds its new share before the generation starts. It ran on the
+local build of the redistribution branch (wasm SHA-256 `36a86125...`, code of
+commit `ae406d7e`, after the code review), pinned since as `warrant-reshare`:
+rebuilt from that commit, it gives the bytes the instance runs, and
+`warrant-dec18` and `warrant-dec20` superseded it. While the run lasted, the
+pins file held an entry for it and was put back at the end. Four `WARRANT_HOME` folders, each command
 its own process in a pseudoterminal, on contract
 `CBDJIMI5VROWOYCUO4O3LXUXC53TD5ADGGWRULPT7D3FCAHZWI2UZVP7` (bound mode, a
 fresh #983 registry), 5 min 33 s in all, on Dec 18, 2026 (UTC). Every hash,
@@ -435,7 +439,9 @@ held any of the 23 secrets checked (Stellar keys, X25519 and Grumpkin
 secrets, the old and new shares, and `k`). The third confirmation paid
 1.86 XLM, almost all of it the rent of the new generation's record, kept for
 the trail's lifetime; the proposal and each dealing about 1.2 XLM, the rent
-of records also kept with the trail.
+of records also kept with the trail. The redistribution ran again on
+`warrant-dec18` on Dec 20 (section 16) and on the current build, whose second
+approval names the cards (`cards_hash`) (section 17).
 
 ## 15. Dec 18: the key ceremony of the reference instance
 
@@ -465,5 +471,30 @@ read (the grant and the key), with the output of both checks in
 The third confirmation paid 0.98 XLM, the other steps 0.014 to 0.12 XLM each.
 The build `warrant-rfc9591` predates the refusal of a key that revealed
 shares would leave to one guardian ([PROTOCOL.md](PROTOCOL.md), section 3).
-With no complaint no share was revealed, so that case cannot arise here, and
-the verifier of this version reads the same 11 facts.
+With no complaint no share was revealed, so that case cannot arise here.
+The pins of Dec 20 mark `warrant-rfc9591` as superseded, so
+`npm run verify -- --reference` now gives a warning that names what the build
+lacks, and checks the instance's token, which it did not read on Dec 18: 12
+facts, 11 ok, 1 warning, 0 failed. On the record of Dec 18, which holds no
+reading of the token, `npm run verify -- --snapshot` checks 11 facts (10 ok,
+the same warning) and says that the token is not checked.
+
+## 16. Dec 20: a rehearsal on `warrant-dec18`
+
+On Dec 20, 2026, from 02:27 to 03:19 UTC, the runs of sections 5, 6, 12, 13
+and 14 ran again on the build pinned as `warrant-dec18`, with the fixes of the
+audit of Dec 18. The verification of Dec 20 found more to fix the same day,
+in the contract and in the clients, and `warrant-dec20` superseded the build
+(section 17); these runs stay as the record of `warrant-dec18`. The guardians
+were accounts on one machine, each command its own process.
+
+| What | Evidence |
+|---|---|
+| Three guardian processes make the key and prove possession of it to the registry of the #983 fix, on contract `CDQMVWYQCDACMVXZO2RMDCGYVEZAJCLQA5L7ASRFA22AWN2KW2JNU7YW`; the key is in the registry 79 s after the start | the response that completes the proof [e49f7b6d...](https://stellar.expert/explorer/testnet/tx/e49f7b6de50911956a28eeeba0582f01cff0b666b3b74df2c625ab9265340825); [testnet-pop-guardians-dec18.json](../contracts/warrant/evidence/testnet-pop-guardians-dec18.json) |
+| The live `npm run demo -- --full` on contract `CBXHHPQKYB63DKMTTORBULL4TCRIYJPGMGG7UOK6RBN23UGNPR4R3HZH`, the story of section 5: `challenge_item` checks a published proof with 253.7M instructions, and `npm run verify` counts 31 facts, 29 ok and the 2 expected warnings | every line it printed: [testnet-demo-live-dec18.json](../contracts/warrant/evidence/testnet-demo-live-dec18.json) |
+| Guardian 3 replaced by guardian 4, same key, on contract `CCWK5AW5DHHPDXH2F34D5V4GA7IWIOJX2OPYSTAVTZBG6JTSBV4EVXTK`; guardians 1 and 4 deliver a warrant on the transfer from before | third confirmation [40741945...](https://stellar.expert/explorer/testnet/tx/407419452ce9553a953b7387e509222590ae03e0c2afb030fb7622914afa8939), deliveries [33d28bad...](https://stellar.expert/explorer/testnet/tx/33d28bada072f2060103e33c02688b0e48f7aebe15772c051945c91d7dbdc697), [41ffb1f7...](https://stellar.expert/explorer/testnet/tx/41ffb1f789f7eb2297612fd0b2d7d583f36476d6458438750dd654d8d2b9f788); [testnet-reshare-dec18.json](../contracts/warrant/evidence/testnet-reshare-dec18.json) |
+| A DKG complaint on contract `CBCOLN72LMN356VRRTLCJ6GOTVJKFYEJWU4UXC7GURJT76TENNXRDGCW`: guardian 3 seals a wrong share to guardian 1, guardian 1 complains, guardian 3 reveals the share (119.8M instructions); it matches, no guardian can compute `k` alone from the revealed share, and the key is made | complaint [992772bc...](https://stellar.expert/explorer/testnet/tx/992772bcf9babb5c7b6542781fe9738657fb6a85c8ba557e0d002f70ea2a3cc9), answer [98d8e74d...](https://stellar.expert/explorer/testnet/tx/98d8e74d3c4108cd87a11c18514e6b04e4604acb666d3815f1048dc8d53ed45c); [testnet-dkg-complaint-dec18.json](../contracts/warrant/evidence/testnet-dkg-complaint-dec18.json) |
+| The two one-day deadlines set up: on instance T (`CBWYT4Q5KBRLVVYYIQKRBMKGXMIG4CTKAM6OQSG3GXPWMNLKOEKRKMV4`) guardian 3 stays silent in round 2, on instance R (`CDXGF776ZPWNQEXSA2WJSO5DCGFZSAI6C7QVTDWT2NBVMHWWVKA6UOOH`) guardian 1's complaint against guardian 3 stays unanswered; `npm run dkg-failures -- finish` can call `dkg_timeout` and `resolve_complaint` from 2026-12-21T03:02:07Z | the complaint on R [5d310b0f...](https://stellar.expert/explorer/testnet/tx/5d310b0f0bf650350a7299dfdff9095840159a3ef17fc99aa03bdb0d0ec955cf); [testnet-dkg-deadlines-setup-dec18.json](../contracts/warrant/evidence/testnet-dkg-deadlines-setup-dec18.json) |
+
+Every line of output of the guardian runs is in the `.log` file next to each
+`.json`.
