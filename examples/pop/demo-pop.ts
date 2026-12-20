@@ -351,8 +351,8 @@ async function run(tmp: string): Promise<void> {
   await record("authority", `open_warrant ${w.id}`, w.tx);
   const events: { who: string; kind: string; link?: string }[] = [];
   const emitFor = (who: string) => (e: GuardianEvent) => events.push({ who, kind: e.kind, link: "link" in e ? e.link : undefined });
-  await approveAndDeliver(ctxs[0]!, w.id, { waitSeconds: 0, emit: emitFor("g1") });
-  await approveAndDeliver(ctxs[2]!, w.id, { waitSeconds: 0, emit: emitFor("g3") });
+  await approveAndDeliver(ctxs[0]!, w.id, { waitSeconds: 0, emit: emitFor("g1"), recordFromReading: true });
+  await approveAndDeliver(ctxs[2]!, w.id, { waitSeconds: 0, emit: emitFor("g3"), recordFromReading: true });
   await runNext(ctxs[0]!, { waitSeconds: 0, emit: emitFor("g1") });
   for (const ev of events) {
     const hash = ev.link?.match(/tx\/([0-9a-f]{64})/)?.[1];

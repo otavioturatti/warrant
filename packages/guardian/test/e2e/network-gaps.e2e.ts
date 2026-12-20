@@ -257,7 +257,7 @@ test("testnet phase 2: complaint, finalize_key, extension, OutOfScope, challenge
   inst.labels[auth.address] = auth.label;
   inst.sealedDocuments[toHex(w1.legalHash)] = w1.legalDocument;
   record("authority", `open_warrant ${w1.id}`, w1.tx);
-  await approveAndDeliver(ctx[0]!, w1.id, { waitSeconds: 0, emit: emitTo("g1") });
+  await approveAndDeliver(ctx[0]!, w1.id, { waitSeconds: 0, emit: emitTo("g1"), recordFromReading: true });
   const g2kp = ctx[1]!.identity.keypair;
   record("g2", "approve_authority", await chain.approveAuthority(g2kp, auth.address));
   record("g2", `approve ${w1.id}`, await chain.approve(g2kp, w1.id));
@@ -304,8 +304,8 @@ test("testnet phase 2: complaint, finalize_key, extension, OutOfScope, challenge
   const w3 = await openWarrant(chain, auth, { items: items1, legalText: "Example Court, testnet fiction: order 2026-12-16/phase2-3", noticeIn: 90, expiresIn: 80 });
   inst.sealedDocuments[toHex(w3.legalHash)] = w3.legalDocument;
   record("authority", `open_warrant ${w3.id}`, w3.tx);
-  await approveAndDeliver(ctx[0]!, w3.id, { waitSeconds: 0, emit: emitTo("g1") });
-  await approveAndDeliver(ctx[2]!, w3.id, { waitSeconds: 0, emit: emitTo("g3") });
+  await approveAndDeliver(ctx[0]!, w3.id, { waitSeconds: 0, emit: emitTo("g1"), recordFromReading: true });
+  await approveAndDeliver(ctx[2]!, w3.id, { waitSeconds: 0, emit: emitTo("g3"), recordFromReading: true });
   await deliverWarrant(ctx[0]!, w3.id, emitTo("g1"));
   assert.deepEqual([...(await chain.status(w3.id)).delivered].sort(), [1, 3]);
   await waitUntil(w3.noticeAt + 60 + 3, `notice + grace of warrant ${w3.id}`);

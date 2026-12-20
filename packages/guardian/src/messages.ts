@@ -359,6 +359,14 @@ const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
     (m) => `este computador não tem registro de que você aprovou a ordem ${m[1]} aqui, e não entrega nada só porque a rede diz: rode npm run guardian -- approve ${m[1]}, que mostra a revisão de novo e pergunta; responda sim só se você mesmo aprovou esta ordem`,
   ],
   [
+    /^warrant (\d+) was not approved on a screen of this computer: nothing was voted or written\. Run npm run guardian -- approve \d+: it shows the review and asks$/,
+    (m) => `a ordem ${m[1]} não foi aprovada numa tela deste computador: nada foi votado nem gravado. Rode npm run guardian -- approve ${m[1]}: ele mostra a revisão e pergunta`,
+  ],
+  [
+    /^the extension request of warrant (\d+) was not shown on a screen of this computer: nothing was voted\. Run npm run guardian -- extend \d+: it shows the review and asks$/,
+    (m) => `o pedido de prorrogação da ordem ${m[1]} não foi mostrado numa tela deste computador: nada foi votado. Rode npm run guardian -- extend ${m[1]}: ele mostra a revisão e pergunta`,
+  ],
+  [
     /^this computer has no record of a screen on which you approved warrant (\d+), and the network says you already voted: nothing is delivered on the network's word\. Run npm run guardian -- approve \d+: it shows the review and asks; answer yes only if you approved this warrant yourself$/,
     (m) => `este computador não tem registro de uma tela em que você aprovou a ordem ${m[1]}, e a rede diz que você já votou: nada é entregue só porque a rede diz. Rode npm run guardian -- approve ${m[1]}: ele mostra a revisão e pergunta; responda sim só se você mesmo aprovou esta ordem`,
   ],

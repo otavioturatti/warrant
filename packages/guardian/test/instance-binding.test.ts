@@ -141,7 +141,7 @@ for (const [name, net, why] of [
     assert.equal(c?.ok, false, "the review has a failing token check");
     assert.match(c!.en, why);
     assert.equal(rv.allOk, false);
-    await assert.rejects(approveAndDeliver(ctxs[0]!, id, { waitSeconds: 0, emit: () => {} }), /refusing to approve/);
+    await assert.rejects(approveAndDeliver(ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, recordFromReading: true }), /refusing to approve/);
     // Even with two votes recorded some other way, this guardian does not deliver.
     for (const c of ctxs.slice(0, 2)) await chain.approveAuthority(c.identity.keypair, authority);
     await chain.approve(ctxs[0]!.identity.keypair, id);
@@ -172,5 +172,5 @@ test("review: a transfer the archive cannot confirm (audit G2) is a failed check
   assert.equal(ev.ok, false);
   assert.match(ev.en, /not confirmed \(archive: the testnet's Horizon does not know transaction/);
   assert.match(ev.pt, /não confirmada/);
-  await assert.rejects(approveAndDeliver(ctxs[0]!, id, { waitSeconds: 0, emit: () => {} }), /refusing to approve/);
+  await assert.rejects(approveAndDeliver(ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, recordFromReading: true }), /refusing to approve/);
 });

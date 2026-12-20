@@ -129,7 +129,7 @@ test("offline: a tampered box, a text that does not match the commitment, or no 
   const rv1 = await reviewWarrant(ctxs[0]!, w.id);
   assert.equal(rv1.checks.find((x) => x.id === "legal-basis")!.ok, false);
   assert.match(rv1.checks.find((x) => x.id === "legal-basis")!.en, /does not open with your key/);
-  await assert.rejects(approveAndDeliver(ctxs[0]!, w.id, { waitSeconds: 0, emit: () => {} }), /refusing to approve warrant/);
+  await assert.rejects(approveAndDeliver(ctxs[0]!, w.id, { waitSeconds: 0, emit: () => {}, recordFromReading: true }), /refusing to approve warrant/);
 
   // Someone who knows guardian 1's public key seals another text under the right commitment: it opens, but does not match.
   const salt = new Uint8Array(32).fill(3);
@@ -139,12 +139,12 @@ test("offline: a tampered box, a text that does not match the commitment, or no 
   assert.equal(rv2.checks.find((x) => x.id === "legal-basis")!.ok, false);
   assert.match(rv2.checks.find((x) => x.id === "legal-basis")!.pt, /NÃO confere com o compromisso/);
   assert.equal(rv2.legalBasis.text, null, "a text that does not match is not shown as the order");
-  await assert.rejects(approveAndDeliver(ctxs[0]!, w.id, { waitSeconds: 0, emit: () => {} }), /refusing to approve warrant/);
+  await assert.rejects(approveAndDeliver(ctxs[0]!, w.id, { waitSeconds: 0, emit: () => {}, recordFromReading: true }), /refusing to approve warrant/);
 
   delete instance.sealedDocuments[hash];
   const rv3 = await reviewWarrant(ctxs[0]!, w.id);
   assert.match(rv3.checks.find((x) => x.id === "legal-basis")!.pt, /não está no arquivo da instância: rode git pull/);
-  await assert.rejects(approveAndDeliver(ctxs[0]!, w.id, { waitSeconds: 0, emit: () => {} }), /refusing to approve warrant/);
+  await assert.rejects(approveAndDeliver(ctxs[0]!, w.id, { waitSeconds: 0, emit: () => {}, recordFromReading: true }), /refusing to approve warrant/);
   assert.deepEqual((await chain.status(w.id)).approvals, [], "nobody approved");
 
   // The text in the clear in the public file before the notice date is a leak: the review says so and does not pass.
@@ -168,7 +168,7 @@ test("offline: an entry in the public file that does not open the commitment is 
   assert.equal(rv.legalBasis.state, "sealed");
   assert.equal(rv.notes.length, 2, JSON.stringify(rv.notes));
   assert.ok(rv.notes.every((n) => /does not open its commitment/.test(n.en) && /não abre o compromisso/.test(n.pt)));
-  await approveAndDeliver(ctxs[0]!, w.id, { waitSeconds: 0, emit: () => {} });
+  await approveAndDeliver(ctxs[0]!, w.id, { waitSeconds: 0, emit: () => {}, recordFromReading: true });
   assert.deepEqual((await chain.status(w.id)).approvals, [1], "the approval goes through");
   // One that opens the commitment (the real salt) is the leak.
   instance.publishedDocuments[hash] = { text: LEGAL, salt: toHex(w.legalSalt) };
@@ -180,8 +180,8 @@ test("offline: at the notice date the authority publishes the text and its salt,
   const { chain, instance, ctxs, auth, items } = await setup();
   const w = await openWarrant(chain, auth, { items, legalText: LEGAL, noticeIn: 240, expiresIn: 200 });
   adopt(instance, recordOpened(instance.file, auth, w));
-  await approveAndDeliver(ctxs[0]!, w.id, { waitSeconds: 0, emit: () => {} });
-  await approveAndDeliver(ctxs[1]!, w.id, { waitSeconds: 0, emit: () => {} });
+  await approveAndDeliver(ctxs[0]!, w.id, { waitSeconds: 0, emit: () => {}, recordFromReading: true });
+  await approveAndDeliver(ctxs[1]!, w.id, { waitSeconds: 0, emit: () => {}, recordFromReading: true });
   await runNext(ctxs[0]!, { waitSeconds: 0, emit: () => {} });
   await assert.rejects(publishableOrders(chain, auth, instance, w.id), /notice date/);
 
@@ -235,8 +235,8 @@ test("offline: the order behind an extension is sealed too; a guardian votes for
   const { chain, instance, ctxs, auth, items } = await setup();
   const w = await openWarrant(chain, auth, { items, legalText: LEGAL, noticeIn: 240, expiresIn: 200 });
   adopt(instance, recordOpened(instance.file, auth, w));
-  await approveAndDeliver(ctxs[0]!, w.id, { waitSeconds: 0, emit: () => {} });
-  await approveAndDeliver(ctxs[1]!, w.id, { waitSeconds: 0, emit: () => {} });
+  await approveAndDeliver(ctxs[0]!, w.id, { waitSeconds: 0, emit: () => {}, recordFromReading: true });
+  await approveAndDeliver(ctxs[1]!, w.id, { waitSeconds: 0, emit: () => {}, recordFromReading: true });
   const orderText = "Example Court, testnet fiction: order 2026-12-22/tipoff-b, the investigation goes on";
   const req = await requestExtension(chain, auth, w.id, { noticeIn: 3600, orderText });
   const file = recordSealed(instance.file, auth, req.orderHash, req.orderDocument);

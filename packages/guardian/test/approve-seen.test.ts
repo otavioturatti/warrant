@@ -128,7 +128,7 @@ const OTHER = /^Error: refusing to act on warrant 1: the network now shows it wi
 test("approve --confirm acts on the warrant of the screen: a reading after it with another scope is neither approved nor recorded, and gets no partial (verification 20/12, R2-1)", async () => {
   const s = await setup();
   const { decideApproval } = await import("../src/decide.js");
-  await approveAndDeliver(s.ctxs[1]!, s.w1.id, quiet); // guardian 2, on the honest chain: one vote short of Approved
+  await approveAndDeliver(s.ctxs[1]!, s.w1.id, { ...quiet, recordFromReading: true }); // guardian 2, on the honest chain: one vote short of Approved
   const first = blind();
   assert.deepEqual(await decideApproval(s.c1, s.w1.id, "en", first.io), { act: false, exitCode: 2 });
   const d = await decideApproval(s.c1, s.w1.id, "en", blind().io, codeIn(first.text(), s.w1.id));
@@ -172,7 +172,7 @@ test("approve --confirm: a reading after the screen with other dates is not appr
 test("interactive mode: the yes is to the warrant of its review; one that changed before the vote is not approved (verification 20/12, R2-1)", async () => {
   const s = await setup();
   const { askWarrant } = await import("../src/decide.js");
-  await approveAndDeliver(s.ctxs[1]!, s.w1.id, quiet);
+  await approveAndDeliver(s.ctxs[1]!, s.w1.id, { ...quiet, recordFromReading: true });
   const lines: string[] = [];
   // The person reads the review and answers yes; meanwhile the RPC starts lying.
   const io = { tty: true, say: (l = "") => void lines.push(l), ask: async () => ((s.lie.on = true), true) };
@@ -197,7 +197,7 @@ test("approve <id> run again to resume a delivery does not replace the record of
   const d = await decideApproval(s.c1, s.w1.id, "en", blind().io, codeIn(first.text(), s.w1.id));
   await approveAndDeliver(s.c1, s.w1.id, { ...quiet, endorse: d.act && d.endorse, approval: d.act ? d.approval : undefined });
   assert.deepEqual((await s.chain.warrant(s.w1.id))!.approvals, [1]);
-  await approveAndDeliver(s.ctxs[1]!, s.w1.id, quiet); // guardian 2: Approved, and it delivers
+  await approveAndDeliver(s.ctxs[1]!, s.w1.id, { ...quiet, recordFromReading: true }); // guardian 2: Approved, and it delivers
   s.lie.on = true;
   // approve 1 again, to deliver: already voted, so no question; the RPC now shows the scope of warrant 2.
   const again = await decideApproval(s.c1, s.w1.id, "en", blind().io);
@@ -264,7 +264,7 @@ test("approve <id> of a warrant the RPC shows as approved by a guardian that rej
   const s = await setup();
   const { decideApproval } = await import("../src/decide.js");
   await rejectWarrant(s.ctxs[0]!, s.w1.id, () => {}); // on the real chain, guardian 1 rejected
-  await approveAndDeliver(s.ctxs[1]!, s.w1.id, quiet);
+  await approveAndDeliver(s.ctxs[1]!, s.w1.id, { ...quiet, recordFromReading: true });
   const lying = new Proxy(s.chain, {
     get(target, prop, receiver) {
       if (prop === "warrant") return async (id: number) => ({ ...(await target.warrant(id))!, decision: "Approved", approvals: [1, 2], rejections: [] });
@@ -301,4 +301,44 @@ test("the approval record keeps the notice date of the screen the person said ye
   const back = loadApproval(s.homes[1]!, s.chain.contractId, s.w1.id)!;
   assert.equal(back.noticeAt, undefined);
   assert.equal(toHex(back.scopeHash), toHex(old.scopeHash));
+});
+
+test("approve <id> without a code: a first reading that says Rejected, or that you rejected, skips the question, and then nothing is voted, written or delivered (verification 20/12, round 3, R3-1)", async () => {
+  for (const variant of ["Rejected", "you rejected"] as const) {
+    const s = await setup();
+    const { decideApproval } = await import("../src/decide.js");
+    await approveAndDeliver(s.ctxs[1]!, s.w1.id, { ...quiet, recordFromReading: true }); // guardian 2, on the honest chain
+    // The RPC of guardian 1 says, for the screen only, that the warrant is rejected; then it shows warrant 1 with the scope of warrant 2.
+    const first = { on: true };
+    const chain = new Proxy(s.c1.chain, {
+      get(target, prop, receiver) {
+        if (prop === "warrant") {
+          return async (id: number) => {
+            const w = (await target.warrant(id))!;
+            if (!first.on || id !== s.w1.id) return w;
+            return variant === "Rejected" ? { ...w, decision: "Rejected", rejections: [1, 3] } : { ...w, rejections: [1] };
+          };
+        }
+        const v = Reflect.get(target, prop, receiver) as unknown;
+        return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(target) : v;
+      },
+    }) as MemoryWarrant;
+    const ctx = { ...s.c1, chain } as GuardianContext;
+    const d = await decideApproval(ctx, s.w1.id, "en", blind().io);
+    first.on = false;
+    s.lie.on = true;
+    s.looked.length = 0;
+    // What cmdApprove does with the decision.
+    if (d.act) {
+      await assert.rejects(
+        approveAndDeliver(ctx, s.w1.id, { ...quiet, endorse: d.endorse, approval: d.approval }),
+        /^Error: warrant 1 was not approved on a screen of this computer: nothing was voted or written/,
+        variant,
+      );
+    }
+    assert.deepEqual((await s.chain.warrant(s.w1.id))!.approvals, [2], `${variant}: guardian 1 did not vote`);
+    assert.deepEqual((await s.chain.status(s.w1.id)).delivered, [], `${variant}: nothing delivered`);
+    assert.ok(!s.looked.includes(s.e2), `${variant}: not even a look-up of the event of warrant 2`);
+    assert.equal(loadApproval(s.homes[0]!, s.chain.contractId, s.w1.id), null, `${variant}: no record`);
+  }
 });

@@ -73,7 +73,7 @@ function lying(chain: MemoryWarrant, id: number, change: (w: NonNullable<Awaited
 
 test("R2 A: a notice date the RPC moves into the past publishes nothing before the date this computer approved; at that date it publishes", async (t) => {
   const { homes, ids, chain, transfers, instance, ctxs, w } = await setup(t);
-  for (const c of ctxs.slice(0, 2)) await approveAndDeliver(c, w.id, { waitSeconds: 0, emit: () => {} });
+  for (const c of ctxs.slice(0, 2)) await approveAndDeliver(c, w.id, { waitSeconds: 0, emit: () => {}, recordFromReading: true });
   await runNext(ctxs[0]!, { waitSeconds: 0, emit: () => {} });
   assert.deepEqual((await chain.status(w.id)).delivered.sort(), [1, 2]);
   const real = (await chain.warrant(w.id))!.noticeAt;
@@ -114,13 +114,13 @@ test("R2 B: a warrant this computer did not approve, shown approved and delivere
 
 test("R2: an extension voted on this computer holds publication back to its date, even when the RPC hides it", async (t) => {
   const { homes, ids, chain, transfers, instance, ctxs, auth, w } = await setup(t);
-  for (const c of ctxs.slice(0, 2)) await approveAndDeliver(c, w.id, { waitSeconds: 0, emit: () => {} });
+  for (const c of ctxs.slice(0, 2)) await approveAndDeliver(c, w.id, { waitSeconds: 0, emit: () => {}, recordFromReading: true });
   await runNext(ctxs[0]!, { waitSeconds: 0, emit: () => {} });
   assert.deepEqual((await chain.status(w.id)).delivered.sort(), [1, 2]);
   const original = (await chain.warrant(w.id))!.noticeAt;
   const req = await requestExtension(chain, auth, w.id, { noticeIn: 80_000, orderText: "Example Court, testnet fiction: notice extended" });
   instance.sealedDocuments[toHex(req.orderHash)] = req.orderDocument;
-  for (const c of ctxs.slice(0, 2)) await approveExtension(c, w.id, () => {});
+  for (const c of ctxs.slice(0, 2)) await approveExtension(c, w.id, () => {}, "from-reading");
   assert.equal((await chain.warrant(w.id))!.noticeAt, req.newNoticeAt);
   // Between the two dates, an RPC that shows the original date (the extension hidden).
   chain.clock = original + 60;

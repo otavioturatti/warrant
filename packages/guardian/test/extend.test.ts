@@ -79,8 +79,8 @@ test("offline: the authority asks for an extension, the review shows it, two gua
   const { chain, instance, ctxs, auth, items } = await setup();
   const w = await openWarrant(chain, auth, { items, legalText: "order 1", noticeIn: 240, expiresIn: 200 });
   instance.sealedDocuments[toHex(w.legalHash)] = w.legalDocument;
-  await approveAndDeliver(ctxs[0]!, w.id, { waitSeconds: 0, emit: () => {} });
-  await approveAndDeliver(ctxs[1]!, w.id, { waitSeconds: 0, emit: () => {} });
+  await approveAndDeliver(ctxs[0]!, w.id, { waitSeconds: 0, emit: () => {}, recordFromReading: true });
+  await approveAndDeliver(ctxs[1]!, w.id, { waitSeconds: 0, emit: () => {}, recordFromReading: true });
   await runNext(ctxs[0]!, { waitSeconds: 0, emit: () => {} });
 
   // No request yet: nothing to approve, and the command says why.
@@ -112,7 +112,7 @@ test("offline: the authority asks for an extension, the review shows it, two gua
 
   // First vote: recorded, not applied; the same guardian cannot vote twice.
   const ev1: GuardianEvent[] = [];
-  await approveExtension(ctxs[2]!, w.id, (e) => ev1.push(e));
+  await approveExtension(ctxs[2]!, w.id, (e) => ev1.push(e), "from-reading");
   assert.deepEqual(
     ev1.map((e) => e.kind === "extension-voted" && e.applied),
     [false],
@@ -124,7 +124,7 @@ test("offline: the authority asks for an extension, the review shows it, two gua
 
   // Second vote with the same parameters applies it.
   const ev2: GuardianEvent[] = [];
-  await approveExtension(ctxs[0]!, w.id, (e) => ev2.push(e));
+  await approveExtension(ctxs[0]!, w.id, (e) => ev2.push(e), "from-reading");
   assert.ok(ev2.some((e) => e.kind === "extension-voted" && e.applied && e.at === req.newNoticeAt));
   const st = await chain.status(w.id);
   assert.equal(st.noticeAt, req.newNoticeAt);
@@ -182,7 +182,7 @@ test("offline: a published proof that does not verify is challenged on chain and
   const { homes, chain, instance, ctxs, auth, items, t } = await setup();
   const w = await openWarrant(chain, auth, { items, legalText: "order 1", noticeIn: 240, expiresIn: 200 });
   instance.sealedDocuments[toHex(w.legalHash)] = w.legalDocument;
-  await approveAndDeliver(ctxs[0]!, w.id, { waitSeconds: 0, emit: () => {} });
+  await approveAndDeliver(ctxs[0]!, w.id, { waitSeconds: 0, emit: () => {}, recordFromReading: true });
   const g2 = ctxs[1]!;
   await chain.approveAuthority(g2.identity.keypair, auth.address);
   await chain.approve(g2.identity.keypair, w.id);
@@ -243,7 +243,7 @@ test("offline: a warrant with a sunset fails review with a clear reason, and new
   assert.match(c.en, /sunset/);
   assert.match(c.en, /without a sunset/);
   assert.match(c.pt, /sem sunset/);
-  await assert.rejects(approveAndDeliver(ctxs[0]!, withSunset.id, { waitSeconds: 0, emit: () => {} }), /check/);
+  await assert.rejects(approveAndDeliver(ctxs[0]!, withSunset.id, { waitSeconds: 0, emit: () => {}, recordFromReading: true }), /check/);
   const profile = deployProfile({});
   assert.equal(profile.sunset, "Forbidden");
   assert.equal(profile.publicTrail, true);

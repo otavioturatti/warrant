@@ -95,6 +95,14 @@ test("errors: a Portuguese run shows the guardian's errors in Portuguese; an unk
       /^este computador não tem registro de que você aprovou a ordem 3 aqui, .*pergunta; responda sim só se você mesmo aprovou esta ordem$/,
     ],
     [
+      "warrant 3 was not approved on a screen of this computer: nothing was voted or written. Run npm run guardian -- approve 3: it shows the review and asks",
+      /^a ordem 3 não foi aprovada numa tela deste computador: nada foi votado nem gravado\. Rode npm run guardian -- approve 3: ele mostra a revisão e pergunta$/,
+    ],
+    [
+      "the extension request of warrant 3 was not shown on a screen of this computer: nothing was voted. Run npm run guardian -- extend 3: it shows the review and asks",
+      /^o pedido de prorrogação da ordem 3 não foi mostrado numa tela deste computador: nada foi votado\. Rode npm run guardian -- extend 3: ele mostra a revisão e pergunta$/,
+    ],
+    [
       "this computer has no record of a screen on which you approved warrant 3, and the network says you already voted: nothing is delivered on the network's word. Run npm run guardian -- approve 3: it shows the review and asks; answer yes only if you approved this warrant yourself",
       /^este computador não tem registro de uma tela em que você aprovou a ordem 3, e a rede diz que você já votou/,
     ],

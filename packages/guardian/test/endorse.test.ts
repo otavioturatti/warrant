@@ -96,16 +96,16 @@ test("review: the name an authority recorded for itself is its own claim, never 
   assert.match(screen(rv, "pt"), /aprovar esta ordem também a endossa na rede/);
 
   // An approval that did not include the endorsement is refused, and nothing is written.
-  await assert.rejects(approveAndDeliver(ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: false }), /endorse/);
+  await assert.rejects(approveAndDeliver(ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: false, recordFromReading: true }), /endorse/);
   assert.deepEqual((await chain.authority(a.address))!.approvals, [], "not endorsed");
   assert.deepEqual((await chain.warrant(id))!.approvals, [], "not voted");
 
   // With the endorsement the guardian answered for, it is endorsed and voted.
-  await approveAndDeliver(ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
+  await approveAndDeliver(ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true, recordFromReading: true });
   assert.deepEqual((await chain.authority(a.address))!.approvals, [1]);
   assert.deepEqual((await chain.warrant(id))!.approvals, [1]);
   assert.equal((await reviewWarrant(ctxs[1]!, id)).endorses, true, "one endorsement does not make it active");
-  await approveAndDeliver(ctxs[1]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
+  await approveAndDeliver(ctxs[1]!, id, { waitSeconds: 0, emit: () => {}, endorse: true, recordFromReading: true });
 
   // Endorsed by two guardians on chain: the third sees who vouched, and approving endorses nothing.
   const third = await reviewWarrant(ctxs[2]!, id);
@@ -119,7 +119,7 @@ test("review: the name an authority recorded for itself is its own claim, never 
 test("approve: a library caller that says nothing about the endorsement keeps the earlier behaviour (the commands always say it)", async () => {
   const s = await setup();
   const { a, id } = await selfNamed(s, "Example Court, testnet fiction");
-  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {} });
+  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, recordFromReading: true });
   assert.deepEqual((await s.chain.authority(a.address))!.approvals, [1]);
 });
 
@@ -146,7 +146,7 @@ test("the question says when approving also endorses a pending authority, and wh
   const first = approveQuestion(await reviewWarrant(s.ctxs[0]!, id), "pt");
   assert.match(first, /também endossa a autoridade "Tribunal \\x1b\[2KY"/, "named, its control characters written out (audit G5)");
   assert.ok(first.includes(a.address));
-  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
-  await approveAndDeliver(s.ctxs[1]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
+  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true, recordFromReading: true });
+  await approveAndDeliver(s.ctxs[1]!, id, { waitSeconds: 0, emit: () => {}, endorse: true, recordFromReading: true });
   assert.equal(approveQuestion(await reviewWarrant(s.ctxs[2]!, id), "en"), "Approve this warrant? (y/n)", "an active authority: nothing more to say");
 });

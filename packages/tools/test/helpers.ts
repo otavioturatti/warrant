@@ -181,15 +181,15 @@ export async function approveWith(sc: Scenario, rogue: RogueMode | "badproof" | 
   const g1 = sc.ctxs[0]!;
   const silent = { waitSeconds: 0, emit: () => undefined };
   if (rogue === null) {
-    await approveAndDeliver(g2, sc.id, silent);
-    await approveAndDeliver(g1, sc.id, silent);
-    await approveAndDeliver(g2, sc.id, silent);
+    await approveAndDeliver(g2, sc.id, { ...silent, recordFromReading: true });
+    await approveAndDeliver(g1, sc.id, { ...silent, recordFromReading: true });
+    await approveAndDeliver(g2, sc.id, { ...silent, recordFromReading: true });
     return;
   }
   const w = (await sc.chain.warrant(sc.id))!;
   await sc.chain.approveAuthority(g2.identity.keypair, w.authority);
   await sc.chain.approve(g2.identity.keypair, sc.id);
-  await approveAndDeliver(g1, sc.id, silent);
+  await approveAndDeliver(g1, sc.id, { ...silent, recordFromReading: true });
   const share = loadShare(g2.home, sc.chain.contractId)!;
   const auth = (await sc.chain.authority(w.authority))!;
   const inst = instanceCtx(networkId(TESTNET.passphrase), sc.chain.contractId);

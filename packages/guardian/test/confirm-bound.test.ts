@@ -74,7 +74,7 @@ async function setup() {
 }
 
 /** The chain as a lying RPC answers it once `lie.on` is set: `over` rewrites what some reads return. */
-function lyingChain(chain: MemoryWarrant, over: Partial<Record<"warrant" | "extensionRequest" | "activeReshare", (v: never) => unknown>>) {
+function lyingChain(chain: MemoryWarrant, over: Partial<Record<"warrant" | "extensionRequest" | "extensionVotes" | "activeReshare", (v: never) => unknown>>) {
   const lie = { on: false };
   const proxy = new Proxy(chain, {
     get(target, prop, receiver) {
@@ -180,8 +180,8 @@ test("extend --confirm: another extension on screen with the same code does noth
   const s = await setup();
   const { decideExtension } = await import("../src/decide.js");
   const id = await s.open("order 1");
-  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
-  await approveAndDeliver(s.ctxs[1]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
+  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true, recordFromReading: true });
+  await approveAndDeliver(s.ctxs[1]!, id, { waitSeconds: 0, emit: () => {}, endorse: true, recordFromReading: true });
   const req = await requestExtension(s.chain, s.auth, id, { noticeIn: 3600, orderText: "order 1, extended" });
   s.instance.sealedDocuments[toHex(req.orderHash)] = req.orderDocument;
   const { chain, lie } = lyingChain(s.chain, { extensionRequest: (x: { newNoticeAt: number }) => ({ ...x, newNoticeAt: x.newNoticeAt + 30 * 86_400 }) });
@@ -200,8 +200,8 @@ test("extend: the authority swaps its request for one with another salt and the 
   const s = await setup();
   const { decideExtension } = await import("../src/decide.js");
   const id = await s.open("order 1");
-  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
-  await approveAndDeliver(s.ctxs[1]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
+  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true, recordFromReading: true });
+  await approveAndDeliver(s.ctxs[1]!, id, { waitSeconds: 0, emit: () => {}, endorse: true, recordFromReading: true });
   // The authority's own requests, on the real chain: the same text and date each time, a new salt each time.
   const ask = async () => {
     const r = await requestExtension(s.chain, s.auth, id, { noticeIn: 3600, orderText: "order 1, extended" });
@@ -233,8 +233,8 @@ test("extend: the code covers the whole request, also when it was asked (verific
   const s = await setup();
   const { decideExtension } = await import("../src/decide.js");
   const id = await s.open("order 1");
-  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
-  await approveAndDeliver(s.ctxs[1]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
+  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true, recordFromReading: true });
+  await approveAndDeliver(s.ctxs[1]!, id, { waitSeconds: 0, emit: () => {}, endorse: true, recordFromReading: true });
   const req = await requestExtension(s.chain, s.auth, id, { noticeIn: 3600, orderText: "order 1, extended" });
   s.instance.sealedDocuments[toHex(req.orderHash)] = req.orderDocument;
   const { chain, lie } = lyingChain(s.chain, { extensionRequest: (x: { requestedAt: number }) => ({ ...x, requestedAt: x.requestedAt + 1 }) });
@@ -249,8 +249,8 @@ test("extend: the digest kept in shown-codes.json holds no unsalted hash of the 
   const s = await setup();
   const { extensionDigest } = await import("../src/decide.js");
   const id = await s.open("order 1");
-  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
-  await approveAndDeliver(s.ctxs[1]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
+  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true, recordFromReading: true });
+  await approveAndDeliver(s.ctxs[1]!, id, { waitSeconds: 0, emit: () => {}, endorse: true, recordFromReading: true });
   const req = await requestExtension(s.chain, s.auth, id, { noticeIn: 3600, orderText: "order 1, extended" });
   s.instance.sealedDocuments[toHex(req.orderHash)] = req.orderDocument;
   const rv = await reviewWarrant(s.ctxs[2]!, id);
@@ -312,8 +312,8 @@ test("at a terminal, a yes to a warrant that changed while the person read does 
   assert.deepEqual(plain(await decideApproval(s.ctxs[0]!, id, "en", slowYes(() => {}).io)), { act: true, endorse: true });
 
   // The same for an extension and for a redistribution.
-  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
-  await approveAndDeliver(s.ctxs[1]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
+  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true, recordFromReading: true });
+  await approveAndDeliver(s.ctxs[1]!, id, { waitSeconds: 0, emit: () => {}, endorse: true, recordFromReading: true });
   const req = await requestExtension(s.chain, s.auth, id, { noticeIn: 3600, orderText: "order 1, extended" });
   s.instance.sealedDocuments[toHex(req.orderHash)] = req.orderDocument;
   const x = lyingChain(s.chain, { extensionRequest: (r: { newNoticeAt: number }) => ({ ...r, newNoticeAt: r.newNoticeAt + 86_400 }) });
@@ -329,4 +329,23 @@ test("at a terminal, a yes to a warrant that changed while the person read does 
   assert.deepEqual(await reshareById({ ...t.ctxs[1]!, chain: r.chain } as GuardianContext, rid, "en", re.io, () => {}), { act: false, exitCode: 2 });
   assert.match(re.text(), /The redistribution changed while you were reading/);
   assert.deepEqual((await t.chain.activeReshare())!.approvals, [1], "not approved");
+});
+
+test("extend <id> without a code: a first reading that says you already voted skips the question, and then nothing is voted (verification 20/12, round 3, R3-2)", async () => {
+  const s = await setup();
+  const { decideExtension } = await import("../src/decide.js");
+  const id = await s.open("order 1");
+  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true, recordFromReading: true });
+  await approveAndDeliver(s.ctxs[1]!, id, { waitSeconds: 0, emit: () => {}, endorse: true, recordFromReading: true });
+  const req = await requestExtension(s.chain, s.auth, id, { noticeIn: 3600, orderText: "order 1, extended" });
+  s.instance.sealedDocuments[toHex(req.orderHash)] = req.orderDocument;
+  const real = (await s.chain.extensionRequest(id))!;
+  const { chain, lie } = lyingChain(s.chain, { extensionVotes: (v: unknown[]) => [...v, { guardian: 3, newNoticeAt: real.newNoticeAt, orderHash: real.orderHash, generation: 1 }] });
+  const ctx = { ...s.ctxs[2]!, chain } as GuardianContext;
+  lie.on = true; // only for the screen: "you already voted"
+  const d = await decideExtension(ctx, id, "en", blind().io);
+  lie.on = false;
+  // What cmdExtend does with the decision.
+  if (d.act) await assert.rejects(approveExtension(ctx, id, () => {}, d.seen), /^Error: the extension request of warrant 1 was not shown on a screen of this computer: nothing was voted/);
+  assert.deepEqual((await s.chain.extensionVotes(id)).map((v) => v.guardian), [], "guardian 3 did not vote");
 });

@@ -93,8 +93,8 @@ const plain = <D extends { act: boolean }>(d: D): Omit<D, "approval"> => {
 /** Warrant `id` approved by guardians 1 and 2, delivered by 2 only. */
 async function approvedByTwo(s: Awaited<ReturnType<typeof setup>>) {
   const id = await s.open("order 1");
-  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
-  await approveAndDeliver(s.ctxs[1]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
+  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true, recordFromReading: true });
+  await approveAndDeliver(s.ctxs[1]!, id, { waitSeconds: 0, emit: () => {}, endorse: true, recordFromReading: true });
   const w = (await s.chain.warrant(id))!;
   assert.equal(w.decision, "Approved");
   assert.deepEqual(w.approvals, [1, 2]);
@@ -114,7 +114,7 @@ test("approve <id> as a third approver without a terminal shows the review and w
   assert.deepEqual((await s.chain.warrant(id))!.approvals, [1, 2], "not voted");
   const go = await decideApproval(s.ctxs[2]!, id, "en", blind().io, code);
   assert.deepEqual(plain(go), { act: true, endorse: false });
-  await approveAndDeliver(s.ctxs[2]!, id, { waitSeconds: 0, emit: () => {}, endorse: go.act && go.endorse });
+  await approveAndDeliver(s.ctxs[2]!, id, { waitSeconds: 0, emit: () => {}, endorse: go.act && go.endorse, recordFromReading: true });
   const w = (await s.chain.warrant(id))!;
   assert.deepEqual(w.approvals, [1, 2, 3]);
   assert.deepEqual(w.delivered, [2, 3]);
@@ -147,12 +147,12 @@ test("review shows the code to join as a third approver; the approvers themselve
 test("a third approver after two deliveries votes and delivers before the warrant expires: the warrant is served by three (verification of Dec 20, contract N1)", async () => {
   const s = await setup();
   const id = await approvedByTwo(s);
-  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {} });
+  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, recordFromReading: true });
   assert.deepEqual((await s.chain.warrant(id))!.delivered, [2, 1]);
   // The contract takes guardian 3 until expires_at, also after two deliveries (one of them may be junk): the command does too.
   assert.ok((await s.chain.now()) < (await s.chain.warrant(id))!.expiresAt);
   const events: string[] = [];
-  await approveAndDeliver(s.ctxs[2]!, id, { waitSeconds: 0, emit: (e) => void events.push(e.kind) });
+  await approveAndDeliver(s.ctxs[2]!, id, { waitSeconds: 0, emit: (e) => void events.push(e.kind), recordFromReading: true });
   const w = (await s.chain.warrant(id))!;
   assert.deepEqual(w.approvals, [1, 2, 3]);
   assert.deepEqual(w.delivered, [2, 1, 3]);
@@ -163,7 +163,7 @@ test("approve <id> as a third approver after two deliveries is still a decision:
   const s = await setup();
   const { decideApproval, reviewFooter } = await import("../src/decide.js");
   const id = await approvedByTwo(s);
-  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {} });
+  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, recordFromReading: true });
   assert.deepEqual((await s.chain.warrant(id))!.delivered, [2, 1]);
   // The contract takes a third approver until the warrant expires, however many delivered: its vote is a decision too.
   const line = reviewFooter(s.ctxs[2]!, await reviewWarrant(s.ctxs[2]!, id), "en");

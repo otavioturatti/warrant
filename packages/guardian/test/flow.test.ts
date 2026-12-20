@@ -154,12 +154,12 @@ test("offline: DKG through the contract, then two warrants opened, delivered, pu
 
   // Guardian 1 approves first (and endorses the new authority); it has to wait for a second approval.
   const ev1: GuardianEvent[] = [];
-  await approveAndDeliver(ctxs[0]!, w1.id, { waitSeconds: 0, emit: (e) => ev1.push(e) });
+  await approveAndDeliver(ctxs[0]!, w1.id, { waitSeconds: 0, emit: (e) => ev1.push(e), recordFromReading: true });
   assert.ok(ev1.some((e) => e.kind === "authority-endorsed"));
   assert.ok(ev1.some((e) => e.kind === "waiting-approval"));
   assert.ok(!ev1.some((e) => e.kind === "delivered"));
   const ev2: GuardianEvent[] = [];
-  await approveAndDeliver(ctxs[1]!, w1.id, { waitSeconds: 0, emit: (e) => ev2.push(e) });
+  await approveAndDeliver(ctxs[1]!, w1.id, { waitSeconds: 0, emit: (e) => ev2.push(e), recordFromReading: true });
   assert.ok(ev2.some((e) => e.kind === "delivered"));
   // Guardian 1's next run delivers.
   const ev1b: GuardianEvent[] = [];
@@ -215,8 +215,8 @@ test("offline: DKG through the contract, then two warrants opened, delivered, pu
   // Warrant 2: approved by guardians 1 and 3, delivered, then nobody publishes: LATE.
   const w2 = await openWarrant(chain, auth, { items, legalText: "order 2", noticeIn: 120, expiresIn: 100 });
   instance.sealedDocuments[toHex(w2.legalHash)] = w2.legalDocument;
-  await approveAndDeliver(ctxs[0]!, w2.id, { waitSeconds: 0, emit: () => {} });
-  await approveAndDeliver(ctxs[2]!, w2.id, { waitSeconds: 0, emit: () => {} });
+  await approveAndDeliver(ctxs[0]!, w2.id, { waitSeconds: 0, emit: () => {}, recordFromReading: true });
+  await approveAndDeliver(ctxs[2]!, w2.id, { waitSeconds: 0, emit: () => {}, recordFromReading: true });
   await runNext(ctxs[0]!, { waitSeconds: 0, emit: () => {} });
   assert.deepEqual((await chain.status(w2.id)).delivered.sort(), [1, 3]);
   chain.clock += 120 + 60 + 1;
@@ -239,14 +239,14 @@ test("offline: an approver that never delivers cannot hold a warrant: the third 
   instance.sealedDocuments[toHex(w.legalHash)] = w.legalDocument;
 
   // Guardian 2 votes first and is never seen again; guardian 1 approves second and delivers.
-  await approveAndDeliver(ctxs[1]!, w.id, { waitSeconds: 0, emit: () => {} });
-  await approveAndDeliver(ctxs[0]!, w.id, { waitSeconds: 0, emit: () => {} });
+  await approveAndDeliver(ctxs[1]!, w.id, { waitSeconds: 0, emit: () => {}, recordFromReading: true });
+  await approveAndDeliver(ctxs[0]!, w.id, { waitSeconds: 0, emit: () => {}, recordFromReading: true });
   let st = await chain.status(w.id);
   assert.deepEqual([st.decision, st.approvals, st.delivered], ["Approved", [2, 1], [1]]);
 
   // Guardian 3 joins the approved warrant and delivers in place of guardian 2.
   const ev3: GuardianEvent[] = [];
-  await approveAndDeliver(ctxs[2]!, w.id, { waitSeconds: 0, emit: (e) => ev3.push(e) });
+  await approveAndDeliver(ctxs[2]!, w.id, { waitSeconds: 0, emit: (e) => ev3.push(e), recordFromReading: true });
   assert.ok(ev3.some((e) => e.kind === "voted") && ev3.some((e) => e.kind === "delivered"), JSON.stringify(ev3.map((e) => e.kind)));
   st = await chain.status(w.id);
   assert.deepEqual([st.state, st.approvals, st.delivered], ["Delivered", [2, 1, 3], [1, 3]]);
@@ -268,15 +268,15 @@ test("offline: two deliveries, one of them junk, do not keep the third guardian 
   instance.sealedDocuments[toHex(w.legalHash)] = w.legalDocument;
 
   // Guardian 2 votes first; guardian 1 approves second and delivers; guardian 2 then commits to a bundle that opens nothing.
-  await approveAndDeliver(ctxs[1]!, w.id, { waitSeconds: 0, emit: () => {} });
-  await approveAndDeliver(ctxs[0]!, w.id, { waitSeconds: 0, emit: () => {} });
+  await approveAndDeliver(ctxs[1]!, w.id, { waitSeconds: 0, emit: () => {}, recordFromReading: true });
+  await approveAndDeliver(ctxs[0]!, w.id, { waitSeconds: 0, emit: () => {}, recordFromReading: true });
   await chain.deliver(ids[1]!.identity.keypair, w.id, new Uint8Array(32).fill(0xee), new Uint8Array(10));
   let st = await chain.status(w.id);
   assert.deepEqual([st.state, st.approvals, st.delivered], ["Delivered", [2, 1], [1, 2]]);
 
   // Guardian 3, honest, has not voted: the warrant has not expired, so it joins, approves and delivers.
   const ev3: GuardianEvent[] = [];
-  await approveAndDeliver(ctxs[2]!, w.id, { waitSeconds: 0, emit: (e) => ev3.push(e) });
+  await approveAndDeliver(ctxs[2]!, w.id, { waitSeconds: 0, emit: (e) => ev3.push(e), recordFromReading: true });
   assert.ok(ev3.some((e) => e.kind === "voted") && ev3.some((e) => e.kind === "delivered"), JSON.stringify(ev3.map((e) => e.kind)));
   st = await chain.status(w.id);
   assert.deepEqual([st.approvals, st.delivered], [[2, 1, 3], [1, 2, 3]]);
@@ -286,7 +286,7 @@ test("offline: two deliveries, one of them junk, do not keep the third guardian 
 
   // Run again, it has nothing left to do: it already delivered.
   const again: GuardianEvent[] = [];
-  await approveAndDeliver(ctxs[2]!, w.id, { waitSeconds: 0, emit: (e) => again.push(e) });
+  await approveAndDeliver(ctxs[2]!, w.id, { waitSeconds: 0, emit: (e) => again.push(e), recordFromReading: true });
   assert.deepEqual(again, []);
 });
 
@@ -303,7 +303,7 @@ test("offline: a forged R_e fails review, cannot be approved or delivered; two r
   const rv = await reviewWarrant(ctxs[0]!, w.id);
   assert.equal(rv.allOk, false);
   assert.equal(rv.checks.find((c) => c.id === "event")!.ok, false);
-  await assert.rejects(approveAndDeliver(ctxs[0]!, w.id, { waitSeconds: 0, emit: () => {} }), /check/);
+  await assert.rejects(approveAndDeliver(ctxs[0]!, w.id, { waitSeconds: 0, emit: () => {}, recordFromReading: true }), /check/);
   assert.deepEqual((await chain.status(w.id)).approvals, []);
   // Even if a warrant with that scope were approved, deliver refuses the point that is not on chain.
   await assert.rejects(deliverWarrant(ctxs[0]!, w.id, () => {}), /not approved|R_e/);
@@ -341,7 +341,7 @@ test("offline: another account copies a warrant's scope_hash, legal basis and se
   assert.equal(rv.allOk, false);
   assert.equal(rv.checks.find((c) => c.id === "scope-seal")!.ok, false, "the sealed scope is bound to its authority and legal basis");
   assert.equal(rv.checks.find((c) => c.id === "authority-label")!.ok, false, "an authority the instance file does not name");
-  await assert.rejects(approveAndDeliver(ctxs[0]!, w2.id, { waitSeconds: 0, emit: () => {} }), /refusing to approve warrant 2/);
+  await assert.rejects(approveAndDeliver(ctxs[0]!, w2.id, { waitSeconds: 0, emit: () => {}, recordFromReading: true }), /refusing to approve warrant 2/);
   assert.equal((await chain.authority(b.address))!.approvals.length, 0, "nobody endorsed the unknown account");
   // Warrant 1 itself still checks out.
   assert.ok((await reviewWarrant(ctxs[0]!, w1.id)).allOk);
