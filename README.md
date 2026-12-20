@@ -73,7 +73,7 @@ npm run test:site         # the page's tests, and its archive compared with the 
 `npm run doctor -- --fix` extends what is about to expire. Times on Linux and
 Windows 11: [docs/EVIDENCE.md](docs/EVIDENCE.md), section 10; macOS was not tried.
 
-On Dec 20, 2026, `npm test` runs 564 tests and `npm run test:repo` runs 61
+On Dec 20, 2026, `npm test` runs 569 tests and `npm run test:repo` runs 61
 repository checks, run on Linux; 4 skip where they need another system's keystore or Unix file modes;
 `cargo test --release` runs 121 contract tests and ignores 5 (the four cost runs in wasm and the vector writer).
 
@@ -328,7 +328,7 @@ If the authority asks to move a notice date, `npm run guardian` shows the
 request, with the new order (sealed to you) checked against its hash on chain, and asks
 "Approve this extension? (y/n)". One step at a time: `npm run guardian -- review <warrantId>`,
 then `npm run guardian -- extend <warrantId>`. `approve`, `extend` and `reshare <id>` ask before writing anything;
-without a terminal they act only with `--confirm <code>`, the code their screen and `review` (`status` for `reshare`) show.
+without a terminal they act only with `--confirm <code>`, the code their screen and `review` (`status` for `reshare`) show, and only on the screen this computer showed it with.
 
 On Windows, if PowerShell refuses to run `npm`, use `npm.cmd` instead of `npm`
 in every command; [packages/guardian](packages/guardian/README.md) explains
