@@ -47,6 +47,62 @@ const ONE_COMPUTER = "Three guardian accounts on one computer";
 
 export const RUNS: Run[] = [
   {
+    contract: "CAN5N2NQ2PRRLRYGJHPOQ3RXD4P2FMJVHSRKZFS52NRCCHTXV7RURGKF",
+    token: "CAOPNE72G5FWYVXKYCDZSMLBNDOYOWNA5TOWIJQ2DBIB27LWUOSUH7M4",
+    name: "Full demo, Dec 20",
+    title: "The recorded npm run demo -- --full, on the current build warrant-dec20",
+    summary:
+      "One warrant for one real confidential transfer, with the text of each court order sealed to the guardians until its notice date. Guardians 1 and 2 approve and deliver; guardian 2 slips in a partial of another transfer on purpose. The notice date moves under a new order two guardians approve, nobody publishes in time and anyone records LATE while the scope is still sealed; at publication the contract records guardian 2's WrongPoint violation and suspends it, then checks one published proof on request.",
+    date: "2026-12-20",
+    guardians: `${ONE_COMPUTER}, three separate guardian processes`,
+    evidence: [
+      { label: "docs/EVIDENCE.md, section 17", href: doc("docs/EVIDENCE.md", "17-dec-20-the-current-build-warrant-dec20") },
+      { label: "fixtures/demo", href: doc("fixtures/demo/README.md") },
+    ],
+    labels: { GAY6IQVAWMD4YKFOL36YGMP75OIRBAXD2X676TG5GYFTMWT4L664CPS2: "Example Court (testnet fiction)" },
+    transferLabels: {
+      "07470316cf2d37303432795068f1bd716d9cf1d6b60247e6e4670dc02ed36beb#0": "transfer 1 (Alice to Bob, 25 XLM)",
+      "4bc7474d35a3e4e6ecaab13afa776699c6106d46b3e411bf09460677dd563f3c#0": "transfer 2 (Alice to Bob, 17.5 XLM)",
+      "38b647d70acbd7f5913af862d7e98d2468198b8860b4e79fef65d91a0b0dad92#0": "transfer 3 (Carol, institutional, to Bob, 9.9 XLM)",
+    },
+    sealedDocuments: {
+      "ddae68b0a409cb8515671c837f2c28bdea19c1fd994c567afb8e58d2045a02e8": {
+        "kind": "legal-basis",
+        "authority": "GAY6IQVAWMD4YKFOL36YGMP75OIRBAXD2X676TG5GYFTMWT4L664CPS2",
+        "boxes": {
+          "0": "3a57737ee32484c8f1510b1b4380cbb508903f621c721464a2af0681faddd5211aae6bb83ddec5cc757a75e0ee3b8fae17390a3f0c1e760a0ab7911136b43d34dc16cbacd3360556e11668a58ecc9e769ea5c2a2cb352bb26c623aa643e1889312258af8eda9c071e51093ab3a6691569bd7487cff95fe839eb0b4a2db9d36eb256efbc9d9bc8e56c8367d8c4e6bcbcd103e4ac24e5506667aae18b7dd30ea95a1c2db4e1f81c65e4bf38dc34b8fd8aa579a346b5d8f2f570b86093afa4925ee9414f6a72cfd9c9b5cc8a83b93fd83b6c42ff940b1818faa3afacf8b1d6738281e4ce87e943de741e33ec08c709a3c7a349f9eaa9054d5d53fc42ba1c274a02e9956d96f084e81c649ba448e0520abc180c6131e3f0dab819f2e437ee30ccad0a30ee863e5fd35c87f5c3482ff5f86ffdd4788bd44431c500d578650",
+          "1": "c25071a262929c31729dfe79924a63d6834c57e23ee5e4e8d6bdacd9bacb7728c48b1e669cb2e260f485d6300c58c641c1f11a82bc96f0cdef5766c4b9412032b180f68cba5371c0cb40ee1663c0418d4c6f3df9fd4ae5b33e5d8ecb544fe2b3af17869881c411c63607c0b91a2a38e75a293b168b65a56b2553f5ab6e3fc3a31f3f18c1d90434e14a08c32fe39a67859d5861e3e2f0af3517acf9f9707fc5f66eb96198652d767db3a2149a8bfcf9972cfe322fd6dbf3f29257e6b7270c4d54a4aefb809596c64ae5462d24993e45bba0cf0cf66c9e7cf487e3617c0a48067039f4a7b4fd8d3e1ef5812a0c7bb86949462fdadc2f64da5922ca1b7b35dde19e2b34bbfb601b4a3b64671cb8d4217d64d566886c40e98cdbc0d8876631d13c941a52dfe8218c8b5efc30af965c7cd1846d381594a5d676cad3ef2690",
+          "2": "04c82f92127e8f0869a8efa8f8dde68c9b6b45f6a287b34100ac9dcbf8089a2a42abab32b19f0303a98d1d7613dba54155bd9aab9f4610cb188bd7685bfba2be05fd92c58dcfe77f221b91ebdacbe265e63a64e7ede6edde56968cb96aebd1eb5db5cdba862659566d9d9fac377742576c26d8c4e0cfb0d750550156c1e33a803489d64796c543c5d56b7d8ec4c04d2d040f41386aec24c8143ce30e07d1dde95906bda8567b97b0edecf8cd1ccd03b7d2160b3b73e3f04f6cca5454ea075a2af593016eaaab1cc2aeee634139f993f91e7a33e11717b9ff6f29b601ab98470d16b95d8dab1246e015bdc3c0f9675cb9a5fc0327b6d720964e24fe675ef0c5e684261cd2145c3276ea231a40d662ace609c3df7392ae794aadaf0a475e8d2924b1cf415753741ace17250aff672337a9facb90ffa421229655d227aa",
+          "3": "e3095f420375844c69e2c6dfa307800b56a0cb2175d90b246bade2c366005d72ede8c083e1485ec97b2ea487abb40459b63c6762a170ccafc32cf6864b8405bf8e74ab2b0b239a2ef3437e5e66badddddab766ffef97e5b69bfad433dca3cdee7f2a889c5faaf3c18bcbd29f3800c523161fc09bbda3cc9905b475569a5362b34879e41382fcc37c38a1f7507266c0a22ceb274d26c298629f1300b06dbd4774ed6c1de84a2b26e6217970048c97431e8e773e3e662833e6c07351941ba22d73b383d41a9d42bdff3112f1f82759207a7e3878623b021ecb41b6d2b5ec11a5b5c7e78966cb50be8f0e9a258b42c187dfa774da25ec968641fcdfd745092a6b1a523c0a2e11973ab969ee73070be7e69469525a7d3a9f5401ddeff5774e8bb1dcb7c6660cc02f5c517a39471614160284e75e929e016588be25f144d2"
+        }
+      },
+      "1f8c86377a6c868d8a7b8cc9bb074eac36c47490c282901e50f729f9c3f619bd": {
+        "kind": "extension-order",
+        "authority": "GAY6IQVAWMD4YKFOL36YGMP75OIRBAXD2X676TG5GYFTMWT4L664CPS2",
+        "boxes": {
+          "0": "8594fb56a8575457e44ed2a0e9adccf1d838edfd8161e65a1032e2fdefe9ba2fcb721e4ff3735d6fb9457501b35b0972bbb2406e7ecf5394ab3b5b1e60b9c787913db799ba33c7ce534478087217689bdc3ff238f16a2b6fefaa5a259990cbd57b989c8cd8a113a1f2694747dfca530112627100a89a04ebe5e6dba697409c62dd4fe432cef7065a6b0b79d26bf385d3eea5186893becbd4faddd5a3d31ebd860e03116eb6575f833458da5a61724ca65b9e776c328238a6d827bfc569fdd890458b258bd38bbb0093780c6fefad44e87736e0e979cccf79179fccad30c40c47a9cba579a9bcf63341005f121ce453461762ba860df3372e7040bca3bd6166dee8f8118fbb172a9473417a0497081da00349eeb41505872fbafacc9164e90322a1683700ffb011a02bec0a7555202fa8be4f870f3a098dcf802f1f11",
+          "1": "d18ec90490d1f18767354b64b189a8e374ca7c76df7ebae09ff980d47beeb005b8065feea40ec10779a92dd3b4b47bdf43596aa43133ea9ae92d019d856abf0093d2f99d2dde4044f5c4ca9508fbdb90f3228e3b107bc5fcbd3a763036fdccddfd5fb6d63034632af512e23b50a51aefb30f03abfb3aea6a19131e2458d18a9333e939560dcc4604bc99dbb2fac5bcd5de55a7af4fd9c6ea784ac39eb8144640bd8a71337e0443936c6434f51b47dbb59e34569e50409cecb39879c21742f7c68cba6446b6997e5c178c3ec5d0e51799d28a4eea8e9058caccb511617cf330be0fe3e47ec3d37b98c89fd26ede163efec105c33c357b34fc1d1e24e66d2a59613b2242691d75c4254243ee17f3541a8b39a3d070b7fb164f94efa951bd7a16d686c1b4eba494a262c7317a3d43ac78d0b762ac524b6205d30289a78a",
+          "2": "ddfd673d19eb1982bf9ba57def6427921910fe00bb7c9fd457b6126e76574c4b37d7405945a1ff6508ac60a8ebe22999c2798792c53a43deb51a5078107a759b893355444d1ad5cfcc3f8aeb35159770ad7e2741f433b034dbc57de3312d74196184aa0659c6835a568b0ba4aee3d0ebf4ba17f403ac3bb385c034dd79213f8b3b7bdf958ff8f900f2df2e46477970da325205ecd70a3a601027c0979bffd0e7c93f62d015d5f2c8697f2270cf1ea6bbcbf6e40e281d6775b4b89d3e5d20b69a4cb904a6ebc7a674b1d57bfc63c2d0a1eb5ff72e9b9e3df5a7d5d216558027e567485113d3f65ff7836a439e18b91024c67a72723cde5d4353aacf22f6134e6ee3de2a7be8489ea2a8c5c56c83babf8f9b95e9df8fab2ba1a0f23db408fcc1b84da1a52b34f84794808af0ee5d57577882398ee44fca6831366aaf73",
+          "3": "ea0a11a1b7a09d8424bd5a4bc03144a4f46b2c0be7bf8cd3ab64f2287957102b2dff15e8249128f39a47b0299c5e26b602f18f6ae1ef303e862786e8a5fe8247717e49dcadcb102d41955c4375938651024b8676409ae6901fcf4fb7a19a791f2f65ed69257b098d086b5e85697ebe6fce3a04bd2f25285a20184bf476c866fb74a2c605d875120fe360034244463f2747cc18b4c151790c8ff4b10637370a26fe57e6ead55468bd4e1aea91763dd42b6bcd40459c8c31bbfeb0fbe332009bc6c8eb94085ac32ae3df6b3b628567e015ad08f04d28bca5c6e21d03725efb9a864ef00d994cdea26a1264883b83e7c4c72eb5bfda6934fb03cbdbf5464d656d1ac9a1e9d2289c0ac8767f3efc5c59ac4143fbdb62f4235241325e8ebd6f9258cdbc6884b230cc9e73d3709d095ce97c76cc1f068bc7c095a8dc451689"
+        }
+      }
+    },
+    publishedDocuments: {
+      "ddae68b0a409cb8515671c837f2c28bdea19c1fd994c567afb8e58d2045a02e8": {
+        "text": "Example Court (testnet fiction), order 0001/2026: disclose the amount of transfer 1 between Alice and Bob. Demo only, not a real order.",
+        "salt": "7328850ac911bed552fb6d1f9cc8297fac2f12c4779765829a711f2e84408686"
+      },
+      "1f8c86377a6c868d8a7b8cc9bb074eac36c47490c282901e50f729f9c3f619bd": {
+        "text": "Example Court (testnet fiction), order 0002/2026: the investigation continues; the notice date of warrant 1 moves later. Demo only, not a real order.",
+        "salt": "3836622cc87c1d95fa9b9a015326f7dc490fc13136afee70793c444991e99a71"
+      }
+    },
+    recordedTxs: [
+      { hash: "1c629217640192ef8da57b580f0a74492590f5e8e2536bede4deee56cd37ae01", what: "The issuer deploys the Warrant contract (no admin; three guardians, two needed)" },
+      { hash: "d4382bba81bd31c9c5babd8e922db08879798268fb6188fc89a2b4616fbf54c7", what: "The issuer grants the contract the registry's manager role, its only signature" },
+    ],
+  },
+  {
     contract: "CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW",
     token: "CBUXL5PPMPQFK43P3EDYLGNNFZZ62BCARPITCNEVTBT62WHZLUEBOI3M",
     name: "Full demo, Dec 16",
@@ -188,9 +244,28 @@ export const RUNS: Run[] = [
     ],
   },
   {
+    contract: "CAZGCHWEPMA6OCZCUJSAEUNOMCYKCBVIUIBOWWRSFFVPTY3YWYDCKCEI",
+    token: "CCWVFUQLU3BX3ENLGOYTDLH5MU6D3TWVD45BSVHKARBHQ4ZF5FIHDEJ2",
+    name: "Guardians replaced, Dec 20",
+    title: "Guardians replaced, same key, on the current build warrant-dec20",
+    summary:
+      "Three guardian processes make the key with the commands of the guides and prove possession of it to the registry of the #983 fix; a confidential transfer of 6.6 XLM goes under the key. Guardian 1 proposes replacing guardian 3 by guardian 4, guardian 2 approves in Portuguese, its vote naming the new guardians' cards, guardians 1 and 2 deal their shares, and guardians 1, 2 and 4 confirm, each proving it holds its new share: generation 2 starts with the same key and the registry unchanged. A warrant on the transfer from before is approved and delivered by guardians 1 and 4 (indices 1 and 3 of generation 2), and the authority opens it; the run ends there and nobody publishes the trail, so the warrant shows LATE.",
+    date: "2026-12-20",
+    guardians: `${ONE_COMPUTER}, four separate guardian processes`,
+    evidence: [
+      { label: "docs/EVIDENCE.md, section 17", href: doc("docs/EVIDENCE.md", "17-dec-20-the-current-build-warrant-dec20") },
+      { label: "contracts/warrant/evidence/testnet-reshare-dec20.json", href: doc("contracts/warrant/evidence/testnet-reshare-dec20.json") },
+    ],
+    transferLabels: { "b0009a39565f43f91d25d08564f202bddcd61396a89838f9bad818eb0dda7d3d#0": "the transfer made before the replacement (6.6 XLM)" },
+    recordedTxs: [
+      { hash: "910998dee11237a91bbcf89d0e89273312a77803d399de340806c75268af1699", what: "The operator deploys the contract in Bound mode" },
+      { hash: "c6977445b9e63a2eb873093764a8e4afd320712a94f543ed1ed16f85c946306e", what: "The registry binds auditor id 0 to the contract (bind_auditor)" },
+    ],
+  },
+  {
     contract: "CBDJIMI5VROWOYCUO4O3LXUXC53TD5ADGGWRULPT7D3FCAHZWI2UZVP7",
     token: "CCGKGCFCJ5AXPOLOYILH37VIXPOLW33J42RKEGXPYTFFRBKIOFZT3NQI",
-    name: "Guardians replaced",
+    name: "Guardians replaced, Dec 18",
     title: "Guardians replaced, same key, on the build pinned as warrant-reshare",
     summary:
       "Three guardian processes make the key with the commands of the guides and prove possession of it to the registry of the #983 fix; a confidential transfer of 6.6 XLM goes under the key. Guardian 1 proposes replacing guardian 3 by guardian 4, guardian 2 approves in Portuguese, guardians 1 and 2 deal their shares, and guardians 1, 2 and 4 confirm, each proving it holds its new share: generation 2 starts with the same key and the registry unchanged. A warrant on the transfer from before is approved and delivered by guardians 1 and 4 (indices 1 and 3 of generation 2), and the authority opens it; the run ends there and nobody publishes the trail, so the warrant shows LATE.",
