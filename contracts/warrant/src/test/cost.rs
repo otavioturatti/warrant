@@ -207,6 +207,61 @@ fn proof_of_possession_costs_over_many_sessions() {
     }
 }
 
+/// The largest bundle publish_delivery takes (audit of Dec 18, C5): MAX_BUNDLE_ITEMS
+/// items, all out of scope, the most violations and events one publication can
+/// make (as in test/trail.rs), here in wasm and measured against the network's
+/// limits for one transaction: the SDK's snapshot of Mainnet's settings, equal
+/// to testnet's (`stellar network settings`, read on Dec 20, 2026). The
+/// arguments' size is printed next to the transaction size limit, which the
+/// host does not meter.
+#[test]
+#[ignore = "needs target/wasm32v1-none/release/warrant.wasm (stellar contract build)"]
+fn the_largest_bundle_fits_the_network_limits_in_wasm() {
+    use soroban_sdk::testutils::cost_estimate::{InvocationResourceLimits, NetworkInvocationResourceLimits};
+    use soroban_sdk::xdr::ToXdr;
+    let k = Kit::with(KitOptions { wasm: Some(wasm()), ..KitOptions::default() });
+    k.e.cost_estimate().disable_resource_limits();
+    k.dkg();
+    k.propose_authority();
+    k.c.approve_authority(&k.g[0], &k.authority);
+    k.c.approve_authority(&k.g[1], &k.authority);
+    let e = &k.e;
+    let id = k.open(&[1], DAY, HOUR);
+    k.c.approve(&id, &k.g[0]);
+    k.c.approve(&id, &k.g[1]);
+    let mut big = Vec::new(e);
+    for n in 0..MAX_BUNDLE_ITEMS {
+        let b = 100 + n as u8;
+        big.push_back(filler_item(e, ev(e, b), BytesN::from_array(e, &[b; 64]), 2));
+    }
+    k.deliver(id, 2, &big);
+    k.advance(DAY);
+    k.reveal(id, &[1]);
+    k.c.publish_delivery(&id, &2, &big);
+    let r = k.e.cost_estimate().resources();
+    assert_eq!(k.c.violations(&id).len(), MAX_BUNDLE_ITEMS);
+    assert!(k.c.guardians().get(1).unwrap().suspended);
+    let l = InvocationResourceLimits::mainnet();
+    let args = (id, 2u32, big.clone()).to_xdr(e).len() as u64;
+    let rows: [(&str, u64, u64); 7] = [
+        ("instructions", r.instructions as u64, l.instructions as u64),
+        ("memory bytes", r.mem_bytes as u64, l.mem_bytes as u64),
+        ("disk read entries", r.disk_read_entries as u64, l.disk_read_entries as u64),
+        ("write entries", r.write_entries as u64, l.write_entries as u64),
+        ("disk read bytes", r.disk_read_bytes as u64, l.disk_read_bytes as u64),
+        ("write bytes", r.write_bytes as u64, l.write_bytes as u64),
+        ("contract events bytes", r.contract_events_size_bytes as u64, l.contract_events_size_bytes as u64),
+    ];
+    println!("publish_delivery, {MAX_BUNDLE_ITEMS} items out of scope:");
+    for (name, used, limit) in rows {
+        println!("  {name}: {used} of {limit} ({}%)", used * 100 / limit);
+        assert!(used <= limit, "{name}: {used}, above the network's {limit}");
+    }
+    // The transaction carries the arguments plus the envelope, the footprint and the signatures (a few hundred bytes).
+    println!("  arguments (XDR): {args} bytes; a transaction may have {} bytes (tx_max_size_bytes)", 132_096);
+    assert!(args + 4_096 <= 132_096, "the arguments alone take {args} bytes");
+}
+
 /// A redistribution in wasm, for each dealer set: propose, approve, deal,
 /// and the three confirmations (the third computes K'_i over D and starts the
 /// next generation). D = {1, 3} is the set with a multiplication by 2^-1 mod n;
