@@ -88,7 +88,8 @@ test("an older build's warrants come from its picked fields and trail: violation
 
 test("the register's totals are the archive's", () => {
   const views = RUNS.map((r) => ({ role: "demo" as const, view: instanceView(archive.records[r.contract]!, { pins: archive.pins }) }));
-  assert.deepEqual(totals(views), { instances: 9, warrants: 17, violations: 4, late: 4, rejected: 4 });
+  // With the redistribution of Dec 18 (CBDJIMI5): one more instance and one more warrant, LATE since nobody published its trail.
+  assert.deepEqual(totals(views), { instances: 10, warrants: 18, violations: 4, late: 5, rejected: 4 });
 });
 
 test("every event of INTERFACE.md section 7 has its own sentence, and the warrant events are filed under their warrant", () => {

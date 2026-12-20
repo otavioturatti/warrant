@@ -188,6 +188,25 @@ export const RUNS: Run[] = [
     ],
   },
   {
+    contract: "CBDJIMI5VROWOYCUO4O3LXUXC53TD5ADGGWRULPT7D3FCAHZWI2UZVP7",
+    token: "CCGKGCFCJ5AXPOLOYILH37VIXPOLW33J42RKEGXPYTFFRBKIOFZT3NQI",
+    name: "Guardians replaced",
+    title: "Guardians replaced, same key, on the build pinned as warrant-reshare",
+    summary:
+      "Three guardian processes make the key with the commands of the guides and prove possession of it to the registry of the #983 fix; a confidential transfer of 6.6 XLM goes under the key. Guardian 1 proposes replacing guardian 3 by guardian 4, guardian 2 approves in Portuguese, guardians 1 and 2 deal their shares, and guardians 1, 2 and 4 confirm, each proving it holds its new share: generation 2 starts with the same key and the registry unchanged. A warrant on the transfer from before is approved and delivered by guardians 1 and 4 (indices 1 and 3 of generation 2), and the authority opens it; the run ends there and nobody publishes the trail, so the warrant shows LATE.",
+    date: "2026-12-18",
+    guardians: `${ONE_COMPUTER}, four separate guardian processes`,
+    evidence: [
+      { label: "docs/EVIDENCE.md, section 14", href: doc("docs/EVIDENCE.md", "14-dec-18-guardians-replaced-same-key") },
+      { label: "contracts/warrant/evidence/testnet-reshare.json", href: doc("contracts/warrant/evidence/testnet-reshare.json") },
+    ],
+    transferLabels: { "a6a8eaca9983a4babec72ff12bdef0193cfabac81a0e2e8d6c83ad4d46b647d5#0": "the transfer made before the replacement (6.6 XLM)" },
+    recordedTxs: [
+      { hash: "596727f3e47412334b51d139ab5c089e9f778d9d01c763a3ccc35f19fc82251a", what: "The operator deploys the contract in Bound mode" },
+      { hash: "d6e2a51820d0f522520f0d6f172712c38891714fd4b640cf93f34316404c01d9", what: "The registry binds auditor id 0 to the contract (bind_auditor)" },
+    ],
+  },
+  {
     contract: "CBFDC27WDCVCTC62QDWIEKT4CNKBZ7YF6VGW2LWWLS3GPYPQVWJXVACW",
     name: "Guardian processes",
     title: "The proof of possession inside the guardian command",
