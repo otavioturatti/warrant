@@ -651,6 +651,7 @@ pub struct Reshare {
     pub new_guardians: Vec<GuardianCard>,
     pub phase: ResharePhase,
     pub approvals: Vec<u32>,
+    pub held: bool,
     pub dealt: Vec<u32>,
     pub dealers: Vec<u32>,
     pub confirmed: Vec<u32>,
@@ -713,7 +714,7 @@ pub trait QuorumAuditorKey {
 
     // Redistribution of the shares, with the same key.
     fn propose_reshare(e: Env, guardian: Address, new_cards: Vec<GuardianCard>) -> u32;
-    fn vote_reshare(e: Env, guardian: Address, id: u32);
+    fn vote_reshare(e: Env, guardian: Address, id: u32) -> bool;
     fn post_reshare_dealing(e: Env, id: u32, guardian: Address, b0: BytesN<64>, b1: BytesN<64>, shares: Vec<EncryptedShare>);
     fn confirm_reshare(e: Env, id: u32, new_guardian: Address, dealers: Vec<u32>, pok: BytesN<48>);
     fn reshare_timeout(e: Env, id: u32);
@@ -880,6 +881,9 @@ pub struct ReshareProposed { #[topic] pub id: u32, pub generation: u32, pub prop
 
 #[contractevent(topics = ["reshare_vote"])]
 pub struct ReshareVote { #[topic] pub id: u32, pub guardian: u32 }
+
+#[contractevent(topics = ["reshare_held"])]
+pub struct ReshareHeld { #[topic] pub id: u32, pub guardian: u32 }
 
 #[contractevent(topics = ["reshare_approved"])]
 pub struct ReshareApproved { #[topic] pub id: u32, pub approvers: Vec<u32> }
@@ -1331,14 +1335,18 @@ approval and holds nothing on its own. Returns the redistribution id (1, 2,
 #### `vote_reshare`
 
 - Auth: `guardian`, a current guardian, not suspended.
-- Errors, in order: `NotGuardian`, `Suspended`, `UnknownReshare`, `AlreadyDecided`, `ReshareClosed`, `AlreadyVoted`, `WarrantsPending`.
-- Events: `reshare_vote` on every vote; `reshare_approved` on the second counted approval.
+- Errors, in order: `NotGuardian`, `Suspended`, `UnknownReshare`, `AlreadyDecided`, `ReshareClosed`, `AlreadyVoted`.
+- Events: `reshare_vote` on every recorded vote; `reshare_approved` on the second counted approval; `reshare_held` for an approval held by a warrant.
 
 `AlreadyDecided` once approved, `ReshareClosed` once completed or
-cancelled. Two counted approvals move the redistribution to `Dealing`, after
-the `WarrantsPending` check of `propose_reshare`; from then on `open_warrant`,
-`approve` and `reject` MUST refuse with `ReshareActive` until it completes or
-is cancelled. Approvals are counted at this vote.
+cancelled. Two counted approvals move the redistribution to `Dealing`; from
+then on `open_warrant`, `approve` and `reject` MUST refuse with
+`ReshareActive` until it completes or is cancelled. Approvals are counted at
+this vote. The function returns whether the approval was recorded. While the
+`WarrantsPending` condition of `propose_reshare` holds, the approval that
+would start the dealing MUST NOT be recorded: the call returns `false`, sets
+`held` on the proposal, emits `reshare_held` and leaves `updated_at` as it
+is. The transaction succeeds, so the record stays.
 
 #### `post_reshare_dealing`
 
@@ -1381,9 +1389,10 @@ left), and leave `K` and the registry unchanged.
 No auth. Once the redistribution has not changed for `DKG_STEP_WINDOW`
 seconds, it is cancelled and the current generation stays as it is. A
 proposal cancelled with one approval MUST keep its proposer from proposing
-again for `RESHARE_COOLDOWN` seconds, unless the `WarrantsPending` condition
-of `propose_reshare` holds at the cancellation: such a warrant refuses every
-second approval, so the proposer is not the one keeping the proposal open.
+again for `RESHARE_COOLDOWN` seconds, unless it is `held` (another
+guardian's approval of it was held by a warrant): then the proposer is not
+the one keeping the proposal open. The exemption MUST NOT depend on whether a
+warrant holds at the cancellation, a moment whoever cancels chooses.
 
 ### Read functions
 
@@ -2122,8 +2131,11 @@ R of the proof of possession
   delivered (`undelivered`). `dkg_timeout` disqualifies the silent guardians
   at once. `publish_delivery` accepts a bundle up to `MAX_BUNDLE_ITEMS` and
   checks it item by item. Every redistribution vote is an event
-  (`reshare_vote`), and a proposal cancelled while a warrant with a delivery
-  due held its second approval costs its proposer no `RESHARE_COOLDOWN`. For
+  (`reshare_vote`), and a proposal whose second approval, by another
+  guardian, was held by a warrant with a delivery due costs its proposer no
+  `RESHARE_COOLDOWN`: `vote_reshare` returns `false` and records only that
+  (`Reshare.held`, event `reshare_held`), so the exemption no longer depends
+  on the moment of the cancellation. For
   guardian clients: deal only in a redistribution its operator proposed,
   approved or agreed to, to exactly the cards it saw, and refuse a card that
   gives a current guardian's address another X25519 key; never answer a

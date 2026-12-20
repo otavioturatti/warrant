@@ -997,10 +997,15 @@ fn one_guardian_alone_freezes_nothing() {
     let v = k.open(&[3], DAY, HOUR);
     k.c.approve(&v, &k.g[0]);
     k.c.approve(&v, &k.g[1]);
-    assert_eq!(k.c.try_vote_reshare(&k.g[1], &id2).unwrap_err(), err(Error::WarrantsPending));
+    // (Not counted, and the proposal records it: `held`, event `reshare_held`.)
+    assert!(!k.c.vote_reshare(&k.g[1], &id2));
+    assert!(k.topics_seen().contains(&"reshare_held".into()));
+    let held = k.c.reshare_state(&id2);
+    assert!(held.held);
+    assert_eq!((held.phase, held.approvals), (ResharePhase::Voting, Vec::from_array(e, [1u32])));
     k.deliver(v, 1, &honest_items(e, &[3], 1));
     k.deliver(v, 2, &honest_items(e, &[3], 2));
-    k.c.vote_reshare(&k.g[1], &id2);
+    assert!(k.c.vote_reshare(&k.g[1], &id2));
     // Two approvals: new warrants and votes wait, but an extension still goes through.
     let sh = BytesN::from_array(e, &[3u8; 32]);
     assert_eq!(
@@ -1047,7 +1052,8 @@ fn a_proposal_whose_second_approval_waits_for_a_warrant_does_not_put_its_propose
     k.c.approve(&w, &k.g[1]);
     k.c.approve(&w, &k.g[2]);
     k.deliver(w, 2, &honest_items(e, &[1], 2));
-    assert_eq!(k.c.try_vote_reshare(&k.g[1], &id).unwrap_err(), err(Error::WarrantsPending));
+    assert!(!k.c.vote_reshare(&k.g[1], &id), "held by the warrant: not counted");
+    assert!(k.c.reshare_state(&id).held);
     k.advance(DKG_STEP_WINDOW + 1);
     k.c.reshare_timeout(&id);
     // The warrant still holds every proposal; once it expires, guardian 1 proposes again at once.
@@ -1123,4 +1129,64 @@ fn a_junk_delivery_from_the_first_voter_does_not_keep_the_third_guardian_out() {
     k.deliver(late, 1, &honest_items(e, &[2], 1));
     k.advance(HOUR + 1);
     assert_eq!(k.c.try_approve(&late, &k.g[2]).unwrap_err(), err(Error::Expired));
+}
+
+// Verification of Dec 20 (contract N2, protocol N3 and N4): the cooldown exemption of a proposal cancelled with one
+// approval was judged at the cancellation, a moment its caller chooses. It now rests on a record the proposer cannot
+// make: a second approval, by another guardian, held by a warrant with a delivery due.
+
+#[test]
+fn a_held_second_approval_spares_the_proposer_the_cooldown_when_the_warrant_expires_before_the_window() {
+    // Protocol V-P6a: the audit's own script; the warrant expires within the proposal's one-day window.
+    let k = Kit::ready();
+    let re = replace_third(&k, "v6a");
+    let w = k.open(&[1], DAY, 30_000);
+    k.c.approve(&w, &k.g[1]);
+    let id = k.c.propose_reshare(&k.g[0], &re.cards);
+    k.c.approve(&w, &k.g[2]);
+    let _ = k.c.try_vote_reshare(&k.g[1], &id);
+    k.advance(DKG_STEP_WINDOW + 1);
+    k.c.reshare_timeout(&id);
+    assert_eq!(k.c.propose_reshare(&k.g[0], &re.cards), id + 1, "the honest proposer proposes again at once");
+}
+
+#[test]
+fn a_held_second_approval_spares_the_proposer_the_cooldown_when_the_last_delivery_comes_before_the_cancellation() {
+    // Protocol V-P6b: guardian 3 (M) holds its delivery past the window, then delivers and cancels at once.
+    let k = Kit::ready();
+    let e = &k.e;
+    let re = replace_third(&k, "v6b");
+    let w = k.open(&[1], 3 * DAY, 2 * DAY);
+    k.c.approve(&w, &k.g[1]);
+    let id = k.c.propose_reshare(&k.g[0], &re.cards);
+    k.c.approve(&w, &k.g[2]);
+    k.deliver(w, 2, &honest_items(e, &[1], 2));
+    let _ = k.c.try_vote_reshare(&k.g[1], &id);
+    k.advance(DKG_STEP_WINDOW + 1);
+    k.deliver(w, 3, &honest_items(e, &[1], 3));
+    k.c.reshare_timeout(&id);
+    assert_eq!(k.c.propose_reshare(&k.g[0], &re.cards), id + 1, "the honest proposer proposes again at once");
+}
+
+#[test]
+fn a_proposer_that_cancels_its_lone_proposal_while_a_warrant_is_pending_still_waits_the_cooldown() {
+    // Contract N2 (proof zz_p6) and protocol V-P6c: guardian 3 (M) proposes what nobody approves, approves a warrant
+    // that guardian 1 approved at the end of the window, cancels its own proposal while the deliveries are due, and
+    // proposed again as soon as they came, holding the only redistribution slot.
+    let k = Kit::ready();
+    let e = &k.e;
+    let g5 = Address::generate(e);
+    let mine = Vec::from_array(e, [card(e, &k.g[2], 3), card(e, &g5, 50), card(e, &k.g[1], 2)]);
+    let p1 = k.c.propose_reshare(&k.g[2], &mine);
+    k.advance(DKG_STEP_WINDOW + 1);
+    let w = k.open(&[1], 3 * DAY, 2 * DAY);
+    k.c.approve(&w, &k.g[0]);
+    k.c.approve(&w, &k.g[2]);
+    k.c.reshare_timeout(&p1);
+    k.deliver(w, 1, &honest_items(e, &[1], 1));
+    k.deliver(w, 3, &honest_items(e, &[1], 3));
+    assert_eq!(k.c.try_propose_reshare(&k.g[2], &mine).unwrap_err(), err(Error::ReshareCooldown));
+    // The slot is free for guardian 1's proposal to replace M.
+    let re = replace_third(&k, "v6c");
+    assert_eq!(k.c.propose_reshare(&k.g[0], &re.cards), p1 + 1);
 }

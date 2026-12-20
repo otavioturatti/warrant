@@ -167,6 +167,8 @@ export interface ReshareState {
   newGuardians: { address: string; x25519: Uint8Array }[];
   phase: ResharePhase;
   approvals: number[];
+  /** A second approval, by another guardian, was held by a warrant with a delivery due: no cooldown for the proposer (absent or false: none, or an older build). */
+  held?: boolean;
   dealt: number[];
   /** The dealer set D, fixed by the first confirmation (empty before). */
   dealers: number[];
@@ -375,7 +377,8 @@ export interface WarrantApi {
   /** A current guardian proposes to redistribute the shares to `cards` (its approval counts). */
   proposeReshare(signer: Keypair, cards: { address: string; x25519: Uint8Array }[]): Promise<TxResult & { id: number }>;
   /** A second current guardian approves the redistribution. */
-  voteReshare(signer: Keypair, id: number): Promise<TxResult>;
+  /** `recorded` is false when a warrant with a delivery due held the approval: the proposal records only that (`held`). */
+  voteReshare(signer: Keypair, id: number): Promise<TxResult & { recorded: boolean }>;
   /** A current guardian deals its share: b0 must be its K_j; one sealed subshare per new guardian. */
   postReshareDealing(signer: Keypair, id: number, b0: Uint8Array, b1: Uint8Array, shares: EncryptedShare[]): Promise<TxResult>;
   /** A new guardian confirms over the dealer set it used; the third confirmation starts the next generation. */

@@ -322,6 +322,16 @@ pub struct ReshareProposed {
     pub new_guardians: Vec<Address>,
 }
 
+/// A second approval of redistribution `id`, by current guardian `guardian`,
+/// refused while an approved warrant has a delivery due: not counted, but the
+/// proposal records it (`held`), so its proposer gets no cooldown.
+#[contractevent(topics = ["reshare_held"])]
+pub struct ReshareHeld {
+    #[topic]
+    pub id: u32,
+    pub guardian: u32,
+}
+
 /// Current guardian `guardian` approved redistribution `id` (every vote; the
 /// one that makes two counted approvals is followed by `reshare_approved`).
 #[contractevent(topics = ["reshare_vote"])]

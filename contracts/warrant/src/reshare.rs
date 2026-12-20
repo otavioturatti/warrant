@@ -173,6 +173,7 @@ impl WarrantContract {
             new_guardians: new_cards,
             phase: ResharePhase::Voting,
             approvals: Vec::from_array(&e, [i]),
+            held: false,
             dealt: Vec::new(&e),
             dealers: Vec::new(&e),
             confirmed: Vec::new(&e),
@@ -188,11 +189,15 @@ impl WarrantContract {
     }
 
     /// A second current guardian, not suspended, approves: the current
-    /// guardians deal from now on, and new warrants and warrant votes wait
-    /// (refused with WarrantsPending while an approved warrant has a delivery
-    /// due). The proposer's approval counts only if it is not suspended now;
-    /// once dealing has started, a later suspension does not undo it.
-    pub fn vote_reshare(e: Env, guardian: Address, id: u32) {
+    /// guardians deal from now on, and new warrants and warrant votes wait.
+    /// The proposer's approval counts only if it is not suspended now; once
+    /// dealing has started, a later suspension does not undo it. Returns true
+    /// when the approval is recorded. While an approved warrant has a delivery
+    /// due, the approval that would start the dealing is not recorded and the
+    /// call returns false: the proposal records only that it was held (`held`,
+    /// event `reshare_held`), so its proposer gets no cooldown if it is
+    /// cancelled; the guardian approves again once no warrant holds.
+    pub fn vote_reshare(e: Env, guardian: Address, id: u32) -> bool {
         let i = acting_guardian(&e, &guardian);
         let mut r = Self::load_reshare(&e, id);
         match r.phase {
@@ -203,20 +208,29 @@ impl WarrantContract {
         if r.approvals.contains(i) {
             panic_with_error!(&e, Error::AlreadyVoted);
         }
-        r.approvals.push_back(i);
+        let mut approvals = r.approvals.clone();
+        approvals.push_back(i);
+        // From the dealing on, new warrants and warrant votes wait: none may leave a delivery due.
+        if counted(&e, &approvals) >= THRESHOLD && warrants_pending(&e) {
+            // Not counted, and the window does not move; the record is what spares the proposer the cooldown (a
+            // vote of another guardian: the proposer's own approval is already in `approvals`).
+            r.held = true;
+            pset(&e, &DataKey::Reshare(id), &r);
+            bump_instance(&e);
+            ReshareHeld { id, guardian: i }.publish(&e);
+            return false;
+        }
+        r.approvals = approvals;
         // Every vote is an event, also one that does not reach two counted approvals (the proposer suspended since).
         ReshareVote { id, guardian: i }.publish(&e);
         if counted(&e, &r.approvals) >= THRESHOLD {
-            // From here on new warrants and warrant votes wait: none may leave a delivery due.
-            if warrants_pending(&e) {
-                panic_with_error!(&e, Error::WarrantsPending);
-            }
             r.phase = ResharePhase::Dealing;
             ReshareApproved { id, approvers: r.approvals.clone() }.publish(&e);
         }
         r.updated_at = now(&e);
         pset(&e, &DataKey::Reshare(id), &r);
         bump_instance(&e);
+        true
     }
 
     /// Current guardian j, not suspended, deals its share: b0 = k_j*H, which
@@ -309,8 +323,8 @@ impl WarrantContract {
     /// Anyone, once the redistribution has not changed for DKG_STEP_WINDOW
     /// seconds: it is cancelled and the current generation stays as it is. A
     /// proposal cancelled with one approval keeps its proposer from proposing
-    /// again for RESHARE_COOLDOWN seconds, unless a warrant with a delivery
-    /// due holds every second approval (and every proposal) at that moment.
+    /// again for RESHARE_COOLDOWN seconds, unless another guardian's approval
+    /// of it was held by a warrant with a delivery due (`held`).
     pub fn reshare_timeout(e: Env, id: u32) {
         let mut r = Self::load_reshare(&e, id);
         if !matches!(r.phase, ResharePhase::Voting | ResharePhase::Dealing) {
@@ -319,10 +333,10 @@ impl WarrantContract {
         if now(&e) <= r.updated_at.saturating_add(DKG_STEP_WINDOW) {
             panic_with_error!(&e, Error::ReshareWindowOpen);
         }
-        if r.phase == ResharePhase::Voting && !warrants_pending(&e) {
-            // Nobody seconded it: its proposer waits before proposing again. Not when a warrant with a delivery due
-            // holds the second approval (WarrantsPending): the proposer is not the one keeping it open, and while
-            // the warrant holds, nobody can propose anyway.
+        if r.phase == ResharePhase::Voting && !r.held {
+            // Nobody seconded it: its proposer waits before proposing again. Not when another guardian's approval
+            // was held by a warrant (WarrantsPending): the proposer is not the one keeping it open. Judged on that
+            // record, never on the moment of the cancellation, which whoever calls this chooses.
             let proposer = generation_guardians(&e, r.generation).get(r.approvals.get(0).unwrap() - 1).unwrap().address;
             pset(&e, &DataKey::ReshareCooldown(proposer), &now(&e).saturating_add(RESHARE_COOLDOWN));
         }

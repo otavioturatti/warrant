@@ -1907,6 +1907,8 @@ export async function approveReshare(ctx: GuardianContext, id: number, emit: (e:
   if (v.keyChanged && !o.allowKeyChange) throw keyChangeRefusal(`refusing to approve redistribution ${id}`, v.cards, `run npm run guardian -- reshare ${id}`);
   saveConsent(ctx.home, ctx.chain.contractId, { reshare: id, generation: r.generation, cards: r.newGuardians, how: "approved", allowKeyChange: o.allowKeyChange === true });
   const tx = await ctx.chain.voteReshare(signer(ctx), id);
+  // A warrant with a delivery due held the approval: the proposal records only that (its proposer gets no cooldown); approve again once it no longer holds.
+  if (!tx.recorded) throw new ContractError(65, "vote_reshare");
   emit({ kind: "reshare-voted", id, link: link(tx) });
   return tx;
 }

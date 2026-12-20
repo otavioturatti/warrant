@@ -238,7 +238,9 @@ test("offline: the in-memory contract refuses what the contract refuses, with th
   // One approval holds nothing: warrants are approved as usual; the second approval waits for their deliveries.
   await chain.approve(kp(1), during.id);
   await chain.approve(kp(3), during.id);
-  await assert.rejects(chain.voteReshare(kp(2), 1), code(65));
+  // Held (WarrantsPending): not counted, and the proposal records it (verification of Dec 20, N2).
+  assert.equal((await chain.voteReshare(kp(2), 1)).recorded, false);
+  assert.equal((await chain.reshareState(1))!.held, true);
   chain.clock += 301; // past its expiry: no delivery can come any more
   await assert.rejects(chain.reshareTimeout(kp(1), 1), code(71)); // ReshareWindowOpen
   const share = (i: number) => loadShare(homes[i - 1]!, chain.contractId)!.share;

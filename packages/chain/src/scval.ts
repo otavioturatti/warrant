@@ -359,6 +359,7 @@ export function toReshareState(v: unknown): ReshareState {
     newGuardians: (o.new_guardians as unknown[]).map((c) => ({ address: String(obj(c).address), x25519: bytes(obj(c).x25519) })),
     phase: enumName(o.phase),
     approvals: nums(o.approvals),
+    held: o.held === true,
     dealt: nums(o.dealt),
     dealers: nums(o.dealers),
     confirmed: nums(o.confirmed),

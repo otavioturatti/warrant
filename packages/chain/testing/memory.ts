@@ -957,6 +957,7 @@ export class MemoryWarrant implements WarrantApi {
       newGuardians: cards.map((c) => ({ address: c.address, x25519: new Uint8Array(c.x25519) })),
       phase: "Voting",
       approvals: [i],
+      held: false,
       dealt: [],
       dealers: [],
       confirmed: [],
@@ -968,7 +969,7 @@ export class MemoryWarrant implements WarrantApi {
     return { ...this.tx(m, signer.publicKey()), id };
   }
 
-  async voteReshare(signer: Keypair, id: number): Promise<TxResult> {
+  async voteReshare(signer: Keypair, id: number): Promise<TxResult & { recorded: boolean }> {
     const m = "vote_reshare";
     const i = this.acting(signer.publicKey(), m);
     const r = this.reshareRec(id, m);
@@ -976,13 +977,15 @@ export class MemoryWarrant implements WarrantApi {
     if (r.phase !== "Voting") fail(67, m);
     if (r.approvals.includes(i)) fail(7, m);
     const approvals = [...r.approvals, i];
-    if (this.counted(approvals) >= 2) {
-      if (this.warrants.some((w) => this.pending(w))) fail(65, m);
-      r.phase = "Dealing";
+    // Held by a warrant with a delivery due: not counted; the proposal records it (no cooldown for its proposer).
+    if (this.counted(approvals) >= 2 && this.warrants.some((w) => this.pending(w))) {
+      r.held = true;
+      return { ...this.tx(m, signer.publicKey()), recorded: false };
     }
+    if (this.counted(approvals) >= 2) r.phase = "Dealing";
     r.approvals = approvals;
     r.updatedAt = this.clock;
-    return this.tx(m, signer.publicKey());
+    return { ...this.tx(m, signer.publicKey()), recorded: true };
   }
 
   async postReshareDealing(signer: Keypair, id: number, b0: Uint8Array, b1: Uint8Array, shares: EncryptedShare[]): Promise<TxResult> {
@@ -1070,8 +1073,8 @@ export class MemoryWarrant implements WarrantApi {
     const r = this.reshareRec(id, m);
     if (r.phase !== "Voting" && r.phase !== "Dealing") fail(67, m);
     if (this.clock <= r.updatedAt + DKG_STEP_WINDOW) fail(71, m);
-    // Nobody seconded it: its proposer waits before proposing again; not while a warrant holds the second approval.
-    if (r.phase === "Voting" && !this.warrants.some((w) => this.pending(w))) this.cooldown.set(this.genGuardians(r.generation)[r.approvals[0]! - 1]!.address, this.clock + RESHARE_COOLDOWN);
+    // Nobody seconded it: its proposer waits before proposing again; not when another guardian's approval was held by a warrant.
+    if (r.phase === "Voting" && !r.held) this.cooldown.set(this.genGuardians(r.generation)[r.approvals[0]! - 1]!.address, this.clock + RESHARE_COOLDOWN);
     r.phase = "Cancelled";
     r.updatedAt = this.clock;
     this.activeId = null;

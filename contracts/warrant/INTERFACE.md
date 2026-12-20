@@ -116,7 +116,7 @@ Generation     { generation: u32, guardians: Vec<Guardian>, verification: Vec<By
                  made it, None for generation 1; guardians: live for the current generation)
 ResharePhase   = Voting | Dealing | Completed | Cancelled
 Reshare        { id: u32, generation: u32, new_guardians: Vec<GuardianCard>, phase: ResharePhase,
-                 approvals: Vec<u32>, dealt: Vec<u32>, dealers: Vec<u32>, confirmed: Vec<u32>,
+                 approvals: Vec<u32>, held: bool, dealt: Vec<u32>, dealers: Vec<u32>, confirmed: Vec<u32>,
                  proposed_at: u64, updated_at: u64, verification: Vec<BytesN<64>> }
                  (generation: the one redistributed; dealers: the set D, fixed by the first
                  confirmation; confirmed: indices into new_guardians; verification: K'_1..K'_3
@@ -288,13 +288,13 @@ The same `K` goes to a new set of three guardians (or new shares to the same thr
 
 `propose_reshare(guardian: Address, new_cards: Vec<GuardianCard>) -> u32`
 Auth `guardian`, a current guardian, not suspended. Three cards with the constructor's rules. Returns the redistribution id (1, 2, ...); the proposal counts as the proposer's approval and holds nothing until a second guardian approves.
-Errors: 1, 22, `KeyNotSet` 5 (no key in the registry yet), `ReshareActive` 64, `ReshareCooldown` 75 (this guardian's last proposal was cancelled with one approval, while no warrant held, less than `RESHARE_COOLDOWN`, 7 days, ago), `BadGuardians` 13, `WarrantsPending` 65 (an approved warrant, not expired, with a delivery still due from an approver not suspended). The contract reads only the warrants two guardians approved, from a persistent list written at the approval: an undecided warrant does not block and is not read, since any account can open one.
+Errors: 1, 22, `KeyNotSet` 5 (no key in the registry yet), `ReshareActive` 64, `ReshareCooldown` 75 (this guardian's last proposal was cancelled with one approval, and no other guardian's approval of it was held by a warrant, less than `RESHARE_COOLDOWN`, 7 days, ago), `BadGuardians` 13, `WarrantsPending` 65 (an approved warrant, not expired, with a delivery still due from an approver not suspended). The contract reads only the warrants two guardians approved, from a persistent list written at the approval: an undecided warrant does not block and is not read, since any account can open one.
 Event `reshare_proposed`.
 
-`vote_reshare(guardian: Address, id: u32)`
-Auth `guardian`, a current guardian, not suspended. Two approvals of guardians not suspended move the redistribution to `Dealing`; from then on `open_warrant`, `approve` and `reject` are refused (`ReshareActive`) until it completes or is cancelled. Approvals are counted at this vote: a later suspension does not undo them.
-Errors: 1, 22, `UnknownReshare` 66, `AlreadyDecided` 25, `ReshareClosed` 67, `AlreadyVoted` 7, `WarrantsPending` 65 (at the second approval, as in `propose_reshare`).
-Events `reshare_vote` on every vote; `reshare_approved` on the second counted approval.
+`vote_reshare(guardian: Address, id: u32) -> bool`
+Auth `guardian`, a current guardian, not suspended. Two approvals of guardians not suspended move the redistribution to `Dealing`; from then on `open_warrant`, `approve` and `reject` are refused (`ReshareActive`) until it completes or is cancelled. Approvals are counted at this vote: a later suspension does not undo them. Returns `true` when the approval is recorded. While an approved warrant has a delivery due (the `WarrantsPending` condition of `propose_reshare`), the approval that would start the dealing is not recorded and the call returns `false`: the proposal records only that a second approval was held (`held`), which spares its proposer the cooldown if it is cancelled, and the window of `reshare_timeout` does not move. The guardian approves again once no warrant holds. (Before the verification of Dec 20 this approval was refused with `WarrantsPending` and left no trace, so the cooldown was judged at the cancellation, a moment the caller of `reshare_timeout` chooses.)
+Errors: 1, 22, `UnknownReshare` 66, `AlreadyDecided` 25, `ReshareClosed` 67, `AlreadyVoted` 7.
+Events `reshare_vote` on every recorded vote; `reshare_approved` on the second counted approval; `reshare_held` for an approval held by a warrant.
 
 `post_reshare_dealing(id: u32, guardian: Address, b0: BytesN<64>, b1: BytesN<64>, shares: Vec<EncryptedShare>)`
 Auth `guardian`, a current guardian j, not suspended, once. The dealing is kept with the trail. `b0 = k_j*H` must be `K_j` of the current generation; `b1 = c_j*H`; `shares`: `s_j(i) = k_j + c_j*i mod q` sealed to new guardian i (section 6), one box for each of the three, at most `MAX_SHARE_CIPHERTEXT` bytes.
@@ -307,7 +307,7 @@ Errors: 66, 73, 67, `NotNewGuardian` 70, `AlreadyConfirmed` 17, `BadDealerSet` 6
 Events `reshare_confirmed`; on the third, `reshare_completed`.
 
 `reshare_timeout(id: u32)`
-No auth. Once the redistribution has not changed for `DKG_STEP_WINDOW` (86,400 s), it is cancelled; the current generation stays. A proposal cancelled with one approval keeps its proposer from proposing again for `RESHARE_COOLDOWN` (604,800 s), unless an approved warrant with a delivery due (the `WarrantsPending` condition) holds at the cancellation: such a warrant refuses every second approval, so the proposer is not the one keeping the proposal open, and nobody can propose until it expires anyway.
+No auth. Once the redistribution has not changed for `DKG_STEP_WINDOW` (86,400 s), it is cancelled; the current generation stays. A proposal cancelled with one approval keeps its proposer from proposing again for `RESHARE_COOLDOWN` (604,800 s), unless another guardian's approval of it was held by a warrant with a delivery due (`held`, see `vote_reshare`): then the proposer is not the one keeping the proposal open. The exemption rests on that record only, never on whether a warrant holds at the cancellation, which whoever calls this chooses: a proposer that approves a warrant itself and cancels its own lone proposal while its delivery is due still waits the cooldown.
 Errors: 66, 67, `ReshareWindowOpen` 71.
 Event `reshare_cancelled`.
 
@@ -448,6 +448,7 @@ Topics are `[Symbol(name), topic fields...]`; the data is a map of the remaining
 | `guardian_suspended` | guardian: u32 (0: the address has left the set) | address: Address, warrant: u32 |
 | `reshare_proposed` | id: u32 | generation, proposer: u32, new_guardians: Vec<Address> |
 | `reshare_vote` | id | guardian: u32 |
+| `reshare_held` | id | guardian: u32 |
 | `reshare_approved` | id | approvers: Vec<u32> |
 | `reshare_dealing` | id | dealer: u32, b0, b1, shares: Vec<EncryptedShare> |
 | `reshare_confirmed` | id | guardian: u32, dealers: Vec<u32> |

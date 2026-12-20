@@ -378,8 +378,11 @@ export class WarrantClient implements WarrantApi {
     return { ...strip(t), id: Number(scValToNative(t.returnValue!)) };
   }
 
-  async voteReshare(signer: Keypair, id: number): Promise<TxResult> {
-    return strip(await this.write(signer, "vote_reshare", [addrVal(signer.publicKey()), u32Val(id)]));
+  async voteReshare(signer: Keypair, id: number): Promise<TxResult & { recorded: boolean }> {
+    const t = await this.write(signer, "vote_reshare", [addrVal(signer.publicKey()), u32Val(id)]);
+    // Older builds return nothing and refuse a held approval with WarrantsPending: a success was recorded.
+    const v = t.returnValue === undefined ? undefined : scValToNative(t.returnValue);
+    return { ...strip(t), recorded: v !== false };
   }
 
   async postReshareDealing(signer: Keypair, id: number, b0: Uint8Array, b1: Uint8Array, shares: EncryptedShare[]): Promise<TxResult> {
