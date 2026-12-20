@@ -32,7 +32,23 @@ test("cTransferOf reads C_transfer from a plain envelope and from the inner tran
   const fb = TransactionBuilder.buildFeeBumpTransaction(sponsor, "200", inner, TESTNET.passphrase);
   fb.sign(sponsor);
   assert.equal(toHex(pointToBytes(cTransferOf(fb.toEnvelope()))), toHex(c), "fee-bump envelope");
-  assert.equal(innerEnvelope(fb.toEnvelope()).switch().name, "envelopeTypeTx");
+  assert.equal(innerEnvelope(fb.toEnvelope())?.switch().name, "envelopeTypeTx");
+});
+
+test("innerEnvelope: the signed transaction of a plain or fee-bump envelope; any other kind is null, and no payload is read from it", () => {
+  const { inner } = signedTransfer(TOKEN);
+  const plain = inner.toEnvelope();
+  assert.equal(innerEnvelope(plain), plain, "a plain envelope is the one its source signed");
+  // The same transaction as a legacy v0 envelope: neither a v1 transaction nor a fee bump of one.
+  const t = plain.v1().tx();
+  const v0 = xdr.TransactionEnvelope.envelopeTypeTxV0(
+    new xdr.TransactionV0Envelope({
+      tx: new xdr.TransactionV0({ sourceAccountEd25519: t.sourceAccount().ed25519(), fee: t.fee(), seqNum: t.seqNum(), timeBounds: null, memo: t.memo(), operations: t.operations(), ext: new xdr.TransactionV0Ext(0) }),
+      signatures: plain.v1().signatures(),
+    }),
+  );
+  assert.equal(innerEnvelope(v0), null);
+  assert.throws(() => transferPayloadOf(v0), /envelopeTypeTxV0 envelope.*only a signed transaction, or one inside a fee bump/);
 });
 
 test("with the token named, a payload is read only from a call to that token", () => {

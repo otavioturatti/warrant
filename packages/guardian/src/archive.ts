@@ -34,7 +34,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { Address, FeeBumpTransaction, Keypair, StrKey, Transaction, TransactionBuilder, xdr, type rpc } from "@stellar/stellar-sdk";
-import { TESTNET, cTransferOf, errorMessage, rpcServer, transferPayloadOf, type FoundTransfer, type TransferLookup } from "@warrant/chain";
+import { TESTNET, cTransferOf, errorMessage, innerEnvelope, rpcServer, transferPayloadOf, type FoundTransfer, type TransferLookup } from "@warrant/chain";
 import { bytesToBigInt, toHex } from "@warrant/core";
 import { naturalEventId, pointToBytes, resolveEventRef, type ChainClient } from "@warrant/confidential-token-sdk";
 
@@ -138,17 +138,6 @@ function rehydrate(e: ArchivedEvent): rpc.Api.EventResponse {
   return { id: e.id, ledger: e.ledger, txHash: e.txHash, topic: e.topic.map((t) => xdr.ScVal.fromXDR(t, "base64")), value: xdr.ScVal.fromXDR(e.value, "base64") } as unknown as rpc.Api.EventResponse;
 }
 
-/**
- * The envelope the sender signed: the transaction itself, or the inner one of
- * a fee bump (audit F8). Null for any other kind of envelope.
- */
-function senderEnvelope(env: xdr.TransactionEnvelope): xdr.TransactionEnvelope | null {
-  const kind = env.switch().value;
-  if (kind === xdr.EnvelopeType.envelopeTypeTx().value) return env;
-  if (kind === xdr.EnvelopeType.envelopeTypeTxFeeBump().value) return xdr.TransactionEnvelope.envelopeTypeTx(env.feeBump().tx().innerTx().v1());
-  return null;
-}
-
 /** Transfers read from an archive, each checked against its signed transaction. */
 export class ArchiveTransferLookup implements TransferLookup {
   constructor(readonly file: ArchiveFile) {}
@@ -163,7 +152,7 @@ export class ArchiveTransferLookup implements TransferLookup {
     if (tx.hash().toString("hex") !== hex) throw new Error(`archive: the envelope of transaction ${short} does not hash to it (the archive was changed)`);
     // A fee bump is archived under its own hash, the one its events carry (checked above); the sender signed the inner transaction.
     const signedTx = tx instanceof FeeBumpTransaction ? tx.innerTransaction : tx;
-    const envelope = senderEnvelope(xdr.TransactionEnvelope.fromXDR(b64, "base64"));
+    const envelope = innerEnvelope(xdr.TransactionEnvelope.fromXDR(b64, "base64"));
     if (!(signedTx instanceof Transaction) || envelope === null) throw new Error(`archive: transaction ${short} is not a plain signed transaction, nor one inside a fee bump (the archive was changed)`);
     const call = envelope.v1().tx().operations()[0]!.body().invokeHostFunctionOp().hostFunction().invokeContract();
     const invoked = Address.fromScAddress(call.contractAddress()).toString();

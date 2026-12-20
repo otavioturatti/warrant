@@ -17,12 +17,15 @@ import { rpcServer } from "./tx.js";
 import type { FoundTransfer, TransferLookup } from "./types.js";
 
 /**
- * The signed transaction of an envelope: itself, or the inner transaction of a fee bump (a sponsor paying the
- * fee; the transfer and its proof do not depend on who pays it). Audit of Dec 18, F8.
+ * The envelope the transaction's source signed: the envelope itself, or the inner transaction of a fee bump (a
+ * sponsor paying the fee; the transfer and its proof do not depend on who pays it). Null for any other kind (a
+ * legacy v0 envelope). Audit of Dec 18, F8: the RPC path here and the guardian's archive read envelopes with it.
  */
-export function innerEnvelope(envelope: xdr.TransactionEnvelope): xdr.TransactionEnvelope {
-  if (envelope.switch().name !== "envelopeTypeTxFeeBump") return envelope;
-  return xdr.TransactionEnvelope.envelopeTypeTx(envelope.feeBump().tx().innerTx().v1());
+export function innerEnvelope(envelope: xdr.TransactionEnvelope): xdr.TransactionEnvelope | null {
+  const kind = envelope.switch().value;
+  if (kind === xdr.EnvelopeType.envelopeTypeTx().value) return envelope;
+  if (kind === xdr.EnvelopeType.envelopeTypeTxFeeBump().value) return xdr.TransactionEnvelope.envelopeTypeTx(envelope.feeBump().tx().innerTx().v1());
+  return null;
 }
 
 /**
@@ -30,7 +33,9 @@ export function innerEnvelope(envelope: xdr.TransactionEnvelope): xdr.Transactio
  * plain or fee-bump envelope. With `token`, the call must be to that contract.
  */
 export function transferPayloadOf(envelope: xdr.TransactionEnvelope, token?: string): Record<string, Uint8Array> {
-  const op = innerEnvelope(envelope).v1().tx().operations()[0]!;
+  const signed = innerEnvelope(envelope);
+  if (signed === null) throw new Error(`a ${envelope.switch().name} envelope carries no transfer read here (only a signed transaction, or one inside a fee bump)`);
+  const op = signed.v1().tx().operations()[0]!;
   const call = op.body().invokeHostFunctionOp().hostFunction().invokeContract();
   if (token !== undefined) {
     const called = Address.fromScAddress(call.contractAddress()).toString();
