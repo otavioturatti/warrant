@@ -6,6 +6,8 @@
  * the guardian guide for AI assistants quotes, in parentheses.
  */
 
+import type { UnverifiedRound } from "@warrant/chain";
+
 import { contactFor, type Lang } from "./lang.js";
 import { KEYSTORE_ERRORS_PT } from "./keystore/messages.js";
 
@@ -26,6 +28,11 @@ export type GuardianEvent =
   | { kind: "dkg-answer-unsigned"; epoch: number; by: number }
   /** The share `dealer` sent does not verify, but the RPC shows no round 1 and round 2 that dealer signed: no complaint yet (K2 residue). */
   | { kind: "dkg-complaint-unbacked"; epoch: number; dealer: number }
+  /**
+   * The share `dealer` sent does not verify, and the RPC shows its round authorized in a form this command cannot
+   * verify (`why`): no confirmation, no complaint; the key of this epoch must not be used (verification of Dec 20, round 3d).
+   */
+  | { kind: "dkg-dealer-unverified"; epoch: number; dealer: number; why: UnverifiedRound }
   | { kind: "dkg-done"; key: string; link: string }
   | { kind: "pop-acted"; step: PopStepName; session: number; link: string; silent: number[] }
   | { kind: "pop-blamed" }
@@ -153,6 +160,16 @@ export function render(lang: Lang, ev: GuardianEvent, contact: string | null = n
       return pt
         ? `A parte que o guardião ${ev.dealer} enviou a você na época ${ev.epoch} não confere neste computador, mas ele não encontra rodada 1 e rodada 2 assinadas pelo guardião ${ev.dealer}: não registra reclamação só com a palavra da rede, porque uma reclamação faz o guardião ${ev.dealer} revelar em claro um ponto do seu polinômio. Este comando procura de novo a cada volta: uma rodada recém-postada pode demorar a aparecer na RPC. Se isso continuar, a RPC pode não estar dizendo a verdade: avise o operador da instância.`
         : `the share guardian ${ev.dealer} sent you does not verify on this computer, but it finds no round 1 and round 2 that guardian ${ev.dealer} signed: it files no complaint on the network's word alone, since a complaint makes guardian ${ev.dealer} reveal a point of its polynomial in clear. This command looks again on each pass: a round just posted can take a moment to show up on the RPC. If this goes on, the RPC may not be telling the truth: tell the operator of the instance.`;
+    case "dkg-dealer-unverified": {
+      const why = {
+        unreadable: pt ? "a transação não é lida pelo SDK deste comando, num formato mais novo" : "the transaction does not parse with this command's SDK, in a newer format",
+        source: pt ? `a conta do guardião ${ev.dealer} é a origem, mas a transação não foi assinada pela chave dela` : `guardian ${ev.dealer}'s account is the source, but its own key did not sign the transaction`,
+        entry: pt ? `uma entrada de autorização do endereço do guardião ${ev.dealer} para essa mesma chamada não confere com a chave do endereço, ou expirou` : `an authorization entry of guardian ${ev.dealer}'s address for that very call does not verify with the address's own key, or expired`,
+      }[ev.why];
+      return pt
+        ? `A chave desta época não deve ser usada; refaça a instância sem o guardião ${ev.dealer}. A parte que o guardião ${ev.dealer} enviou a você na época ${ev.epoch} não confere neste computador, e a rede mostra a rodada dele autorizada de um jeito que este comando não consegue verificar (${why}): ou o guardião ${ev.dealer} a autorizou com outro signatário da conta dele, ou a RPC não está dizendo a verdade. Este computador não confirma a chave e não registra reclamação, porque uma reclamação faria o guardião ${ev.dealer} revelar em claro um ponto do seu polinômio. Avise o operador da instância.`
+        : `The key of this epoch must not be used; redo the instance without guardian ${ev.dealer}. The share guardian ${ev.dealer} sent you in epoch ${ev.epoch} does not verify on this computer, and the network shows its round authorized in a way this command cannot verify (${why}): either guardian ${ev.dealer} authorized it with another signer of its account, or the RPC is not telling the truth. This computer does not confirm the key and files no complaint, since a complaint would make guardian ${ev.dealer} reveal a point of its polynomial in clear. Tell the operator of the instance.`;
+    }
     case "dkg-done":
       return pt ? `chave do grupo criada (group key created): ${short(ev.key)}\n  ${ev.link}` : `group key created: ${short(ev.key)}\n  ${ev.link}`;
     case "pop-acted":

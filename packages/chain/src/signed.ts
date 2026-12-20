@@ -202,3 +202,57 @@ export function signedDkgRound2(envelope: string, q: SignedRoundQuery): { to: nu
   }
   return out;
 }
+
+/**
+ * Why a dealer's round cannot be verified (verification of Dec 20, round 3d): `unreadable`, the envelope does not
+ * parse with this command's SDK (a newer format); `source`, the dealer's account is the source but did not sign the
+ * transaction with its own key; `entry`, an authorization entry of the dealer's address for this very call does not
+ * verify with the address's own key, or expired. Each is a dealer that authorized its round in a way this command
+ * cannot check (another signer of its account, a format newer than the SDK), or an RPC that is not telling the truth.
+ */
+export type UnverifiedRound = "unreadable" | "source" | "entry";
+
+/**
+ * Whether `envelope` is `q.dealer`'s own call to `method` in this epoch on this contract, claiming the dealer's
+ * authority in a form signedCall does not take (UnverifiedRound); null when it is another call, makes no such
+ * claim, or signedCall takes it. An envelope that does not parse at all is `unreadable`.
+ */
+export function unverifiedDealerCall(envelope: string, q: SignedRoundQuery, method: string): UnverifiedRound | null {
+  let tx: Transaction | FeeBumpTransaction;
+  try {
+    tx = TransactionBuilder.fromXDR(envelope, q.passphrase);
+  } catch {
+    return "unreadable";
+  }
+  const inner = tx instanceof FeeBumpTransaction ? tx.innerTransaction : tx;
+  if (inner.operations.length !== 1) return null;
+  const op = inner.operations[0]!;
+  if (op.type !== "invokeHostFunction" || op.func.switch() !== xdr.HostFunctionType.hostFunctionTypeInvokeContract()) return null;
+  const call = op.func.invokeContract();
+  if (Address.fromScAddress(call.contractAddress()).toString() !== q.contract || call.functionName().toString() !== method) return null;
+  if (u32Arg(call.args()[0]) !== q.epoch || addressArg(call.args()[1]) !== q.dealer) return null;
+  try {
+    signedCall(envelope, { passphrase: q.passphrase, contract: q.contract, method, signer: q.dealer, ledger: q.ledger });
+    return null;
+  } catch {
+    // not taken: does it claim the dealer's authority?
+  }
+  if ((op.source ?? inner.source) === q.dealer) return "source";
+  const wanted = call.toXDR("base64");
+  for (const entry of op.auth ?? []) {
+    const cred = entry.credentials();
+    const type: number = cred.switch().value;
+    const c = cred as unknown as { address(): xdr.SorobanAddressCredentials; addressV2(): xdr.SorobanAddressCredentials; addressWithDelegates(): AddressCredentialsWithDelegates };
+    const a = type === 1 ? c.address() : type === ADDRESS_V2 ? c.addressV2() : type === ADDRESS_WITH_DELEGATES ? c.addressWithDelegates().addressCredentials() : null;
+    if (a === null) continue;
+    let who: string;
+    try {
+      who = Address.fromScAddress(a.address()).toString();
+    } catch {
+      continue;
+    }
+    const fn = entry.rootInvocation().function();
+    if (who === q.dealer && fn.switch() === xdr.SorobanAuthorizedFunctionType.sorobanAuthorizedFunctionTypeContractFn() && fn.contractFn().toXDR("base64") === wanted) return "entry";
+  }
+  return null;
+}

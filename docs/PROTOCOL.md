@@ -244,9 +244,16 @@ and a dealer reveals only to a guardian that signed a complaint: a lying RPC
 with one malicious guardian gets the point that guardian already holds. What
 remains is liveness: an RPC that hides the signed transactions keeps a real
 complaint from being answered or filed, and it serves them only within its
-window (about 7 days); and a malicious guardian that adds another signer to its
-account and authorizes with it is taken as not having signed (the account's
-signers are state the RPC reports), with the same effect.
+window (about 7 days). A malicious guardian that authorizes with another signer
+it added to its account, or in a format newer than the pinned SDK reads, is
+taken as not having signed (the account's signers are state the RPC reports):
+its complaints go unanswered; against its bad round the cheated guardian
+neither complains nor confirms, and says once, in red, that the key of this
+epoch must not be used and the instance must be redone without that guardian
+(`dkg-dealer-unverified`). The contract can still make the key with the other
+two after a day, with no share for the cheated guardian; the warning is what
+stands between that key and its use. A lying RPC can raise the same warning
+against an honest dealer: availability, not confidentiality.
 
 **Deadline, `dkg_timeout` (implemented and run on testnet: set up on Dec 16,
 called by guardian 1's command on Dec 17, [EVIDENCE.md](EVIDENCE.md), section 13).** A
