@@ -227,6 +227,7 @@ export function toPopState(v: unknown): PopState {
     c: opt(o.c, bytes),
     responses: (o.responses as unknown[]).map((r) => ({ guardian: num(obj(r).guardian), s: bytes(obj(r).s) })),
     blamed: nums(o.blamed),
+    faulted: o.faulted === undefined ? [] : nums(o.faulted),
     done: Boolean(o.done),
   };
 }

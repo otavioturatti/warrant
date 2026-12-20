@@ -174,6 +174,32 @@ test("a signer that commits and goes silent: after the session window the next g
   assert.equal(chain.txs.filter((t) => t.method === "pop_commit").length, 4, "the blamed guardian never commits again");
 });
 
+test("silence keeps a guardian out of the next session only: one honest guardian blamed once and a silent saboteur do not stop the proof (audit C1)", async () => {
+  const { chain, proc, next, dkg } = await setup();
+  await dkg();
+  // Session 1: guardian 1 commits and leaves; guardian 2 fixes the set after that and answers.
+  await popStep(await proc(1));
+  await next(2);
+  assert.deepEqual((await chain.popState(1))!.responses.map((r) => r.guardian), [2]);
+  chain.clock += POP_SESSION_TIMEOUT + 1;
+  // Guardian 3 restarts it (guardian 1 sits out session 2) and commits in session 2.
+  await next(3);
+  let st = (await chain.popState(1))!;
+  assert.deepEqual([st.session, st.blamed, st.faulted, st.commitments.map((c) => c.guardian)], [2, [1], [], [3]]);
+  // Guardian 2 fixes the set {2, 3} and stays silent; guardian 3 answers.
+  await popStep(await proc(2));
+  await next(3);
+  chain.clock += POP_SESSION_TIMEOUT + 1;
+  await next(3);
+  st = (await chain.popState(1))!;
+  assert.deepEqual([st.session, st.blamed], [3, [2]], "guardian 1 is back, guardian 2 sits out");
+  // Guardians 1 and 3 finish.
+  for (let r = 0; r < 3; r += 1) for (const i of [1, 3]) await next(i);
+  const gk = (await chain.groupKey())!;
+  assert.ok(gk.inRegistry, "the key reached the registry");
+  assert.deepEqual((await chain.popState(1))!.signers, [1, 3]);
+});
+
 test("a new session never reuses the nonces of an earlier one", async () => {
   const { chain, proc, dkg } = await setup();
   await dkg();
@@ -328,5 +354,6 @@ test("a guardian that used the other build's binding factors would be refused an
   assert.notEqual(phase4.sha256, pins.at(-1)!.sha256);
   for (let r = 0; r < 4; r += 1) for (const i of [1, 2, 3]) await next(i).catch(() => {});
   const ps = (await chain.popState((await chain.groupKey())!.epoch))!;
-  assert.ok(ps.blamed.length > 0, "the contract refused a partial made with the wrong binding factors");
+  // Every partial is refused and on record (faulted); with two faults on record nobody is kept out of a session any more.
+  assert.ok(ps.faulted.length > 0, "the contract refused a partial made with the wrong binding factors");
 });

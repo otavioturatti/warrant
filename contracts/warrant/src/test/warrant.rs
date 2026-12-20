@@ -1,5 +1,7 @@
 //! Warrants: dates, votes, deliveries, expiry, extensions and suspension.
 
+extern crate std;
+
 use soroban_sdk::testutils::Address as _;
 use soroban_sdk::{Address, BytesN, Vec};
 
@@ -52,7 +54,7 @@ fn double_approval_is_refused_and_two_approvals_decide() {
     let st = k.c.status(&id);
     assert_eq!(st.decision, Decision::Approved);
     assert_eq!(st.approvals, Vec::from_array(&k.e, [1u32, 2]));
-    assert_eq!(k.c.try_approve(&id, &k.g[2]).unwrap_err(), err(Error::AlreadyDecided));
+    // Guardian 3 may still join the approvers (to deliver: audit C2, below), but not refuse a decided warrant.
     assert_eq!(k.c.try_reject(&id, &k.g[2]).unwrap_err(), err(Error::AlreadyDecided));
     assert_eq!(k.c.try_approve(&99, &k.g[2]).unwrap_err(), err(Error::UnknownWarrant));
 }
@@ -106,6 +108,55 @@ fn only_approvers_deliver_and_only_after_two_approvals() {
     assert_eq!(st.delivered, Vec::from_array(e, [1u32, 2]));
     assert_eq!(k.c.delivery(&id, &1).bundle_hash, bh);
     assert_eq!(k.c.try_delivery(&id, &3).unwrap_err(), err(Error::NoDelivery));
+    // Two deliveries serve the warrant: nobody joins the approvers any more.
+    assert_eq!(k.c.try_approve(&id, &k.g[2]).unwrap_err(), err(Error::AlreadyDecided));
+}
+
+#[test]
+fn a_guardian_that_votes_first_and_never_delivers_cannot_hold_a_warrant() {
+    let k = Kit::ready();
+    let e = &k.e;
+    let id = k.open(&[1], DAY, HOUR);
+    // Guardian 2 votes first, guardian 1 second: the warrant is approved by [2, 1]. Guardian 2 never delivers.
+    k.c.approve(&id, &k.g[1]);
+    k.c.approve(&id, &k.g[0]);
+    assert_eq!(k.c.status(&id).decision, Decision::Approved);
+    k.deliver(id, 1, &honest_items(e, &[1], 1));
+    // Guardian 3 joins the approved warrant and delivers in place of guardian 2.
+    k.c.approve(&id, &k.g[2]);
+    assert!(k.topics_seen().contains(&"warrant_vote".into()));
+    assert!(!k.topics_seen().contains(&"warrant_approved".into()), "the decision was already made");
+    k.deliver(id, 3, &honest_items(e, &[1], 3));
+    let st = k.c.status(&id);
+    assert_eq!(st.state, WarrantState::Delivered);
+    assert_eq!(st.approvals, Vec::from_array(e, [2u32, 1, 3]));
+    assert_eq!(st.delivered, Vec::from_array(e, [1u32, 3]));
+    // Nobody reveals by notice + grace: LATE names the approver that never delivered.
+    k.advance(DAY + HOUR + 1);
+    k.c.flag_late(&id);
+    assert_eq!(k.event_u32s("warrant_late", "undelivered"), std::vec![2u32], "the approver that never delivered");
+    assert_eq!(k.event_u32s("warrant_late", "unpublished"), std::vec![1u32, 3]);
+}
+
+#[test]
+fn joining_an_approved_warrant_keeps_the_rules_of_a_vote() {
+    let k = Kit::ready();
+    let e = &k.e;
+    // A guardian that refused the warrant does not join it later.
+    let id = k.open(&[1], DAY, HOUR);
+    k.c.reject(&id, &k.g[2]);
+    k.c.approve(&id, &k.g[0]);
+    k.c.approve(&id, &k.g[1]);
+    assert_eq!(k.c.try_approve(&id, &k.g[2]).unwrap_err(), err(Error::AlreadyVoted));
+    assert_eq!(k.c.try_approve(&id, &k.g[0]).unwrap_err(), err(Error::AlreadyVoted));
+    // Nor after the expiry.
+    let id2 = k.open(&[2], DAY, HOUR);
+    k.c.approve(&id2, &k.g[0]);
+    k.c.approve(&id2, &k.g[1]);
+    k.advance(HOUR + 1);
+    assert_eq!(k.c.try_approve(&id2, &k.g[2]).unwrap_err(), err(Error::Expired));
+    let bh = k.bundle_hash(id2, 3, &honest_items(e, &[2], 3));
+    assert_eq!(k.c.try_deliver(&id2, &k.g[2], &bh, &envelope(e, 10)).unwrap_err(), err(Error::NotApprover));
 }
 
 #[test]

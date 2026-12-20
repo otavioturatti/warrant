@@ -133,18 +133,25 @@ impl WarrantContract {
     /// A guardian approves. It must have endorsed the authority, unless the
     /// authority is already active. Two approvals from guardians not suspended
     /// approve the warrant (an approval cast before its guardian was suspended
-    /// no longer counts).
+    /// no longer counts). A guardian that has not voted may also join an
+    /// approved warrant, until two guardians delivered: it becomes an approver
+    /// and may deliver, so an approver that never delivers cannot hold the
+    /// warrant alone (the warrant was already authorized by two).
     pub fn approve(e: Env, id: u32, guardian: Address) {
         let i = acting_guardian(&e, &guardian);
-        let mut w = Self::open_for_votes(&e, id, i);
+        let mut w = Self::open_for_votes(&e, id, i, true);
         let a = load_authority(&e, &w.authority);
         if a.state != AuthorityState::Active && !(a.generation == voting_generation(&e) && a.approvals.contains(i)) {
             panic_with_error!(&e, Error::AuthorityNotApproved);
         }
+        let joining = w.decision == Decision::Approved;
         w.approvals.push_back(i);
         touch(&e, &DataKey::Envelope(id));
         WarrantVote { id, guardian: i, approve: true }.publish(&e);
-        if counted(&e, &w.approvals) >= THRESHOLD {
+        if joining {
+            // Its delivery is due now: a redistribution waits for it again.
+            add_due(&e, id, w.expires_at);
+        } else if counted(&e, &w.approvals) >= THRESHOLD {
             w.decision = Decision::Approved;
             add_due(&e, id, w.expires_at);
             WarrantApproved { id, approvers: w.approvals.clone() }.publish(&e);
@@ -156,7 +163,7 @@ impl WarrantContract {
     /// A guardian refuses. Two refusals from guardians not suspended close the warrant.
     pub fn reject(e: Env, id: u32, guardian: Address) {
         let i = acting_guardian(&e, &guardian);
-        let mut w = Self::open_for_votes(&e, id, i);
+        let mut w = Self::open_for_votes(&e, id, i, false);
         w.rejections.push_back(i);
         WarrantVote { id, guardian: i, approve: false }.publish(&e);
         if counted(&e, &w.rejections) >= THRESHOLD {
@@ -167,8 +174,9 @@ impl WarrantContract {
         bump_instance(&e);
     }
 
-    /// A guardian that approved commits to its sealed delivery: bundle_hash
-    /// (see `bundle_hash`) and the envelope. Once per guardian, before expiry.
+    /// A guardian that approved (before or after the decision) commits to its
+    /// sealed delivery: bundle_hash (see `bundle_hash`) and the envelope. Once
+    /// per guardian, before expiry.
     pub fn deliver(e: Env, id: u32, guardian: Address, bundle_hash: BytesN<32>, envelope: Bytes) {
         let i = acting_guardian(&e, &guardian);
         let mut w = load_warrant(&e, id);
@@ -351,8 +359,10 @@ impl WarrantContract {
 }
 
 impl WarrantContract {
-    /// A pending warrant still within its expiry, on which guardian `i` has not voted.
-    fn open_for_votes(e: &Env, id: u32, i: u32) -> Warrant {
+    /// A pending warrant still within its expiry, on which guardian `i` has not
+    /// voted; with `joining`, also an approved one that two guardians have not
+    /// delivered yet.
+    fn open_for_votes(e: &Env, id: u32, i: u32, joining: bool) -> Warrant {
         let w = load_warrant(e, id);
         no_reshare(e);
         // Votes are stored by index: they never cross a change of the set. A
@@ -360,7 +370,8 @@ impl WarrantContract {
         if w.generation != current_generation(e) {
             panic_with_error!(e, Error::EarlierGeneration);
         }
-        if w.decision != Decision::Pending {
+        let open = w.decision == Decision::Pending || (joining && w.decision == Decision::Approved && w.delivered.len() < THRESHOLD);
+        if !open {
             panic_with_error!(e, Error::AlreadyDecided);
         }
         if now(e) > w.expires_at {

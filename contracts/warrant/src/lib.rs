@@ -461,9 +461,11 @@ fn unpublished(e: &Env, w: &Warrant) -> Vec<u32> {
     out
 }
 
-/// A warrant that still needs its guardians: undecided before its expiry, or
-/// approved with a delivery still due (before expiry) from an approver that
-/// is not suspended. A redistribution waits for it (WarrantsPending).
+/// A warrant that still needs its guardians: approved, before its expiry,
+/// delivered by fewer than two guardians, with a delivery still due from an
+/// approver that is not suspended. Two deliveries serve it: an approver that
+/// never delivers holds nothing then. A redistribution waits for it
+/// (WarrantsPending).
 fn is_pending(e: &Env, w: &Warrant, t: u64) -> bool {
     if t > w.expires_at {
         return false;
@@ -473,6 +475,9 @@ fn is_pending(e: &Env, w: &Warrant, t: u64) -> bool {
     match w.decision {
         Decision::Pending | Decision::Rejected => false,
         Decision::Approved => {
+            if w.delivered.len() >= THRESHOLD {
+                return false;
+            }
             let gs = generation_guardians(e, w.generation);
             w.approvals.iter().any(|g| !w.delivered.contains(g) && !gs.get(g - 1).unwrap().suspended)
         }
@@ -502,10 +507,13 @@ fn due_warrants(e: &Env) -> Vec<(u32, u64)> {
     keep
 }
 
-/// Two guardians approved warrant `id`: its deliveries are due until `expires_at`.
+/// Two guardians approved warrant `id`, or a third joined it: its deliveries
+/// are due until `expires_at`. Listed once.
 fn add_due(e: &Env, id: u32, expires_at: u64) {
     let mut due = due_warrants(e);
-    due.push_back((id, expires_at));
+    if !due.iter().any(|(w, _)| w == id) {
+        due.push_back((id, expires_at));
+    }
     save_due(e, &due);
 }
 

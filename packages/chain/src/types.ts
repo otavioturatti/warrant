@@ -97,7 +97,10 @@ export interface PopState {
   r: Uint8Array | null;
   c: Uint8Array | null;
   responses: { guardian: number; s: Uint8Array }[];
+  /** Guardians kept out of this session: those in `faulted`, and a signer that stayed silent in the session before while the other answered (never so many that fewer than two may commit). */
   blamed: number[];
+  /** Guardians whose partial response failed in this epoch, on record for the rest of it (empty on builds before audit C1, which had no such field). */
+  faulted: number[];
   done: boolean;
 }
 
@@ -356,7 +359,7 @@ export interface WarrantApi {
   popCommit(signer: Keypair, epoch: number, d: Uint8Array, e: Uint8Array): Promise<TxResult>;
   /** Round 2: the partial response; `accepted` is false when the contract found it wrong (the guardian is blamed). */
   popRespond(signer: Keypair, epoch: number, s: Uint8Array): Promise<TxResult & { accepted: boolean }>;
-  /** Anyone, once a session stood still for POP_SESSION_TIMEOUT: a new session; a signer that stayed silent while the other answered is blamed. */
+  /** Anyone, once a session stood still for POP_SESSION_TIMEOUT: a new session; a signer that stayed silent while the other answered sits out the next session. */
   popRestart(signer: Keypair, epoch: number): Promise<TxResult>;
 
   /** The current generation of shares: 0 before the key; a build without redistribution reports 1 once the key exists. */

@@ -147,12 +147,12 @@ export function render(lang: Lang, ev: GuardianEvent, contact: string | null = n
           ? `Prova de posse da chave, rodada 2 (sessão ${ev.session}): resposta parcial enviada; o contrato a conferiu com a sua parte pública K_i.\n  ${ev.link}`
           : `Proof of possession of the key, round 2 (session ${ev.session}): partial response posted; the contract checked it against your public share K_i.\n  ${ev.link}`;
       return pt
-        ? `A sessão ${ev.session} da prova de posse ficou parada por mais de uma hora: nova sessão aberta.${ev.silent.length ? ` O guardião ${ev.silent.join(" e ")} se comprometeu e não respondeu, e fica de fora desta prova.` : ""}\n  ${ev.link}`
-        : `Proof of possession session ${ev.session} stood still for more than an hour: a new session is open.${ev.silent.length ? ` Guardian ${ev.silent.join(" and ")} committed and did not answer, and sits out this proof.` : ""}\n  ${ev.link}`;
+        ? `A sessão ${ev.session} da prova de posse ficou parada por mais de uma hora: nova sessão aberta.${ev.silent.length ? ` O guardião ${ev.silent.join(" e ")} se comprometeu e não respondeu, e fica de fora desta nova sessão.` : ""}\n  ${ev.link}`
+        : `Proof of possession session ${ev.session} stood still for more than an hour: a new session is open.${ev.silent.length ? ` Guardian ${ev.silent.join(" and ")} committed and did not answer, and sits out this new session.` : ""}\n  ${ev.link}`;
     case "pop-blamed":
       return pt
-        ? "O contrato deixou você de fora desta prova de posse (uma resposta errada, ou silêncio depois do seu compromisso). Os outros dois guardiões a terminam; a sua parte da chave continua valendo para as ordens."
-        : "The contract left you out of this proof of possession (a wrong response, or silence after your commitment). The other two guardians finish it; your share still counts for warrants.";
+        ? "O contrato deixou você de fora da prova de posse por enquanto: uma resposta errada deixa você de fora até o fim desta prova, e o silêncio depois do seu compromisso só na sessão seguinte. Os outros dois guardiões podem terminá-la; a sua parte da chave continua valendo para as ordens."
+        : "The contract left you out of the proof of possession for now: a wrong response keeps you out for the rest of this proof, silence after your commitment only for the next session. The other two guardians can finish it; your share still counts for warrants.";
     case "key-pending":
       return pt
         ? `Prova de posse completa, mas o registro de auditores ainda não aceitou a chave. Avise ${contactFor(lang, contact)}: falta vincular este contrato ao auditor no registro (bind_auditor) e rodar npm run operator -- finalize-key.`
@@ -311,7 +311,7 @@ const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
   [/^warrant (\d+) does not exist in (\S+) \(there are (\d+)\)$/, (m) => `a ordem ${m[1]} não existe em ${m[2]} (existem ${m[3]})`],
   [/^you already rejected warrant (\d+)$/, (m) => `você já recusou a ordem ${m[1]}`],
   [/^warrant (\d+) was rejected by two guardians$/, (m) => `a ordem ${m[1]} foi recusada por dois guardiões`],
-  [/^warrant (\d+) is already approved by two other guardians; there is nothing for you to deliver$/, (m) => `a ordem ${m[1]} já foi aprovada por dois outros guardiões; não há nada para você entregar`],
+  [/^warrant (\d+) is already approved and delivered by two other guardians; there is nothing for you to deliver$/, (m) => `a ordem ${m[1]} já foi aprovada e entregue por dois outros guardiões; não há nada para você entregar`],
   [/^warrant (\d+) is not approved \(decision (\w+)\)$/, (m) => `a ordem ${m[1]} não está aprovada (decisão ${m[2]})`],
   [/^you did not approve warrant (\d+); only approvers deliver$/, (m) => `você não aprovou a ordem ${m[1]}; só quem aprovou entrega`],
   [/^this computer has no share for key epoch (\d+)$/, (m) => `este computador não tem a parte da chave da época ${m[1]}`],

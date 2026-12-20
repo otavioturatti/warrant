@@ -225,6 +225,35 @@ test("offline: DKG through the contract, then two warrants opened, delivered, pu
   assert.deepEqual(st2.unpublished.sort(), [1, 3]);
 });
 
+test("offline: an approver that never delivers cannot hold a warrant: the third guardian joins it, delivers, and the authority opens the transfer (audit C2)", async () => {
+  const { chain, transfers, instance, ctxs } = await setup();
+  await runDkgInterleaved(ctxs);
+  const gk = (await chain.groupKey())!;
+  const auth = createAuthority(fresh(), "Example Court, testnet fiction");
+  instance.labels[auth.address] = auth.label;
+  await registerAuthority(chain, auth);
+  const t = syntheticTransfer(pointFromBytes(gk.key), 77_000_000n);
+  transfers.add(t);
+  const items = await scopeFromTransfers(transfers, [{ txHash: t.event.txHash }]);
+  const w = await openWarrant(chain, auth, { items, legalText: "Example Court, testnet fiction: order C2", noticeIn: 240, expiresIn: 200 });
+  instance.sealedDocuments[toHex(w.legalHash)] = w.legalDocument;
+
+  // Guardian 2 votes first and is never seen again; guardian 1 approves second and delivers.
+  await approveAndDeliver(ctxs[1]!, w.id, { waitSeconds: 0, emit: () => {} });
+  await approveAndDeliver(ctxs[0]!, w.id, { waitSeconds: 0, emit: () => {} });
+  let st = await chain.status(w.id);
+  assert.deepEqual([st.decision, st.approvals, st.delivered], ["Approved", [2, 1], [1]]);
+
+  // Guardian 3 joins the approved warrant and delivers in place of guardian 2.
+  const ev3: GuardianEvent[] = [];
+  await approveAndDeliver(ctxs[2]!, w.id, { waitSeconds: 0, emit: (e) => ev3.push(e) });
+  assert.ok(ev3.some((e) => e.kind === "voted") && ev3.some((e) => e.kind === "delivered"), JSON.stringify(ev3.map((e) => e.kind)));
+  st = await chain.status(w.id);
+  assert.deepEqual([st.state, st.approvals, st.delivered], ["Delivered", [2, 1, 3], [1, 3]]);
+  const res = await openResult(chain, auth, transfers, w.id);
+  assert.equal(res.events[0]!.amount, 77_000_000n);
+});
+
 test("offline: a forged R_e fails review, cannot be approved or delivered; two rejections close a warrant", async () => {
   const { chain, transfers, ctxs } = await setup();
   await runDkgInterleaved(ctxs);

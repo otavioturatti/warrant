@@ -6,8 +6,8 @@ Title: Quorum-Held Auditor Keys for Confidential Tokens
 Author: @otavioturatti
 Status: Draft
 Created: 2026-12-16
-Updated: 2026-12-18
-Version: 0.0.4
+Updated: 2026-12-19
+Version: 0.0.5
 Discussion: TBA
 ```
 
@@ -355,7 +355,10 @@ bundle_hash = SHA-256( "WARRANT_BUNDLE_V1" || be32(warrant id) || be32(guardian 
                        || n x ( tx_hash || be32(event_index) || R_e || U (64) || V (64) || proof (80) ) )
 ```
 
-`n` is the number of real items, at most `MAX_ITEMS`. These are explicit byte
+`n` is the number of real items: at most `MAX_ITEMS` in a scope, and one per
+scope event in an honest bundle; a published bundle may hold up to
+`MAX_BUNDLE_ITEMS` (what an envelope carries), so that a larger one is still
+checked item by item. These are explicit byte
 strings, not XDR. The contract exposes both as read functions so that a client
 can check its own encoding.
 
@@ -428,6 +431,7 @@ pub const GUARDIANS: u32 = 3;
 pub const THRESHOLD: u32 = 2;
 pub const MAX_ITEMS: u32 = 8;
 pub const MAX_ENVELOPE: u32 = 16_384;
+pub const MAX_BUNDLE_ITEMS: u32 = 53;
 pub const MAX_SHARE_CIPHERTEXT: u32 = 256;
 pub const INSTANCE_TTL: u32 = 518_400;
 pub const INSTANCE_TTL_THRESHOLD: u32 = 259_200;
@@ -440,7 +444,7 @@ pub const DKG_STEP_WINDOW: u64 = 86_400;
 pub const RESHARE_COOLDOWN: u64 = 7 * 86_400;
 ```
 
-`GUARDIANS`, `THRESHOLD`, `MAX_ITEMS`, `MAX_ENVELOPE`, `MAX_SHARE_CIPHERTEXT`,
+`GUARDIANS`, `THRESHOLD`, `MAX_ITEMS`, `MAX_ENVELOPE`, `MAX_BUNDLE_ITEMS`, `MAX_SHARE_CIPHERTEXT`,
 `MIN_WORKING_TTL`, `DKG_ANSWER_WINDOW`, `POP_SESSION_TIMEOUT`,
 `DKG_STEP_WINDOW` and `RESHARE_COOLDOWN` are REQUIRED values. The other TTL constants are the
 reference implementation's storage policy, which a conforming contract SHOULD
@@ -616,6 +620,7 @@ pub struct PopState {
     pub c: Option<BytesN<32>>,
     pub responses: Vec<PopResponse>,
     pub blamed: Vec<u32>,
+    pub faulted: Vec<u32>,
     pub done: bool,
 }
 
@@ -832,7 +837,7 @@ pub struct ExtensionVoted { #[topic] pub id: u32, pub guardian: u32, pub new_not
 pub struct NoticeExtended { #[topic] pub id: u32, pub order_hash: BytesN<32>, pub previous_notice_at: u64, pub new_notice_at: u64, pub approvers: Vec<u32> }
 
 #[contractevent(topics = ["warrant_late"])]
-pub struct WarrantLate { #[topic] pub id: u32, pub notice_at: u64, pub unpublished: Vec<u32> }
+pub struct WarrantLate { #[topic] pub id: u32, pub notice_at: u64, pub unpublished: Vec<u32>, pub undelivered: Vec<u32> }
 
 #[contractevent(topics = ["scope_revealed"])]
 pub struct ScopeRevealed { #[topic] pub id: u32, pub items: u32 }
@@ -1086,7 +1091,10 @@ disqualifies the guardians holding the ceremony up and returns them: the
 guardians not disqualified that have not posted round 1; if all posted, those
 that have not posted round 2; if both rounds are complete, those that have
 not confirmed, unless two confirmed already, in which case the key is made
-from the confirmations there are, or refused as in `confirm_dkg`.
+from the confirmations there are, or refused as in `confirm_dkg`. The
+contract MUST disqualify all of them at once, before the epoch fails, so
+that the return value, both events and `DkgStatus.disqualified` name the
+same guardians, whatever their indices.
 
 #### `finalize_key`
 
@@ -1098,7 +1106,7 @@ propagate. In `Bound` mode the complete proof of possession MUST exist.
 
 #### `pop_commit`
 
-- Auth: `guardian`, not suspended.
+- Auth: `guardian`, not suspended, not in the session's `blamed`.
 - Errors, in order: `NotGuardian`, `Suspended`, `WrongMode`, `PopNotOpen`, `Blamed`, `PopNotOpen`, `NotSigner`, `InvalidPoint`, `NonceReused`.
 - Events: `pop_commit`, and on the second commitment `pop_challenge`.
 
@@ -1119,8 +1127,8 @@ the signers' time counts from there. If `R` is the identity, a new session opens
 
 Round 2. `NotSigner` is for a guardian outside the signer set or one that
 already responded. The contract MUST check the partial against `K_i`. A
-partial that fails returns `false`, emits `pop_fault`, blames the guardian for
-the rest of the epoch and opens a new session without it. The second valid
+partial that fails returns `false`, emits `pop_fault`, records the guardian in
+`faulted` for the rest of the epoch and opens a new session without it. The second valid
 partial gives `s = s_a + s_b mod q`; the contract checks `s*H - c*K == R`,
 stores `KeyProof`, and calls `register_key` or `rotate_key` of the bound
 registry with `KeyPossessionProof { c, s }`.
@@ -1132,8 +1140,15 @@ registry with `KeyPossessionProof { c, s }`.
 
 No auth. Opens a new session when the current one has not finished
 `POP_SESSION_TIMEOUT` seconds after it opened or after its signer set was
-fixed, keeping the blamed list. When one signer responded and the other did
-not, the silent one is blamed; with no response, nobody is blamed.
+fixed. When one signer responded and the other did not, the silent one is
+blamed and sits out the next session only; with no response, nobody is
+blamed. Silence proves nothing (it looks the same as an outage, and the
+second signer chose when the set closed), so it MUST NOT keep a guardian out
+for good. A session's `blamed` lists the guardians in `faulted` and a signer
+silent in the session before, but MUST leave at least `THRESHOLD` guardians
+who may commit: the silence is dropped first, and when the faults alone would
+leave fewer (two wrong partials, outside the threat model) nobody is kept out;
+`faulted` stays on record either way.
 
 #### `propose_authority`
 
@@ -1176,6 +1191,13 @@ key epoch and the generation of shares current at opening.
 - Errors, in order: `NotGuardian`, `Suspended`, `UnknownWarrant`, `ReshareActive`, `EarlierGeneration`, `AlreadyDecided`, `Expired`, `AlreadyVoted`, `AuthorityNotApproved`.
 - Events: `warrant_vote` (approve true), and on the second counted approval `warrant_approved`.
 
+A guardian that has not voted MAY also approve a warrant already `Approved`,
+until two guardians delivered (`AlreadyDecided` after that) and before
+`expires_at`: it joins the approvers and may deliver, so that an approver that
+never delivers cannot hold the warrant alone. The warrant was already
+authorized by two; a joining approval emits only `warrant_vote` and puts the
+warrant back in the list of deliveries due until its delivery.
+
 The guardian MUST have endorsed the authority, unless the authority is
 already `Active`. `Expired` when `now > expires_at`. Votes are stored by
 index and MUST NOT cross a change of the guardian set: `ReshareActive` while
@@ -1197,8 +1219,9 @@ which the last delivery due empties; an expired entry MUST NOT count.
 - Errors, in order: `NotGuardian`, `Suspended`, `UnknownWarrant`, `NotApproved`, `EarlierGeneration`, `NotApprover`, `AlreadyDelivered`, `Expired`, `EnvelopeTooLarge`.
 - Events: `delivery_committed`.
 
-Only a guardian that approved, once, on an approved warrant of the current
-generation of shares (`EarlierGeneration` otherwise: after a redistribution
+Only a guardian that approved (before or after the decision), once, on an
+approved warrant of the current generation of shares (`EarlierGeneration`
+otherwise: after a redistribution
 the guardian at an index holds a share of another generation), not after
 `expires_at`. The contract stores `bundle_hash` and the sealed envelope. It
 does not check the delivery proofs here: the items are sealed, and checking
@@ -1257,8 +1280,11 @@ whose `event` is not in the revealed scope is an `OutOfScope` violation; an
 item whose event is in the scope with another `r_e` is a `WrongPoint`
 violation. A violation is stored and suspends the guardian, which can no
 longer vote, endorse, extend or deliver; its votes already cast stand, but
-stop counting. Publication stores the items and drops the sealed copy; the
-commitment stays in the trail.
+stop counting. The contract MUST NOT refuse a bundle for its size up to
+`MAX_BUNDLE_ITEMS` (`TooManyItems` above it): a bundle larger than any scope
+is checked item by item like any other, so a guardian cannot make its own
+bundle unpublishable by committing to more items. Publication stores the
+items and drops the sealed copy; the commitment stays in the trail.
 
 #### `challenge_item`
 
@@ -1279,7 +1305,8 @@ already a `BadProof` violation.
 
 No auth. Records once that the warrant is late: public trail, approved, scope
 not revealed and `now > notice_at + grace`. The event names the delivered
-guardians whose bundles are unpublished.
+guardians whose bundles are unpublished, and the approvers that never
+delivered.
 
 #### `propose_reshare`
 
@@ -1292,8 +1319,9 @@ valid as the constructor's cards (the same three cards make a proactive
 refresh). `KeyNotSet` until the key is in the registry; `ReshareActive`
 while another redistribution is in progress; `ReshareCooldown` within
 `RESHARE_COOLDOWN` of this guardian's last proposal cancelled with one
-approval; `WarrantsPending` while a warrant is approved, not expired, with a
-delivery still due from an approver not suspended. An undecided warrant MUST
+approval; `WarrantsPending` while a warrant is approved, not expired,
+delivered by fewer than two guardians, with a delivery still due from an
+approver not suspended. An undecided warrant MUST
 NOT block, and the check MUST read only the warrants two guardians approved:
 any account can open warrants. The proposal counts as the proposer's
 approval and holds nothing on its own. Returns the redistribution id (1, 2,
@@ -1463,7 +1491,7 @@ NOT compute it. Anyone recomputes `K` and every `K_i` from the dealings.
 
 #### Threshold proof of possession
 
-In `Bound` mode, once the key is confirmed, two guardians that are not blamed:
+In `Bound` mode, once the key is confirmed, two guardians that the session does not keep out (`blamed`):
 
 1. draw fresh nonces `d_i, e_i`, MUST store them before sending, and call
    `pop_commit`;
@@ -2064,6 +2092,15 @@ R of the proof of possession
   notice date; the text of a warrant never approved stays sealed. A guardian approves
   only after its own box opens and matches. The contract is unchanged: both
   values were always opaque 32 bytes.
+- `v0.0.5`: Changes from the audit of Dec 18. Silence in the proof of
+  possession keeps a signer out of the next session only, a wrong partial
+  stays on record in `PopState.faulted`, and a session never keeps out so
+  many guardians that fewer than `THRESHOLD` may commit. A guardian that has
+  not voted may join an approved warrant until two guardians delivered, two
+  deliveries serve a warrant (it no longer blocks a redistribution), and
+  `warrant_late` names the approvers that never delivered (`undelivered`).
+  `dkg_timeout` disqualifies the silent guardians at once. `publish_delivery`
+  accepts a bundle up to `MAX_BUNDLE_ITEMS` and checks it item by item.
 - `v0.0.4`: Redistribution of the shares with the same key:
   `propose_reshare`, `vote_reshare`, `post_reshare_dealing` (with
   `b0` equal to the dealer's `K_j`), `confirm_reshare` and
