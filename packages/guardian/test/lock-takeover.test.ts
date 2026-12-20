@@ -13,7 +13,7 @@ import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, 
 import { hostname, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { after, test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { lockHome, lockSeam, removeSecretFile, writeFileAtomic } from "../src/home.js";
 
@@ -69,7 +69,7 @@ test("a stale lock alone is still taken over, and released at the end (audit G9)
 
 /** A guardian command holding the folder, in a process of its own. */
 async function holder(home: string) {
-  const code = `const m = await import(${JSON.stringify(join(ROOT, "packages/guardian/src/home.ts"))}); m.lockHome(process.env.WARRANT_HOME); console.log("held"); setInterval(() => {}, 1000);`;
+  const code = `const m = await import(${JSON.stringify(pathToFileURL(join(ROOT, "packages/guardian/src/home.ts")).href)}); m.lockHome(process.env.WARRANT_HOME); console.log("held"); setInterval(() => {}, 1000);`;
   const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", code], { cwd: ROOT, env: { ...process.env, WARRANT_HOME: home }, stdio: ["ignore", "pipe", "inherit"] });
   await new Promise<void>((ok, fail) => {
     child.stdout.on("data", (b: Buffer) => b.toString().includes("held") && ok());

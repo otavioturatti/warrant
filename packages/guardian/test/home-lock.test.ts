@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:f
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { after, test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { writeFileAtomic } from "../src/home.js";
 
@@ -34,7 +34,7 @@ const guardian = (home: string, args: string[]) =>
 
 /** Another process that holds the folder, as a guardian command waiting in another window would. */
 async function holder(home: string) {
-  const code = `const m = await import(${JSON.stringify(join(ROOT, "packages/guardian/src/home.ts"))}); m.lockHome(process.env.WARRANT_HOME); console.log("held"); setInterval(() => {}, 1000);`;
+  const code = `const m = await import(${JSON.stringify(pathToFileURL(join(ROOT, "packages/guardian/src/home.ts")).href)}); m.lockHome(process.env.WARRANT_HOME); console.log("held"); setInterval(() => {}, 1000);`;
   const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", code], { cwd: ROOT, env: { ...process.env, WARRANT_HOME: home }, stdio: ["ignore", "pipe", "inherit"] });
   await new Promise<void>((ok, fail) => {
     child.stdout.on("data", (b: Buffer) => b.toString().includes("held") && ok());
