@@ -134,7 +134,8 @@ and opens a warrant that commits to a sealed scope. Two guardians approve and
 commit to encrypted deliveries, each with an 80-byte proof that anyone can
 check. At the notice date the scope and the deliveries are published; items
 outside the scope or computed on another event's point become on-chain
-violations, and a silent trail shows as `LATE`.
+violations, and an approved warrant whose scope stays unrevealed past its
+notice date shows as `LATE`.
 
 ## Specification
 
@@ -1515,15 +1516,29 @@ Each guardian `j`:
    `post_dkg_shares`;
 3. reads every `dealing(epoch, dealer)` of a qualified dealer, opens its share
    and MUST check `f_dealer(j)*H == A_dealer0 + j*A_dealer1`. If a share does
-   not open or does not verify it calls `complain`; otherwise, and with no
-   complaint open, it calls `confirm_dkg`;
+   not open or does not verify, it MUST NOT call `complain` on what the RPC
+   shows alone: it reads the transactions behind the dealer's `dkg_round1` and
+   `dkg_round2` events, takes each only if its source is the dealer's address
+   as the client knows it without the RPC (the reference client takes it from
+   its instance file), signed for this network, one call to `post_dkg` or
+   `post_dkg_shares` on this contract with this epoch and that address, and
+   calls `complain` only when the same check fails on those signed rounds.
+   When they verify, the RPC showed something else and nothing is filed; when
+   it finds none, it files nothing and looks again later. Otherwise, and with
+   no complaint open, it calls `confirm_dkg`;
 4. answers a complaint against it with `answer_complaint`, and MAY call
    `resolve_complaint` and `dkg_timeout` when their windows pass. Two revealed
    points of its line give `a_j0`, and the complaints it reads may come from
-   an RPC it does not authenticate: it MUST NOT answer a complaint whose
-   complainer is itself, and SHOULD reveal at most one point per epoch,
-   recorded before the answer is sent (a second complaint then goes against
-   it after `DKG_ANSWER_WINDOW`);
+   an RPC it does not authenticate, so it MUST NOT answer a complaint unless
+   the accuser signed it: it reads the transaction behind the `dkg_complaint`
+   event and checks that its source is the accuser's address as the client
+   knows it without the RPC, signed for this network, and that it is one call
+   to `complain` on this contract with this epoch, that address and this
+   dealer. It MUST NOT answer a complaint whose complainer is itself, and
+   SHOULD reveal at most one point per epoch, recorded before the answer is
+   sent. A second complaint, and one no signed transaction backs, go
+   unanswered; one that is on chain goes against the dealer after
+   `DKG_ANSWER_WINDOW`;
 5. when the key is made, computes `k_j = sum f_dealer(j) mod q` over the
    dealers of the final QUAL and MUST check `k_j*H == K_j`.
 
@@ -1789,9 +1804,10 @@ guardian block publication of its own misconduct.
 
 **`LATE` instead of a time lock.** A time lock (for example drand) could open
 the trail by itself, but it adds an external dependency and a second way to
-open a warrant. This SEP records silence instead: after `notice_at + grace`
-anyone can mark the warrant `LATE`, naming the guardians whose bundles are
-unpublished.
+open a warrant. This SEP records silence instead: after `notice_at + grace`,
+while the scope is unrevealed, anyone can mark the warrant `LATE`, naming the
+guardians whose bundles are unpublished and the approvers that never
+delivered.
 
 **Threshold proof of possession in the style of FROST.** Nobody has `k`, so a
 registry that demands a proof of possession needs a threshold signature.
@@ -1906,11 +1922,18 @@ proof binds `R_e = r_e*H` to an `r_e` its sender knows.
   authenticate. It MUST NOT release secret material (a dealing, a revealed
   DKG point, a proof-of-possession response) on the RPC's word alone: a
   lying RPC can show a redistribution, a complaint or a session that is not
-  on chain and keep the answer. The reference client records the operator's
-  approval with the cards it saw, reveals at most one point per epoch, and
-  records each response before sending it. A lying RPC together with one
-  malicious guardian can still learn `k` during the key ceremony through
-  invented complaints, one point of each honest line.
+  on chain and keep the answer. A conforming client answers only a DKG
+  complaint the accuser signed and complains only when the rounds the dealer
+  signed fail its check (Key ceremony, steps 3 and 4): an RPC can make up an
+  event, not a guardian's signature, so a lying RPC together with one
+  malicious guardian gets only the point that guardian already holds. The
+  reference client also records the operator's approval with the cards it
+  saw, reveals at most one point per epoch, and records each response before
+  sending it. What still rests on the RPC is liveness: one that hides the
+  signed transactions keeps a real complaint from being answered (the dealer
+  is decided against a day later) or from being filed (the honest guardian a
+  malicious dealer cheated may end without a share of the key), and an RPC
+  serves transactions only within its retention window (about 7 days).
 - **Collusion.** Two guardians who exchange shares or partials outside the
   contract can open every event under the key, and nothing on chain can see
   it; this SEP has no tracing (see Related work). Guardians SHOULD be separate
@@ -2150,7 +2173,8 @@ R of the proof of possession
   `dkg_timeout` refuse a key that the shares revealed in answer to
   complaints would leave to one guardian (`dkg_failed`, and epoch + 1
   starts), and a verifier checks the revealed shares.
-- `v0.0.5`: Changes from the audit of Dec 18. In the contract: silence in
+- `v0.0.5`: Changes from the audit of Dec 18 and the verification of Dec 20.
+  In the contract: silence in
   the proof of possession keeps a signer out of the next session only, a
   wrong partial stays on record in `PopState.faulted`, and a session never
   keeps out so many guardians that fewer than `THRESHOLD` may commit. A
@@ -2174,8 +2198,10 @@ R of the proof of possession
   commitment with `pop_restart` when the window ends first; deal only in a
   redistribution its operator proposed, approved or agreed to, to exactly
   the cards it saw, and refuse a card that
-  gives a current guardian's address another X25519 key; never answer a
-  complaint of one's own and reveal at most one point per epoch; record each
+  gives a current guardian's address another X25519 key; answer a DKG
+  complaint only when the accuser signed its transaction, never one of one's
+  own, and reveal at most one point per epoch; complain only when the round 1
+  and round 2 the dealer signed fail the check too; record each
   proof-of-possession response, with its session and signer set, and erase
   the nonces before sending it; the first confirmation of a redistribution
   chooses dealers that stay. Security Concerns gain the RPC a client does not
