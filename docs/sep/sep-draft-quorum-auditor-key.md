@@ -1153,7 +1153,9 @@ for good. A session's `blamed` lists the guardians in `faulted` and a signer
 silent in the session before, but MUST leave at least `THRESHOLD` guardians
 who may commit: the silence is dropped first, and when the faults alone would
 leave fewer (two wrong partials, outside the threat model) nobody is kept out;
-`faulted` stays on record either way. These rules let a saboteur delay the
+`faulted` stays on record either way. `pop_silent` names every signer that
+did not answer, also one whose silence the floor drops: `blamed` in
+`pop_state`, not the event, says who sits out. These rules let a saboteur delay the
 proof, never forge it: it can close the set after a lone honest commitment
 and answer (the honest signer, gone, is blamed), then stay away from the
 next session (the other honest signer commits alone, nobody is blamed), and

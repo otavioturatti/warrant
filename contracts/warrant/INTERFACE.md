@@ -210,7 +210,7 @@ Events `pop_response` or `pop_fault`; on success `pop_complete` and `key_set`.
 No auth. A new session when the current one has not finished after `POP_SESSION_TIMEOUT` (3,600 s, from the session's opening, or from the moment its signer set was fixed). When one signer responded in the session and the other did not, the silent one is blamed (event `pop_silent`) and sits out the next session only: it cannot hold every session, and silence proves nothing for good (it looks the same as an outage, and the second signer chose when the set closed). With no response at all nobody is blamed.
 Who may commit in a session (`blamed` lists the others): every guardian except those in `faulted` and a signer silent in the session before, but never so few that fewer than two remain: the silence is dropped first, and when the faults alone would leave one guardian (two wrong partials, so an honest guardian at fault, outside the threat model) nobody is kept out. `faulted` stays on record either way.
 Errors: 49, 50, `PopSessionActive` 54.
-Events `pop_silent` (per silent signer), `pop_session`.
+Events `pop_silent` (per silent signer), `pop_session`. `pop_silent` names every signer that did not answer, also one whose silence the floor above drops (it may commit in the next session); who sits out is `pop_state(epoch).blamed`, not the events.
 
 ### Authorities
 
