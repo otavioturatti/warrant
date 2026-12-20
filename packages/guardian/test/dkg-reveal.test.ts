@@ -3,7 +3,10 @@
  * in clear. The command never answers a complaint "by" itself, which the
  * contract never makes, and reveals at most one point of its polynomial per
  * epoch, written down before it goes out: a lying RPC that shows complaints
- * that do not exist learns one point of each line at most, never a_j0.
+ * that do not exist learns one point of each line at most, never a_j0. Since
+ * the verification of Dec 20 it answers only complaints the accuser signed
+ * (dkg-complaint-signed.test.ts); here the complaints are signed by the
+ * guardians named, as a real complaint is, to test the limit of one point.
  */
 
 import assert from "node:assert/strict";
@@ -12,10 +15,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { parseInstance, type DeployedInstance } from "@warrant/chain";
+import type { Keypair } from "@stellar/stellar-sdk";
+import { addrVal, parseInstance, u32Val, type DeployedInstance } from "@warrant/chain";
 import { bytesToBigInt, toHex } from "@warrant/core";
 
-import { MemoryTransfers, MemoryWarrant } from "../../chain/testing/memory.js";
+import { MemoryTransfers, MemoryWarrant, signedInvocation } from "../../chain/testing/memory.js";
 import { dkgStep, guardianContext, runDkg } from "../src/guardian.js";
 import { initIdentity, loadIdentity } from "../src/identity.js";
 import { render, type GuardianEvent } from "../src/messages.js";
@@ -49,11 +53,11 @@ async function setup() {
   // Rounds 1 and 2 on the real chain; nobody confirms yet.
   for (const i of [1, 2, 3]) await dkgStep(await proc(i));
   for (const i of [1, 2, 3]) await dkgStep(await proc(i));
-  return { chain, proc };
+  return { chain, proc, keys: ids.map((r) => r.identity.keypair) };
 }
 
-/** An RPC that shows guardian `me` an open complaint against it, by each of `bys` in turn, and keeps the answers. */
-function lying(chain: MemoryWarrant, me: number, bys: number[], revealed: Map<number, Map<number, bigint>>, failFirst = false): MemoryWarrant {
+/** An RPC that shows guardian `me` an open complaint against it, by each of `bys` in turn (signed by that guardian), and keeps the answers. */
+function lying(chain: MemoryWarrant, keys: Keypair[], me: number, bys: number[], revealed: Map<number, Map<number, bigint>>, failFirst = false): MemoryWarrant {
   const queue = [...bys];
   let fail = failFirst;
   return new Proxy(chain, {
@@ -64,6 +68,8 @@ function lying(chain: MemoryWarrant, me: number, bys: number[], revealed: Map<nu
           const by = queue[0];
           return by === undefined ? s : { ...s, complaints: [{ by, against: me, filedAt: t.clock, outcome: "Open", share: null }] };
         };
+      if (p === "complaintTx")
+        return async (e: number, by: number, against: number) => signedInvocation(keys[by - 1]!, t.contractId, "complain", [u32Val(e), addrVal(keys[by - 1]!.publicKey()), u32Val(against)]);
       if (p === "answerComplaint")
         return async (_k: unknown, _e: number, by: number, share: Uint8Array) => {
           const m = revealed.get(me) ?? new Map<number, bigint>();
@@ -83,14 +89,14 @@ function lying(chain: MemoryWarrant, me: number, bys: number[], revealed: Map<nu
 }
 
 test("K2: the command never answers a complaint by itself, and reveals at most one point of its polynomial per epoch", async () => {
-  const { chain, proc } = await setup();
+  const { chain, proc, keys } = await setup();
   const revealed = new Map<number, Map<number, bigint>>();
   for (const [me, bys] of [
     [1, [1, 2, 3]],
     [2, [3, 1]],
     [3, [1, 2]],
   ] as const) {
-    const rpc = lying(chain, me, [...bys], revealed);
+    const rpc = lying(chain, keys, me, [...bys], revealed);
     for (let n = 0; n < 3; n += 1) await dkgStep(await proc(me, rpc));
   }
   assert.deepEqual([...(revealed.get(1)?.keys() ?? [])], [], "guardian 1 did not answer a complaint by itself, nor the one shown after it");
@@ -99,10 +105,10 @@ test("K2: the command never answers a complaint by itself, and reveals at most o
 });
 
 test("K2: a refused second answer is said once, and the same answer goes out again after a failed send", async () => {
-  const { chain, proc } = await setup();
+  const { chain, proc, keys } = await setup();
   const revealed = new Map<number, Map<number, bigint>>();
   // The first answer (to guardian 2) fails on the way: the next step sends the same value to the same complainer.
-  const rpc = lying(chain, 1, [2, 3], revealed, true);
+  const rpc = lying(chain, keys, 1, [2, 3], revealed, true);
   await assert.rejects(dkgStep(await proc(1, rpc)), /connection lost/);
   const first = revealed.get(1)!.get(2);
   const again = await dkgStep(await proc(1, rpc));

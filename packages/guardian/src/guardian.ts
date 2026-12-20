@@ -49,7 +49,9 @@ import {
   errorMessage,
   explorerContract,
   explorerTx,
+  isSignedComplaint,
   type Authority,
+  type Complaint,
   type Config,
   type ContractReader,
   type DeployedInstance,
@@ -440,18 +442,40 @@ async function instanceBinding(inst: DeployedInstance, cfg: Config, src: { read:
  * redistribution's new ones. When the network's current guardians are neither, nothing is sealed.
  */
 export function fileGuardianKeys(ctx: GuardianContext): Map<number, Uint8Array> {
+  return new Map(fileGuardianList(ctx, "refusing to seal for the guardians").map((f) => [f.index, x25519FromText(f.x25519)]));
+}
+
+/** The instance file's list (guardians, or previousGuardians) that is exactly the network's current guardians; else `refusing` is thrown. */
+function fileGuardianList(ctx: GuardianContext, refusing: string): InstanceGuardian[] {
   let first = -1;
   for (const list of [ctx.instance.guardians, ctx.instance.previousGuardians ?? []]) {
     const bad = ctx.guardians.findIndex((g, k) => {
       const f = list[k];
       return !f || f.index !== g.index || f.address !== g.address || !same(x25519FromText(f.x25519), g.x25519);
     });
-    if (bad < 0) return new Map(list.map((f) => [f.index, x25519FromText(f.x25519)]));
+    if (bad < 0) return list;
     if (first < 0) first = bad;
   }
   throw new Error(
-    `refusing to seal for the guardians: the network's guardian ${first + 1} is not the one the instance file ${ctx.instance.source} lists; run git pull, and if it still does not match, do not act on this instance and tell the operator`,
+    `${refusing}: the network's guardian ${first + 1} is not the one the instance file ${ctx.instance.source} lists; run git pull, and if it still does not match, do not act on this instance and tell the operator`,
   );
+}
+
+/**
+ * Whether the accuser signed the call that filed complaint `c` against this guardian (verification of Dec 20, K2
+ * residue). The complaints come from the RPC: alone it could make one up for each honest dealer, by the other
+ * honest guardian, and a malicious guardian, which holds the other point of each line, would then learn k. The
+ * RPC cannot sign for an honest guardian: the transaction it reports must have the accuser's address in the
+ * instance file as its source, be signed by it for this network, and be one call to `complain` on this contract
+ * with this epoch, that address and this guardian. Whether it entered a ledger is the RPC's word; an accuser that
+ * signed it asked for the share anyway.
+ */
+async function complaintSigned(ctx: GuardianContext, epoch: number, c: Complaint): Promise<boolean> {
+  const accuser = fileGuardianList(ctx, "refusing to answer a complaint").find((g) => g.index === c.by);
+  if (!accuser) return false;
+  const envelope = await ctx.chain.complaintTx(epoch, c.by, ctx.index, c.filedAt).catch(() => null);
+  if (envelope === null) return false;
+  return isSignedComplaint(envelope, { passphrase: TESTNET.passphrase, contract: ctx.chain.contractId, epoch, accuser: accuser.address, against: ctx.index });
 }
 
 /** The latest redistribution ever proposed on this instance, if any. */
@@ -509,8 +533,11 @@ const link = (tx: TxResult) => explorerTx(tx.hash);
 export type DkgOutcome =
   | { kind: "acted"; step: DkgStep; tx: TxResult }
   | { kind: "complained"; against: number; tx: TxResult }
-  /** `refused`: a complaint by `by` is left unanswered, a point was already revealed to `revealed` this epoch. */
-  | { kind: "waiting"; step: DkgStep; refused?: { by: number; revealed: number } }
+  /**
+   * `refused`: a complaint by `by` is left unanswered, a point was already revealed to `revealed` this epoch.
+   * `unsigned`: a complaint by that guardian is left unanswered, the RPC shows no transaction it signed to file it.
+   */
+  | { kind: "waiting"; step: DkgStep; refused?: { by: number; revealed: number }; unsigned?: number }
   /** `setAside`: a stored share that did not match K_i was moved aside, and this guardian gets a new share in redistribution `reshare`. */
   | { kind: "done"; key: string; link: string; setAside?: { file: string; reshare: number; index: number } };
 
@@ -654,16 +681,19 @@ export async function dkgStep(ctx: GuardianContext): Promise<DkgOutcome> {
 
   // Accused: answer by revealing f_me(by); the contract checks it against round 1. Also after this
   // guardian's own confirmation: a complaint can land after it, and an unanswered one disqualifies the dealer.
-  // The complaint comes from the RPC: never one "by" this guardian (the contract refuses those), and at most one
-  // point of the polynomial per epoch, written down before it goes out. One point of a line says nothing about
-  // a_me0 to anyone who does not hold a second one; a second point would make the line public. A second
-  // complaint is left unanswered (the contract then leaves this dealer out of the key, the other two make it).
+  // The complaint comes from the RPC: never one "by" this guardian (the contract refuses those), only one the
+  // accuser signed (complaintSigned), and at most one point of the polynomial per epoch, written down before it
+  // goes out. One point of a line says nothing about a_me0 to anyone who does not hold a second one; a second
+  // point would make the line public. A second complaint is left unanswered, and so is one nobody shows signed
+  // (the contract then leaves this dealer out of the key a day later, the other two make it).
   const coeffs = loadCoefficients(home, contract, epoch);
   const accused = st.complaints.find((c) => c.against === me && c.outcome === "Open" && c.by !== me && c.by >= 1 && c.by <= 3);
   let refused: { by: number; revealed: number } | null = null;
+  let unsigned: number | null = null;
   if (accused && coeffs) {
     const before = revealedTo(home, contract, epoch);
     if (before !== null && before !== accused.by) refused = { by: accused.by, revealed: before };
+    else if (!(await complaintSigned(ctx, epoch, accused))) unsigned = accused.by;
     else {
       markRevealed(home, contract, epoch, accused.by);
       const share = dealingOf(me, coeffs, params).shares.get(accused.by)!;
@@ -672,7 +702,8 @@ export async function dkgStep(ctx: GuardianContext): Promise<DkgOutcome> {
     }
   }
   const next = await afterAnswers(ctx, st, coeffs);
-  return refused && next.kind === "waiting" ? { ...next, refused } : next;
+  if (next.kind !== "waiting") return next;
+  return { ...next, ...(refused ? { refused } : {}), ...(unsigned !== null ? { unsigned } : {}) };
 }
 
 /** The rest of a DKG step once complaints against this guardian are answered (or refused). */
@@ -722,6 +753,7 @@ export async function runDkg(ctx: GuardianContext, o: RunOptions): Promise<"done
   let acted = false;
   let blamedTold = false;
   let refusedTold = 0;
+  let unsignedTold = 0;
   for (;;) {
     const r = await dkgStep(ctx);
     if (r.kind === "acted") {
@@ -773,6 +805,8 @@ export async function runDkg(ctx: GuardianContext, o: RunOptions): Promise<"done
     }
     if (r.refused && refusedTold !== r.refused.by) o.emit({ kind: "dkg-answer-refused", epoch: (await ctx.chain.epoch()), by: r.refused.by, revealed: r.refused.revealed });
     if (r.refused) refusedTold = r.refused.by;
+    if (r.unsigned !== undefined && unsignedTold !== r.unsigned) o.emit({ kind: "dkg-answer-unsigned", epoch: await ctx.chain.epoch(), by: r.unsigned });
+    if (r.unsigned !== undefined) unsignedTold = r.unsigned;
     if (lastWait !== r.step) o.emit({ kind: "dkg-waiting", step: r.step });
     lastWait = r.step;
     if (Date.now() >= deadline) return "waiting";

@@ -1,6 +1,6 @@
 /** The testnet client of one Warrant instance (INTERFACE.md sections 3 and 4). */
 
-import { Address, Contract, Keypair, Operation, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { Address, Contract, Keypair, Operation, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import type { DeliveryItem, ScopeItem } from "@warrant/core";
 
 import { ContractError, SimulationError, errorMessage } from "./errors.js";
@@ -211,6 +211,40 @@ export class WarrantClient implements WarrantApi {
       return last ? last.txHash : null;
     } catch {
       return null; // outside the RPC's retention window
+    }
+  }
+
+  /**
+   * The envelope of the transaction behind the dkg_complaint event (topics: the symbol and the epoch; data: by and
+   * against). The search starts before `filedAt`, assuming 4 s per ledger (testnet closes one about every 5 s) and
+   * 120 ledgers more, and never before the RPC's oldest ledger or the deployment. The RPC scans a bounded number of
+   * ledgers per request (10,000 on the testnet RPC) and returns a cursor where it stopped: the search follows it up
+   * to the latest ledger, 40 requests at most. Any failure is null: the guardian then does not answer, and says so.
+   */
+  async complaintTx(epoch: number, by: number, against: number, filedAt: number): Promise<string | null> {
+    const server = rpcServer();
+    try {
+      const [latest, health, now] = await Promise.all([server.getLatestLedger(), server.getHealth(), this.now()]);
+      const back = Math.ceil(Math.max(0, now - filedAt) / 4) + 120;
+      const startLedger = Math.max(health.oldestLedger, latest.sequence - back, this.fromLedger ?? 0);
+      const filters: rpc.Api.EventFilter[] = [{ type: "contract", contractIds: [this.contractId], topics: [[xdr.ScVal.scvSymbol("dkg_complaint").toXDR("base64"), u32Val(epoch).toXDR("base64")]] }];
+      // A cursor is "<TOID>-<event>"; the TOID's high 32 bits are the ledger.
+      const ledgerOf = (c: string) => Number(BigInt(c.split("-")[0]!) >> 32n);
+      let cursor: string | null = null;
+      for (let page = 0; page < 40; page += 1) {
+        const res: rpc.Api.GetEventsResponse = await server.getEvents(cursor === null ? { startLedger, filters, limit: 100 } : { cursor, filters, limit: 100 });
+        for (const e of res.events) {
+          const v = scValToNative(e.value) as { by?: unknown; against?: unknown } | null;
+          if (v === null || Number(v.by) !== by || Number(v.against) !== against) continue;
+          const tx = await server.getTransaction(e.txHash);
+          if (tx.status === rpc.Api.GetTransactionStatus.SUCCESS) return tx.envelopeXdr.toXDR("base64");
+        }
+        if (!res.cursor || res.cursor === cursor || ledgerOf(res.cursor) >= res.latestLedger) return null;
+        cursor = res.cursor;
+      }
+      return null;
+    } catch {
+      return null;
     }
   }
 

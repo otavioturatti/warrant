@@ -332,6 +332,12 @@ export interface WarrantApi {
   complain(signer: Keypair, epoch: number, against: number): Promise<TxResult>;
   /** The accused reveals f_me(by); the contract checks it against the Feldman commitments: a mismatch disqualifies the dealer. */
   answerComplaint(signer: Keypair, epoch: number, by: number, share: Uint8Array): Promise<TxResult>;
+  /**
+   * The signed envelope (base64 XDR) of the transaction that, as the RPC reports, filed complaint `by` against
+   * `against` in `epoch` (at `filedAt`, the ledger's clock); null when it shows none. Nothing in it counts before
+   * isSignedComplaint checks the accuser's signature: the RPC can make up the event and the envelope, not the signature.
+   */
+  complaintTx(epoch: number, by: number, against: number, filedAt: number): Promise<string | null>;
   /** Anyone, after the answer window: an unanswered complaint disqualifies the accused dealer. */
   resolveComplaint(signer: Keypair, epoch: number, by: number, against: number): Promise<TxResult>;
   /** Anyone, once the DKG stood still for DKG_STEP_WINDOW: disqualifies the guardians that did not take their step (or makes the key with two confirmations). */
