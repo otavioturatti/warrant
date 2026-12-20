@@ -145,15 +145,29 @@ function readJson(path: string): unknown {
   return readJsonHashed(path).parsed;
 }
 
+/**
+ * JSON.parse for the text of a file that may hold a secret: the error names
+ * the file and, when the parser gives it, the position, never a piece of the
+ * text (verification of 20/12, N3: for an unexpected character V8 quotes
+ * about 10 characters on each side of it, so a share in clear text with one
+ * wrong character printed 8 hex characters of the share). The parser's
+ * error is not kept as the cause either.
+ */
+export function parseSecretJson(text: string, path: string): unknown {
+  let at: string | undefined;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch (err) {
+    at = /at position (\d+)/.exec(err instanceof Error ? err.message : "")?.[1];
+  }
+  throw new Error(`${path}: not valid JSON${at === undefined ? "" : ` (at position ${at})`}`);
+}
+
 /** A JSON file and the SHA-256 of the bytes it was parsed from. */
 function readJsonHashed(path: string): { parsed: unknown; sha256: string } {
   const bytes = readFileSync(path);
   const sha256 = createHash("sha256").update(bytes).digest("hex");
-  try {
-    return { parsed: JSON.parse(bytes.toString("utf8")) as unknown, sha256 };
-  } catch (err) {
-    throw new Error(`${path}: not valid JSON (${(err as Error).message})`);
-  }
+  return { parsed: parseSecretJson(bytes.toString("utf8"), path), sha256 };
 }
 
 /** A file's name inside the folder, the same on every system. */
@@ -256,12 +270,12 @@ export class Vault {
     }
     if (isLegacy(parsed)) {
       if (this.passphrase === null) throw new PassphraseNeeded(needPassphraseFor(path), "open");
-      return { value: JSON.parse(openSealed(parsed, this.passphrase, path)) as unknown, old: true };
+      return { value: parseSecretJson(openSealed(parsed, this.passphrase, path), path), old: true };
     }
     this.mustHoldKeyOf(parsed, path);
     const text = aeadOpen(this.key!, envelopeHeader(this.keyId!), parsed as { nonce?: string; ciphertext?: string; tag?: string });
     if (text === null) throw new Error(`${path} does not open with the data key of ${join(this.home, KEYSTORE_FILE)} (the file was changed)`);
-    return { value: JSON.parse(text) as unknown, old: false };
+    return { value: parseSecretJson(text, path), old: false };
   }
 
   private mustHoldKeyOf(parsed: unknown, path: string): void {

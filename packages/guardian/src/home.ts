@@ -13,7 +13,7 @@ import { chmodSync, closeSync, existsSync, fstatSync, fsyncSync, mkdirSync, open
 import { constants, homedir, hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
-import { homeOf, vaultFor } from "./keystore/vault.js";
+import { homeOf, parseSecretJson, vaultFor } from "./keystore/vault.js";
 
 const POSIX = process.platform !== "win32";
 
@@ -72,13 +72,14 @@ export function writeSecretJson(path: string, value: unknown): void {
  * file sealed by the previous passphrase mode is rewritten sealed. The vault
  * is opened first: opening it may migrate the folder, and the file is read as
  * it is after that. A file in clear text in an encrypted folder stops the
- * command (keystore/vault.ts).
+ * command (keystore/vault.ts). A file that is not valid JSON stops it too,
+ * with an error that quotes nothing of the file (parseSecretJson).
  */
 export function readSecretJson<T>(path: string): T | null {
   if (!existsSync(path)) return null;
   if (POSIX && (statSync(path).mode & 0o077) !== 0) chmodSync(path, 0o600);
   const vault = vaultFor(homeOf(path));
-  const parsed = JSON.parse(readFileSync(path, "utf8")) as unknown;
+  const parsed = parseSecretJson(readFileSync(path, "utf8"), path);
   const { value, old } = vault.read(parsed, path);
   if (old && vault.backend !== null) writeFileAtomic(path, `${vault.seal(JSON.stringify(value, null, 2))}\n`, true);
   return value as T;
