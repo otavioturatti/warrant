@@ -50,23 +50,23 @@ is not seen. The share is a file on the guardian's computer
 
 ## Who pays, and how much
 
-Testnet fees paid on Dec 16, 2026, and the mainnet estimate of
-`npm run costs` for that day, signing nothing ([docs/COSTS.md](COSTS.md)).
+Testnet fees paid on Dec 16 and 20, 2026, and the mainnet estimate of
+`npm run costs` for Dec 20, signing nothing ([docs/COSTS.md](COSTS.md)).
 Most of each fee is storage rent, whose rate follows each network's state.
 
 | What | Who pays | Testnet, XLM | Mainnet, XLM |
 |---|---|---|---|
-| Upload the wasm, once per network | anyone | 20.74 to 23.39 | about 86.1 |
-| Deploy, then grant the role or bind, once | issuer | 0.59 to 0.74 | 0.32 to 0.35 |
-| Create the key, once | guardians | 1.04 to 1.18 | 0.39 to 0.57 |
-| One warrant of one transfer, no extension or violation | authority, two guardians | 4.12 to 4.64 | 1.85 to 1.95 |
-| Move a notice date | authority, two guardians | 0.43 to 0.49 | 0.15 to 0.17 |
+| Upload the wasm, once per network | anyone | 20.74 to 49.51 | about 110.4 |
+| Deploy, then grant the role or bind, once | issuer | 0.72 to 1.22 | 0.32 to 0.35 |
+| Create the key, once | guardians | 1.04 to 3.98 | 0.45 to 0.85 |
+| One warrant of one transfer, no extension or violation | authority, two guardians | 4.12 to 7.76 | 1.85 to 1.98 |
+| Move a notice date | authority, two guardians | 0.86 to 0.87 | 0.16 to 0.18 |
 | `challenge_item` | anyone | 0.008 | 0.008 |
-| Instance alive 30 more days without calls | issuer (anyone may) | 0.22 to 0.24 | 0.05 |
-| Wasm alive 30 more days, shared by every instance | anyone | 89.03 to 100.13 | about 21.5 |
+| Instance alive 30 more days without calls | issuer (anyone may) | 0.22 to 0.40 | 0.05 |
+| Wasm alive 30 more days, shared by every instance | anyone | 212.05 (computed, current wasm) | about 27.6 |
 
-Per honest warrant on the testnet, the authority paid about 3.02 XLM and each
-guardian about 0.55 XLM.
+Per honest warrant in the Dec 20 demo, the authority paid about 5.64 XLM,
+each guardian about 1.04 XLM.
 
 ## Clawback and mixed mode
 

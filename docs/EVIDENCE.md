@@ -27,7 +27,7 @@ driven by one script in the gate runs and in `npm run demo:pop`, and
 separate processes with separate state folders in the guardian command runs
 (sections 2, 6, 7, 8, 11 to 14, 16 and 17) and in `npm run demo`. That shows the protocol, not
 separate operators. The fees of these runs are in [COSTS.md](COSTS.md):
-`npm run costs` recomputes 96 of their transactions and prices them for the
+`npm run costs` recomputes 112 of their transactions and prices them for the
 mainnet, in
 [contracts/warrant/evidence/costs-mainnet.json](../contracts/warrant/evidence/costs-mainnet.json).
 Section 15 is the key ceremony of the reference instance, whose three

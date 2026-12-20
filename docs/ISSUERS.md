@@ -114,7 +114,7 @@ in the period from the token's events (the daily archive keeps them past the
 RPC's 7 days) and opens one warrant per 8 of them
 (`npm run authority -- open --tx <hash> --tx ...`), each with the same order
 text sealed to the guardians. Two guardians review and approve each one, and
-each costs its own fees (one transfer: an estimated 1.85 to 1.95 XLM on the
+each costs its own fees (one transfer: an estimated 1.85 to 1.98 XLM on the
 mainnet), so six months of an active account can mean dozens of warrants. In
 `review` a guardian sees each scoped transfer's ledger, sender and recipient
 next to the order text; nothing checks automatically that the scope is
@@ -240,7 +240,7 @@ on whether the issuer is itself a virtual asset service provider (VASP).
 
 ## What it costs on the mainnet
 
-Estimates by `npm run costs` for Dec 16, 2026: the testnet transactions
+Estimates by `npm run costs` for Dec 20, 2026: the testnet transactions
 repriced with the mainnet's settings of that day, nothing signed on the
 mainnet ([COSTS.md](COSTS.md),
 [costs-mainnet.json](../contracts/warrant/evidence/costs-mainnet.json)). Most
@@ -248,15 +248,15 @@ of each fee is rent, whose rate follows the network's state.
 
 | What | Who pays | Mainnet, XLM |
 |---|---|---|
-| Upload the Warrant wasm, once per network, shared by every issuer | anyone | about 86.1 |
+| Upload the Warrant wasm, once per network, shared by every issuer | anyone | about 110.4 |
 | Deploy an instance, then grant the role or bind the id, once | issuer | 0.32 to 0.35 |
-| Create the key, once | guardians | 0.39 to 0.57 |
+| Create the key, once | guardians | 0.45 to 0.85 |
 | Proof of possession (#983 registry only), once per key | two guardians | 0.23 to 0.33 |
-| Register an authority, once | authority, guardians | 0.11 |
-| One warrant of one transfer, no extension or violation | the authority about 0.81 to 0.90, each guardian about 0.52 | 1.85 to 1.95 |
-| Move a notice date | authority, guardians | 0.15 to 0.17 |
+| Register an authority, once | authority, guardians | 0.11 to 0.12 |
+| One warrant of one transfer, no extension or violation | the authority about 0.81 to 0.91, each guardian about 0.53 | 1.85 to 1.98 |
+| Move a notice date | authority, guardians | 0.16 to 0.18 |
 | Keep the instance alive 30 more days | anyone | 0.05 |
-| Keep the wasm alive 30 more days, shared by every instance | anyone | about 21.5 |
+| Keep the wasm alive 30 more days, shared by every instance | anyone | about 27.6 |
 
 Users pay what they paid before: registering, depositing and transferring do
 not change with Warrant.

@@ -50,7 +50,7 @@ test("docs/COSTS.md quotes the fee each recorded transaction really paid, to fou
     }
   }
   assert.ok(checked >= 10, `only ${checked} fees of the recording are quoted`);
-  assert.match(doc, /Measured on 2026-12-16/);
+  assert.match(doc, /Measured on 2026-12-20/);
   assert.match(doc, /testnet/i);
 });
 

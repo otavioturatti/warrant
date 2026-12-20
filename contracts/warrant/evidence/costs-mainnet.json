@@ -1,10 +1,10 @@
 {
-  "takenAt": "2026-12-16T16:49:08.382Z",
+  "takenAt": "2026-12-20T15:36:34.150Z",
   "note": "npm run costs -- --write. Read-only: testnet transactions fetched from the testnet RPC; mainnet settings read and mainnet transactions only simulated (unsigned, not sent). Fees in stroops (1 XLM = 10,000,000 stroops). The mainnet range comes from packages/tools/src/fees.ts (mainnetRent): new entries pay the mainnet's minimum TTL, extensions of older entries are left out (low) or kept (high).",
   "testnet": {
     "rpc": "https://soroban-testnet.stellar.org",
-    "ledger": 6283208,
-    "rentRatePer1Kb": "4652",
+    "ledger": 6351455,
+    "rentRatePer1Kb": "7685",
     "params": {
       "feePerInstructionIncrement": "3",
       "feeDiskReadEntry": "781",
@@ -20,7 +20,7 @@
       "growthFactor": "5000",
       "persistentDenominator": "1215",
       "temporaryDenominator": "2430",
-      "stateSize": "5613316291",
+      "stateSize": "6399624736",
       "minPersistentTtl": 120960,
       "minTemporaryTtl": 720,
       "maxEntryTtl": 3110400
@@ -28,7 +28,7 @@
   },
   "mainnet": {
     "rpc": "https://mainnet.sorobanrpc.com",
-    "ledger": 66029676,
+    "ledger": 66097910,
     "rentRatePer1Kb": "1000",
     "params": {
       "feePerInstructionIncrement": "3",
@@ -45,7 +45,7 @@
       "growthFactor": "5000",
       "persistentDenominator": "1215",
       "temporaryDenominator": "2430",
-      "stateSize": "1712513220",
+      "stateSize": "1634630130",
       "minPersistentTtl": 2073600,
       "minTemporaryTtl": 17280,
       "maxEntryTtl": 3110400
@@ -54,56 +54,61 @@
   },
   "simulationMargin": {
     "note": "resource fee a transaction declared (from its simulation) minus the non-refundable fee it was charged, divided by the refundable fee (rent and events) it was charged; transactions with at least 0.1 XLM of refundable fee",
-    "transactions": 31,
+    "transactions": 51,
     "min": 1.15,
-    "max": 1.1532
+    "max": 1.1542
   },
   "warrantCode": {
-    "billedBytes": 1549773,
-    "note": "the size the host bills for rent for the Warrant code entry: its 89,288 XDR bytes plus the memory of the parsed module; solved from the testnet upload (wasmUpload) and checked on the other transactions that touch the code entry (rentReproduced)",
+    "wasmSha256": "a5717a3635d6e7a557902ba7db95d5293c50e7622ebeca2cb332845fc6d5a880",
+    "billedBytes": 1986646,
+    "billedBytesByCode": {
+      "a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e": 1549773,
+      "a5717a3635d6e7a557902ba7db95d5293c50e7622ebeca2cb332845fc6d5a880": 1986646
+    },
+    "note": "the size the host bills for rent for the code entry of the current pinned Warrant wasm: its XDR bytes plus the memory of the parsed module; solved from its testnet upload and checked on the other transactions that touch the code entry (rentReproduced). billedBytesByCode: the same for every Warrant wasm these runs uploaded",
     "wasm30Days": {
-      "mainnet": "215247521",
-      "testnetAtCurrentRate": "1001326826",
+      "mainnet": "275924327",
+      "testnetAtCurrentRate": "2120469953",
       "note": "rent of 518,400 more ledgers for the billed size at each network's current rate; the extend transaction adds a few thousand stroops"
     },
-    "uploadTestnetAtCurrentRate": "233901742"
+    "uploadTestnetAtCurrentRate": "495122165"
   },
   "simulations": {
     "mainnetUpload": {
-      "wasmSha256": "a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e",
-      "wasmBytes": 89194,
-      "minResourceFee": "990415646",
-      "instructions": 76090010,
-      "writeBytes": 89296,
-      "nonRefundableEstimated": "257741",
+      "wasmSha256": "a5717a3635d6e7a557902ba7db95d5293c50e7622ebeca2cb332845fc6d5a880",
+      "wasmBytes": 119638,
+      "minResourceFee": "1269622616",
+      "instructions": 101683161,
+      "writeBytes": 119740,
+      "nonRefundableEstimated": "344768",
       "rentLedgers": 2073600,
-      "chargedEstimate": "861244112",
+      "chargedEstimate": "1104038362",
       "note": "minResourceFee is what the upload must offer; the network charges the non-refundable fee and the rent of the billed size (chargedEstimate) and refunds the rest"
     },
     "warrantCodeExtendTestnet": {
       "present": true,
-      "liveUntil": 7313199,
-      "latestLedger": 6283209,
-      "ledgersAdded": 2080409,
-      "minResourceFee": "4621229811"
+      "liveUntil": 6866733,
+      "latestLedger": 6351455,
+      "ledgersAdded": 2595121,
+      "minResourceFee": "12207383411"
     },
     "tokenCodeExtend": {
       "wasmSha256": "c8464491d0a9e1d3f0b26ec2d1a7d1fa8aae4601cacad8b732c935711a136cd3",
       "testnet": {
         "present": true,
         "liveUntil": 9281232,
-        "latestLedger": 6283209,
-        "ledgersAdded": 112376,
-        "minResourceFee": "169240180"
+        "latestLedger": 6351455,
+        "ledgersAdded": 180622,
+        "minResourceFee": "449358431"
       },
       "mainnet": {
         "present": true,
         "liveUntil": 69045008,
-        "latestLedger": 66029676,
-        "ledgersAdded": 95067,
-        "minResourceFee": "30782603"
+        "latestLedger": 66097911,
+        "ledgersAdded": 163302,
+        "minResourceFee": "52871724"
       },
-      "testnetOverMainnetPerLedger": 4.65
+      "testnetOverMainnetPerLedger": 7.68
     },
     "grantRoleOnRemuraRegistry": {
       "ok": true,
@@ -127,10 +132,26 @@
           "testnetRentRates": [
             "4125"
           ],
-          "testnetFeeAtCurrentRate": "233901840",
+          "testnetFeeAtCurrentRate": "386231611",
           "mainnet": {
             "low": "861244210",
             "high": "861244210"
+          },
+          "complete": true
+        },
+        {
+          "run": "guardian processes, warrant-dec20 (#983)",
+          "transactions": [
+            "a27fb5bbe66fa4159b699e5ab888fb39142419213539fc38fa5b1bab2bc11734"
+          ],
+          "testnetFee": "478382931",
+          "testnetRentRates": [
+            "7425"
+          ],
+          "testnetFeeAtCurrentRate": "495122263",
+          "mainnet": {
+            "low": "1104038460",
+            "high": "1104038460"
           },
           "complete": true
         }
@@ -149,10 +170,26 @@
           "testnetRentRates": [
             "4125"
           ],
-          "testnetFeeAtCurrentRate": "774199092",
+          "testnetFeeAtCurrentRate": "1278951068",
           "mainnet": {
             "low": "2928469",
             "high": "167953111"
+          },
+          "complete": true
+        },
+        {
+          "run": "guardian processes, warrant-dec20 (#983)",
+          "transactions": [
+            "32000f18204856a34e831ee006eaac7408b6d64626d1993fe942f39248f3c6f9"
+          ],
+          "testnetFee": "1581083275",
+          "testnetRentRates": [
+            "7425"
+          ],
+          "testnetFeeAtCurrentRate": "1636447347",
+          "mainnet": {
+            "low": "2928515",
+            "high": "214471860"
           },
           "complete": true
         }
@@ -165,17 +202,17 @@
         {
           "run": "recorded demo (v0.8.0)",
           "transactions": [
-            "fe30b87cd29fdf90ff6d058118e04010778ae32cf741010515c6834b4a2b8b54",
-            "62ecb027a7175e8a57cbec55cea8656d6750151cc6c5e198bd90673c5e0d054c"
+            "418eac59b8ad7cb6c69cba2b1a1f21851100fc6b9d6072011e0c8f3757d7e35f",
+            "8fc58d0477466edba6c60daa0aa255c108d61b3f3829abc67f56c50af36fdccc"
           ],
-          "testnetFee": "5919949",
+          "testnetFee": "10938183",
           "testnetRentRates": [
-            "4130"
+            "7644"
           ],
-          "testnetFeeAtCurrentRate": "6665394",
+          "testnetFeeAtCurrentRate": "10996734",
           "mainnet": {
-            "low": "3498740",
-            "high": "3498740"
+            "low": "3498785",
+            "high": "3498785"
           },
           "complete": true
         },
@@ -189,7 +226,7 @@
           "testnetRentRates": [
             "4554"
           ],
-          "testnetFeeAtCurrentRate": "7390864",
+          "testnetFeeAtCurrentRate": "12197331",
           "mainnet": {
             "low": "3154125",
             "high": "3330618"
@@ -205,25 +242,25 @@
         {
           "run": "recorded demo (v0.8.0)",
           "transactions": [
-            "86d5439d11dd7fe85bc588aa3e2699ba73606afd300987fa8a33a613427b62ad",
-            "bb66d3b71b2b77cc15258766441e7e0d1aa47115fdbfadad13595a294a6d4a14",
-            "328763e2784d01710cf8946366aa9ac51390786efa6f800ff9eb16bc308060f1",
-            "a0791a210294e3f5596fdc18de688fe343e994e6f58e1627e117205569561184",
-            "fea741928e094ee8576e9b91218affbf4ed3687987ed82d232002d45e0b30139",
-            "914efdb1b60cd3bce62ef3d16f5f32dff2651175b08bd15bb681b7492fc850cc",
-            "94d1c8fa8be51e99c58274fda925088622858ab6478d8206a9e0214901557690",
-            "71cbd7de26925ea5a633aaffe3fec08f72c929a214a34ba791dbc372590a6d97",
-            "5fc4f976e1c5bb43f37b819d8ceaa985cb475f0357fb54a78c9bdfa6c8fa5883"
+            "aca5534c884a61d5f064bfaca1fa5b8985d06b054f209caa25e121c35500a88e",
+            "75f4b18f04a5f49e4d5f7dc281a3a4920f1d145291332431df431525567dd68a",
+            "7ba2cd0930932efd06b924e43b5514f33860df182df3b4f23fc53a3c71857484",
+            "0d45d600f94d44787ef0db55971e45516b32c56691845e720deaad2a0dc5a0e4",
+            "34e49cb2a9ce9b2888218b1324705152887e30b27de1fca0390e219309124432",
+            "e920d6c43033829a88a81f3b2ea2e520af9659a47b38d67b8681736f963297a0",
+            "768694d5a7d1f35488aa68cbdf4025c0f450fd7c3e4b5208656dbf47ef8de73e",
+            "4e1eb26524bb78369526b20b694dfa43b95c8797a6b99f6a795824c3dae74e7b",
+            "b753e5ac23455da18cf1f798ae85d7e526419a4d664669aff5ba7dc647096970"
           ],
-          "testnetFee": "10523448",
+          "testnetFee": "39631984",
           "testnetRentRates": [
-            "4130",
-            "4136"
+            "7644",
+            "7647"
           ],
-          "testnetFeeAtCurrentRate": "11816127",
+          "testnetFeeAtCurrentRate": "39830805",
           "mainnet": {
-            "low": "3924963",
-            "high": "5297113"
+            "low": "6588347",
+            "high": "8020493"
           },
           "complete": true
         },
@@ -244,7 +281,7 @@
           "testnetRentRates": [
             "4125"
           ],
-          "testnetFeeAtCurrentRate": "11700988",
+          "testnetFeeAtCurrentRate": "19197575",
           "mainnet": {
             "low": "4509173",
             "high": "5709434"
@@ -268,10 +305,34 @@
           "testnetRentRates": [
             "4554"
           ],
-          "testnetFeeAtCurrentRate": "11700450",
+          "testnetFeeAtCurrentRate": "19197045",
           "mainnet": {
             "low": "4508622",
             "high": "5708887"
+          },
+          "complete": true
+        },
+        {
+          "run": "guardian processes, warrant-dec20 (#983)",
+          "transactions": [
+            "d459f2726139db59ed500688ca314d55b7c7770c0c545ee92ee8f997efbb8c27",
+            "a7a83d5ae5818104393f4dac7276daff866979c6445c197430da5856f9f7e263",
+            "09db2159ddbe79a605051bb65bbb7f19d735c03b3672964c84cbd783fa474349",
+            "7d49147f64dab8eb7050b8792eaed52a25c43e823bb8e0ed50f2b5a397eda23b",
+            "a91e0a9c7eee162698b3c5782eddbd94d4ed43b4db3b927254a03f2853d04126",
+            "7f92cc7f1988d9335f17f8c319b1a810480b70dbf6e6ee0430ac6a31fdcf5e31",
+            "d659215207155c6b4f7384506eb6deae1c349b73fa95a7f787886760ca8916f2",
+            "81bb10ea86677ae1569ea4a25e25e099ad1750e751217a40f44f99d1ded18b85",
+            "8471f3564f1083eaeea6888d7939c1a0f913b232ee1f62275eb7df5cc7b9efab"
+          ],
+          "testnetFee": "38394000",
+          "testnetRentRates": [
+            "7425"
+          ],
+          "testnetFeeAtCurrentRate": "39731266",
+          "mainnet": {
+            "low": "7217772",
+            "high": "8478034"
           },
           "complete": true
         }
@@ -293,10 +354,29 @@
           "testnetRentRates": [
             "4554"
           ],
-          "testnetFeeAtCurrentRate": "6233943",
+          "testnetFeeAtCurrentRate": "10180067",
           "mainnet": {
             "low": "2343763",
             "high": "3273565"
+          },
+          "complete": true
+        },
+        {
+          "run": "guardian processes, warrant-dec20 (#983)",
+          "transactions": [
+            "0e2bcdf83fae23bbb0be00682667766aa4e32e9ca78a7c26771e4a800565699c",
+            "6406f6b0b5a4fb628ad5f4c50ca22673bebb866747e09c0e72ca2f643b65427c",
+            "5fcfe104a0725b359f6e8286bad18144b5bb7459044b4e633bcbc4e7a0834965",
+            "c39bebcb6b9cb04dbd3f3cbfe9748a6dc26a54dabbb8f151889d7bb2273a668f"
+          ],
+          "testnetFee": "9854554",
+          "testnetRentRates": [
+            "7425"
+          ],
+          "testnetFeeAtCurrentRate": "10192831",
+          "mainnet": {
+            "low": "2356530",
+            "high": "3286332"
           },
           "complete": true
         }
@@ -309,18 +389,18 @@
         {
           "run": "recorded demo",
           "transactions": [
-            "6b747a3b5938a607836fd6d6c266afb180597c4a418cc4110b2650868a7516eb",
-            "d7dfe4b459bef8588d5012394395886c6643034a8909aacd38b5c11b052f2b53",
-            "83da8bb2ff34d1a3c751fbc116311f83fbedfad71db689c44cb033c0d63b7edb"
+            "478ad477db4809ec3e9a4a1d46faef0b9b4bf16f3f513ee9ee8662fdcbf0396a",
+            "f860c7969bb28a970f8000a6ab69fa19d362eccc534e0a04a0e5d0f3d3982919",
+            "2e3c83da0705f8d64af711cd6386c28f1644c06ded5e1f37fac4abcbe126cc51"
           ],
-          "testnetFee": "4566281",
+          "testnetFee": "8928840",
           "testnetRentRates": [
-            "4136"
+            "7647"
           ],
-          "testnetFeeAtCurrentRate": "5128722",
+          "testnetFeeAtCurrentRate": "8972920",
           "mainnet": {
-            "low": "1145491",
-            "high": "1148036"
+            "low": "1215766",
+            "high": "1218311"
           },
           "complete": true
         },
@@ -335,7 +415,7 @@
           "testnetRentRates": [
             "4130"
           ],
-          "testnetFeeAtCurrentRate": "5126349",
+          "testnetFeeAtCurrentRate": "8432323",
           "mainnet": {
             "low": "1143119",
             "high": "1145663"
@@ -351,22 +431,22 @@
         {
           "run": "recorded demo",
           "transactions": [
-            "2c92bcf842aaf7c6b6c909e341e51d378fc8e3703cb4edb15559759567c491df",
-            "423349c3df69533c9ced1fd37b51a3bee2f223faa1d030495e928630665bec80",
-            "63baca6bcd55419bdb6ef51da3a628c58576b152d116c7dafb9f3879782a5776",
-            "cf737c558852b975bc9cb9051f06e7018b6e8856667595f28c94b1950165f5fc",
-            "8e0be229c25a47948629227bbaf3e59589a509fbaea7be5ab8f9e45fff6dae29",
-            "b536ccf33b2c19ebe837c0f2c14937648d899f0bc2e95d82c4cda7f720edadc9",
-            "66a50e501503172508a1a7c698e543025376da90767aaf1e0c2e45a8dd386960 (x2)"
+            "15440a01fe4fa962116ea4b0a0ab2591c7e2c844b5bbdda007d339745bf28dde",
+            "eba81aac5dbcc10e66e62032d6e0df09bfbdc7dea79bc4b6684304df9e633702",
+            "2cc3e1252deebcfd70df3fb0278b3957fa89a46947fe7383e5373e6521c67292",
+            "18f113b89a5d29040aa36bd3db510bd312baa82599da79ce12c75714ff61b57c",
+            "7d08107c549e676629f22622d897e6adfd92628d9715f046134e1027ad9e1e41",
+            "1e419305b6d93bad9fb59def2b138d618c4994f5378a0fc1d8b688e9913d53ca",
+            "168ba6f06ea3072655af54be81185e62380da0a1c697cb9eba7364577f0b7ad0 (x2)"
           ],
-          "testnetFee": "41295639",
+          "testnetFee": "77214277",
           "testnetRentRates": [
-            "4136"
+            "7647"
           ],
-          "testnetFeeAtCurrentRate": "46433292",
+          "testnetFeeAtCurrentRate": "77597380",
           "mainnet": {
-            "low": "18514888",
-            "high": "19481436"
+            "low": "18809711",
+            "high": "19776255"
           },
           "complete": true
         },
@@ -386,7 +466,7 @@
           "testnetRentRates": [
             "4130"
           ],
-          "testnetFeeAtCurrentRate": "46433326",
+          "testnetFeeAtCurrentRate": "76632010",
           "mainnet": {
             "low": "18514885",
             "high": "19481442"
@@ -402,18 +482,18 @@
         {
           "run": "recorded demo",
           "transactions": [
-            "769debf9cb921d097c9a99ce6e2d95cfe91c80282d760906ab90ba2621c318c4",
-            "73850ebed7702fee3e6e5c937fa18ecde29b577bf8010f5fa74b3ae1b667911c",
-            "ba7a63ab8e4ac73479f5f95bca3db6706a050fecee3a65ea238bf95b7342736f"
+            "05bd7ceaa64acdcd743c89c4c8e89bf8324e33c1f9de6b57893a2ebf4607543c",
+            "8c0b9497305763c3d1a96e93511e7f0b4c094c01f213f5e0778dfc58b4b8dec7",
+            "99ea3e113076d83d37e69f8b42b641532744bf5b1a3afd973ace0d8b72f66b29"
           ],
-          "testnetFee": "4345613",
+          "testnetFee": "8627878",
           "testnetRentRates": [
-            "4136"
+            "7647"
           ],
-          "testnetFeeAtCurrentRate": "4883135",
+          "testnetFeeAtCurrentRate": "8670565",
           "mainnet": {
-            "low": "1507318",
-            "high": "1683802"
+            "low": "1589205",
+            "high": "1800700"
           },
           "complete": true
         }
@@ -426,14 +506,14 @@
         {
           "run": "recorded demo",
           "transactions": [
-            "f5a4f0a5f6ec7d05491c2126dc641017f0c7f34a30f6830c802a82fdad7f6ccc"
+            "838a5b198f4c2e4e55de5879469da91bda95a07a5e023e0e06963a170f456bda"
           ],
-          "testnetFee": "79034",
+          "testnetFee": "79491",
           "testnetRentRates": [],
-          "testnetFeeAtCurrentRate": "79034",
+          "testnetFeeAtCurrentRate": "79491",
           "mainnet": {
-            "low": "79034",
-            "high": "79034"
+            "low": "79491",
+            "high": "79491"
           },
           "complete": true
         }
@@ -452,7 +532,7 @@
           "testnetRentRates": [
             "4136"
           ],
-          "testnetFeeAtCurrentRate": "2429327",
+          "testnetFeeAtCurrentRate": "4011548",
           "mainnet": {
             "low": "524193",
             "high": "524193"
@@ -474,7 +554,7 @@
           "testnetRentRates": [
             "4136"
           ],
-          "testnetFeeAtCurrentRate": "1001329985",
+          "testnetFeeAtCurrentRate": "1654173121",
           "mainnet": {
             "low": "215249164",
             "high": "215249164"
@@ -517,11 +597,12 @@
       "rent": "207175787",
       "rentRate": "4125",
       "rentReproduced": true,
-      "rentAtCurrentRate": "233643901",
+      "rentAtCurrentRate": "385973672",
       "mainnet": {
         "low": "861244210",
         "high": "861244210"
-      }
+      },
+      "codeWritten": "a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e"
     },
     {
       "source": "contracts/warrant/evidence/testnet-pop.json",
@@ -535,7 +616,7 @@
       "rent": "686486471",
       "rentRate": "4125",
       "rentReproduced": true,
-      "rentAtCurrentRate": "774189831",
+      "rentAtCurrentRate": "1278941807",
       "mainnet": {
         "low": "2928469",
         "high": "167953111"
@@ -553,7 +634,7 @@
       "rent": "778279",
       "rentRate": "4125",
       "rentReproduced": true,
-      "rentAtCurrentRate": "877385",
+      "rentAtCurrentRate": "1447763",
       "mainnet": {
         "low": "225656",
         "high": "402151"
@@ -571,7 +652,7 @@
       "rent": "731296",
       "rentRate": "4125",
       "rentReproduced": true,
-      "rentAtCurrentRate": "824399",
+      "rentAtCurrentRate": "1360232",
       "mainnet": {
         "low": "694360",
         "high": "695631"
@@ -589,7 +670,7 @@
       "rent": "731295",
       "rentRate": "4125",
       "rentReproduced": true,
-      "rentAtCurrentRate": "824398",
+      "rentAtCurrentRate": "1360230",
       "mainnet": {
         "low": "693395",
         "high": "694666"
@@ -607,7 +688,7 @@
       "rent": "731295",
       "rentRate": "4125",
       "rentReproduced": true,
-      "rentAtCurrentRate": "824398",
+      "rentAtCurrentRate": "1360230",
       "mainnet": {
         "low": "693382",
         "high": "694653"
@@ -625,7 +706,7 @@
       "rent": "607548",
       "rentRate": "4125",
       "rentReproduced": true,
-      "rentAtCurrentRate": "684843",
+      "rentAtCurrentRate": "1129687",
       "mainnet": {
         "low": "154727",
         "high": "537271"
@@ -643,7 +724,7 @@
       "rent": "607548",
       "rentRate": "4125",
       "rentReproduced": true,
-      "rentAtCurrentRate": "684843",
+      "rentAtCurrentRate": "1129687",
       "mainnet": {
         "low": "154734",
         "high": "537278"
@@ -661,7 +742,7 @@
       "rent": "607548",
       "rentRate": "4125",
       "rentReproduced": true,
-      "rentAtCurrentRate": "684843",
+      "rentAtCurrentRate": "1129687",
       "mainnet": {
         "low": "154740",
         "high": "537284"
@@ -679,7 +760,7 @@
       "rent": "83773",
       "rentRate": "4125",
       "rentReproduced": true,
-      "rentAtCurrentRate": "94313",
+      "rentAtCurrentRate": "154974",
       "mainnet": {
         "low": "24064",
         "high": "25336"
@@ -697,7 +778,7 @@
       "rent": "83773",
       "rentRate": "4125",
       "rentReproduced": true,
-      "rentAtCurrentRate": "94313",
+      "rentAtCurrentRate": "154974",
       "mainnet": {
         "low": "24070",
         "high": "25342"
@@ -715,7 +796,7 @@
       "rent": "6033190",
       "rentRate": "4125",
       "rentReproduced": true,
-      "rentAtCurrentRate": "6803488",
+      "rentAtCurrentRate": "11236724",
       "mainnet": {
         "low": "1915701",
         "high": "1961973"
@@ -733,7 +814,7 @@
       "rent": "808191",
       "rentRate": "4125",
       "rentReproduced": true,
-      "rentAtCurrentRate": "910957",
+      "rentAtCurrentRate": "1502393",
       "mainnet": {
         "low": "536063",
         "high": "792335"
@@ -751,7 +832,7 @@
       "rent": "1014442",
       "rentRate": "4125",
       "rentReproduced": true,
-      "rentAtCurrentRate": "1143558",
+      "rentAtCurrentRate": "1886645",
       "mainnet": {
         "low": "610365",
         "high": "1016637"
@@ -769,7 +850,7 @@
       "rent": "152525",
       "rentRate": "4125",
       "rentReproduced": true,
-      "rentAtCurrentRate": "171849",
+      "rentAtCurrentRate": "283061",
       "mainnet": {
         "low": "69629",
         "high": "180901"
@@ -788,7 +869,7 @@
       "rentRate": "3457",
       "rentRateHigh": "6912",
       "rentReproduced": true,
-      "rentAtCurrentRate": "1273",
+      "rentAtCurrentRate": "1274",
       "mainnet": {
         "low": "33788",
         "high": "35060"
@@ -806,7 +887,7 @@
       "rent": "809166",
       "rentRate": "4130",
       "rentReproduced": true,
-      "rentAtCurrentRate": "910957",
+      "rentAtCurrentRate": "1502393",
       "mainnet": {
         "low": "536067",
         "high": "792339"
@@ -824,7 +905,7 @@
       "rent": "1015667",
       "rentRate": "4130",
       "rentReproduced": true,
-      "rentAtCurrentRate": "1143558",
+      "rentAtCurrentRate": "1886645",
       "mainnet": {
         "low": "610369",
         "high": "1016641"
@@ -842,7 +923,7 @@
       "rent": "152709",
       "rentRate": "4130",
       "rentReproduced": true,
-      "rentAtCurrentRate": "171849",
+      "rentAtCurrentRate": "283062",
       "mainnet": {
         "low": "70265",
         "high": "181537"
@@ -860,7 +941,7 @@
       "rent": "3411107",
       "rentRate": "4130",
       "rentReproduced": true,
-      "rentAtCurrentRate": "3841441",
+      "rentAtCurrentRate": "6341831",
       "mainnet": {
         "low": "1127755",
         "high": "1283741"
@@ -878,7 +959,7 @@
       "rent": "4337771",
       "rentRate": "4130",
       "rentReproduced": true,
-      "rentAtCurrentRate": "4885871",
+      "rentAtCurrentRate": "8070521",
       "mainnet": {
         "low": "1093682",
         "high": "1093682"
@@ -896,7 +977,7 @@
       "rent": "9281279",
       "rentRate": "4130",
       "rentReproduced": true,
-      "rentAtCurrentRate": "10454040",
+      "rentAtCurrentRate": "17268183",
       "mainnet": {
         "low": "3934210",
         "high": "3934210"
@@ -914,7 +995,7 @@
       "rent": "83874",
       "rentRate": "4130",
       "rentReproduced": true,
-      "rentAtCurrentRate": "94315",
+      "rentAtCurrentRate": "154977",
       "mainnet": {
         "low": "24490",
         "high": "25762"
@@ -932,7 +1013,7 @@
       "rent": "85155",
       "rentRate": "4130",
       "rentReproduced": true,
-      "rentAtCurrentRate": "95597",
+      "rentAtCurrentRate": "156267",
       "mainnet": {
         "low": "24773",
         "high": "27319"
@@ -950,7 +1031,7 @@
       "rent": "83874",
       "rentRate": "4130",
       "rentReproduced": true,
-      "rentAtCurrentRate": "94315",
+      "rentAtCurrentRate": "154977",
       "mainnet": {
         "low": "24947",
         "high": "26219"
@@ -968,7 +1049,7 @@
       "rent": "85155",
       "rentRate": "4130",
       "rentReproduced": true,
-      "rentAtCurrentRate": "95597",
+      "rentAtCurrentRate": "156267",
       "mainnet": {
         "low": "25143",
         "high": "27689"
@@ -986,7 +1067,7 @@
       "rent": "5414131",
       "rentRate": "4130",
       "rentReproduced": true,
-      "rentAtCurrentRate": "6097952",
+      "rentAtCurrentRate": "10071196",
       "mainnet": {
         "low": "5201446",
         "high": "5203990"
@@ -1004,7 +1085,7 @@
       "rent": "5414131",
       "rentRate": "4130",
       "rentReproduced": true,
-      "rentAtCurrentRate": "6097952",
+      "rentAtCurrentRate": "10071196",
       "mainnet": {
         "low": "5201445",
         "high": "5203989"
@@ -1022,7 +1103,7 @@
       "rent": "4462991",
       "rentRate": "4130",
       "rentReproduced": true,
-      "rentAtCurrentRate": "5026758",
+      "rentAtCurrentRate": "8302433",
       "mainnet": {
         "low": "1087395",
         "high": "1088678"
@@ -1040,7 +1121,7 @@
       "rent": "8201882",
       "rentRate": "4130",
       "rentReproduced": true,
-      "rentAtCurrentRate": "9238054",
+      "rentAtCurrentRate": "15258573",
       "mainnet": {
         "low": "1520234",
         "high": "1997781"
@@ -1058,7 +1139,7 @@
       "rent": "8201882",
       "rentRate": "4130",
       "rentReproduced": true,
-      "rentAtCurrentRate": "9238054",
+      "rentAtCurrentRate": "15258573",
       "mainnet": {
         "low": "1520239",
         "high": "1997786"
@@ -1076,496 +1157,10 @@
       "rent": "102446",
       "rentRate": "4130",
       "rentReproduced": true,
-      "rentAtCurrentRate": "115234",
+      "rentAtCurrentRate": "189535",
       "mainnet": {
         "low": "1227",
         "high": "26996"
-      }
-    },
-    {
-      "source": "fixtures/demo/snapshot.json",
-      "hash": "fe30b87cd29fdf90ff6d058118e04010778ae32cf741010515c6834b4a2b8b54",
-      "what": "create contract: Warrant contract deployed: CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW (no admin; 3 guardians, 2 needed; profile transparency)",
-      "ledger": 6276409,
-      "feeCharged": "5773139",
-      "inclusionFee": "100",
-      "nonRefundable": "9045",
-      "events": "98",
-      "rent": "5763896",
-      "rentRate": "4130",
-      "rentReproduced": true,
-      "rentAtCurrentRate": "6492086",
-      "mainnet": {
-        "low": "2921784",
-        "high": "2921784"
-      }
-    },
-    {
-      "source": "fixtures/demo/snapshot.json",
-      "hash": "86d5439d11dd7fe85bc588aa3e2699ba73606afd300987fa8a33a613427b62ad",
-      "what": "post_dkg",
-      "ledger": 6276410,
-      "feeCharged": "778494",
-      "inclusionFee": "100",
-      "nonRefundable": "45385",
-      "events": "831",
-      "rent": "732178",
-      "rentRate": "4130",
-      "rentReproduced": true,
-      "rentAtCurrentRate": "824398",
-      "mainnet": {
-        "low": "694254",
-        "high": "695525"
-      }
-    },
-    {
-      "source": "fixtures/demo/snapshot.json",
-      "hash": "62ecb027a7175e8a57cbec55cea8656d6750151cc6c5e198bd90673c5e0d054c",
-      "what": "grant_role: the issuer makes the Warrant contract a manager of the registry (one role grant, the only step it signs)",
-      "ledger": 6276410,
-      "feeCharged": "146810",
-      "inclusionFee": "100",
-      "nonRefundable": "7149",
-      "events": "499",
-      "rent": "139062",
-      "rentRate": "4130",
-      "rentReproduced": true,
-      "rentAtCurrentRate": "156317",
-      "mainnet": {
-        "low": "576956",
-        "high": "576956"
-      }
-    },
-    {
-      "source": "fixtures/demo/snapshot.json",
-      "hash": "bb66d3b71b2b77cc15258766441e7e0d1aa47115fdbfadad13595a294a6d4a14",
-      "what": "post_dkg",
-      "ledger": 6276412,
-      "feeCharged": "779540",
-      "inclusionFee": "100",
-      "nonRefundable": "46430",
-      "events": "831",
-      "rent": "732179",
-      "rentRate": "4130",
-      "rentReproduced": true,
-      "rentAtCurrentRate": "824399",
-      "mainnet": {
-        "low": "695299",
-        "high": "696570"
-      }
-    },
-    {
-      "source": "fixtures/demo/snapshot.json",
-      "hash": "328763e2784d01710cf8946366aa9ac51390786efa6f800ff9eb16bc308060f1",
-      "what": "post_dkg",
-      "ledger": 6276414,
-      "feeCharged": "778085",
-      "inclusionFee": "100",
-      "nonRefundable": "44975",
-      "events": "831",
-      "rent": "732179",
-      "rentRate": "4130",
-      "rentReproduced": true,
-      "rentAtCurrentRate": "824399",
-      "mainnet": {
-        "low": "693844",
-        "high": "695115"
-      }
-    },
-    {
-      "source": "fixtures/demo/snapshot.json",
-      "hash": "a0791a210294e3f5596fdc18de688fe343e994e6f58e1627e117205569561184",
-      "what": "post_dkg_shares",
-      "ledger": 6276415,
-      "feeCharged": "616345",
-      "inclusionFee": "100",
-      "nonRefundable": "6898",
-      "events": "1065",
-      "rent": "608282",
-      "rentRate": "4130",
-      "rentReproduced": true,
-      "rentAtCurrentRate": "684843",
-      "mainnet": {
-        "low": "154730",
-        "high": "537274"
-      }
-    },
-    {
-      "source": "fixtures/demo/snapshot.json",
-      "hash": "fea741928e094ee8576e9b91218affbf4ed3687987ed82d232002d45e0b30139",
-      "what": "post_dkg_shares",
-      "ledger": 6276416,
-      "feeCharged": "616350",
-      "inclusionFee": "100",
-      "nonRefundable": "6899",
-      "events": "1065",
-      "rent": "608286",
-      "rentRate": "4130",
-      "rentReproduced": true,
-      "rentAtCurrentRate": "684847",
-      "mainnet": {
-        "low": "154730",
-        "high": "537277"
-      }
-    },
-    {
-      "source": "fixtures/demo/snapshot.json",
-      "hash": "914efdb1b60cd3bce62ef3d16f5f32dff2651175b08bd15bb681b7492fc850cc",
-      "what": "post_dkg_shares",
-      "ledger": 6276419,
-      "feeCharged": "617241",
-      "inclusionFee": "100",
-      "nonRefundable": "6908",
-      "events": "1065",
-      "rent": "609168",
-      "rentRate": "4136",
-      "rentReproduced": true,
-      "rentAtCurrentRate": "684848",
-      "mainnet": {
-        "low": "154739",
-        "high": "537285"
-      }
-    },
-    {
-      "source": "fixtures/demo/snapshot.json",
-      "hash": "94d1c8fa8be51e99c58274fda925088622858ab6478d8206a9e0214901557690",
-      "what": "confirm_dkg",
-      "ledger": 6276420,
-      "feeCharged": "88059",
-      "inclusionFee": "100",
-      "nonRefundable": "3702",
-      "events": "264",
-      "rent": "83993",
-      "rentRate": "4136",
-      "rentReproduced": true,
-      "rentAtCurrentRate": "94313",
-      "mainnet": {
-        "low": "24066",
-        "high": "25338"
-      }
-    },
-    {
-      "source": "fixtures/demo/snapshot.json",
-      "hash": "71cbd7de26925ea5a633aaffe3fec08f72c929a214a34ba791dbc372590a6d97",
-      "what": "confirm_dkg",
-      "ledger": 6276421,
-      "feeCharged": "88060",
-      "inclusionFee": "100",
-      "nonRefundable": "3703",
-      "events": "264",
-      "rent": "83993",
-      "rentRate": "4136",
-      "rentReproduced": true,
-      "rentAtCurrentRate": "94313",
-      "mainnet": {
-        "low": "24067",
-        "high": "25339"
-      }
-    },
-    {
-      "source": "fixtures/demo/snapshot.json",
-      "hash": "5fc4f976e1c5bb43f37b819d8ceaa985cb475f0357fb54a78c9bdfa6c8fa5883",
-      "what": "confirm_dkg: the contract wrote the group key K into the registry (rotate_key of auditor id 0)",
-      "ledger": 6276424,
-      "feeCharged": "6161274",
-      "inclusionFee": "100",
-      "nonRefundable": "11368",
-      "events": "1495",
-      "rent": "6148311",
-      "rentRate": "4136",
-      "rentReproduced": true,
-      "rentAtCurrentRate": "6914888",
-      "mainnet": {
-        "low": "1329234",
-        "high": "1547390"
-      }
-    },
-    {
-      "source": "fixtures/demo/snapshot.json",
-      "hash": "6b747a3b5938a607836fd6d6c266afb180597c4a418cc4110b2650868a7516eb",
-      "what": "propose_authority: authority registered with a proof of possession of its key (Example Court (testnet fiction)); guardians endorse it on first approval",
-      "ledger": 6276430,
-      "feeCharged": "4388857",
-      "inclusionFee": "100",
-      "nonRefundable": "43855",
-      "events": "831",
-      "rent": "4344071",
-      "rentRate": "4136",
-      "rentReproduced": true,
-      "rentAtCurrentRate": "4885871",
-      "mainnet": {
-        "low": "1096057",
-        "high": "1096057"
-      }
-    },
-    {
-      "source": "fixtures/demo/snapshot.json",
-      "hash": "2c92bcf842aaf7c6b6c909e341e51d378fc8e3703cb4edb15559759567c491df",
-      "what": "open_warrant: warrant 1 opened: scope = transfer 1, sealed to the guardians; approvals until 07:25:04 UTC, notice date 07:25:24 UTC",
-      "ledger": 6276431,
-      "feeCharged": "9309761",
-      "inclusionFee": "100",
-      "nonRefundable": "14032",
-      "events": "870",
-      "rent": "9294759",
-      "rentRate": "4136",
-      "rentReproduced": true,
-      "rentAtCurrentRate": "10454040",
-      "mainnet": {
-        "low": "3934210",
-        "high": "3934210"
-      }
-    },
-    {
-      "source": "fixtures/demo/snapshot.json",
-      "hash": "d7dfe4b459bef8588d5012394395886c6643034a8909aacd38b5c11b052f2b53",
-      "what": "approve_authority",
-      "ledger": 6276433,
-      "feeCharged": "88488",
-      "inclusionFee": "100",
-      "nonRefundable": "3991",
-      "events": "401",
-      "rent": "83996",
-      "rentRate": "4136",
-      "rentReproduced": true,
-      "rentAtCurrentRate": "94316",
-      "mainnet": {
-        "low": "24492",
-        "high": "25765"
-      }
-    },
-    {
-      "source": "fixtures/demo/snapshot.json",
-      "hash": "423349c3df69533c9ced1fd37b51a3bee2f223faa1d030495e928630665bec80",
-      "what": "approve",
-      "ledger": 6276434,
-      "feeCharged": "90057",
-      "inclusionFee": "100",
-      "nonRefundable": "4323",
-      "events": "352",
-      "rent": "85282",
-      "rentRate": "4136",
-      "rentReproduced": true,
-      "rentAtCurrentRate": "95604",
-      "mainnet": {
-        "low": "24775",
-        "high": "27322"
-      }
-    },
-    {
-      "source": "fixtures/demo/snapshot.json",
-      "hash": "83da8bb2ff34d1a3c751fbc116311f83fbedfad71db689c44cb033c0d63b7edb",
-      "what": "approve_authority",
-      "ledger": 6276435,
-      "feeCharged": "88936",
-      "inclusionFee": "100",
-      "nonRefundable": "4002",
-      "events": "840",
-      "rent": "83994",
-      "rentRate": "4136",
-      "rentReproduced": true,
-      "rentAtCurrentRate": "94315",
-      "mainnet": {
-        "low": "24942",
-        "high": "26214"
-      }
-    },
-    {
-      "source": "fixtures/demo/snapshot.json",
-      "hash": "63baca6bcd55419bdb6ef51da3a628c58576b152d116c7dafb9f3879782a5776",
-      "what": "approve",
-      "ledger": 6276436,
-      "feeCharged": "90413",
-      "inclusionFee": "100",
-      "nonRefundable": "4334",
-      "events": "704",
-      "rent": "85275",
-      "rentRate": "4136",
-      "rentReproduced": true,
-      "rentAtCurrentRate": "95597",
-      "mainnet": {
-        "low": "25138",
-        "high": "27684"
-      }
-    },
-    {
-      "source": "fixtures/demo/snapshot.json",
-      "hash": "cf737c558852b975bc9cb9051f06e7018b6e8856667595f28c94b1950165f5fc",
-      "what": "deliver",
-      "ledger": 6276437,
-      "feeCharged": "5442161",
-      "inclusionFee": "100",
-      "nonRefundable": "19611",
-      "events": "459",
-      "rent": "5421991",
-      "rentRate": "4136",
-      "rentReproduced": true,
-      "rentAtCurrentRate": "6097952",
-      "mainnet": {
-        "low": "5201441",
-        "high": "5203985"
-      }
-    },
-    {
-      "source": "fixtures/demo/snapshot.json",
-      "hash": "8e0be229c25a47948629227bbaf3e59589a509fbaea7be5ab8f9e45fff6dae29",
-      "what": "deliver",
-      "ledger": 6276439,
-      "feeCharged": "5442174",
-      "inclusionFee": "100",
-      "nonRefundable": "19618",
-      "events": "459",
-      "rent": "5421997",
-      "rentRate": "4136",
-      "rentReproduced": true,
-      "rentAtCurrentRate": "6097960",
-      "mainnet": {
-        "low": "5201448",
-        "high": "5203994"
-      }
-    },
-    {
-      "source": "fixtures/demo/snapshot.json",
-      "hash": "769debf9cb921d097c9a99ce6e2d95cfe91c80282d760906ab90ba2621c318c4",
-      "what": "request_extension: request_extension: the authority asks to move the notice date from 07:25:24 to 07:26:09 UTC under a new order (only its SHA-256 on chain)",
-      "ledger": 6276441,
-      "feeCharged": "619737",
-      "inclusionFee": "100",
-      "nonRefundable": "6108",
-      "events": "489",
-      "rent": "613040",
-      "rentRate": "4136",
-      "rentReproduced": true,
-      "rentAtCurrentRate": "688729",
-      "mainnet": {
-        "low": "595905",
-        "high": "599735"
-      }
-    },
-    {
-      "source": "fixtures/demo/snapshot.json",
-      "hash": "73850ebed7702fee3e6e5c937fa18ecde29b577bf8010f5fa74b3ae1b667911c",
-      "what": "extend",
-      "ledger": 6276443,
-      "feeCharged": "233681",
-      "inclusionFee": "100",
-      "nonRefundable": "4290",
-      "events": "538",
-      "rent": "228753",
-      "rentRate": "4136",
-      "rentReproduced": true,
-      "rentAtCurrentRate": "257133",
-      "mainnet": {
-        "low": "59928",
-        "high": "226200"
-      }
-    },
-    {
-      "source": "fixtures/demo/snapshot.json",
-      "hash": "ba7a63ab8e4ac73479f5f95bca3db6706a050fecee3a65ea238bf95b7342736f",
-      "what": "extend",
-      "ledger": 6276445,
-      "feeCharged": "3492195",
-      "inclusionFee": "100",
-      "nonRefundable": "9420",
-      "events": "694",
-      "rent": "3481981",
-      "rentRate": "4136",
-      "rentReproduced": true,
-      "rentAtCurrentRate": "3915434",
-      "mainnet": {
-        "low": "851485",
-        "high": "857867"
-      }
-    },
-    {
-      "source": "fixtures/demo/snapshot.json",
-      "hash": "897d34e9cbf19aec6ead40cc8683f0cf7d57fd7355bcefcdea39ab7d9b67e6b9",
-      "what": "flag_late: anyone may record it: flag_late (here the issuer)",
-      "ledger": 6276467,
-      "feeCharged": "88072",
-      "inclusionFee": "100",
-      "nonRefundable": "3498",
-      "events": "430",
-      "rent": "84044",
-      "rentRate": "4136",
-      "rentReproduced": true,
-      "rentAtCurrentRate": "94370",
-      "mainnet": {
-        "low": "24028",
-        "high": "25312"
-      }
-    },
-    {
-      "source": "fixtures/demo/snapshot.json",
-      "hash": "b536ccf33b2c19ebe837c0f2c14937648d899f0bc2e95d82c4cda7f720edadc9",
-      "what": "reveal_scope: the authority reveals the scope (it matches the scope_hash committed at opening)",
-      "ledger": 6276468,
-      "feeCharged": "4475551",
-      "inclusionFee": "100",
-      "nonRefundable": "5724",
-      "events": "303",
-      "rent": "4469424",
-      "rentRate": "4136",
-      "rentReproduced": true,
-      "rentAtCurrentRate": "5026704",
-      "mainnet": {
-        "low": "1087398",
-        "high": "1088669"
-      }
-    },
-    {
-      "source": "fixtures/demo/snapshot.json",
-      "hash": "66a50e501503172508a1a7c698e543025376da90767aaf1e0c2e45a8dd386960",
-      "what": "publish_delivery: the authority publishes delivery 1 of the warrant (bundle checked against its commitment)",
-      "ledger": 6276469,
-      "feeCharged": "8222761",
-      "inclusionFee": "100",
-      "nonRefundable": "8428",
-      "events": "440",
-      "rent": "8213793",
-      "rentRate": "4136",
-      "rentReproduced": true,
-      "rentAtCurrentRate": "9238055",
-      "mainnet": {
-        "low": "1520239",
-        "high": "1997786"
-      }
-    },
-    {
-      "source": "fixtures/demo/snapshot.json",
-      "hash": "0eaea068111e35760b6f593a8e0b49a0ffcbdb7bb2b2e17e63dd23661047bb97",
-      "what": "publish_delivery: the authority publishes delivery 2 of the warrant (bundle checked against its commitment)",
-      "ledger": 6276470,
-      "feeCharged": "16839430",
-      "inclusionFee": "100",
-      "nonRefundable": "13028",
-      "events": "1465",
-      "rent": "16824837",
-      "rentRate": "4136",
-      "rentReproduced": true,
-      "rentAtCurrentRate": "18923239",
-      "mainnet": {
-        "low": "3608801",
-        "high": "4091348"
-      }
-    },
-    {
-      "source": "fixtures/demo/snapshot.json",
-      "hash": "f5a4f0a5f6ec7d05491c2126dc641017f0c7f34a30f6830c802a82fdad7f6ccc",
-      "what": "challenge_item: challenge_item(guardian 1, item 0) sent by Bob: the contract recomputes the proof on chain (253.7M of the 400M instruction limit)",
-      "ledger": 6276471,
-      "feeCharged": "79034",
-      "inclusionFee": "100",
-      "nonRefundable": "78523",
-      "events": "411",
-      "rent": "0",
-      "rentRate": null,
-      "rentReproduced": true,
-      "rentAtCurrentRate": "0",
-      "mainnet": {
-        "low": "79034",
-        "high": "79034"
       }
     },
     {
@@ -1580,7 +1175,7 @@
       "rent": "890261479",
       "rentRate": "4136",
       "rentReproduced": true,
-      "rentAtCurrentRate": "1001328758",
+      "rentAtCurrentRate": "1654171894",
       "mainnet": {
         "low": "1227",
         "high": "215249164"
@@ -1598,7 +1193,7 @@
       "rent": "2158893",
       "rentRate": "4136",
       "rentReproduced": true,
-      "rentAtCurrentRate": "2428074",
+      "rentAtCurrentRate": "4010295",
       "mainnet": {
         "low": "1253",
         "high": "524193"
@@ -1616,7 +1211,7 @@
       "rent": "5780636",
       "rentRate": "4142",
       "rentReproduced": true,
-      "rentAtCurrentRate": "6492086",
+      "rentAtCurrentRate": "10723124",
       "mainnet": {
         "low": "2921784",
         "high": "2921784"
@@ -1634,7 +1229,7 @@
       "rent": "6362966",
       "rentRate": "4554",
       "rentReproduced": true,
-      "rentAtCurrentRate": "6499839",
+      "rentAtCurrentRate": "10735932",
       "mainnet": {
         "low": "2928469",
         "high": "2928469"
@@ -1652,7 +1247,7 @@
       "rent": "858949",
       "rentRate": "4554",
       "rentReproduced": true,
-      "rentAtCurrentRate": "877379",
+      "rentAtCurrentRate": "1447753",
       "mainnet": {
         "low": "225656",
         "high": "402149"
@@ -1670,7 +1265,7 @@
       "rent": "807087",
       "rentRate": "4554",
       "rentReproduced": true,
-      "rentAtCurrentRate": "824401",
+      "rentAtCurrentRate": "1360234",
       "mainnet": {
         "low": "694558",
         "high": "695829"
@@ -1688,7 +1283,7 @@
       "rent": "807086",
       "rentRate": "4554",
       "rentReproduced": true,
-      "rentAtCurrentRate": "824399",
+      "rentAtCurrentRate": "1360232",
       "mainnet": {
         "low": "693270",
         "high": "694541"
@@ -1706,7 +1301,7 @@
       "rent": "807086",
       "rentRate": "4554",
       "rentReproduced": true,
-      "rentAtCurrentRate": "824399",
+      "rentAtCurrentRate": "1360232",
       "mainnet": {
         "low": "692762",
         "high": "694033"
@@ -1724,7 +1319,7 @@
       "rent": "670472",
       "rentRate": "4554",
       "rentReproduced": true,
-      "rentAtCurrentRate": "684845",
+      "rentAtCurrentRate": "1129692",
       "mainnet": {
         "low": "154731",
         "high": "537277"
@@ -1742,7 +1337,7 @@
       "rent": "670467",
       "rentRate": "4554",
       "rentReproduced": true,
-      "rentAtCurrentRate": "684842",
+      "rentAtCurrentRate": "1129685",
       "mainnet": {
         "low": "154731",
         "high": "537275"
@@ -1760,7 +1355,7 @@
       "rent": "670472",
       "rentRate": "4554",
       "rentReproduced": true,
-      "rentAtCurrentRate": "684845",
+      "rentAtCurrentRate": "1129692",
       "mainnet": {
         "low": "154736",
         "high": "537282"
@@ -1778,7 +1373,7 @@
       "rent": "92353",
       "rentRate": "4554",
       "rentReproduced": true,
-      "rentAtCurrentRate": "94313",
+      "rentAtCurrentRate": "154974",
       "mainnet": {
         "low": "24066",
         "high": "25338"
@@ -1796,7 +1391,7 @@
       "rent": "92355",
       "rentRate": "4554",
       "rentReproduced": true,
-      "rentAtCurrentRate": "94315",
+      "rentAtCurrentRate": "154977",
       "mainnet": {
         "low": "24073",
         "high": "25345"
@@ -1814,7 +1409,7 @@
       "rent": "6660247",
       "rentRate": "4554",
       "rentReproduced": true,
-      "rentAtCurrentRate": "6803490",
+      "rentAtCurrentRate": "11236726",
       "mainnet": {
         "low": "1915695",
         "high": "1961967"
@@ -1832,7 +1427,7 @@
       "rent": "891847",
       "rentRate": "4554",
       "rentReproduced": true,
-      "rentAtCurrentRate": "910957",
+      "rentAtCurrentRate": "1502393",
       "mainnet": {
         "low": "536061",
         "high": "792333"
@@ -1850,7 +1445,7 @@
       "rent": "1119548",
       "rentRate": "4554",
       "rentReproduced": true,
-      "rentAtCurrentRate": "1143558",
+      "rentAtCurrentRate": "1886645",
       "mainnet": {
         "low": "610260",
         "high": "1016532"
@@ -1868,7 +1463,7 @@
       "rent": "168255",
       "rentRate": "4554",
       "rentReproduced": true,
-      "rentAtCurrentRate": "171849",
+      "rentAtCurrentRate": "283061",
       "mainnet": {
         "low": "70472",
         "high": "181744"
@@ -1886,7 +1481,7 @@
       "rent": "3760648",
       "rentRate": "4554",
       "rentReproduced": true,
-      "rentAtCurrentRate": "3841440",
+      "rentAtCurrentRate": "6341829",
       "mainnet": {
         "low": "1126970",
         "high": "1282956"
@@ -1904,7 +1499,7 @@
       "rent": "2471315",
       "rentRate": "4561",
       "rentReproduced": true,
-      "rentAtCurrentRate": "2520570",
+      "rentAtCurrentRate": "4162269",
       "mainnet": {
         "low": "2631803",
         "high": "2631803"
@@ -1922,7 +1517,7 @@
       "rent": "860265",
       "rentRate": "4561",
       "rentReproduced": true,
-      "rentAtCurrentRate": "877379",
+      "rentAtCurrentRate": "1447753",
       "mainnet": {
         "low": "225656",
         "high": "402149"
@@ -1940,7 +1535,7 @@
       "rent": "171549",
       "rentRate": "4561",
       "rentReproduced": true,
-      "rentAtCurrentRate": "174947",
+      "rentAtCurrentRate": "288179",
       "mainnet": {
         "low": "674502",
         "high": "687058"
@@ -1958,7 +1553,7 @@
       "rent": "171549",
       "rentRate": "4561",
       "rentReproduced": true,
-      "rentAtCurrentRate": "174947",
+      "rentAtCurrentRate": "288179",
       "mainnet": {
         "low": "675423",
         "high": "687979"
@@ -1976,7 +1571,7 @@
       "rent": "171549",
       "rentRate": "4561",
       "rentReproduced": true,
-      "rentAtCurrentRate": "174947",
+      "rentAtCurrentRate": "288179",
       "mainnet": {
         "low": "676591",
         "high": "689147"
@@ -1994,7 +1589,7 @@
       "rent": "138348",
       "rentRate": "4561",
       "rentReproduced": true,
-      "rentAtCurrentRate": "141109",
+      "rentAtCurrentRate": "233106",
       "mainnet": {
         "low": "38392",
         "high": "528060"
@@ -2012,7 +1607,7 @@
       "rent": "138348",
       "rentRate": "4561",
       "rentReproduced": true,
-      "rentAtCurrentRate": "141109",
+      "rentAtCurrentRate": "233106",
       "mainnet": {
         "low": "38399",
         "high": "528067"
@@ -2030,7 +1625,7 @@
       "rent": "138348",
       "rentRate": "4561",
       "rentReproduced": true,
-      "rentAtCurrentRate": "141109",
+      "rentAtCurrentRate": "233106",
       "mainnet": {
         "low": "38405",
         "high": "528073"
@@ -2049,7 +1644,7 @@
       "rentRate": "4561",
       "rentRateHigh": "4562",
       "rentReproduced": true,
-      "rentAtCurrentRate": "3618",
+      "rentAtCurrentRate": "5977",
       "mainnet": {
         "low": "4842",
         "high": "17398"
@@ -2068,7 +1663,7 @@
       "rentRate": "4561",
       "rentRateHigh": "4562",
       "rentReproduced": true,
-      "rentAtCurrentRate": "3618",
+      "rentAtCurrentRate": "5977",
       "mainnet": {
         "low": "4848",
         "high": "17404"
@@ -2086,7 +1681,7 @@
       "rent": "457628",
       "rentRate": "4561",
       "rentReproduced": true,
-      "rentAtCurrentRate": "466707",
+      "rentAtCurrentRate": "769332",
       "mainnet": {
         "low": "1469811",
         "high": "1527367"
@@ -2104,7 +1699,7 @@
       "rent": "210066",
       "rentRate": "4561",
       "rentReproduced": true,
-      "rentAtCurrentRate": "214207",
+      "rentAtCurrentRate": "352208",
       "mainnet": {
         "low": "470898",
         "high": "791064"
@@ -2122,7 +1717,7 @@
       "rent": "263275",
       "rentRate": "4561",
       "rentReproduced": true,
-      "rentAtCurrentRate": "268478",
+      "rentAtCurrentRate": "441863",
       "mainnet": {
         "low": "506436",
         "high": "1014936"
@@ -2140,7 +1735,7 @@
       "rent": "39021",
       "rentRate": "4561",
       "rentReproduced": true,
-      "rentAtCurrentRate": "39800",
+      "rentAtCurrentRate": "65748",
       "mainnet": {
         "low": "41628",
         "high": "179739"
@@ -2176,7 +1771,7 @@
       "rent": "212788",
       "rentRate": "4633",
       "rentReproduced": true,
-      "rentAtCurrentRate": "213651",
+      "rentAtCurrentRate": "351290",
       "mainnet": {
         "low": "470779",
         "high": "791065"
@@ -2194,7 +1789,7 @@
       "rent": "266910",
       "rentRate": "4640",
       "rentReproduced": true,
-      "rentAtCurrentRate": "267594",
+      "rentAtCurrentRate": "440402",
       "mainnet": {
         "low": "507208",
         "high": "1015898"
@@ -2212,7 +1807,7 @@
       "rent": "39457",
       "rentRate": "4640",
       "rentReproduced": true,
-      "rentAtCurrentRate": "39559",
+      "rentAtCurrentRate": "65351",
       "mainnet": {
         "low": "42137",
         "high": "180300"
@@ -2230,10 +1825,785 @@
       "rent": "443193",
       "rentRate": "4640",
       "rentReproduced": true,
-      "rentAtCurrentRate": "444330",
+      "rentAtCurrentRate": "731536",
       "mainnet": {
         "low": "856129",
         "high": "1037809"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-guardians-dec20-first.json",
+      "hash": "a27fb5bbe66fa4159b699e5ab888fb39142419213539fc38fa5b1bab2bc11734",
+      "what": "Warrant wasm uploaded",
+      "ledger": 6348332,
+      "feeCharged": "478382931",
+      "inclusionFee": "100",
+      "nonRefundable": "344768",
+      "events": "98",
+      "rent": "478037965",
+      "rentRate": "7425",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "494777297",
+      "mainnet": {
+        "low": "1104038460",
+        "high": "1104038460"
+      },
+      "codeWritten": "a5717a3635d6e7a557902ba7db95d5293c50e7622ebeca2cb332845fc6d5a880"
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-guardians-dec20-first.json",
+      "hash": "32000f18204856a34e831ee006eaac7408b6d64626d1993fe942f39248f3c6f9",
+      "what": "deployed CD6CRFCHYCZ7RZQJD5GC3PI454XG372UR3RYSSWCCTAFNTFCXM2JRRBK (mode Bound)",
+      "ledger": 6348333,
+      "feeCharged": "1581083275",
+      "inclusionFee": "100",
+      "nonRefundable": "9109",
+      "events": "98",
+      "rent": "1581073968",
+      "rentRate": "7425",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "1636438040",
+      "mainnet": {
+        "low": "2928515",
+        "high": "214471860"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-guardians-dec20-first.json",
+      "hash": "075c55caeb97009274ac4fb23c7257149d9b7c9c1eb09b906b833c3a6323e0c3",
+      "what": "registry bind_auditor(0, CD6CRFCHYCZ7RZQJD5GC3PI454XG372UR3RYSSWCCTAFNTFCXM2JRRBK, GCWTT66IALMDUYW4DVVQWZBPNAZWS4KDRNUPSFC4SRNCWMTCLIYQHHOG): only this contract can now register or rotate the key of id 0, and only with a proof of possession",
+      "ledger": 6348334,
+      "feeCharged": "1403246",
+      "inclusionFee": "100",
+      "nonRefundable": "3904",
+      "events": "381",
+      "rent": "1398861",
+      "rentRate": "7425",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "1447756",
+      "mainnet": {
+        "low": "225656",
+        "high": "402150"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-guardians-dec20-first.json",
+      "hash": "d459f2726139db59ed500688ca314d55b7c7770c0c545ee92ee8f997efbb8c27",
+      "what": "Rodada 1 da chave dividida enviada (compromissos e prova de conhecimento).",
+      "ledger": 6348336,
+      "feeCharged": "1358590",
+      "inclusionFee": "100",
+      "nonRefundable": "43358",
+      "events": "831",
+      "rent": "1314301",
+      "rentRate": "7425",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "1360234",
+      "mainnet": {
+        "low": "692227",
+        "high": "693498"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-guardians-dec20-first.json",
+      "hash": "a7a83d5ae5818104393f4dac7276daff866979c6445c197430da5856f9f7e263",
+      "what": "DKG round 1 posted: commitments and proof of knowledge.",
+      "ledger": 6348337,
+      "feeCharged": "1359203",
+      "inclusionFee": "100",
+      "nonRefundable": "43975",
+      "events": "831",
+      "rent": "1314297",
+      "rentRate": "7425",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "1360230",
+      "mainnet": {
+        "low": "692844",
+        "high": "694115"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-guardians-dec20-first.json",
+      "hash": "09db2159ddbe79a605051bb65bbb7f19d735c03b3672964c84cbd783fa474349",
+      "what": "DKG round 1 posted: commitments and proof of knowledge.",
+      "ledger": 6348338,
+      "feeCharged": "1360857",
+      "inclusionFee": "100",
+      "nonRefundable": "45629",
+      "events": "831",
+      "rent": "1314297",
+      "rentRate": "7425",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "1360230",
+      "mainnet": {
+        "low": "694498",
+        "high": "695769"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-guardians-dec20-first.json",
+      "hash": "7d49147f64dab8eb7050b8792eaed52a25c43e823bb8e0ed50f2b5a397eda23b",
+      "what": "DKG round 2 posted: sealed shares for the other two guardians.",
+      "ledger": 6348339,
+      "feeCharged": "1099652",
+      "inclusionFee": "100",
+      "nonRefundable": "6935",
+      "events": "1065",
+      "rent": "1091552",
+      "rentRate": "7425",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "1129685",
+      "mainnet": {
+        "low": "154767",
+        "high": "537311"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-guardians-dec20-first.json",
+      "hash": "a91e0a9c7eee162698b3c5782eddbd94d4ed43b4db3b927254a03f2853d04126",
+      "what": "DKG round 2 posted: sealed shares for the other two guardians.",
+      "ledger": 6348340,
+      "feeCharged": "1099653",
+      "inclusionFee": "100",
+      "nonRefundable": "6936",
+      "events": "1065",
+      "rent": "1091552",
+      "rentRate": "7425",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "1129685",
+      "mainnet": {
+        "low": "154768",
+        "high": "537312"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-guardians-dec20-first.json",
+      "hash": "7f92cc7f1988d9335f17f8c319b1a810480b70dbf6e6ee0430ac6a31fdcf5e31",
+      "what": "Rodada 2 enviada: parcelas cifradas para os outros dois guardiões.",
+      "ledger": 6348341,
+      "feeCharged": "1099668",
+      "inclusionFee": "100",
+      "nonRefundable": "6945",
+      "events": "1065",
+      "rent": "1091558",
+      "rentRate": "7425",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "1129692",
+      "mainnet": {
+        "low": "154776",
+        "high": "537322"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-guardians-dec20-first.json",
+      "hash": "d659215207155c6b4f7384506eb6deae1c349b73fa95a7f787886760ca8916f2",
+      "what": "Shares received, checked against the commitments, and confirmed.",
+      "ledger": 6348342,
+      "feeCharged": "153869",
+      "inclusionFee": "100",
+      "nonRefundable": "3731",
+      "events": "264",
+      "rent": "149774",
+      "rentRate": "7425",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "154974",
+      "mainnet": {
+        "low": "24095",
+        "high": "25367"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-guardians-dec20-first.json",
+      "hash": "81bb10ea86677ae1569ea4a25e25e099ad1750e751217a40f44f99d1ded18b85",
+      "what": "Parcelas recebidas conferidas contra os compromissos e confirmadas.",
+      "ledger": 6348343,
+      "feeCharged": "153876",
+      "inclusionFee": "100",
+      "nonRefundable": "3738",
+      "events": "264",
+      "rent": "149774",
+      "rentRate": "7425",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "154974",
+      "mainnet": {
+        "low": "24102",
+        "high": "25374"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-guardians-dec20-first.json",
+      "hash": "8471f3564f1083eaeea6888d7939c1a0f913b232ee1f62275eb7df5cc7b9efab",
+      "what": "Shares received, checked against the commitments, and confirmed.",
+      "ledger": 6348344,
+      "feeCharged": "30708632",
+      "inclusionFee": "100",
+      "nonRefundable": "12697",
+      "events": "752",
+      "rent": "30695083",
+      "rentRate": "7425",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "31769750",
+      "mainnet": {
+        "low": "4625695",
+        "high": "4731966"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-guardians-dec20-first.json",
+      "hash": "0e2bcdf83fae23bbb0be00682667766aa4e32e9ca78a7c26771e4a800565699c",
+      "what": "Prova de posse da chave, rodada 1 (sessão 1): compromissos de nonce enviados.",
+      "ledger": 6348345,
+      "feeCharged": "1460279",
+      "inclusionFee": "100",
+      "nonRefundable": "7724",
+      "events": "762",
+      "rent": "1451693",
+      "rentRate": "7425",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "1502393",
+      "mainnet": {
+        "low": "536127",
+        "high": "792399"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-guardians-dec20-first.json",
+      "hash": "6406f6b0b5a4fb628ad5f4c50ca22673bebb866747e09c0e72ca2f643b65427c",
+      "what": "Proof of possession of the key, round 1 (session 1): nonce commitments posted.",
+      "ledger": 6348346,
+      "feeCharged": "1858364",
+      "inclusionFee": "100",
+      "nonRefundable": "33824",
+      "events": "1495",
+      "rent": "1822945",
+      "rentRate": "7425",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "1886645",
+      "mainnet": {
+        "low": "612960",
+        "high": "1019232"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-guardians-dec20-first.json",
+      "hash": "5fcfe104a0725b359f6e8286bad18144b5bb7459044b4e633bcbc4e7a0834965",
+      "what": "Proof of possession of the key, round 2 (session 1): partial response posted; the contract checked it against your public share K_i.",
+      "ledger": 6348347,
+      "feeCharged": "312234",
+      "inclusionFee": "100",
+      "nonRefundable": "38118",
+      "events": "489",
+      "rent": "273527",
+      "rentRate": "7425",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "283062",
+      "mainnet": {
+        "low": "75374",
+        "high": "186646"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-pop-guardians-dec20-first.json",
+      "hash": "c39bebcb6b9cb04dbd3f3cbfe9748a6dc26a54dabbb8f151889d7bb2273a668f",
+      "what": "group key created: 18ada70d...664fb9b2",
+      "ledger": 6348349,
+      "feeCharged": "6223677",
+      "inclusionFee": "100",
+      "nonRefundable": "94062",
+      "events": "2032",
+      "rent": "6127483",
+      "rentRate": "7425",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "6341825",
+      "mainnet": {
+        "low": "1132069",
+        "high": "1288055"
+      }
+    },
+    {
+      "source": "fixtures/demo/snapshot.json",
+      "hash": "418eac59b8ad7cb6c69cba2b1a1f21851100fc6b9d6072011e0c8f3757d7e35f",
+      "what": "create contract: Warrant contract deployed: CDNW2TJW7ML4FDCEJV5223DEJMJ5CM4J2G4T2JEU2VRFVUS2DA55PPF5 (no admin; 3 guardians, 2 needed; profile transparency)",
+      "ledger": 6350713,
+      "feeCharged": "10675217",
+      "inclusionFee": "100",
+      "nonRefundable": "9090",
+      "events": "98",
+      "rent": "10665929",
+      "rentRate": "7644",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "10723124",
+      "mainnet": {
+        "low": "2921829",
+        "high": "2921829"
+      }
+    },
+    {
+      "source": "fixtures/demo/snapshot.json",
+      "hash": "8fc58d0477466edba6c60daa0aa255c108d61b3f3829abc67f56c50af36fdccc",
+      "what": "grant_role: the issuer makes the Warrant contract a manager of the registry (one role grant, the only step it signs)",
+      "ledger": 6350714,
+      "feeCharged": "262966",
+      "inclusionFee": "100",
+      "nonRefundable": "7149",
+      "events": "499",
+      "rent": "255218",
+      "rentRate": "7644",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "256574",
+      "mainnet": {
+        "low": "576956",
+        "high": "576956"
+      }
+    },
+    {
+      "source": "fixtures/demo/snapshot.json",
+      "hash": "aca5534c884a61d5f064bfaca1fa5b8985d06b054f209caa25e121c35500a88e",
+      "what": "post_dkg",
+      "ledger": 6350715,
+      "feeCharged": "1399771",
+      "inclusionFee": "100",
+      "nonRefundable": "45851",
+      "events": "831",
+      "rent": "1352989",
+      "rentRate": "7644",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "1360232",
+      "mainnet": {
+        "low": "694720",
+        "high": "695991"
+      }
+    },
+    {
+      "source": "fixtures/demo/snapshot.json",
+      "hash": "75f4b18f04a5f49e4d5f7dc281a3a4920f1d145291332431df431525567dd68a",
+      "what": "post_dkg",
+      "ledger": 6350716,
+      "feeCharged": "1399124",
+      "inclusionFee": "100",
+      "nonRefundable": "45206",
+      "events": "831",
+      "rent": "1352987",
+      "rentRate": "7644",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "1360230",
+      "mainnet": {
+        "low": "694075",
+        "high": "695346"
+      }
+    },
+    {
+      "source": "fixtures/demo/snapshot.json",
+      "hash": "7ba2cd0930932efd06b924e43b5514f33860df182df3b4f23fc53a3c71857484",
+      "what": "post_dkg",
+      "ledger": 6350717,
+      "feeCharged": "1399552",
+      "inclusionFee": "100",
+      "nonRefundable": "45634",
+      "events": "831",
+      "rent": "1352987",
+      "rentRate": "7644",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "1360230",
+      "mainnet": {
+        "low": "694503",
+        "high": "695774"
+      }
+    },
+    {
+      "source": "fixtures/demo/snapshot.json",
+      "hash": "0d45d600f94d44787ef0db55971e45516b32c56691845e720deaad2a0dc5a0e4",
+      "what": "post_dkg_shares",
+      "ledger": 6350718,
+      "feeCharged": "1131771",
+      "inclusionFee": "100",
+      "nonRefundable": "6932",
+      "events": "1065",
+      "rent": "1123674",
+      "rentRate": "7644",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "1129687",
+      "mainnet": {
+        "low": "154764",
+        "high": "537308"
+      }
+    },
+    {
+      "source": "fixtures/demo/snapshot.json",
+      "hash": "34e49cb2a9ce9b2888218b1324705152887e30b27de1fca0390e219309124432",
+      "what": "post_dkg_shares",
+      "ledger": 6350719,
+      "feeCharged": "1131779",
+      "inclusionFee": "100",
+      "nonRefundable": "6942",
+      "events": "1065",
+      "rent": "1123672",
+      "rentRate": "7644",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "1129685",
+      "mainnet": {
+        "low": "154774",
+        "high": "537318"
+      }
+    },
+    {
+      "source": "fixtures/demo/snapshot.json",
+      "hash": "e920d6c43033829a88a81f3b2ea2e520af9659a47b38d67b8681736f963297a0",
+      "what": "post_dkg_shares",
+      "ledger": 6350720,
+      "feeCharged": "1131784",
+      "inclusionFee": "100",
+      "nonRefundable": "6943",
+      "events": "1065",
+      "rent": "1123676",
+      "rentRate": "7644",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "1129689",
+      "mainnet": {
+        "low": "154774",
+        "high": "537320"
+      }
+    },
+    {
+      "source": "fixtures/demo/snapshot.json",
+      "hash": "768694d5a7d1f35488aa68cbdf4025c0f450fd7c3e4b5208656dbf47ef8de73e",
+      "what": "confirm_dkg",
+      "ledger": 6350721,
+      "feeCharged": "158312",
+      "inclusionFee": "100",
+      "nonRefundable": "3734",
+      "events": "264",
+      "rent": "154214",
+      "rentRate": "7647",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "154974",
+      "mainnet": {
+        "low": "24098",
+        "high": "25370"
+      }
+    },
+    {
+      "source": "fixtures/demo/snapshot.json",
+      "hash": "4e1eb26524bb78369526b20b694dfa43b95c8797a6b99f6a795824c3dae74e7b",
+      "what": "confirm_dkg",
+      "ledger": 6350722,
+      "feeCharged": "158310",
+      "inclusionFee": "100",
+      "nonRefundable": "3732",
+      "events": "264",
+      "rent": "154214",
+      "rentRate": "7647",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "154974",
+      "mainnet": {
+        "low": "24096",
+        "high": "25368"
+      }
+    },
+    {
+      "source": "fixtures/demo/snapshot.json",
+      "hash": "b753e5ac23455da18cf1f798ae85d7e526419a4d664669aff5ba7dc647096970",
+      "what": "confirm_dkg: the contract wrote the group key K into the registry (rotate_key of auditor id 0)",
+      "ledger": 6350723,
+      "feeCharged": "31721581",
+      "inclusionFee": "100",
+      "nonRefundable": "13407",
+      "events": "1495",
+      "rent": "31706579",
+      "rentRate": "7647",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "31864112",
+      "mainnet": {
+        "low": "3992543",
+        "high": "4270698"
+      }
+    },
+    {
+      "source": "fixtures/demo/snapshot.json",
+      "hash": "478ad477db4809ec3e9a4a1d46faef0b9b4bf16f3f513ee9ee8662fdcbf0396a",
+      "what": "propose_authority: authority registered with a proof of possession of its key (Example Court (testnet fiction)); guardians endorse it on first approval",
+      "ledger": 6350729,
+      "feeCharged": "8610863",
+      "inclusionFee": "100",
+      "nonRefundable": "44021",
+      "events": "831",
+      "rent": "8565911",
+      "rentRate": "7647",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "8608471",
+      "mainnet": {
+        "low": "1166223",
+        "high": "1166223"
+      }
+    },
+    {
+      "source": "fixtures/demo/snapshot.json",
+      "hash": "15440a01fe4fa962116ea4b0a0ab2591c7e2c844b5bbdda007d339745bf28dde",
+      "what": "open_warrant: warrant 1 opened: scope = transfer 1, sealed to the guardians; approvals until 14:36:41 UTC, notice date 14:37:01 UTC",
+      "ledger": 6350730,
+      "feeCharged": "17733197",
+      "inclusionFee": "100",
+      "nonRefundable": "14127",
+      "events": "870",
+      "rent": "17718100",
+      "rentRate": "7647",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "17806133",
+      "mainnet": {
+        "low": "4004305",
+        "high": "4004305"
+      }
+    },
+    {
+      "source": "fixtures/demo/snapshot.json",
+      "hash": "f860c7969bb28a970f8000a6ab69fa19d362eccc534e0a04a0e5d0f3d3982919",
+      "what": "approve_authority",
+      "ledger": 6350732,
+      "feeCharged": "158767",
+      "inclusionFee": "100",
+      "nonRefundable": "4046",
+      "events": "401",
+      "rent": "154220",
+      "rentRate": "7647",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "154980",
+      "mainnet": {
+        "low": "24547",
+        "high": "25820"
+      }
+    },
+    {
+      "source": "fixtures/demo/snapshot.json",
+      "hash": "eba81aac5dbcc10e66e62032d6e0df09bfbdc7dea79bc4b6684304df9e633702",
+      "what": "approve",
+      "ledger": 6350733,
+      "feeCharged": "160377",
+      "inclusionFee": "100",
+      "nonRefundable": "4405",
+      "events": "352",
+      "rent": "155520",
+      "rentRate": "7647",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "156280",
+      "mainnet": {
+        "low": "24857",
+        "high": "27404"
+      }
+    },
+    {
+      "source": "fixtures/demo/snapshot.json",
+      "hash": "2e3c83da0705f8d64af711cd6386c28f1644c06ded5e1f37fac4abcbe126cc51",
+      "what": "approve_authority",
+      "ledger": 6350733,
+      "feeCharged": "159210",
+      "inclusionFee": "100",
+      "nonRefundable": "4056",
+      "events": "840",
+      "rent": "154214",
+      "rentRate": "7647",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "154974",
+      "mainnet": {
+        "low": "24996",
+        "high": "26268"
+      }
+    },
+    {
+      "source": "fixtures/demo/snapshot.json",
+      "hash": "2cc3e1252deebcfd70df3fb0278b3957fa89a46947fe7383e5373e6521c67292",
+      "what": "approve",
+      "ledger": 6350734,
+      "feeCharged": "584094",
+      "inclusionFee": "100",
+      "nonRefundable": "5938",
+      "events": "704",
+      "rent": "577352",
+      "rentRate": "7647",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "580202",
+      "mainnet": {
+        "low": "248013",
+        "high": "250557"
+      }
+    },
+    {
+      "source": "fixtures/demo/snapshot.json",
+      "hash": "18f113b89a5d29040aa36bd3db510bd312baa82599da79ce12c75714ff61b57c",
+      "what": "deliver",
+      "ledger": 6350735,
+      "feeCharged": "10041672",
+      "inclusionFee": "100",
+      "nonRefundable": "19697",
+      "events": "459",
+      "rent": "10021416",
+      "rentRate": "7647",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "10071196",
+      "mainnet": {
+        "low": "5201527",
+        "high": "5204071"
+      }
+    },
+    {
+      "source": "fixtures/demo/snapshot.json",
+      "hash": "7d08107c549e676629f22622d897e6adfd92628d9715f046134e1027ad9e1e41",
+      "what": "deliver",
+      "ledger": 6350736,
+      "feeCharged": "10043111",
+      "inclusionFee": "100",
+      "nonRefundable": "21136",
+      "events": "459",
+      "rent": "10021416",
+      "rentRate": "7647",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "10071196",
+      "mainnet": {
+        "low": "5202966",
+        "high": "5205510"
+      }
+    },
+    {
+      "source": "fixtures/demo/snapshot.json",
+      "hash": "05bd7ceaa64acdcd743c89c4c8e89bf8324e33c1f9de6b57893a2ebf4607543c",
+      "what": "request_extension: request_extension: the authority asks to move the notice date from 14:37:01 to 14:37:46 UTC under a new order (sealed to each guardian; only its salted commitment on chain)",
+      "ledger": 6350738,
+      "feeCharged": "1134782",
+      "inclusionFee": "100",
+      "nonRefundable": "6163",
+      "events": "489",
+      "rent": "1128030",
+      "rentRate": "7647",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "1133604",
+      "mainnet": {
+        "low": "595960",
+        "high": "599788"
+      }
+    },
+    {
+      "source": "fixtures/demo/snapshot.json",
+      "hash": "8c0b9497305763c3d1a96e93511e7f0b4c094c01f213f5e0778dfc58b4b8dec7",
+      "what": "extend",
+      "ledger": 6350741,
+      "feeCharged": "516064",
+      "inclusionFee": "100",
+      "nonRefundable": "4350",
+      "events": "538",
+      "rent": "511076",
+      "rentRate": "7647",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "513609",
+      "mainnet": {
+        "low": "71655",
+        "high": "272927"
+      }
+    },
+    {
+      "source": "fixtures/demo/snapshot.json",
+      "hash": "99ea3e113076d83d37e69f8b42b641532744bf5b1a3afd973ace0d8b72f66b29",
+      "what": "extend",
+      "ledger": 6350744,
+      "feeCharged": "6977032",
+      "inclusionFee": "100",
+      "nonRefundable": "9525",
+      "events": "694",
+      "rent": "6966713",
+      "rentRate": "7647",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "7001293",
+      "mainnet": {
+        "low": "921590",
+        "high": "927985"
+      }
+    },
+    {
+      "source": "fixtures/demo/snapshot.json",
+      "hash": "63bbef509a3922e86b6d8aa56475672eaf485fae0ec099bca3c95fc0e427ae30",
+      "what": "flag_late: anyone may record it: flag_late (here the issuer)",
+      "ledger": 6350766,
+      "feeCharged": "158466",
+      "inclusionFee": "100",
+      "nonRefundable": "3547",
+      "events": "508",
+      "rent": "154311",
+      "rentRate": "7647",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "155072",
+      "mainnet": {
+        "low": "24155",
+        "high": "25440"
+      }
+    },
+    {
+      "source": "fixtures/demo/snapshot.json",
+      "hash": "1e419305b6d93bad9fb59def2b138d618c4994f5378a0fc1d8b688e9913d53ca",
+      "what": "reveal_scope: the authority reveals the scope (it matches the scope_hash committed at opening)",
+      "ledger": 6350767,
+      "feeCharged": "8267482",
+      "inclusionFee": "100",
+      "nonRefundable": "5773",
+      "events": "303",
+      "rent": "8261306",
+      "rentRate": "7647",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "8302346",
+      "mainnet": {
+        "low": "1087447",
+        "high": "1088718"
+      }
+    },
+    {
+      "source": "fixtures/demo/snapshot.json",
+      "hash": "168ba6f06ea3072655af54be81185e62380da0a1c697cb9eba7364577f0b7ad0",
+      "what": "publish_delivery: the authority publishes delivery 1 of the warrant (bundle checked against its commitment)",
+      "ledger": 6350768,
+      "feeCharged": "15192172",
+      "inclusionFee": "100",
+      "nonRefundable": "8487",
+      "events": "440",
+      "rent": "15183145",
+      "rentRate": "7647",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "15258575",
+      "mainnet": {
+        "low": "1520298",
+        "high": "1997845"
+      }
+    },
+    {
+      "source": "fixtures/demo/snapshot.json",
+      "hash": "3376f19a917cb1c2a2a161af9ef6186308fa605340be05b54d31f8d7b38f8e2c",
+      "what": "publish_delivery: the authority publishes delivery 2 of the warrant (bundle checked against its commitment)",
+      "ledger": 6350769,
+      "feeCharged": "33797132",
+      "inclusionFee": "100",
+      "nonRefundable": "14779",
+      "events": "1612",
+      "rent": "33780641",
+      "rentRate": "7647",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "33948474",
+      "mainnet": {
+        "low": "3961970",
+        "high": "4444517"
+      }
+    },
+    {
+      "source": "fixtures/demo/snapshot.json",
+      "hash": "838a5b198f4c2e4e55de5879469da91bda95a07a5e023e0e06963a170f456bda",
+      "what": "challenge_item: challenge_item(guardian 1, item 0) sent by Bob: the contract recomputes the proof on chain (255.2M of the 400M instruction limit)",
+      "ledger": 6350770,
+      "feeCharged": "79491",
+      "inclusionFee": "100",
+      "nonRefundable": "78980",
+      "events": "411",
+      "rent": "0",
+      "rentRate": null,
+      "rentReproduced": true,
+      "rentAtCurrentRate": "0",
+      "mainnet": {
+        "low": "79491",
+        "high": "79491"
       }
     }
   ]
