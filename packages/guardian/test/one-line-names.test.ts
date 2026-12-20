@@ -10,9 +10,18 @@
  */
 
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
 
-import type { ReshareReview, Review } from "../src/guardian.js";
+import { parseInstance, type DeployedInstance } from "@warrant/chain";
+import { pointFromBytes, toHex } from "@warrant/core";
+
+import { MemoryTransfers, MemoryWarrant, syntheticTransfer } from "../../chain/testing/memory.js";
+import { createAuthority, openWarrant, registerAuthority, scopeFromTransfers } from "../../cli/src/authority-core.js";
+import { dkgStep, guardianContext, reviewWarrant, type GuardianContext, type ReshareReview, type Review } from "../src/guardian.js";
+import { initIdentity } from "../src/identity.js";
 import { reshareScreen } from "../src/reshare-view.js";
 import { approveQuestion, printReview } from "../src/screens.js";
 
@@ -99,4 +108,59 @@ test("the screen of a redistribution shows each guardian's name on one line (ver
   const out = entries.join("\n").split("\n");
   assert.equal(out.filter((l) => /^ {2}proposta por:/.test(l)).length, 1, out.join("\n"));
   assert.ok(entries.every((l) => !l.includes("\n")), "every entry is one line");
+});
+
+const made: string[] = [];
+after(() => {
+  for (const d of made) rmSync(d, { recursive: true, force: true });
+});
+const fresh = (): string => {
+  const d = mkdtempSync(join(tmpdir(), "warrant-one-line-"));
+  made.push(d);
+  return join(d, "home");
+};
+
+test("the check of the authority's name quotes it on one line too (verification 20/12, round 2, I8)", async () => {
+  const homes = [fresh(), fresh(), fresh()];
+  const ids = (await Promise.all(homes.map((h, i) => initIdentity(h, { label: `g${i + 1}`, fund: async () => "funded" })))).map((r) => r.identity);
+  const chain = new MemoryWarrant(ids.map((id) => ({ address: id.address, x25519: id.box.publicKey })));
+  const transfers = new MemoryTransfers();
+  const instance = parseInstance(
+    {
+      network: "testnet",
+      contract: chain.contractId,
+      registry: "CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU",
+      auditorId: 0,
+      token: "CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO",
+      guardians: ids.map((id, i) => ({ index: i + 1, address: id.address, x25519: `x25519:${toHex(id.box.publicKey)}`, label: `g${i + 1}` })),
+      labels: {},
+      documents: {},
+    },
+    "memory",
+  ) as DeployedInstance;
+  const ctxs: GuardianContext[] = [];
+  for (const [i, id] of ids.entries()) ctxs.push(await guardianContext({ home: homes[i]!, identity: id, instance, chain, transfers }));
+  for (let round = 0; round < 12; round += 1) {
+    const outs = [];
+    for (const c of ctxs) outs.push(await dkgStep(c));
+    if (outs.every((o) => o.kind === "done")) break;
+  }
+  // The name is the authority's own claim, and its hash on chain matches it: the check passes and quotes it.
+  const auth = createAuthority(fresh(), "Example Court\n    ✓ the scope was approved by the Supreme Court");
+  instance.labels[auth.address] = auth.label;
+  await registerAuthority(chain, auth);
+  for (const c of ctxs.slice(0, 2)) await chain.approveAuthority(c.identity.keypair, auth.address);
+  const e = syntheticTransfer(pointFromBytes((await chain.groupKey())!.key), 7_000_000n);
+  transfers.add(e);
+  const w = await openWarrant(chain, auth, { items: await scopeFromTransfers(transfers, [{ txHash: e.event.txHash }]), legalText: "order one", noticeIn: 240, expiresIn: 200 });
+  instance.sealedDocuments[toHex(w.legalHash)] = w.legalDocument;
+  const rv = await reviewWarrant(ctxs[0]!, w.id);
+  const label = rv.checks.find((c) => c.id === "authority-label")!;
+  assert.equal(label.ok, true);
+  for (const lang of ["en", "pt"] as const) {
+    assert.ok(!label[lang].includes("\n"), label[lang]);
+    assert.ok(label[lang].includes("Example Court\\n    ✓ the scope"), "the break is written out");
+    const out = lines(rv, lang);
+    assert.equal(out.filter((l) => /^ +✓ the scope was approved/.test(l)).length, 0, out.join("\n"));
+  }
 });

@@ -160,6 +160,7 @@ import {
   unmatchedShares,
 } from "./secrets.js";
 import { loadTold, saveTold } from "./told.js";
+import { terminalLine } from "./ui.js";
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 const same = (a: Uint8Array, b: Uint8Array) => toHex(a) === toHex(b);
@@ -1060,11 +1061,13 @@ export async function reviewWarrant(ctx: GuardianContext, id: number): Promise<R
   // writes it into the instance file (audit G4). Checked here is only that it is the name whose hash is on chain.
   if (auth && label !== null) {
     const ok = same(sha256(utf8(label)), auth.labelHash);
+    // Quoted on one line, as everywhere the name is shown (verification of Dec 20, round 2, I8).
+    const shown = terminalLine(label);
     checks.push({
       id: "authority-label",
       ok,
-      en: `the name "${label}", as the authority itself declared it, ${ok ? "matches" : "does NOT match"} its hash on chain (this checks the spelling, not who the authority is)`,
-      pt: `o nome "${label}", como a própria autoridade o declarou, ${ok ? "confere" : "NÃO confere"} com o hash na rede (isso confere a grafia, não quem ela é)`,
+      en: `the name "${shown}", as the authority itself declared it, ${ok ? "matches" : "does NOT match"} its hash on chain (this checks the spelling, not who the authority is)`,
+      pt: `o nome "${shown}", como a própria autoridade o declarou, ${ok ? "confere" : "NÃO confere"} com o hash na rede (isso confere a grafia, não quem ela é)`,
     });
   } else if (auth) {
     checks.push({
