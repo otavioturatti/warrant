@@ -183,3 +183,10 @@ test("the page's latest ledger time comes from the RPC or the read fails, never 
   const given = (async (method: string) => (method === "getLatestLedger" ? { sequence: 5 } : { ledgers: [{ ledgerCloseTime: "1766000000" }] })) as unknown as Parameters<typeof latestLedger>[0];
   assert.deepEqual(await latestLedger(given), { sequence: 5, closeTime: 1766000000 });
 });
+
+// Verification of Dec 20, N13: a closeTime from getLatestLedger was taken as Number(...) unchecked; "the chain's time or none" held only on the getLedgers path.
+test("the page refuses a close time from getLatestLedger that is not a positive whole number of seconds, as it does on the getLedgers path", async () => {
+  const head = (closeTime: unknown) => (async (method: string) => (method === "getLatestLedger" ? { sequence: 1000, closeTime } : { ledgers: [] })) as never;
+  for (const bad of ["soon", "", "-5", "0", "1.5", "99999999999999999999"]) await assert.rejects(latestLedger(head(bad)), /close time .*ledger 1000/, JSON.stringify(bad));
+  assert.deepEqual(await latestLedger(head("1766000000")), { sequence: 1000, closeTime: 1766000000 });
+});

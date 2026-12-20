@@ -4352,7 +4352,11 @@
   }
   async function latestLedger(rpc) {
     const l = await rpc("getLatestLedger");
-    if (l.closeTime !== void 0) return { sequence: l.sequence, closeTime: Number(l.closeTime) };
+    if (l.closeTime !== void 0) {
+      const t = /^\d+$/.test(String(l.closeTime)) ? Number(l.closeTime) : NaN;
+      if (!Number.isSafeInteger(t) || t <= 0) throw new Error(`getLatestLedger returned the close time ${JSON.stringify(l.closeTime)} for ledger ${l.sequence}, not a time: the time of the chain is unknown, read again`);
+      return { sequence: l.sequence, closeTime: t };
+    }
     const res = await rpc("getLedgers", { startLedger: l.sequence, pagination: { limit: 1 } });
     const closeTime = Number(res.ledgers?.[0]?.ledgerCloseTime);
     if (!Number.isSafeInteger(closeTime) || closeTime <= 0) throw new Error(`getLedgers returned no close time for ledger ${l.sequence}: the time of the chain is unknown, read again`);

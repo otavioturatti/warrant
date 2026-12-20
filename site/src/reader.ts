@@ -102,7 +102,12 @@ export async function instanceEntry(rpc: Rpc, contract: string): Promise<{ wasm:
 /** The latest ledger and its close time. */
 export async function latestLedger(rpc: Rpc): Promise<{ sequence: number; closeTime: number }> {
   const l = (await rpc("getLatestLedger")) as { sequence: number; closeTime?: string };
-  if (l.closeTime !== undefined) return { sequence: l.sequence, closeTime: Number(l.closeTime) };
+  if (l.closeTime !== undefined) {
+    // The same rule on both paths: a time that is not a whole number of seconds is no time (verification of Dec 20, N13).
+    const t = /^\d+$/.test(String(l.closeTime)) ? Number(l.closeTime) : NaN;
+    if (!Number.isSafeInteger(t) || t <= 0) throw new Error(`getLatestLedger returned the close time ${JSON.stringify(l.closeTime)} for ledger ${l.sequence}, not a time: the time of the chain is unknown, read again`);
+    return { sequence: l.sequence, closeTime: t };
+  }
   const res = (await rpc("getLedgers", { startLedger: l.sequence, pagination: { limit: 1 } })) as { ledgers?: { ledgerCloseTime: string }[] };
   // The chain's time or none: the states are recomputed from it, never from the browser's clock (audit of Dec 18, F15).
   const closeTime = Number(res.ledgers?.[0]?.ledgerCloseTime);
