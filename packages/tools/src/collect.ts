@@ -67,6 +67,12 @@ export interface InstanceInfo {
    * only on the address (and X25519 key) the file gives for it.
    */
   guardians?: NamedGuardian[];
+  /**
+   * The guardians the file keeps in previousGuardians: during a redistribution, the current ones (update-guardians
+   * writes them, the guardian command takes the file only when the network's are exactly these). setupChecks
+   * compares them with the chain's; their labels go on the same addresses (and keys) only.
+   */
+  previousGuardians?: NamedGuardian[];
   /** Authority labels by address (the contract stores only the hash). */
   labels?: Record<string, string>;
   /** Older runs: legal basis texts in the clear, by their plain SHA-256 hex. */
@@ -93,10 +99,16 @@ export function namedGuardians(gs: readonly { index: number; address: string; x2
   return gs?.map((g) => ({ index: g.index, address: g.address, x25519: namedKeyHex(g.x25519), ...(g.label ? { label: g.label } : {}) }));
 }
 
-/** The label the file gives the guardian at `index`, only if the file names it at `address` (and, when given, with `x25519`). */
-export function labelOf(info: Pick<InstanceInfo, "guardians">, index: number, address: string, x25519?: string): string | undefined {
-  const n = info.guardians?.find((g) => g.index === index);
-  return n && n.address === address && (x25519 === undefined || namedKeyHex(n.x25519) === x25519) ? n.label : undefined;
+/**
+ * The label the file gives the guardian at `index`, only if the file names it at `address` (and, when given, with
+ * `x25519`): in its guardians, or else in its previousGuardians (during a redistribution, the current guardians).
+ */
+export function labelOf(info: Pick<InstanceInfo, "guardians" | "previousGuardians">, index: number, address: string, x25519?: string): string | undefined {
+  for (const list of [info.guardians, info.previousGuardians]) {
+    const n = list?.find((g) => g.index === index);
+    if (n?.label && n.address === address && (x25519 === undefined || namedKeyHex(n.x25519) === x25519)) return n.label;
+  }
+  return undefined;
 }
 
 /** What the instance file says about the court order under `commitment`: its public text and salt, and who has a sealed copy. */
@@ -155,6 +167,7 @@ export async function collect(reader: InstanceReader, info: InstanceInfo, opts: 
       ? {
           ...(info.registry !== "" || info.auditorId >= 0 ? { registry: info.registry, auditorId: info.auditorId } : {}),
           ...(info.guardians ? { guardians: info.guardians.map((g) => ({ index: g.index, address: g.address, x25519: namedKeyHex(g.x25519) })) } : {}),
+          ...(info.previousGuardians ? { previousGuardians: info.previousGuardians.map((g) => ({ index: g.index, address: g.address, x25519: namedKeyHex(g.x25519) })) } : {}),
         }
       : undefined;
   // A label from the file goes only on the address (and X25519 key) the file names for it: setupChecks fails any difference.

@@ -3173,15 +3173,36 @@
       s.guardians.length === 3 && addrs.size === 3 ? ok(`3 distinct guardians: ${s.guardians.map((g) => `${g.index} ${short(g.address)}${g.label ? ` (${g.label})` : ""}`).join(", ")}`) : fail(`expected 3 distinct guardians, found ${s.guardians.length}`)
     );
     for (const g of s.guardians.filter((x) => x.suspended)) out.push(warn(`guardian ${g.index} is suspended (violation in warrant ${g.suspendedIn ?? "?"})`));
-    for (const n2 of s.named?.guardians ?? []) {
+    const listsSet = (list2, set) => !!list2 && list2.length === set.length && set.every((g, k) => list2.some((n2) => n2.index === k + 1 && n2.address === g.address && n2.x25519 === g.x25519));
+    const chainSet = [...s.guardians].sort((a, b) => a.index - b.index);
+    const previous = s.named?.previousGuardians;
+    const live = s.reshares?.find((r) => r.phase === "Voting" || r.phase === "Dealing");
+    const latest = s.reshares?.reduce((a, r) => !a || r.id > a.id ? r : a, void 0);
+    let compared = s.named?.guardians ?? [];
+    if (previous && !listsSet(compared, chainSet)) {
+      if (live && listsSet(compared, live.newGuardians)) {
+        if (listsSet(previous, chainSet)) {
+          out.push(info(`the instance file names the new guardians of redistribution ${live.id} (${live.phase}), and the chain's current guardians in previousGuardians: both match; until it completes, the labels shown are those of previousGuardians`));
+          compared = [];
+        } else compared = previous;
+      } else if (!live && latest?.phase === "Cancelled" && listsSet(compared, latest.newGuardians) && listsSet(previous, chainSet)) {
+        out.push(warn(`the instance file still names the new guardians of redistribution ${latest.id}, which was cancelled; its previousGuardians are the chain's current guardians: the operator runs npm run operator -- update-guardians and publishes the file`));
+        compared = [];
+      }
+    }
+    const unmatched = previous && listsSet(previous, chainSet) ? "; its previousGuardians are the chain's guardians, but no redistribution to the guardians it names is in progress" : "";
+    for (const n2 of compared) {
       const g = s.guardians.find((x) => x.index === n2.index);
       const pending = s.reshares?.find((r) => (r.phase === "Voting" || r.phase === "Dealing") && r.newGuardians[n2.index - 1]?.address === n2.address);
+      const pendingKey = pending?.newGuardians[n2.index - 1]?.x25519;
       if (!g) out.push(fail(`the instance file names guardian ${n2.index} as ${short(n2.address)}, but the chain has no guardian ${n2.index}`));
+      else if (g.address !== n2.address && pending && pendingKey !== n2.x25519)
+        out.push(fail(`the instance file names guardian ${n2.index} as ${short(n2.address)}, the new guardian of redistribution ${pending.id}, with X25519 key ${short(n2.x25519)}, but the redistribution has ${short(pendingKey ?? "")} (no label is shown for it)`));
       else if (g.address !== n2.address && pending)
         out.push(
           warn(`the instance file names guardian ${n2.index} as ${short(n2.address)}, the new guardian of redistribution ${pending.id} (${pending.phase}); until it completes, the chain's guardian ${n2.index} is ${short(g.address)}, shown with no label`)
         );
-      else if (g.address !== n2.address) out.push(fail(`the instance file names guardian ${n2.index} as ${short(n2.address)}, but the chain's guardian ${n2.index} is ${short(g.address)}: the file does not describe this instance (no label is shown for it)`));
+      else if (g.address !== n2.address) out.push(fail(`the instance file names guardian ${n2.index} as ${short(n2.address)}, but the chain's guardian ${n2.index} is ${short(g.address)}: the file does not describe this instance${unmatched} (no label is shown for it)`));
       else if (g.x25519 !== n2.x25519) out.push(fail(`the instance file names guardian ${n2.index} with X25519 key ${short(n2.x25519)}, but the chain has ${short(g.x25519)} for ${short(g.address)} (no label is shown for it)`));
     }
     const tv = tokenVerdict(s, token);
@@ -3782,8 +3803,11 @@
     return gs?.map((g) => ({ index: g.index, address: g.address, x25519: namedKeyHex(g.x25519), ...g.label ? { label: g.label } : {} }));
   }
   function labelOf(info2, index, address, x25519) {
-    const n2 = info2.guardians?.find((g) => g.index === index);
-    return n2 && n2.address === address && (x25519 === void 0 || namedKeyHex(n2.x25519) === x25519) ? n2.label : void 0;
+    for (const list2 of [info2.guardians, info2.previousGuardians]) {
+      const n2 = list2?.find((g) => g.index === index);
+      if (n2?.label && n2.address === address && (x25519 === void 0 || namedKeyHex(n2.x25519) === x25519)) return n2.label;
+    }
+    return void 0;
   }
   function orderTextOf(info2, commitment) {
     const pub = info2.publishedDocuments?.[commitment];
@@ -3810,7 +3834,8 @@
     const config = await chain.config();
     const named = info2.registry !== "" || info2.auditorId >= 0 || info2.guardians ? {
       ...info2.registry !== "" || info2.auditorId >= 0 ? { registry: info2.registry, auditorId: info2.auditorId } : {},
-      ...info2.guardians ? { guardians: info2.guardians.map((g) => ({ index: g.index, address: g.address, x25519: namedKeyHex(g.x25519) })) } : {}
+      ...info2.guardians ? { guardians: info2.guardians.map((g) => ({ index: g.index, address: g.address, x25519: namedKeyHex(g.x25519) })) } : {},
+      ...info2.previousGuardians ? { previousGuardians: info2.previousGuardians.map((g) => ({ index: g.index, address: g.address, x25519: namedKeyHex(g.x25519) })) } : {}
     } : void 0;
     const guardians2 = (await chain.guardians()).map((g) => guardianJson(g, labelOf(info2, g.index, g.address, hex(g.x25519))));
     const epoch = await chain.epoch();
@@ -5181,6 +5206,7 @@
         token: o.token ?? "",
         ...o.deployedLedger !== void 0 ? { deployedLedger: o.deployedLedger } : {},
         ...o.guardians ? { guardians: o.guardians } : {},
+        ...o.previousGuardians ? { previousGuardians: o.previousGuardians } : {},
         ...o.labels ? { labels: o.labels } : {},
         ...o.documents ? { documents: o.documents } : {},
         ...o.sealedDocuments ? { sealedDocuments: o.sealedDocuments } : {},
@@ -6565,6 +6591,7 @@
         ...typeof file.auditorId === "number" ? { auditorId: file.auditorId } : {},
         ...typeof file.token === "string" ? { token: file.token } : {},
         ...Array.isArray(file.guardians) ? { guardians: namedGuardians(file.guardians) } : {},
+        ...Array.isArray(file.previousGuardians) ? { previousGuardians: namedGuardians(file.previousGuardians) } : {},
         ...file.labels ? { labels: file.labels } : {},
         ...file.documents ? { documents: file.documents } : {},
         ...file.sealedDocuments ? { sealedDocuments: file.sealedDocuments } : {},

@@ -140,3 +140,40 @@ test("verify during a redistribution: an instance file that already names the ne
   assert.ok(has(lines, "warn", /the instance file names guardian 3 as G\w+\.\.\.\w+, the new guardian of redistribution 1 \(Voting\); until it completes, the chain's guardian 3 is G/), lines.map((l) => l.text).join("\n"));
   assert.ok(!lines.some((l) => /Universidade Federal/.test(l.text)));
 });
+
+// Verification of Dec 20 (round 2), R1: the file update-guardians writes during a redistribution (the new guardians,
+// the current ones in previousGuardians) is the one the guardian command takes; verify compares what it can.
+test("verify during a redistribution: the file with the current guardians in previousGuardians is checked against both, and its labels stay", async () => {
+  const sc = await scenario();
+  const dir = mkdtempSync(join(tmpdir(), "warrant-gen-"));
+  made.push(dir);
+  const id4 = (await initIdentity(join(dir, "home"), { label: "guardian 4", fund: async () => "funded" })).identity;
+  const [g1, g2] = sc.ctxs as [GuardianContext, GuardianContext];
+  const before = sc.info.guardians!.map((g, i) => ({ ...g, label: `old ${i + 1}` }));
+  const fourth = { index: 3, address: id4.address, x25519: toHex(id4.box.publicKey), label: "Universidade Federal" };
+  // No redistribution yet: a file that names guardian 3 as another one fails, previousGuardians or not.
+  sc.info.guardians = [before[0]!, before[1]!, fourth];
+  sc.info.previousGuardians = before;
+  const early = setupChecks(await sc.snapshot());
+  assert.ok(has(early, "fail", /the instance file names guardian 3 as G\w+\.\.\.\w+, but the chain's guardian 3 is G\w+\.\.\.\w+: .*no redistribution to the guardians it names is in progress/), early.map((l) => `${l.verdict} ${l.text}`).join("\n"));
+
+  await proposeReshare(g1, [g1.identity, g2.identity, id4].map((x) => ({ address: x.address, x25519: x.box.publicKey })), () => undefined);
+  const s = await sc.snapshot();
+  const lines = setupChecks(s);
+  const text = lines.map((l) => `${l.verdict} ${l.text}`).join("\n");
+  assert.deepEqual(fails(lines), [], text);
+  assert.ok(!lines.some((l) => l.verdict === "warn" && /instance file/.test(l.text)), text);
+  assert.ok(has(lines, "info", /the instance file names the new guardians of redistribution 1 \(Voting\), and the chain's current guardians in previousGuardians: both match/), text);
+  // The labels of the current guardians come from previousGuardians; the new guardian's goes on no old address.
+  assert.ok(has(lines, "ok", /3 distinct guardians: 1 G\w+\.\.\.\w+ \(old 1\), 2 G\w+\.\.\.\w+ \(old 2\), 3 G\w+\.\.\.\w+ \(old 3\)/), text);
+  assert.ok(!lines.some((l) => /Universidade Federal/.test(l.text)), text);
+
+  // Checked against both: a previousGuardians that is not the chain's, or guardians that are not the redistribution's, fail.
+  sc.info.previousGuardians = [before[0]!, before[1]!, { ...before[2]!, x25519: toHex(id4.box.publicKey) }];
+  const wrongPrevious = setupChecks(await sc.snapshot());
+  assert.ok(has(wrongPrevious, "fail", /the instance file names guardian 3 with X25519 key/), wrongPrevious.map((l) => `${l.verdict} ${l.text}`).join("\n"));
+  sc.info.previousGuardians = before;
+  sc.info.guardians = [before[0]!, before[1]!, { ...fourth, x25519: before[2]!.x25519 }];
+  const wrongNew = setupChecks(await sc.snapshot());
+  assert.ok(fails(wrongNew).length > 0, wrongNew.map((l) => `${l.verdict} ${l.text}`).join("\n"));
+});

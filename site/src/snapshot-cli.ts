@@ -50,6 +50,7 @@ export function loadArchive(path = ARCHIVE_PATH): Archive | null {
 /** The reference instance's read options, from its instance file. */
 export function referenceOptions(f: Record<string, unknown>): ReadOptions {
   const guardians = namedGuardians(f.guardians as { index: number; address: string; x25519: string; label?: string }[] | undefined);
+  const previousGuardians = namedGuardians(f.previousGuardians as { index: number; address: string; x25519: string; label?: string }[] | undefined);
   return {
     ...(typeof f.deployedLedger === "number" ? { deployedLedger: f.deployedLedger } : {}),
     ...(typeof f.registry === "string" ? { registry: f.registry } : {}),
@@ -60,6 +61,7 @@ export function referenceOptions(f: Record<string, unknown>): ReadOptions {
     ...(f.sealedDocuments ? { sealedDocuments: f.sealedDocuments as Record<string, SealedDocument> } : {}),
     ...(f.publishedDocuments ? { publishedDocuments: f.publishedDocuments as Record<string, PublishedDocument> } : {}),
     ...(guardians ? { guardians } : {}),
+    ...(previousGuardians ? { previousGuardians } : {}),
   };
 }
 
