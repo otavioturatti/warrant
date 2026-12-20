@@ -15,7 +15,7 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -163,7 +163,9 @@ test("approve --confirm: a reading after the screen with other dates is not appr
     },
   }) as MemoryWarrant;
   const c3 = { ...s.ctxs[2]!, chain: later } as GuardianContext;
-  await assert.rejects(approveAndDeliver(c3, s.w1.id, { ...quiet, endorse: false, approval: d.act ? d.approval : undefined }), /^Error: warrant 1 changed after it was shown: nothing was written\. Run review 1 again$/);
+  await assert.rejects(approveAndDeliver(c3, s.w1.id, { ...quiet, endorse: false, approval: d.act ? d.approval : undefined }), /^Error: warrant 1 changed after it was shown: nothing was voted or delivered \(this computer keeps the record of the screen you said yes to\)\. Run review 1 again$/);
+  // Verification of Dec 20 (round 3), I11: the message says what is true: the record of the screen was written.
+  assert.ok(existsSync(join(s.homes[2]!, "instances", s.chain.contractId, `approval-warrant${s.w1.id}.json`)), "the record of the screen is there");
   assert.deepEqual((await s.chain.warrant(s.w1.id))!.approvals, [], "not voted");
 });
 

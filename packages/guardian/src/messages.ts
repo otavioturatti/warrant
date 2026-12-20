@@ -340,7 +340,10 @@ const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
   [/^warrant (\d+) does not exist in (\S+) \(there are (\d+)\)$/, (m) => `a ordem ${m[1]} não existe em ${m[2]} (existem ${m[3]})`],
   [/^you already rejected warrant (\d+)$/, (m) => `você já recusou a ordem ${m[1]}`],
   [/^warrant (\d+) was rejected by two guardians$/, (m) => `a ordem ${m[1]} foi recusada por dois guardiões`],
-  [/^warrant (\d+) changed after it was shown: nothing was written\. Run review \d+ again$/, (m) => `a ordem ${m[1]} mudou depois de mostrada: nada foi gravado. Rode npm run guardian -- review ${m[1]} de novo`],
+  [
+    /^warrant (\d+) changed after it was shown: nothing was voted or delivered \(this computer keeps the record of the screen you said yes to\)\. Run review \d+ again$/,
+    (m) => `a ordem ${m[1]} mudou depois de mostrada: nada foi votado nem entregue (este computador guarda o registro da tela a que você disse sim). Rode npm run guardian -- review ${m[1]} de novo`,
+  ],
   [
     /^refusing to act on warrant (\d+): the network now shows it with another scope, authority, authority keys, epoch or generation than the screen you approved on this computer\. Nothing was written\. Do not act on this instance and tell the operator$/,
     (m) => `não ajo sobre a ordem ${m[1]}: a rede agora a mostra com outro escopo, autoridade, chaves da autoridade, época ou geração que os da tela que você aprovou neste computador. Nada foi gravado. Não aja nesta instância e avise o operador`,

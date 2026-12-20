@@ -1434,7 +1434,7 @@ export async function approveAndDeliver(ctx: GuardianContext, id: number, o: App
   if (failed.length > 0) {
     throw new Error(`refusing to approve warrant ${id}: ${failed.length} automatic check(s) failed (see review ${id}). The recommendation is to reject it.`);
   }
-  if (o.approval && !o.approval.matches(rv)) throw new Error(`warrant ${id} changed after it was shown: nothing was written. Run review ${id} again`);
+  if (o.approval && !o.approval.matches(rv)) throw new Error(`warrant ${id} changed after it was shown: nothing was voted or delivered (this computer keeps the record of the screen you said yes to). Run review ${id} again`);
   const w = rv.warrant;
   if (w.rejections.includes(ctx.index)) throw new Error(`you already rejected warrant ${id}`);
   if (w.decision === "Rejected") throw new Error(`warrant ${id} was rejected by two guardians`);
