@@ -1,6 +1,6 @@
 /** The testnet client of one Warrant instance (INTERFACE.md sections 3 and 4). */
 
-import { Address, Contract, Keypair, Operation, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { Address, Contract, Keypair, Operation, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { reshareCardsHash, type DeliveryItem, type ScopeItem } from "@warrant/core";
 
 import { ContractError, SimulationError, errorMessage } from "./errors.js";
@@ -211,6 +211,73 @@ export class WarrantClient implements WarrantApi {
       return last ? last.txHash : null;
     } catch {
       return null; // outside the RPC's retention window
+    }
+  }
+
+  /**
+   * The envelope of the transaction behind the dkg_complaint event (topics: the symbol and the epoch; data: by and
+   * against). The search starts before `filedAt`, assuming 4 s per ledger (testnet closes one about every 5 s) and
+   * 120 ledgers more, and never before the RPC's oldest ledger or the deployment. Any failure is null: the guardian
+   * then does not answer, and says so.
+   */
+  async complaintTx(epoch: number, by: number, against: number, filedAt: number): Promise<string | null> {
+    const back = Math.ceil(Math.max(0, (await this.now().catch(() => filedAt)) - filedAt) / 4) + 120;
+    return this.eventEnvelope([xdr.ScVal.scvSymbol("dkg_complaint"), u32Val(epoch)], back, (v) => {
+      const o = v as { by?: unknown; against?: unknown } | null;
+      return o !== null && Number(o.by) === by && Number(o.against) === against;
+    });
+  }
+
+  /**
+   * The envelope of the transaction behind the dkg_round1 or dkg_round2 event of `dealer` in `epoch` (topics: the
+   * symbol, the epoch, the dealer), searched over the RPC's whole window from the deployment on. Null when none is
+   * found or on any failure: the guardian then files no complaint against that dealer, and says so.
+   */
+  async dkgRoundTx(round: 1 | 2, epoch: number, dealer: number): Promise<string | null> {
+    return this.eventEnvelope([xdr.ScVal.scvSymbol(`dkg_round${round}`), u32Val(epoch), u32Val(dealer)], null, () => true);
+  }
+
+  /**
+   * The envelope (base64) of the first successful transaction that emitted an event of this contract with exactly
+   * `topics` and a value `match` accepts, searched from `back` ledgers before the latest one (null: the RPC's whole
+   * window), never before the RPC's oldest ledger or the deployment. The oldest ledger moves while the RPC prunes,
+   * and the node that answers getEvents may have pruned more than the one that answered getHealth ("startLedger
+   * must be within the ledger range", seen on testnet): the search starts 720 ledgers (about an hour) after it, and
+   * runs once more on a failure. The RPC scans a bounded number of ledgers per request (10,000 on the testnet RPC)
+   * and returns a cursor where it stopped: the search follows it up to the latest ledger, 40 requests at most.
+   * Nothing in the envelope counts before its signature is checked (signed.ts).
+   */
+  private async eventEnvelope(topics: xdr.ScVal[], back: number | null, match: (value: unknown) => boolean): Promise<string | null> {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const found = await this.eventEnvelopeOnce(topics, back, match);
+      if (found !== undefined) return found;
+    }
+    return null;
+  }
+
+  /** One search of eventEnvelope: the envelope, null when there is none, undefined on a failure. */
+  private async eventEnvelopeOnce(topics: xdr.ScVal[], back: number | null, match: (value: unknown) => boolean): Promise<string | null | undefined> {
+    const server = rpcServer();
+    try {
+      const [latest, health] = await Promise.all([server.getLatestLedger(), server.getHealth()]);
+      const startLedger = Math.max(health.oldestLedger + 720, back === null ? 0 : latest.sequence - back, this.fromLedger ?? 0);
+      const filters: rpc.Api.EventFilter[] = [{ type: "contract", contractIds: [this.contractId], topics: [topics.map((t) => t.toXDR("base64"))] }];
+      // A cursor is "<TOID>-<event>"; the TOID's high 32 bits are the ledger.
+      const ledgerOf = (c: string) => Number(BigInt(c.split("-")[0]!) >> 32n);
+      let cursor: string | null = null;
+      for (let page = 0; page < 40; page += 1) {
+        const res: rpc.Api.GetEventsResponse = await server.getEvents(cursor === null ? { startLedger, filters, limit: 100 } : { cursor, filters, limit: 100 });
+        for (const e of res.events) {
+          if (!match(scValToNative(e.value))) continue;
+          const tx = await server.getTransaction(e.txHash);
+          if (tx.status === rpc.Api.GetTransactionStatus.SUCCESS) return tx.envelopeXdr.toXDR("base64");
+        }
+        if (!res.cursor || res.cursor === cursor || ledgerOf(res.cursor) >= res.latestLedger) return null;
+        cursor = res.cursor;
+      }
+      return null;
+    } catch {
+      return undefined;
     }
   }
 

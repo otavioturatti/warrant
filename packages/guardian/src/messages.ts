@@ -22,6 +22,10 @@ export type GuardianEvent =
   | { kind: "dkg-waiting"; step: DkgStep }
   /** A complaint by `by` left unanswered: this guardian already revealed a point of its polynomial (to `revealed`) in `epoch`. */
   | { kind: "dkg-answer-refused"; epoch: number; by: number; revealed: number }
+  /** A complaint by `by` left unanswered: the RPC shows no transaction that guardian signed to file it (verification of Dec 20, K2 residue). */
+  | { kind: "dkg-answer-unsigned"; epoch: number; by: number }
+  /** The share `dealer` sent does not verify, but the RPC shows no round 1 and round 2 that dealer signed: no complaint yet (K2 residue). */
+  | { kind: "dkg-complaint-unbacked"; epoch: number; dealer: number }
   | { kind: "dkg-done"; key: string; link: string }
   | { kind: "pop-acted"; step: PopStepName; session: number; link: string; silent: number[] }
   | { kind: "pop-blamed" }
@@ -141,6 +145,14 @@ export function render(lang: Lang, ev: GuardianEvent, contact: string | null = n
       return pt
         ? `O guardião ${ev.by} reclama contra você na época ${ev.epoch}, mas este computador já revelou um ponto do seu polinômio (ao guardião ${ev.revealed}): um segundo o tornaria público, então não responde. Sem resposta, o contrato deixa a sua rodada fora da chave e os outros dois a fazem. Avise o operador da instância.`
         : `guardian ${ev.by} complains against you in epoch ${ev.epoch}, but this computer already revealed a point of its polynomial (to guardian ${ev.revealed}): a second one would make it public, so it does not answer. Unanswered, the contract leaves your round out of the key and the other two make it. Tell the operator of the instance.`;
+    case "dkg-answer-unsigned":
+      return pt
+        ? `O guardião ${ev.by} reclama contra você na época ${ev.epoch}, mas este computador não encontra nenhuma transação assinada pelo guardião ${ev.by} que a tenha registrado: não responde. Responder revela em claro um ponto do seu polinômio, e as reclamações vêm da RPC, que pode inventar uma. Se a reclamação for real, a transação aparece numa próxima execução e a resposta sai então; sem resposta por um dia, o contrato deixa a sua rodada fora da chave e os outros dois a fazem. Se isso continuar, a RPC pode não estar dizendo a verdade: avise o operador da instância.`
+        : `guardian ${ev.by} complains against you in epoch ${ev.epoch}, but this computer finds no transaction guardian ${ev.by} signed to file it: it does not answer. Answering reveals a point of your polynomial in clear, and the complaints come from the RPC, which can make one up. If the complaint is real, its transaction shows up on a later run and the answer goes out then; unanswered for a day, the contract leaves your round out of the key and the other two make it. If this goes on, the RPC may not be telling the truth: tell the operator of the instance.`;
+    case "dkg-complaint-unbacked":
+      return pt
+        ? `A parte que o guardião ${ev.dealer} enviou a você na época ${ev.epoch} não confere neste computador, mas ele não encontra rodada 1 e rodada 2 assinadas pelo guardião ${ev.dealer}: não registra reclamação só com a palavra da rede, porque uma reclamação faz o guardião ${ev.dealer} revelar em claro um ponto do seu polinômio. Este comando procura de novo a cada volta: uma rodada recém-postada pode demorar a aparecer na RPC. Se isso continuar, a RPC pode não estar dizendo a verdade: avise o operador da instância.`
+        : `the share guardian ${ev.dealer} sent you does not verify on this computer, but it finds no round 1 and round 2 that guardian ${ev.dealer} signed: it files no complaint on the network's word alone, since a complaint makes guardian ${ev.dealer} reveal a point of its polynomial in clear. This command looks again on each pass: a round just posted can take a moment to show up on the RPC. If this goes on, the RPC may not be telling the truth: tell the operator of the instance.`;
     case "dkg-done":
       return pt ? `chave do grupo criada (group key created): ${short(ev.key)}\n  ${ev.link}` : `group key created: ${short(ev.key)}\n  ${ev.link}`;
     case "pop-acted":
@@ -376,8 +388,13 @@ const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
     (m) => `a rede mostra a troca ${m[1]}, mas esta instância ainda não tem chave e o contrato recusa troca antes dela: o RPC não está dizendo a verdade. Não aja nesta instância e avise o operador`,
   ],
   [
-    /^refusing to seal for the guardians: the network's guardian (\d+) is not the one the instance file (.+) lists; run git pull, and if it still does not match, do not act on this instance and tell the operator$/,
-    (m) => `nada foi selado para os guardiões: o guardião ${m[1]} da rede não é o que o arquivo da instância ${m[2]} lista; rode git pull e, se ainda não conferir, não aja nesta instância e avise o operador`,
+    /^refusing to (seal for the guardians|answer a complaint|complain): the network's guardian (\d+) is not the one the instance file (.+) lists; run git pull, and if it still does not match, do not act on this instance and tell the operator$/,
+    (m) =>
+      `${m[1] === "answer a complaint" ? "nenhuma reclamação foi respondida" : m[1] === "complain" ? "nenhuma reclamação foi registrada" : "nada foi selado para os guardiões"}: o guardião ${m[2]} da rede não é o que o arquivo da instância ${m[3]} lista; rode git pull e, se ainda não conferir, não aja nesta instância e avise o operador`,
+  ],
+  [
+    /^the network shows guardian (\d+)'s round 1 or round 2 other than the one guardian \1 signed, which verifies: the RPC is not telling the truth, and nothing was filed\. Do not act on this instance and tell the operator$/,
+    (m) => `a rede mostra a rodada 1 ou a rodada 2 do guardião ${m[1]} diferente da que o guardião ${m[1]} assinou, que confere: a RPC não está dizendo a verdade, e nada foi registrado. Não aja nesta instância e avise o operador`,
   ],
   [/^the x25519 key on chain for your address is not the one in your ~\/\.warrant identity$/, () => "a chave x25519 do seu endereço na rede não é a da sua identidade em ~/.warrant"],
   [

@@ -13,7 +13,7 @@
 
 import { randomBytes } from "node:crypto";
 
-import { Keypair, StrKey } from "@stellar/stellar-sdk";
+import { Account, Contract, Keypair, StrKey, TransactionBuilder, type xdr } from "@stellar/stellar-sdk";
 import {
   AUTHORITY_POP_DOMAIN,
   H,
@@ -63,6 +63,7 @@ import { DOMAIN, commit, frMod, poseidonWithDomain, spongeSqueeze2, spongeSqueez
 import { ContractError } from "../src/errors.js";
 import type { Executable } from "../src/executable.js";
 import { TESTNET } from "../src/network.js";
+import { addrVal, bytesVal, structVal, u32Val, vecVal } from "../src/scval.js";
 import { DKG_ANSWER_WINDOW, DKG_STEP_WINDOW, POP_SESSION_TIMEOUT, RESHARE_COOLDOWN } from "../src/types.js";
 import type {
   Authority,
@@ -138,6 +139,20 @@ interface WarrantRec extends Warrant {
   extensions: Extension[];
 }
 
+/**
+ * The base64 envelope of a transaction that calls `method` on `contractId`, sent by `signer` (or by `source`)
+ * and signed by `signer` for the testnet (or `passphrase`): what the RPC returns for a real call, and what a
+ * lying one can make with a key it holds.
+ */
+export function signedInvocation(signer: Keypair, contractId: string, method: string, args: xdr.ScVal[], o: { passphrase?: string; source?: string } = {}): string {
+  const tx = new TransactionBuilder(new Account(o.source ?? signer.publicKey(), "1"), { fee: "100", networkPassphrase: o.passphrase ?? TESTNET.passphrase })
+    .addOperation(new Contract(contractId).call(method, ...args))
+    .setTimeout(0)
+    .build();
+  tx.sign(signer);
+  return tx.toEnvelope().toXDR("base64");
+}
+
 export class MemoryWarrant implements WarrantApi {
   readonly contractId: string;
   clock = 1_800_000_000;
@@ -150,6 +165,10 @@ export class MemoryWarrant implements WarrantApi {
   private readonly dkg = new Map<number, DkgRec>();
   private gk: GroupKey | null = null;
   private keyTx: string | null = null;
+  /** The signed envelope of each complaint filed here, by "epoch:by:against". */
+  private readonly complaintTxs = new Map<string, string>();
+  /** The key that posted each dealing, by "epoch:dealer" (dkgRoundTx). */
+  private readonly dealers = new Map<string, Keypair>();
   private readonly authorities = new Map<string, Authority>();
   private readonly warrants: WarrantRec[] = [];
   private readonly instance: Uint8Array;
@@ -396,8 +415,25 @@ export class MemoryWarrant implements WarrantApi {
     }
     if (!verifyPok(proofFromBytes(pok), A0, concat(dkgCtx(this.instance, epoch), be32(i)))) fail(11, m);
     d.dealings.set(i, { a0, a1, pok, shares: [] });
+    this.dealers.set(`${epoch}:${i}`, signer);
     d.updatedAt = this.clock;
     return this.tx(m, signer.publicKey());
+  }
+
+  /**
+   * A dealer's round as its signed transaction: signed, when asked, with the key that posted it, over the round as
+   * this contract holds it now. A test that changes a stored dealing plays a dealer that posted that (a lying RPC
+   * is a proxy over this contract instead).
+   */
+  async dkgRoundTx(round: 1 | 2, epoch: number, dealer: number): Promise<string | null> {
+    const rec = this.dkg.get(epoch);
+    const d = rec?.dealings.get(dealer);
+    const k = this.dealers.get(`${epoch}:${dealer}`);
+    if (!rec || !d || !k || (round === 2 && !rec.shared.has(dealer))) return null;
+    const who = addrVal(k.publicKey());
+    return round === 1
+      ? signedInvocation(k, this.contractId, "post_dkg", [u32Val(epoch), who, bytesVal(d.a0), bytesVal(d.a1), bytesVal(d.pok)])
+      : signedInvocation(k, this.contractId, "post_dkg_shares", [u32Val(epoch), who, vecVal(d.shares.map((s) => structVal({ to: u32Val(s.to), ciphertext: bytesVal(s.ciphertext) })))]);
   }
 
   async postDkgShares(signer: Keypair, epoch: number, shares: EncryptedShare[]): Promise<TxResult> {
@@ -599,7 +635,12 @@ export class MemoryWarrant implements WarrantApi {
     if (d.complaints.some((c) => c.by === i && c.against === against)) fail(45, m);
     d.complaints.push({ by: i, against, filedAt: this.clock, outcome: "Open", share: null });
     d.updatedAt = this.clock;
+    this.complaintTxs.set(`${epoch}:${i}:${against}`, signedInvocation(signer, this.contractId, m, [u32Val(epoch), addrVal(signer.publicKey()), u32Val(against)]));
     return this.tx(m, signer.publicKey());
+  }
+
+  async complaintTx(epoch: number, by: number, against: number): Promise<string | null> {
+    return this.complaintTxs.get(`${epoch}:${by}:${against}`) ?? null;
   }
 
   private disqualify(d: DkgRec, j: number, epoch: number): void {

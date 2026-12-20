@@ -198,23 +198,43 @@ each other, the chain shows the pair but not which one lied. The guardian
 command moves to the next epoch by itself. `npm run verify` fails on a key
 that an earlier build made under either pattern.
 
-**What the guardian command reveals (audit of Dec 18).** The command reads
-the complaints through an RPC it does not authenticate, and the answer goes
-out in a transaction that a lying RPC could keep to itself; two revealed
-points of one line give `a_j0`. So the command reveals at most one point of
-its polynomial per epoch, writes down whom it revealed to
-(`dkg-epoch<e>.json`) before the answer goes out, never answers a complaint
-whose complainer is itself or not one of 1, 2, 3, and only sends that same
-answer again (a send that did not land). A second complaint against it in the
-same epoch goes unanswered: the contract decides it against the dealer after
-a day (`DealerFault`), and the key comes out of the other two. That is the
-contract's rule above seen from the dealer: one revealed point teaches
-nothing about `a_j0` to a guardian that does not hold a second one. What
-remains: a lying RPC together with one malicious guardian still learns `k`
-during the ceremony, by inventing for each honest dealer a complaint by the
-other honest guardian (one point of each honest line) while the malicious
-guardian holds the other point of each (the share each dealer sealed to it).
-An RPC alone learns one point of each line, which says nothing about `k`.
+**What the guardian command reveals (audit of Dec 18, verification of Dec
+20).** The command reads the complaints through an RPC it does not
+authenticate, and the answer goes out in a transaction that a lying RPC could
+keep to itself; two revealed points of one line give `a_j0`. So the command
+answers only a complaint the accuser signed: it reads the transaction behind
+the `dkg_complaint` event (`getEvents`, then `getTransaction`) and checks that
+its source is the accuser's address in the instance file, that this address
+signed it for this network (the transaction hash covers the passphrase), and
+that it is one call to `complain` on this contract with this epoch, that
+address and this dealer. An RPC can make up a complaint and its event, not a
+guardian's signature. The command also reveals at most one point of its
+polynomial per epoch, writes down whom it revealed to (`dkg-epoch<e>.json`)
+before the answer goes out, never answers a complaint whose complainer is
+itself or not one of 1, 2, 3, and only sends that same answer again (a send
+that did not land). A second complaint against it in the same epoch, and one
+no signed transaction backs, go unanswered; one that is on chain the contract
+decides against the dealer after a day (`DealerFault`), and the key comes out
+of the other two. That is the contract's rule above seen from the dealer: one revealed
+point teaches nothing about `a_j0` to a guardian that does not hold a second
+one. Before the signature check, a lying RPC together with one malicious
+guardian learned `k` by inventing, for each honest dealer, a complaint by the
+other honest guardian, while the malicious guardian held the other point of
+each line (the share each dealer sealed to it). The RPC could then still lead
+an honest guardian to complain for real, by showing it a round 1 or a sealed
+share the dealer did not post. So the command also complains only when the
+round 1 and round 2 the dealer signed (the transactions behind `dkg_round1`
+and `dkg_round2`, checked the same way: the dealer's address in the instance
+file, this network, this contract, this epoch) fail its check too. When they
+verify, the RPC showed something else: nothing is filed and the command stops
+and says so; when it finds none (a round just posted the RPC has not indexed
+yet, or a lie), nothing is filed and it looks again on its next pass. An honest dealer
+never signs a bad round, so an honest guardian never complains against it,
+and a dealer reveals only to a guardian that signed a complaint: a lying RPC
+with one malicious guardian gets the point that guardian already holds. What
+remains is liveness: an RPC that hides the signed transactions keeps a real
+complaint from being answered or filed, and it serves them only within its
+window (about 7 days).
 
 **Deadline, `dkg_timeout` (implemented and run on testnet: set up on Dec 16,
 called by guardian 1's command on Dec 17, [EVIDENCE.md](EVIDENCE.md), section 13).** A
