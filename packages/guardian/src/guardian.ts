@@ -475,17 +475,19 @@ function fileGuardianList(ctx: GuardianContext, refusing: string): InstanceGuard
  * Whether the accuser signed the call that filed complaint `c` against this guardian (verification of Dec 20, K2
  * residue). The complaints come from the RPC: alone it could make one up for each honest dealer, by the other
  * honest guardian, and a malicious guardian, which holds the other point of each line, would then learn k. The
- * RPC cannot sign for an honest guardian: the transaction it reports must have the accuser's address in the
- * instance file as its source, be signed by it for this network, and be one call to `complain` on this contract
- * with this epoch, that address and this guardian. Whether it entered a ledger is the RPC's word; an accuser that
+ * RPC cannot sign for an honest guardian: the transaction it reports must be one call to `complain` on this
+ * contract with this epoch, the accuser's address in the instance file and this guardian, authorized by that
+ * address for this network as the source that signed it or in a signed authorization entry (signedCall; round 3,
+ * S2 and S3: sent through another account, a malicious accuser's complaints against both honest dealers went
+ * unanswered and failed the epoch). Whether it entered a ledger is the RPC's word; an accuser that
  * signed it asked for the share anyway.
  */
 async function complaintSigned(ctx: GuardianContext, epoch: number, c: Complaint): Promise<boolean> {
   const accuser = fileGuardianList(ctx, "refusing to answer a complaint").find((g) => g.index === c.by);
   if (!accuser) return false;
-  const envelope = await ctx.chain.complaintTx(epoch, c.by, ctx.index, c.filedAt).catch(() => null);
-  if (envelope === null) return false;
-  return isSignedComplaint(envelope, { passphrase: TESTNET.passphrase, contract: ctx.chain.contractId, epoch, accuser: accuser.address, against: ctx.index });
+  const tx = await ctx.chain.complaintTx(epoch, c.by, ctx.index, c.filedAt).catch(() => null);
+  if (tx === null) return false;
+  return isSignedComplaint(tx.envelope, { passphrase: TESTNET.passphrase, contract: ctx.chain.contractId, epoch, accuser: accuser.address, against: ctx.index, ledger: tx.ledger });
 }
 
 /** The latest redistribution ever proposed on this instance, if any. */
@@ -636,9 +638,9 @@ async function signedRoundsFail(ctx: GuardianContext, epoch: number, j: number):
   const { chain, index: me } = ctx;
   const dealer = fileGuardianList(ctx, "refusing to complain").find((g) => g.index === j);
   const q = { passphrase: TESTNET.passphrase, contract: chain.contractId, epoch, dealer: dealer?.address ?? "" };
-  const [e1, e2] = await Promise.all([chain.dkgRoundTx(1, epoch, j).catch(() => null), chain.dkgRoundTx(2, epoch, j).catch(() => null)]);
-  const r1 = dealer && e1 !== null ? signedDkgRound1(e1, q) : null;
-  const r2 = dealer && e2 !== null ? signedDkgRound2(e2, q) : null;
+  const [t1, t2] = await Promise.all([chain.dkgRoundTx(1, epoch, j).catch(() => null), chain.dkgRoundTx(2, epoch, j).catch(() => null)]);
+  const r1 = dealer && t1 !== null ? signedDkgRound1(t1.envelope, { ...q, ledger: t1.ledger }) : null;
+  const r2 = dealer && t2 !== null ? signedDkgRound2(t2.envelope, { ...q, ledger: t2.ledger }) : null;
   if (r1 === null || r2 === null) return false;
   let verifies = false;
   try {

@@ -66,7 +66,11 @@ function lying(chain: MemoryWarrant, me: number, by: number, envelope: Envelope,
           const s = await t.dkgStatus(e);
           return revealed.has(me) ? s : { ...s, complaints: [{ by, against: me, filedAt: t.clock, outcome: "Open", share: null }] };
         };
-      if (p === "complaintTx") return async (e: number, b: number, a: number) => envelope(e, b, a);
+      if (p === "complaintTx")
+        return async (e: number, b: number, a: number) => {
+          const env = envelope(e, b, a);
+          return env === null ? null : { envelope: env, ledger: 1 };
+        };
       if (p === "answerComplaint")
         return async (_k: unknown, _e: number, b: number, share: Uint8Array) => {
           revealed.set(me, { by: b, y: bytesToBigInt(share) });
