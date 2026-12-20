@@ -37,6 +37,7 @@ export type GuardianEvent =
   | { kind: "warrant-error"; id: number; message: string }
   | { kind: "needs-decision"; id: number }
   | { kind: "publish-later"; id: number; at: number }
+  | { kind: "publish-unrecorded"; id: number }
   /** endorses: approving also endorses this pending authority (audit G8). */
   | { kind: "ask-approve"; id: number; endorses?: { label: string | null; address: string } }
   | { kind: "needs-extension"; id: number; at: number }
@@ -193,6 +194,10 @@ export function render(lang: Lang, ev: GuardianEvent, contact: string | null = n
       return pt
         ? `A trilha da ordem ${ev.id} pode ser publicada a partir de ${when(ev.at, lang)}. Rode o mesmo comando depois disso.`
         : `the trail of warrant ${ev.id} can be published from ${when(ev.at, lang)}. Run npm run guardian -- next after that.`;
+    case "publish-unrecorded":
+      return pt
+        ? `A rede mostra a ordem ${ev.id} aprovada e entregue por você, mas este computador não tem registro de que você aprovou a ordem ${ev.id} neste computador (ou a rede a mostra com outro escopo ou outra autoridade): ele não publica o escopo dela pela palavra da rede. Outro guardião que a entregou a publica na data de aviso. Se você a aprovou aqui, avise o operador da instância.`
+        : `the network shows warrant ${ev.id} approved and delivered by you, but there is no record that you approved warrant ${ev.id} on this computer (or the network shows it with another scope or authority): this computer does not publish its scope on the network's word. Another guardian that delivered it publishes it at the notice date. If you did approve it here, tell the operator of the instance.`;
     case "ask-approve": {
       if (!ev.endorses) return pt ? "Aprovar esta ordem? (s/n)" : "Approve this warrant? (y/n)";
       const who = ev.endorses.label !== null ? `"${ev.endorses.label}" (${ev.endorses.address})` : ev.endorses.address;

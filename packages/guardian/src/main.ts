@@ -547,6 +547,7 @@ async function interactive(lang: Lang): Promise<void> {
   const after = await warrantWork(s.ctx);
   if (!reshareAsked && work.decide.length === 0 && work.extend.length === 0 && after.deliver.length === 0 && after.publish.length === 0) {
     for (const p of after.publishLater) emit({ kind: "publish-later", id: p.id, at: p.at });
+    for (const id of after.publishUnrecorded) emit({ kind: "publish-unrecorded", id });
     for (const id of after.waitingApproval) emit({ kind: "waiting-approval", id });
     if (after.publishLater.length === 0 && after.waitingApproval.length === 0) emit({ kind: "nothing-to-do" });
   }

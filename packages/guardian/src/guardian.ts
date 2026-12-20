@@ -138,8 +138,10 @@ import {
   erasePendingShares,
   listConsents,
   loadApproval,
+  loadExtensionVote,
   loadConsent,
   saveApproval,
+  saveExtensionVote,
   saveConsent,
   eraseUnmatchedShares,
   listPendingShares,
@@ -1299,6 +1301,8 @@ export async function approveExtension(ctx: GuardianContext, id: number, emit: (
   if (x.myVote) throw new Error(`you already voted for this extension of warrant ${id}; a vote from another guardian applies it`);
   const failed = x.checks.filter((c) => !c.ok);
   if (failed.length > 0) throw new Error(`refusing to approve the extension of warrant ${id}: ${failed.length} check(s) failed (see review ${id})`);
+  // Written before the vote: publication waits for this date even if the RPC later hides the extension (R2).
+  saveExtensionVote(ctx.home, ctx.chain.contractId, id, x.newNoticeAt);
   const tx = await ctx.chain.extend(signer(ctx), id, x.newNoticeAt, fromHex(x.orderHash));
   const w = await getWarrant(ctx, id);
   emit({ kind: "extension-voted", id, applied: w.noticeAt === x.newNoticeAt, at: x.newNoticeAt, link: link(tx) });
@@ -1376,7 +1380,7 @@ function recordWarrantApproval(ctx: GuardianContext, id: number, rv: Review): vo
   const auth = rv.authority.record;
   if (!auth) throw new Error(`the authority of warrant ${id} is not registered`);
   const w = rv.warrant;
-  saveApproval(ctx.home, ctx.chain.contractId, { warrant: id, scopeHash: w.scopeHash, authority: w.authority, key: auth.key, x25519: auth.x25519, epoch: w.epoch, generation: w.generation });
+  saveApproval(ctx.home, ctx.chain.contractId, { warrant: id, scopeHash: w.scopeHash, authority: w.authority, key: auth.key, x25519: auth.x25519, epoch: w.epoch, generation: w.generation, noticeAt: w.noticeAt });
 }
 
 /**
@@ -1447,19 +1451,36 @@ function localNow(ctx: GuardianContext): number {
 /** How far this computer's clock may lag the ledger at a notice date before the command says so. */
 const CLOCK_SKEW = 300;
 
+/**
+ * The notice date publication waits for (verification of Dec 20, R2): the latest this computer knows of, never the
+ * RPC's word alone. The date the approval screen showed (its approval record), an extension voted on this computer,
+ * or the network's date when later (an extension only moves it later: the contract refuses an earlier one). Null:
+ * no approval record of this warrant here, or one of another scope or authority; nothing is published then.
+ * Residue: an extension voted by the two others and hidden by the RPC is not known here.
+ */
+function knownNoticeAt(ctx: GuardianContext, id: number, w: Warrant): number | null {
+  const mine = loadApproval(ctx.home, ctx.chain.contractId, id);
+  if (!mine || !same(mine.scopeHash, w.scopeHash) || mine.authority !== w.authority) return null;
+  // A record from before the date was recorded (Dec 20) has only the network's.
+  return Math.max(mine.noticeAt ?? w.noticeAt, loadExtensionVote(ctx.home, ctx.chain.contractId, id) ?? 0, w.noticeAt);
+}
+
 /** At the notice date: reveal the scope and publish every delivered bundle not yet published. */
 export async function publishWarrant(ctx: GuardianContext, id: number, emit: (e: GuardianEvent) => void): Promise<boolean> {
   let w = await getWarrant(ctx, id);
   if (!ctx.publicTrail || w.decision !== "Approved" || w.delivered.length === 0) return false;
-  if ((await ctx.chain.now()) < w.noticeAt) return false;
+  // The decision and the date come from the RPC: only a warrant approved on this computer, at the date it knows (R2).
+  const noticeAt = knownNoticeAt(ctx, id, w);
+  if (noticeAt === null) return false;
+  if ((await ctx.chain.now()) < noticeAt) return false;
   // The ledger time comes from the RPC: one that reports a later time would receive the scope and its salt before the
   // notice date (the contract refuses the transaction, but the RPC has read it). So this computer's clock must say
   // so too (verification of Dec 20).
   const local = localNow(ctx);
-  if (local < w.noticeAt) {
-    if (w.noticeAt - local <= CLOCK_SKEW) return false;
+  if (local < noticeAt) {
+    if (noticeAt - local <= CLOCK_SKEW) return false;
     throw new Error(
-      `the network says the notice date of warrant ${id} has passed, but this computer's clock says it is ${w.noticeAt - local} s away: nothing was published. If this computer's clock is right, the RPC is not telling the truth; tell the operator`,
+      `the network says the notice date of warrant ${id} has passed, but this computer's clock says it is ${noticeAt - local} s away: nothing was published. If this computer's clock is right, the RPC is not telling the truth; tell the operator`,
     );
   }
   // A warrant of an earlier generation: this guardian's slot in its envelopes is its index in that generation.
@@ -1518,12 +1539,14 @@ export interface Work {
   publish: number[];
   waitingApproval: number[];
   publishLater: { id: number; at: number }[];
+  /** Shown delivered by this guardian, with no approval record of it here: not published on the network's word (R2). */
+  publishUnrecorded: number[];
   /** Warrants this guardian delivered for whose trail is fully published (by anyone). */
   published: number[];
 }
 
 export async function warrantWork(ctx: GuardianContext): Promise<Work> {
-  const out: Work = { decide: [], extend: [], deliver: [], publish: [], waitingApproval: [], publishLater: [], published: [] };
+  const out: Work = { decide: [], extend: [], deliver: [], publish: [], waitingApproval: [], publishLater: [], publishUnrecorded: [], published: [] };
   if (ctx.index === 0 && !ctx.departed) return out; // joining: no warrant work before the redistribution completes
   const n = await ctx.chain.warrantCount();
   const now = await ctx.chain.now();
@@ -1554,8 +1577,10 @@ export async function warrantWork(ctx: GuardianContext): Promise<Work> {
       if (w.approvals.includes(me) && !w.delivered.includes(me) && now <= w.expiresAt && !suspended && current) out.deliver.push(id);
       const unpublished = w.delivered.filter((g) => !w.published.includes(g));
       if (ctx.publicTrail && w.delivered.includes(me) && (w.revealedAt === null || unpublished.length > 0)) {
-        if (now >= w.noticeAt) out.publish.push(id);
-        else out.publishLater.push({ id, at: w.noticeAt });
+        const at = knownNoticeAt(ctx, id, w);
+        if (at === null) out.publishUnrecorded.push(id);
+        else if (now >= at) out.publish.push(id);
+        else out.publishLater.push({ id, at });
       } else if (ctx.publicTrail && w.delivered.includes(me)) out.published.push(id);
     }
   }
@@ -1616,6 +1641,7 @@ export async function runNext(ctx: GuardianContext, o: RunOptions): Promise<"don
     }
     for (const id of work.waitingApproval) tell(`w${id}`, { kind: "waiting-approval", id });
     for (const p of work.publishLater) tell(`p${p.id}`, { kind: "publish-later", id: p.id, at: p.at });
+    for (const id of work.publishUnrecorded) tell(`u${id}`, { kind: "publish-unrecorded", id });
     const now = await ctx.chain.now();
     const soon = work.waitingApproval.length > 0 || work.publishLater.some((p) => p.at - now <= remaining());
     if (!soon || remaining() <= 0) {
