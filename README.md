@@ -2,18 +2,18 @@
 
 **The problem.** OpenZeppelin's Confidential Tokens on Stellar encrypt every transfer to one auditor key, and OpenZeppelin's own [specification](https://github.com/OpenZeppelin/stellar-contracts/blob/a3725b841f2209cb686e7597258b71e852c928f1/packages/confidential/docs/selective-disclosure/README.md) says: "The auditor key cannot decrypt one transfer without being able to decrypt all of them."
 
-**The answer.** Warrant holds that auditor key in a 2-of-3 guardian quorum that opens only the transfers a warrant names, and leaves the trail on the token's own ledger.
+**The answer.** Warrant holds that auditor key in a 2-of-3 guardian quorum that opens only the transfers a warrant names, and leaves the trail on the token's own ledger. It takes one role grant and changes no contract: on testnet it ran on a token, registry and verifier byte-identical to Remura's mainnet pilot, and the key of its reference instance was made by three people, each on their own computer ([Guardians](#guardians)).
 
 **A judge's 15 minutes.**
 
 1. This screen, [What is new](#what-is-new) and [Prior art](#prior-art): 3 minutes.
-2. Open [site/index.html](site/index.html) in a browser, no command: every testnet instance and warrant, each step linked to stellar.expert: 3 minutes.
-3. Clone, `npm ci`, then `npm run demo -- --offline --fast` (the recorded run replayed, every check recomputed, about 2 s) or `npm run demo` (live on testnet, about 5 minutes, then `npm run verify`): 7 minutes. Details in [How to run](#how-to-run).
+2. Open [site/index.html](site/index.html) in a browser, no command: the reference instance and the recorded testnet runs, every warrant and each step linked to stellar.expert: 3 minutes.
+3. Clone, `npm ci`, then `npm run demo -- --offline --fast` (the recorded run replayed, every check recomputed, a few seconds) or `npm run demo` (live on testnet, about 5 minutes, then `npm run verify`): 7 minutes. Details in [How to run](#how-to-run).
 4. [Claims and how to check each one](#claims-and-how-to-check-each-one) and [Limits, stated plainly](#limits-stated-plainly): 2 minutes.
 
 The key is designed never to be assembled: each guardian computes its part of an opening from its own share, and two parts combine into the one point that opens one transfer. That nobody assembled the key cannot be proven from outside, and two guardians who collude can always assemble it.
 
-Built for Stellar Hacks: Full Orbit (December 2026). Testnet only. The README describes what runs today; unfinished parts are marked **Under construction**, and every testnet run, oldest first, is in [docs/EVIDENCE.md](docs/EVIDENCE.md).
+Built for Stellar Hacks: Full Orbit (December 2026). Testnet only. The README describes what runs today, on the current build `warrant-dec20`; unfinished parts are marked **Under construction**, and every testnet run, oldest first, is in [docs/EVIDENCE.md](docs/EVIDENCE.md).
 
 ## Who it is for
 
@@ -33,7 +33,7 @@ Built for Stellar Hacks: Full Orbit (December 2026). Testnet only. The README de
 
 What is new in Warrant is the deployment, not the cryptography. Known techniques, each cited to its origin, are put to work on a confidential token that is already live: a 2-of-3 quorum becomes the auditor key of OpenZeppelin's Confidential Tokens on Stellar through one role grant, opens only the transfers a warrant names, and leaves every request, vote, delivery and refusal on the token's own ledger. Close relatives exist elsewhere (Concordium's privacy guardians and Zama's KMS, as their documentation describes; Silent Protocol's compliance committee, documented; Sui's Seal committees, on testnet; see [Prior art](#prior-art)); we found no quorum holding an auditor key under warrants on Stellar or on OpenZeppelin's Stellar contracts (searched December 2026), though CipherProtocol, below, runs threshold decryption on Stellar for another purpose.
 
-- **The techniques, by origin.** Threshold decryption ([Desmedt and Frankel, CRYPTO 1989](https://link.springer.com/chapter/10.1007/0-387-34805-0_28)); Pedersen's key generation with complaints ([EUROCRYPT 1991](https://doi.org/10.1007/3-540-46416-6_47)), which Gennaro, Jarecki, Krawczyk and Rabin call Joint-Feldman; a non-interactive proof that each partial comes from the guardian's public share; a threshold Schnorr proof of possession as RFC 9591 (FROST) specifies it; keys released by court order (Micali, 1992); warrants that must leave a public record ([ARLEAS](https://eprint.iacr.org/2021/321), Green, Kaptchuk and Van Laer, 2021).
+- **The techniques, by origin.** Threshold decryption ([Desmedt and Frankel, CRYPTO 1989](https://link.springer.com/chapter/10.1007/0-387-34805-0_28)); Pedersen's key generation with complaints ([EUROCRYPT 1991](https://doi.org/10.1007/3-540-46416-6_47)), which Gennaro, Jarecki, Krawczyk and Rabin call Joint-Feldman; a non-interactive proof that each partial comes from the guardian's public share; a threshold Schnorr proof of possession built on RFC 9591 (FROST), with the registry's own challenge in place of its `H2`; keys released by court order (Micali, 1992); warrants that must leave a public record ([ARLEAS](https://eprint.iacr.org/2021/321), Green, Kaptchuk and Van Laer, 2021).
 - **On Stellar, in OpenZeppelin's format.** [CipherProtocol](https://github.com/CiipherProtocol/CipherProtocol) already runs a Joint-Feldman DKG with threshold decryption on Stellar, for an order book. Warrant applies it to OpenZeppelin's Grumpkin auditor format, with openings identical to the SDK's `auditTransfer`, adopted on a live deployment without changing the token; a guardian's deviation inside its official delivery becomes a violation recorded on chain.
 - **No network of its own.** [Zama KMS](https://docs.zama.org/protocol/protocol/overview/kms), [Fairblock](https://communityfund.stellar.org/submissions/recJbAw5nnUU1ZUmb) and [Lit Protocol](https://developer.litprotocol.com/) decrypt under on-chain policy with their own node network, chain or enclaves. Warrant needs three guardian accounts and one Soroban contract.
 - A draft [Stellar Ecosystem Proposal](docs/sep/sep-draft-quorum-auditor-key.md) specifies the formats, the contract interface (every function, event and error code), the flows and the security limits, so another team can build a compatible quorum from the document alone; `npm run test:repo` checks it against the contract and its deterministic vectors.
@@ -53,7 +53,7 @@ npm run verify            # read-only: recomputes the setup and every warrant of
 ```
 
 Without a network, `npm run demo -- --offline` replays the recorded run and
-recomputes every check from it (about 17 s; with `--fast`, about 2 s). The
+recomputes every check from it (about 25 s; with `--fast`, a few seconds). The
 other commands:
 
 ```
@@ -78,9 +78,9 @@ repository checks, run on Linux; 4 skip where they need another system's keystor
 `cargo test --release` runs 130 contract tests and ignores 7 (the six cost runs in wasm and the vector writer).
 
 **The transparency page.** Open [site/index.html](site/index.html) in a
-browser, no command needed: every instance this repository ran on the testnet
-and every warrant (who asked, each guardian's vote, delivery and publication,
-violations and `LATE`), each step linked to stellar.expert. It reads the
+browser, no command needed: the reference instance and the recorded testnet runs
+listed in [site/src/runs.ts](site/src/runs.ts), with every warrant on them (who asked, each guardian's vote, delivery and publication,
+violations and `LATE`), each step linked to stellar.expert; the other runs are in [docs/EVIDENCE.md](docs/EVIDENCE.md). It reads the
 testnet from your browser and an archive kept in `site/data/` (the RPC forgets
 events after about 7 days), and rechecks what `npm run verify` checks; a fact it
 could not check shows "Not fully checked" ([docs/THREAT_MODEL.md](docs/THREAT_MODEL.md)).
@@ -146,12 +146,12 @@ related work not built here ([Prior art](#prior-art)).
 **Who is blamed in the key ceremony.** A guardian whose share does not verify complains
 on chain, and the accused dealer must reveal that share. A dealer whose revealed share does
 not match its commitments, or that does not answer within a day, is disqualified and the
-other two make the key; a revealed share that matches is used and blames nobody. A key that revealed shares would leave to one guardian is refused, and the epoch restarts.
+other two make the key; a revealed share that matches is used and blames nobody. A key that revealed shares would leave to one guardian is refused, and the epoch restarts (builds from `warrant-dec18` on; `npm run verify` fails on such a key made by an earlier build).
 
 With the registry of our fix for OpenZeppelin #983 (`Bound` mode), the guardians also
-prove possession of the key with a two-round threshold Schnorr signature, FROST as RFC 9591
-specifies it, run by `npm run guardian` after the key ceremony. What is proven and what is
-not: [docs/PROTOCOL.md](docs/PROTOCOL.md), [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
+prove possession of the key with a two-round threshold Schnorr signature that follows RFC 9591
+(FROST), with the registry's challenge in place of RFC 9591's `H2` ([docs/PROTOCOL.md](docs/PROTOCOL.md), section 9), run by `npm run guardian` after the key ceremony.
+What is proven and what is not: [docs/PROTOCOL.md](docs/PROTOCOL.md), [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
 ## The problem, in the sources' own words
 
@@ -224,7 +224,7 @@ drand time lock for them was cut, and new instances refuse a sunset.
 | One opening covers one event; one share opens nothing | Tests `opening_is_per_event`, `single_share_fails` | Works |
 | Deliveries are correct without revealing the share | `verifyDelivery`, vectors shared with the Rust code; `npm run verify -- --warrant <id>` | Works |
 | Deviations in a delivery become on-chain violations | `WrongPoint` above; `OutOfScope` and `BadProof` in [docs/EVIDENCE.md](docs/EVIDENCE.md); `npm run demo -- --rogue label`; contract tests | Works |
-| A silent trail shows on chain as `LATE`; notice moves only by a new order two guardians approve | Transactions above; `npm run demo -- --full` | Works |
+| A trail left unrevealed past its notice date shows on chain as `LATE`; notice moves only by a new order two guardians approve | Transactions above; `npm run demo -- --full` | Works |
 | Until the notice date a court order's text is sealed to each guardian, and only a salted commitment is public | `npm run verify` shows it sealed, then checks the published text and salt against the commitment; `orders.test.ts`, `sealed-order.test.ts`; the guide cycle on testnet ([docs/EVIDENCE.md](docs/EVIDENCE.md)) | Works; a guardian can still warn the target ([docs/THREAT_MODEL.md](docs/THREAT_MODEL.md)) |
 | Some accounts keep a standing compliance key while others sit behind warrants, in one token | `npm run demo` (Carol under the compliance desk); `testnet-mixed` test | Works |
 | The quorum passes the proof of possession of our #983 fix without assembling the key | `npm run demo:pop`; three `npm run guardian` processes on testnet ([docs/EVIDENCE.md](docs/EVIDENCE.md)); `src/test/pop.rs`, `src/test/rfc9591.rs`, `packages/core/test/pop.test.ts`, `packages/guardian/test/pop.test.ts`, vectors `pop-v2.json`, `pop-v1.json` and RFC 9591's own (`rfc9591-e5.json`) | Works |
@@ -254,16 +254,16 @@ A guardian must read the order, so a dishonest one can still warn the target: th
 - **Guardian card.** The public part of a guardian: its testnet `G...` address
   and X25519 public key, printed by `npm run guardian -- init`.
 - **Notice date.** When an approved warrant's scope, deliveries and court order texts become public; a warrant never approved keeps its order text sealed.
-- **`LATE`.** What anyone can record when a trail is not published by its
-  notice date plus a grace period. It names the guardians whose deliveries are
-  unpublished, not the authority, which also holds the scope.
+- **`LATE`.** What anyone can record when an approved warrant's scope is still unrevealed at its
+  notice date plus a grace period. It names the guardians whose deliveries are unpublished and the approvers that never delivered,
+  not the authority, which also holds the scope; the flag stays on record after the scope is revealed, and `npm run verify` reports it.
 - **`V080` mode and `Bound` mode.** In `V080` mode the contract is a `manager`
   of OpenZeppelin's unmodified v0.8.0 registry and writes the key with
   `rotate_key`. In `Bound` mode the registry of our #983 fix binds the auditor
   id to the contract, which writes the key only with a proof of possession.
 - **Pinned build.** Each Warrant build we deployed, in [deployments/warrant-wasm.json](deployments/warrant-wasm.json)
-  with its wasm SHA-256 and commit; `npm run verify` passes only `warrant-phase4` and `warrant-rfc9591` (the
-  current one), warns on older instance builds, fails the gate skeleton and cost bench; CI rebuilds and compares each.
+  with its wasm SHA-256 and commit; `npm run verify` passes only `warrant-dec20` (the
+  current one), warns on older instance builds, fails the gate skeleton and cost bench; a warning names the fixes that build lacks, and CI rebuilds and compares each.
 - **Gate runs.** The first testnet runs, on Dec 15, 2026, by the `gate:*`
   scripts in [examples/gate](examples/gate/README.md).
 
@@ -276,11 +276,11 @@ two friends of the author. The two friends wrote no code for Warrant and are
 not team members; this is a solo entry. Guardians 1 to 3: otavioturatti (the
 author), kristen and Arthur. [reference/testnet.json](reference/testnet.json)
 names their contract, deployed on Dec 18, 2026 with the pinned build
-`warrant-rfc9591`; the transparency page lists it first. Their key ceremony ran
+`warrant-rfc9591`, since superseded by `warrant-dec18` and `warrant-dec20`; the transparency page lists it first. Their key ceremony ran
 the same day, each guardian on their own computer, with no complaint: the third
 confirmation made the key and wrote it into the registry
 ([transaction](https://stellar.expert/explorer/testnet/tx/fc629415ed25fb0b09d600a971bc71ec970e6e450dfac68cebf3368f0cef8890)),
-and `npm run verify -- --reference` checks 11 facts, all ok ([docs/EVIDENCE.md](docs/EVIDENCE.md), section 15).
+and `npm run verify -- --reference` checked 11 facts that day, all ok; today it checks 12, the same 11 ok and a warning that names the fixes its build lacks ([docs/EVIDENCE.md](docs/EVIDENCE.md), section 15).
 
 What the guardian command reads, writes and contacts: [packages/guardian](packages/guardian/README.md).
 The commands below are the ones in the guides already sent to the guardians.
@@ -370,7 +370,7 @@ The first eight rows were read on Dec 17, 2026; quotes are from the linked page.
 ## Limits, stated plainly
 
 1. **Testnet only**, with a fictional authority; the legal profiles are
-   illustrative, not legal advice. Recorded runs used three accounts on one machine.
+   illustrative, not legal advice. Recorded runs used three accounts on one machine, except the key ceremony of the reference instance.
 2. **An opening reveals more than the amount** (the sender's balance after the
    transfer and its blinding), and transfers made before adoption stay
    readable by the old key.
@@ -413,7 +413,7 @@ All code and documentation here was written from Dec 15, 2026, inside the
 event's build period (first commit: 2026-12-15 17:27 UTC). Not ours: the
 confidential-token SDK, vendored unmodified from `brozorec/stellar-confidential-token-sdk`
 at `aad1706` (MIT); the OpenZeppelin v0.8.0 wasm, read from Remura's mainnet
-contracts and pinned by hash; the lockfiles' packages ([REUSE.md](REUSE.md)).
+contracts and pinned by hash; OpenZeppelin's auditor registry source, which our #983 patches change (`upstream/openzeppelin-983`, built into `wasm/oz-983`); RFC 9591's test vectors; the lockfiles' packages ([REUSE.md](REUSE.md)).
 
 [Mandacaru](https://github.com/otavioturatti/mandacaru/tree/0bb5e4031e8e06ebc8bd5c65eab7b78a3d9479ba),
 public, last commit Dec 12, 2026, is the author's earlier project (emergency aid

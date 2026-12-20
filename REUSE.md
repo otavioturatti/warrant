@@ -86,9 +86,10 @@ SDK's `auditTransfer`.
 
 The threshold proof of possession that answers that registry follows FROST
 (Komlo and Goldberg, 2020) as RFC 9591 specifies it (Connolly, Komlo, Goldberg
-and Wood, 2024), with that RFC's binding factors and test vectors: credited,
-not copied; the implementation in `contracts/warrant/src/pop/frost.rs` and
-`packages/core/src/pop.ts` is ours.
+and Wood, 2024), with that RFC's binding factors: credited, not copied; the
+implementation in `contracts/warrant/src/pop/frost.rs` and
+`packages/core/src/pop.ts` is ours. The test vectors of its Appendix E.5 are
+copied, with their source, into `packages/core/test/vectors/rfc9591-e5.json`.
 
 Nothing else is planned for reuse. The drand time lock (`tlock-js`) is not
 used: sunset dates were cut from this version.

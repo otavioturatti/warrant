@@ -87,6 +87,9 @@ Warrant id, read in OpenZeppelin's
 | Read the account's transfers | Per warrant | Up to 8 transfers per warrant, two guardians approve (next section) |
 | Seize from one account (clawback), or burn its balance | No | Clawback needs a proof made with the auditor's secret key (the circuit's constraint CB1, "auditor key ownership"): "Neither party can act alone: the admin cannot produce the proof, and the auditor cannot pass the admin gate." Nobody holds the quorum's key, and a clawback at the underlying asset "drains the pool as a whole and debits every holder" |
 
+These are the token admin's powers, the issuer's, outside what Warrant
+guarantees ([THREAT_MODEL.md](THREAT_MODEL.md), "Registry admin").
+
 Freezing needs the compliance configuration set at deployment and a holder of
 the freezer role; Remura's mainnet token lists the roles `freezer` and
 `config_manager` in the read `npm run check-mainnet` recorded on Dec 16, 2026
