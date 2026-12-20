@@ -465,7 +465,8 @@ test("sep: the draft names the newest pinned build of the contract, and this tre
   assert.ok(sep.includes(newest.commit), `the draft must give the commit ${newest.commit}`);
   assert.ok(sep.includes(newest.sha256), `the draft must give the wasm SHA-256 ${newest.sha256}`);
   try {
-    execFileSync("git", ["diff", "--quiet", newest.commit, "--", "contracts/warrant/src", "contracts/warrant/Cargo.toml"], { cwd: ROOT });
+    // The tests in src/test do not enter the wasm (as in packages/tools/test/pin.test.ts): a new test needs no new build.
+    execFileSync("git", ["diff", "--quiet", newest.commit, "--", "contracts/warrant/src", "contracts/warrant/Cargo.toml", ":(exclude)contracts/warrant/src/test"], { cwd: ROOT });
   } catch {
     assert.fail(`contracts/warrant changed since ${newest.name} (${newest.commit}): pin a new build and update the draft`);
   }

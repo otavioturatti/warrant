@@ -2049,26 +2049,24 @@ R of the proof of possession
 - **Warrant** (reference implementation, MIT):
   [github.com/otavioturatti/warrant](https://github.com/otavioturatti/warrant).
   The quorum contract is `contracts/warrant` (soroban-sdk 30.0.0), deployed
-  from the pinned build `warrant-rfc9591`: commit
-  `9bf33ffe1c6a897959fa6ee918e4abb05924e71d`, wasm SHA-256
-  `088fd0054f916a82dfc1528abd29fbfae8daa8d65dc0b5fea411791745c4e208`
+  from the pinned build `warrant-dec18`: commit
+  `fd93135e4311e846aecca17b6d95d5a77ef8c035`, wasm SHA-256
+  `01ec874a029f5d400e4187913d916d55e6c813a35456357c7445141bdd44abe4`
   (`deployments/warrant-wasm.json`; CI rebuilds it from the commit and
   compares the hash). The guardian, authority and verifier clients are
   TypeScript (`packages/core`, `packages/guardian`, `packages/cli`,
   `packages/tools`).
-- Testnet instances of that build, each in `Bound` mode on a registry of the
-  #983 fix:
-  `CANLSU7QNENSVI3XRHEHPQOCLBGB4FWZXYX2WMZ2XOTRQHDZ2QLXZMPQ` (after a wrong
-  partial blamed one guardian in session 1, the response that completes the
-  proof of possession in session 2 and writes `K` to the registry is
-  [3c43f56c...](https://stellar.expert/explorer/testnet/tx/3c43f56cdb5f95983ec3fb962a9950b93fadfc67c9fa113a7fe850928450580b))
-  and `CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF` (three
-  guardian processes from the key ceremony to a published trail: a warrant
-  approved, delivered and published, another rejected by two guardians). The
-  earlier build of the same repository ran the `V080` mode, on a token,
+- A testnet instance of that build, in `Bound` mode on a registry of the
+  #983 fix: `CDQMVWYQCDACMVXZO2RMDCGYVEZAJCLQA5L7ASRFA22AWN2KW2JNU7YW` (three
+  guardian processes make the key and its threshold proof of possession; the
+  response that completes the proof and writes `K` to the registry is
+  [e49f7b6d...](https://stellar.expert/explorer/testnet/tx/e49f7b6de50911956a28eeeba0582f01cff0b666b3b74df2c625ab9265340825)).
+  Earlier builds of the same repository ran on testnet the proof of
+  possession with a blamed guardian, a key ceremony through a published
+  trail, a redistribution of the shares, and the `V080` mode on a token,
   registry and verifier byte-identical to Remura's mainnet wasm, with a full
   warrant, an extension, `LATE`, a `WrongPoint` violation, and
-  `challenge_item` checking a delivery proof on chain; its runs are in the
+  `challenge_item` checking a delivery proof on chain; those runs are in the
   repository's `docs/EVIDENCE.md`.
 - Status: testnet only. In every recorded run the three guardians were three
   accounts on one machine, so the runs show the protocol, not independent

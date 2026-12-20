@@ -1,14 +1,19 @@
 # Warrant contract wasm for the demo
 
-`warrant-088fd005.wasm` is the build pinned as `warrant-rfc9591` in
+`warrant-01ec874a.wasm` is the build pinned as `warrant-dec18` in
 [deployments/warrant-wasm.json](../../deployments/warrant-wasm.json)
-(sha256 `088fd0054f916a82dfc1528abd29fbfae8daa8d65dc0b5fea411791745c4e208`,
-90320 bytes, built from commit `9bf33ffe` with rustc 1.100.1 and stellar-cli 30.0.1):
+(sha256 `01ec874a029f5d400e4187913d916d55e6c813a35456357c7445141bdd44abe4`,
+117890 bytes, built from commit `fd93135e` with rustc 1.100.1 and stellar-cli 30.0.1):
 the one `npm run demo`, `npm run demo:pop`, `npm run doctor` and
-`npm run operator -- deploy` deploy. It is the `warrant-phase4` build with
-the binding factors of RFC 9591 in the threshold proof of possession
-([docs/PROTOCOL.md](../../docs/PROTOCOL.md), section 9) and `lib.rs` split
-into modules.
+`npm run operator -- deploy` deploy. It is the `warrant-rfc9591` build with
+the redistribution of the shares with the same key and the fixes of the
+reviews of Dec 17 and Dec 18 (the pin's note lists them).
+`warrant-088fd005.wasm` is the build pinned as `warrant-rfc9591`
+(sha256 `088fd0054f916a82dfc1528abd29fbfae8daa8d65dc0b5fea411791745c4e208`,
+90320 bytes, commit `9bf33ffe`), superseded by `warrant-dec18`: the
+`warrant-phase4` build with the binding factors of RFC 9591 in the threshold
+proof of possession ([docs/PROTOCOL.md](../../docs/PROTOCOL.md), section 9)
+and `lib.rs` split into modules.
 `warrant-a165917f.wasm` is the build pinned as `warrant-phase4`
 (sha256 `a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e`,
 89194 bytes, commit `ed0f3bf4`), the one of the recorded demo in

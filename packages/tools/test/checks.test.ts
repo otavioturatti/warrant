@@ -599,7 +599,12 @@ test("setup: only the builds with the internal review's fixes are an ok; superse
     assert.equal(l.verdict, "warn", `${name}: ${l.verdict} ${l.text}`);
     assert.match(l.text, new RegExp(`${name}, superseded by warrant-phase4: it lacks .*internal review`));
   }
-  for (const name of ["warrant-phase4", "warrant-rfc9591"]) {
+  for (const name of ["warrant-phase4", "warrant-rfc9591", "warrant-reshare"]) {
+    const l = lineFor(name);
+    assert.equal(l.verdict, "warn", `${name}: ${l.verdict} ${l.text}`);
+    assert.match(l.text, new RegExp(`${name}, superseded by warrant-dec18: it lacks .*audit of Dec 18`));
+  }
+  for (const name of ["warrant-dec18"]) {
     const l = lineFor(name);
     assert.equal(l.verdict, "ok", `${name}: ${l.verdict} ${l.text}`);
     assert.match(l.text, new RegExp(`a pinned build of deployments/warrant-wasm\\.json \\(${name}, built from commit [0-9a-f]{7}`));
