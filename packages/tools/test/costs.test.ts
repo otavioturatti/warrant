@@ -12,7 +12,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { REPO_ROOT } from "../src/infra.js";
+import { currentBuildSource } from "../src/costs-cli.js";
+import { REPO_ROOT, warrantPin } from "../src/infra.js";
 import { parseSnapshot } from "../src/snapshot.js";
 
 const DOC = join(REPO_ROOT, "docs", "COSTS.md");
@@ -112,4 +113,30 @@ test("the testnet ranges of docs/COSTS.md run from what was paid to the same cha
     const text = low === high ? `| ${low} |` : `| ${low} to ${high} |`;
     assert.ok(doc.includes(text), `group ${id}: the testnet range must be ${text}`);
   }
+});
+
+test("the code entry of the current pinned build is billed from its own upload, and COSTS.md names the build of each run", { skip: !existsSync(EST) }, () => {
+  // Before Dec 20 npm run costs solved the billed size of the code entry from
+  // the upload of warrant-phase4 but keyed it by the current pin's hash, so
+  // after the pin of warrant-dec20 that upload, its first deploy and the
+  // 30-day renewal of the wasm were not reproduced, and the current build's
+  // own upload was not measured at all.
+  const pin = warrantPin();
+  const source = currentBuildSource();
+  assert.ok(source, `an evidence file with the upload of ${pin.name} (testnet-pop-guardians*.json)`);
+  const e = JSON.parse(readFileSync(EST, "utf8")) as Estimate & {
+    warrantCode: { wasmSha256: string; billedBytesByCode: Record<string, number> };
+    transactions: { hash: string; codeWritten?: string; rentReproduced?: boolean; feeCharged: string | null }[];
+    groups: { id: string; runs: { run: string }[] }[];
+  };
+  assert.equal(e.warrantCode.wasmSha256, pin.sha256, "the code entry priced is the current pin's");
+  const upload = e.transactions.find((t) => t.codeWritten === pin.sha256);
+  assert.ok(upload?.rentReproduced, `the upload of ${pin.name} is measured and reproduced to the stroop`);
+  assert.equal(e.warrantCode.billedBytes, e.warrantCode.billedBytesByCode[pin.sha256], "the billed size is solved from that upload");
+  for (const t of e.transactions.filter((x) => x.codeWritten)) assert.ok(t.rentReproduced, `upload ${t.hash} reproduced with the size of its own code`);
+  for (const id of ["upload", "deployFirst", "dkg", "pop"]) {
+    assert.ok(e.groups.find((g) => g.id === id)!.runs.some((r) => r.run.includes(pin.name)), `group ${id} has a run of ${pin.name}`);
+  }
+  const doc = readFileSync(DOC, "utf8");
+  for (const name of [pin.name, "warrant-phase4"]) assert.ok(doc.includes(`\`${name}\``), `docs/COSTS.md names the build ${name}`);
 });

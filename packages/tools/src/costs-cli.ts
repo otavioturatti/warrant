@@ -6,7 +6,8 @@
  *      computes each one's rent rate per KB from the size of its live state.
  *   2. Fetches, from the testnet RPC, every Warrant transaction of the recorded
  *      demo (fixtures/demo/snapshot.json) and of the testnet evidence
- *      (contracts/warrant/evidence/testnet-pop*.json), recomputes its
+ *      (contracts/warrant/evidence/testnet-pop*.json, with the run that
+ *      uploaded the current pinned wasm), recomputes its
  *      non-refundable fee and its rent from its resources and storage changes
  *      (packages/tools/src/fees.ts), and recovers the rent rate it paid; a
  *      transaction whose fee the model cannot reproduce to the stroop is marked.
@@ -24,7 +25,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -119,6 +120,8 @@ export interface TxCost extends TxSource {
   rentReproduced?: boolean;
   /** The same storage changes at the testnet rate of the moment npm run costs ran. */
   rentAtCurrentRate?: string;
+  /** The hash of the contract code entry this transaction created (a wasm upload). */
+  codeWritten?: string;
   mainnet?: { low: string; high: string };
   note?: string;
 }
@@ -221,6 +224,7 @@ async function txCost(server: rpc.Server, t: TxSource, seen: Seen, codeSizes: Ma
   const mr = mainnetRent(rows, r.ledger, main);
   const rest = nonRefundableFee({ instructions: res.instructions(), diskReadEntries: classic, writeEntries: fp.readWrite().length, diskReadBytes: res.diskReadBytes(), writeBytes: res.writeBytes(), txSize: env.toXDR().length }, main) + events + inclusion;
   const notes = [recomputed !== nonRef ? `non-refundable fee recomputed as ${recomputed}, charged ${nonRef}` : "", rate === null ? `rent not reproduced${unknown ? ` (${unknown})` : ""}` : ""].filter(Boolean);
+  const uploaded = fp.readWrite().find((k) => k.switch().name === "contractCode" && after.has(sha(k.toXDR())) && !before.has(sha(k.toXDR())));
   return {
     ...t,
     ledger: r.ledger,
@@ -234,6 +238,7 @@ async function txCost(server: rpc.Server, t: TxSource, seen: Seen, codeSizes: Ma
     rentReproduced: rate !== null,
     rentAtCurrentRate: rentFee(rows, rateNow, r.ledger, test).toString(),
     mainnet: { low: (rest + mr.low).toString(), high: (rest + mr.high).toString() },
+    ...(uploaded ? { codeWritten: uploaded.contractCode().hash().toString("hex") } : {}),
     ...(notes.length ? { note: notes.join("; ") } : {}),
   };
 }
@@ -246,6 +251,22 @@ type Meta = {
 // ---------------------------------------------------------------- sources
 
 const read = (p: string): unknown => JSON.parse(readFileSync(join(REPO_ROOT, p), "utf8"));
+
+/**
+ * The guardian-process evidence in which the operator uploaded the current
+ * pinned Warrant wasm: the testnet upload of the current build, its first
+ * instance, its key ceremony and its proof of possession. Null if no run
+ * uploaded that wasm.
+ */
+export function currentBuildSource(root = REPO_ROOT): string | null {
+  const pin = warrantPin(root);
+  const dir = join(root, "contracts/warrant/evidence");
+  for (const f of readdirSync(dir).filter((x) => /^testnet-pop-guardians.*\.json$/.test(x)).sort()) {
+    const e = JSON.parse(readFileSync(join(dir, f), "utf8")) as { warrant?: { wasmSha256?: string }; transactions?: { what: string }[] };
+    if (e.warrant?.wasmSha256 === pin.sha256 && e.transactions?.some((t) => t.what === "Warrant wasm uploaded")) return `contracts/warrant/evidence/${f}`;
+  }
+  return null;
+}
 
 /** The Warrant transactions of the recorded demo and of the testnet evidence. */
 export function sources(): TxSource[] {
@@ -264,6 +285,11 @@ export function sources(): TxSource[] {
     const e = read(p) as { transactions: { hash: string; what: string }[] };
     for (const t of e.transactions) if (!/registry deployed|token deployed|wasm (uploaded|restored)/.test(t.what)) out.push({ source: p, hash: t.hash, what: t.what });
   }
+  const cur = currentBuildSource();
+  if (cur) {
+    const e = read(cur) as { transactions: { hash: string; what: string }[] };
+    for (const t of e.transactions) if (!/registry deployed|token deployed|wasm restored/.test(t.what)) out.push({ source: cur, hash: t.hash, what: t.what });
+  }
   const unique = new Map(out.map((t) => [t.hash, t]));
   return [...unique.values()];
 }
@@ -280,11 +306,14 @@ const SNAP = "fixtures/demo/snapshot.json";
 const POP = "contracts/warrant/evidence/testnet-pop.json";
 const GUARD = "contracts/warrant/evidence/testnet-pop-guardians.json";
 const SILENT = "contracts/warrant/evidence/testnet-pop-silent.json";
+const CUR = currentBuildSource();
+/** The runs of the current build's own upload, first instance, key ceremony and proof of possession, when its evidence holds them. */
+const current = (picks: Pick[]) => (CUR ? [{ run: `guardian processes, ${warrantPin().name} (#983)`, picks }] : []);
 
 /** What a reader asks about, each measured in one or more runs. */
 const GROUPS: { id: string; what: string; extends?: true; runs: { run: string; picks: Pick[] }[] }[] = [
-  { id: "upload", what: "Upload the Warrant wasm", runs: [{ run: "demo:pop", picks: [{ source: POP, match: /^wasmUpload$/ }] }] },
-  { id: "deployFirst", what: "First instance right after the upload (its constructor extends the wasm to 30 days)", runs: [{ run: "demo:pop", picks: [{ source: POP, match: /^Warrant deployed/ }] }] },
+  { id: "upload", what: "Upload the Warrant wasm", runs: [{ run: "demo:pop", picks: [{ source: POP, match: /^wasmUpload$/ }] }, ...current([{ source: CUR!, match: /^Warrant wasm uploaded$/ }])] },
+  { id: "deployFirst", what: "First instance right after the upload (its constructor extends the wasm to 30 days)", runs: [{ run: "demo:pop", picks: [{ source: POP, match: /^Warrant deployed/ }] }, ...current([{ source: CUR!, match: /^deployed C/ }])] },
   {
     id: "adopt",
     what: "Adopt: deploy an instance from a live wasm, then grant_role (v0.8.0 registry) or bind_auditor (#983 registry)",
@@ -300,12 +329,17 @@ const GROUPS: { id: string; what: string; extends?: true; runs: { run: string; p
       { run: "recorded demo (v0.8.0)", picks: [{ source: SNAP, match: /^(post_dkg|post_dkg_shares|confirm_dkg)\b/, count: 9 }] },
       { run: "demo:pop (#983)", picks: [{ source: POP, match: /: DKG /, count: 9 }] },
       { run: "guardian processes (#983)", picks: [{ source: GUARD, match: /DKG round|Rodada|Shares received|Parcelas recebidas/, count: 9 }] },
+      ...current([{ source: CUR!, match: /DKG round|Rodada|Shares received|Parcelas recebidas/, count: 9 }]),
     ],
   },
   {
     id: "pop",
     what: "Proof of possession of the key (#983 registry only): two commitments, two responses",
-    runs: [{ run: "guardian processes (#983)", picks: [{ source: GUARD, match: /Proof of possession|Prova de posse/, count: 4 }] }],
+    runs: [
+      { run: "guardian processes (#983)", picks: [{ source: GUARD, match: /Proof of possession|Prova de posse/, count: 4 }] },
+      // In the current client the response that completes the proof says that the group key was created.
+      ...current([{ source: CUR!, match: /Proof of possession|Prova de posse|^group key created/, count: 4 }]),
+    ],
   },
   {
     id: "authority",
@@ -431,25 +465,27 @@ export async function measure(say: (s: string) => void): Promise<Record<string, 
     for (const { s } of order) out.push(await txCost(T, s, seen, codeSizes, t.params, m.params, rt));
     return out;
   };
-  // First pass without code entries; then the size the host bills for the Warrant code entry (its XDR plus the memory of the
-  // parsed module), solved from the upload with the rate of the nearest transaction, and every transaction again with it.
+  // First pass without code entries; then the size the host bills for each Warrant code entry these runs uploaded (its XDR
+  // plus the memory of the parsed module), solved from its upload with the rate of the nearest transaction, and every
+  // transaction again with them. The figures of the code entry below are those of the current pinned wasm.
   let costs = await pass(new Map());
-  const upload = costs.find((c) => c.what === "wasmUpload" && c.ledger !== null);
-  let codeSize: number | null = null;
-  if (upload) {
-    const near = costs.filter((c) => c.rentReproduced && c.rentRate && c.ledger !== null).sort((a, b) => Math.abs(a.ledger! - upload.ledger!) - Math.abs(b.ledger! - upload.ledger!))[0];
+  const sizes = new Map<string, number>();
+  for (const up of costs.filter((c) => c.codeWritten && c.ledger !== null && c.rent)) {
+    const near = costs.filter((c) => c.rentReproduced && c.rentRate && c.ledger !== null).sort((a, b) => Math.abs(a.ledger! - up.ledger!) - Math.abs(b.ledger! - up.ledger!))[0];
     const rate = near ? BigInt(near.rentRate!) : null;
-    if (rate) {
-      const rent = BigInt(upload.rent!);
-      const at = (size: number) => rentFee([{ persistent: true, code: true, oldSize: 0, newSize: size, oldLiveUntil: 0, newLiveUntil: t.params.minPersistentTtl }], rate, 1, t.params);
-      const guess = Number(((rent - (t.params.feeWriteEntry + 21n)) * 3n * 1024n * t.params.persistentDenominator) / (rate * BigInt(t.params.minPersistentTtl)));
-      for (let d = -5; d <= 5 && codeSize === null; d += 1) if (at(guess + d) === rent) codeSize = guess + d;
-    }
+    if (!rate) continue;
+    const rent = BigInt(up.rent!);
+    const at = (size: number) => rentFee([{ persistent: true, code: true, oldSize: 0, newSize: size, oldLiveUntil: 0, newLiveUntil: t.params.minPersistentTtl }], rate, 1, t.params);
+    const guess = Number(((rent - (t.params.feeWriteEntry + 21n)) * 3n * 1024n * t.params.persistentDenominator) / (rate * BigInt(t.params.minPersistentTtl)));
+    for (let d = -5; d <= 5; d += 1) if (at(guess + d) === rent) { sizes.set(up.codeWritten!, guess + d); break; }
   }
-  if (codeSize !== null) costs = await pass(new Map([[pin.sha256, codeSize]]));
+  if (sizes.size > 0) costs = await pass(sizes);
+  const codeSize = sizes.get(pin.sha256) ?? null;
+  const upload = costs.find((c) => c.codeWritten === pin.sha256 && c.ledger !== null);
   const exact = costs.filter((c) => c.rentReproduced).length;
   const available = costs.filter((c) => c.feeCharged !== null).length;
-  say(`testnet: ${costs.length} transactions, ${available} available from the RPC, rent reproduced to the stroop for ${exact}; the Warrant code entry is billed as ${codeSize ?? "unknown"} bytes`);
+  const billed = [...sizes].map(([h, s]) => `${h.slice(0, 8)} as ${s}`).join(", ") || "none solved";
+  say(`testnet: ${costs.length} transactions, ${available} available from the RPC, rent reproduced to the stroop for ${exact}; Warrant code entries billed: ${billed}`);
 
   // What a simulation asks for and what the network charged: the refundable part (rent and events) is asked with a margin and the rest refunded.
   const margins: number[] = [];
@@ -489,8 +525,10 @@ export async function measure(say: (s: string) => void): Promise<Record<string, 
       max: margins.at(-1) ?? null,
     },
     warrantCode: {
+      wasmSha256: pin.sha256,
       billedBytes: codeSize,
-      note: "the size the host bills for rent for the Warrant code entry: its 89,288 XDR bytes plus the memory of the parsed module; solved from the testnet upload (wasmUpload) and checked on the other transactions that touch the code entry (rentReproduced)",
+      billedBytesByCode: Object.fromEntries(sizes),
+      note: "the size the host bills for rent for the code entry of the current pinned Warrant wasm: its XDR bytes plus the memory of the parsed module; solved from its testnet upload and checked on the other transactions that touch the code entry (rentReproduced). billedBytesByCode: the same for every Warrant wasm these runs uploaded",
       wasm30Days: { mainnet: rentFor(m.params, rm, LEDGERS_30_DAYS)?.toString() ?? null, testnetAtCurrentRate: rentFor(t.params, rt, LEDGERS_30_DAYS)?.toString() ?? null, note: "rent of 518,400 more ledgers for the billed size at each network's current rate; the extend transaction adds a few thousand stroops" },
       uploadTestnetAtCurrentRate: codeSize === null ? null : (rentFor(t.params, rt, t.params.minPersistentTtl, true)! + (upload ? BigInt(upload.nonRefundable!) + BigInt(upload.inclusionFee!) : 0n)).toString(),
     },
