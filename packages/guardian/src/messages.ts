@@ -328,6 +328,11 @@ const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
   [/^warrant (\d+) does not exist in (\S+) \(there are (\d+)\)$/, (m) => `a ordem ${m[1]} não existe em ${m[2]} (existem ${m[3]})`],
   [/^you already rejected warrant (\d+)$/, (m) => `você já recusou a ordem ${m[1]}`],
   [/^warrant (\d+) was rejected by two guardians$/, (m) => `a ordem ${m[1]} foi recusada por dois guardiões`],
+  [/^warrant (\d+) changed after it was shown: nothing was written\. Run review \d+ again$/, (m) => `a ordem ${m[1]} mudou depois de mostrada: nada foi gravado. Rode npm run guardian -- review ${m[1]} de novo`],
+  [
+    /^refusing to act on warrant (\d+): the network now shows it with another scope, authority, authority keys, epoch or generation than the screen you approved on this computer\. Nothing was written\. Do not act on this instance and tell the operator$/,
+    (m) => `não ajo sobre a ordem ${m[1]}: a rede agora a mostra com outro escopo, autoridade, chaves da autoridade, época ou geração que os da tela que você aprovou neste computador. Nada foi gravado. Não aja nesta instância e avise o operador`,
+  ],
   [/^warrant (\d+) is not approved \(decision (\w+)\)$/, (m) => `a ordem ${m[1]} não está aprovada (decisão ${m[2]})`],
   [/^you did not approve warrant (\d+); only approvers deliver$/, (m) => `você não aprovou a ordem ${m[1]}; só quem aprovou entrega`],
   [/^this computer has no share for key epoch (\d+)$/, (m) => `este computador não tem a parte da chave da época ${m[1]}`],
@@ -335,8 +340,12 @@ const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
   [/^the authority of warrant (\d+) is not registered$/, (m) => `a autoridade da ordem ${m[1]} não está registrada`],
   [/^refusing to deliver: the R_e of event (\S+) in the scope is not the one on chain$/, (m) => `entrega recusada: o R_e do evento ${m[1]} no escopo não é o da rede`],
   [
-    /^this computer has no record that you approved warrant (\d+) here, so it delivers nothing on the network's word alone: run npm run guardian -- approve \d+, which shows the review again and delivers$/,
-    (m) => `este computador não tem registro de que você aprovou a ordem ${m[1]} aqui, e não entrega nada só porque a rede diz: rode npm run guardian -- approve ${m[1]}, que mostra a revisão de novo e entrega`,
+    /^this computer has no record that you approved warrant (\d+) here, so it delivers nothing on the network's word alone: run npm run guardian -- approve \d+, which shows the review again and asks: answer yes only if you approved this warrant yourself$/,
+    (m) => `este computador não tem registro de que você aprovou a ordem ${m[1]} aqui, e não entrega nada só porque a rede diz: rode npm run guardian -- approve ${m[1]}, que mostra a revisão de novo e pergunta; responda sim só se você mesmo aprovou esta ordem`,
+  ],
+  [
+    /^this computer has no record of a screen on which you approved warrant (\d+), and the network says you already voted: nothing is delivered on the network's word\. Run npm run guardian -- approve \d+: it shows the review and asks; answer yes only if you approved this warrant yourself$/,
+    (m) => `este computador não tem registro de uma tela em que você aprovou a ordem ${m[1]}, e a rede diz que você já votou: nada é entregue só porque a rede diz. Rode npm run guardian -- approve ${m[1]}: ele mostra a revisão e pergunta; responda sim só se você mesmo aprovou esta ordem`,
   ],
   [
     /^refusing to deliver warrant (\d+): the network shows it with another scope, authority, epoch or generation than the one you approved on this computer\. Do not act on this instance and tell the operator$/,

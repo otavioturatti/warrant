@@ -307,7 +307,7 @@ interface ApprovalFile {
   x25519: string;
   epoch: number;
   generation: number;
-  /** The notice date the review showed (verification of Dec 20, R2); records written before it have none. */
+  /** The notice date the screen showed (unix seconds). Absent in a record of an earlier version. */
   noticeAt?: number;
   at: string;
 }
@@ -321,7 +321,7 @@ export interface WarrantApproval {
   x25519: Uint8Array;
   epoch: number;
   generation: number;
-  /** The notice date the review showed; publication waits at least for it (verification of Dec 20, R2). */
+  /** The notice date of the screen the person said yes to; undefined in a record of an earlier version. */
   noticeAt?: number;
 }
 
@@ -338,7 +338,7 @@ export function saveApproval(home: string, contract: string, a: WarrantApproval)
     x25519: toHex(a.x25519),
     epoch: a.epoch,
     generation: a.generation,
-    ...(a.noticeAt !== undefined ? { noticeAt: a.noticeAt } : {}),
+    ...(a.noticeAt === undefined ? {} : { noticeAt: a.noticeAt }),
     at: new Date().toISOString(),
   } satisfies ApprovalFile);
 }

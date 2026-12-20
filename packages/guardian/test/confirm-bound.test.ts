@@ -104,6 +104,12 @@ const codeIn = (text: string, command: string, id: number): string => {
   return m[1]!;
 };
 
+/** A decision without the screen it carries (an approval carries the review it was given for). */
+const plain = <D extends { act: boolean }>(d: D): Omit<D, "approval"> => {
+  const { approval: _screen, ...rest } = d as D & { approval?: unknown };
+  return rest;
+};
+
 /** Runs `body` with every screen's code equal to "c0ffee00". */
 async function sameCodeForAll(body: () => Promise<void>): Promise<void> {
   const { codeSeam } = await import("../src/decide.js");
@@ -149,7 +155,7 @@ test("approve --confirm with a code this computer never showed does nothing; the
     assert.deepEqual(await decideApproval(s.ctxs[1]!, id, "en", two.io, code), { act: false, exitCode: 2 });
     assert.match(two.text(), /was not shown on this computer/);
     assert.equal(codeIn(two.text(), "approve", id), code, "this run showed it");
-    assert.deepEqual(await decideApproval(s.ctxs[1]!, id, "en", blind().io, code), { act: true, endorse: true });
+    assert.deepEqual(plain(await decideApproval(s.ctxs[1]!, id, "en", blind().io, code)), { act: true, endorse: true });
   });
 });
 
@@ -167,7 +173,7 @@ test("review records the screen it shows the code with: approve --confirm acts o
   });
   // Without the lie, the code of the review approves.
   const line = reviewFooter(s.ctxs[2]!, await reviewWarrant(s.ctxs[2]!, id), "en")[0]!;
-  assert.deepEqual(await decideApproval(s.ctxs[2]!, id, "en", blind().io, codeIn(line, "approve", id)), { act: true, endorse: true });
+  assert.deepEqual(plain(await decideApproval(s.ctxs[2]!, id, "en", blind().io, codeIn(line, "approve", id))), { act: true, endorse: true });
 });
 
 test("extend --confirm: another extension on screen with the same code does nothing (verification 20/12, N2)", async () => {
@@ -239,6 +245,23 @@ test("extend: the code covers the whole request, also when it was asked (verific
   assert.deepEqual(await decideExtension(ctx, id, "en", blind().io, codeIn(first.text(), "extend", id)), { act: false, exitCode: 2 });
 });
 
+test("extend: the digest kept in shown-codes.json holds no unsalted hash of the order's text, only its salted commitment (verification 20/12, round 2, R2-2)", async () => {
+  const s = await setup();
+  const { extensionDigest } = await import("../src/decide.js");
+  const id = await s.open("order 1");
+  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
+  await approveAndDeliver(s.ctxs[1]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
+  const req = await requestExtension(s.chain, s.auth, id, { noticeIn: 3600, orderText: "order 1, extended" });
+  s.instance.sealedDocuments[toHex(req.orderHash)] = req.orderDocument;
+  const rv = await reviewWarrant(s.ctxs[2]!, id);
+  assert.equal(rv.extension!.orderText, "order 1, extended");
+  // A guess of the text, tested against the digest, tells nothing: the digest does not depend on the text, only on its commitment.
+  const guess = { ...rv, extension: { ...rv.extension!, orderText: "a template a reader of the folder might guess" } };
+  assert.equal(extensionDigest(s.ctxs[2]!, guess), extensionDigest(s.ctxs[2]!, rv));
+  const otherCommitment = { ...rv, extension: { ...rv.extension!, orderHash: toHex(new Uint8Array(32).fill(7)) } };
+  assert.notEqual(extensionDigest(s.ctxs[2]!, otherCommitment), extensionDigest(s.ctxs[2]!, rv));
+});
+
 test("reshare <id> --confirm: other cards on screen with the code the person read are neither approved nor recorded (verification 20/12, N2)", async () => {
   const s = await setup();
   const { reshareById, reshareFooter } = await import("../src/decide.js");
@@ -286,7 +309,7 @@ test("at a terminal, a yes to a warrant that changed while the person read does 
   assert.deepEqual(await decideApproval({ ...s.ctxs[0]!, chain: w.chain } as GuardianContext, id, "en", yes.io), { act: false, exitCode: 2 });
   assert.match(yes.text(), /The warrant changed while you were reading/);
   // Unchanged, the yes is a yes.
-  assert.deepEqual(await decideApproval(s.ctxs[0]!, id, "en", slowYes(() => {}).io), { act: true, endorse: true });
+  assert.deepEqual(plain(await decideApproval(s.ctxs[0]!, id, "en", slowYes(() => {}).io)), { act: true, endorse: true });
 
   // The same for an extension and for a redistribution.
   await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });

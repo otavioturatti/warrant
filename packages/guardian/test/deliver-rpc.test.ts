@@ -21,7 +21,7 @@ import { pointFromBytes, pointToBytes, toHex, x25519Keypair } from "@warrant/cor
 
 import { MemoryTransfers, MemoryWarrant, syntheticTransfer } from "../../chain/testing/memory.js";
 import { createAuthority, openWarrant, registerAuthority, scopeFromTransfers } from "../../cli/src/authority-core.js";
-import { approveAndDeliver, deliverWarrant, dkgStep, guardianContext, runNext, type GuardianContext } from "../src/guardian.js";
+import { approveAndDeliver, deliverWarrant, dkgStep, guardianContext, reviewWarrant, runNext, type GuardianContext } from "../src/guardian.js";
 import { initIdentity } from "../src/identity.js";
 import type { GuardianEvent } from "../src/messages.js";
 
@@ -61,7 +61,7 @@ async function setup(t: { after: (fn: () => void) => void }) {
 
 const quiet = { waitSeconds: 0, emit: () => {} };
 
-test("deliverWarrant: a warrant the network says this guardian approved, with no approval made on this computer, is not delivered; approve <id> delivers it", async (t) => {
+test("deliverWarrant: a warrant the network says this guardian approved, with no approval made on this computer, is not delivered; approve <id>, with its screen, delivers it", async (t) => {
   const { chain, ctxs, id } = await setup(t);
   // The votes on chain, but no approve on guardian 1's computer: what a lying RPC can show about any warrant.
   for (const c of ctxs.slice(0, 2)) await chain.approve(c.identity.keypair, id);
@@ -70,8 +70,12 @@ test("deliverWarrant: a warrant the network says this guardian approved, with no
   await runNext(ctxs[0]!, { waitSeconds: 0, emit: (e) => ev.push(e) });
   assert.ok(ev.some((e) => e.kind === "warrant-error" && e.id === id && /no record that you approved warrant 1/.test(e.message)));
   assert.deepEqual((await chain.status(id)).delivered, []);
-  // The person reviews it and approves on this computer: the record is written and the delivery goes out.
-  await approveAndDeliver(ctxs[0]!, id, quiet);
+  // Without a screen, approveAndDeliver does not turn the network's word into a record either (round 2, R1).
+  await assert.rejects(approveAndDeliver(ctxs[0]!, id, quiet), /no record of a screen on which you approved warrant 1, and the network says you already voted/);
+  assert.deepEqual((await chain.status(id)).delivered, []);
+  // The person reviews it and says yes on this computer (approve <id>): the record is written from that screen and the delivery goes out.
+  const { approvalSeen } = await import("../src/decide.js");
+  await approveAndDeliver(ctxs[0]!, id, { ...quiet, approval: approvalSeen(ctxs[0]!, await reviewWarrant(ctxs[0]!, id)) });
   assert.deepEqual((await chain.status(id)).delivered, [1]);
 });
 

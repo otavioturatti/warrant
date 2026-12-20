@@ -83,6 +83,12 @@ const codeIn = (text: string, command: string, id: number): string => {
   return m[1]!;
 };
 
+/** A decision without the screen it carries (an approval carries the review it was given for). */
+const plain = <D extends { act: boolean }>(d: D): Omit<D, "approval"> => {
+  const { approval: _screen, ...rest } = d as D & { approval?: unknown };
+  return rest;
+};
+
 
 /** Warrant `id` approved by guardians 1 and 2, delivered by 2 only. */
 async function approvedByTwo(s: Awaited<ReturnType<typeof setup>>) {
@@ -107,7 +113,7 @@ test("approve <id> as a third approver without a terminal shows the review and w
   const code = codeIn(first.text(), "approve", id);
   assert.deepEqual((await s.chain.warrant(id))!.approvals, [1, 2], "not voted");
   const go = await decideApproval(s.ctxs[2]!, id, "en", blind().io, code);
-  assert.deepEqual(go, { act: true, endorse: false });
+  assert.deepEqual(plain(go), { act: true, endorse: false });
   await approveAndDeliver(s.ctxs[2]!, id, { waitSeconds: 0, emit: () => {}, endorse: go.act && go.endorse });
   const w = (await s.chain.warrant(id))!;
   assert.deepEqual(w.approvals, [1, 2, 3]);

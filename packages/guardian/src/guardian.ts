@@ -143,6 +143,7 @@ import {
   loadConsent,
   saveApproval,
   saveExtensionVote,
+  type WarrantApproval,
   saveConsent,
   eraseUnmatchedShares,
   listPendingShares,
@@ -162,6 +163,7 @@ import {
   unmatchedShares,
 } from "./secrets.js";
 import { loadTold, saveTold } from "./told.js";
+import { terminalLine } from "./ui.js";
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 const same = (a: Uint8Array, b: Uint8Array) => toHex(a) === toHex(b);
@@ -1078,11 +1080,13 @@ export async function reviewWarrant(ctx: GuardianContext, id: number): Promise<R
   // writes it into the instance file (audit G4). Checked here is only that it is the name whose hash is on chain.
   if (auth && label !== null) {
     const ok = same(sha256(utf8(label)), auth.labelHash);
+    // Quoted on one line, as everywhere the name is shown (verification of Dec 20, round 2, I8).
+    const shown = terminalLine(label);
     checks.push({
       id: "authority-label",
       ok,
-      en: `the name "${label}", as the authority itself declared it, ${ok ? "matches" : "does NOT match"} its hash on chain (this checks the spelling, not who the authority is)`,
-      pt: `o nome "${label}", como a própria autoridade o declarou, ${ok ? "confere" : "NÃO confere"} com o hash na rede (isso confere a grafia, não quem ela é)`,
+      en: `the name "${shown}", as the authority itself declared it, ${ok ? "matches" : "does NOT match"} its hash on chain (this checks the spelling, not who the authority is)`,
+      pt: `o nome "${shown}", como a própria autoridade o declarou, ${ok ? "confere" : "NÃO confere"} com o hash na rede (isso confere a grafia, não quem ela é)`,
     });
   } else if (auth) {
     checks.push({
@@ -1306,6 +1310,16 @@ export async function rejectWarrant(ctx: GuardianContext, id: number, emit: (e: 
   return tx;
 }
 
+/**
+ * The review a guardian's screen showed and the guardian said yes to
+ * (decide.ts), and whether a new reading of the warrant is still that screen
+ * (the full digest of its code).
+ */
+export interface ApprovalSeen {
+  review: Review;
+  matches: (now: Review) => boolean;
+}
+
 export interface ApproveOptions extends RunOptions {
   /**
    * Whether the guardian's answer included endorsing the authority, when it is
@@ -1314,21 +1328,52 @@ export interface ApproveOptions extends RunOptions {
    * authority is endorsed, as before.
    */
   endorse?: boolean;
+  /**
+   * The screen the guardian said yes to. The commands always pass it: the
+   * vote and the record are for that screen, and a new reading that is not
+   * that screen any more does nothing (verification of Dec 20, round 2, R2-1).
+   */
+  approval?: ApprovalSeen;
 }
 
 /** Approve (endorsing a new authority first if needed and agreed), wait for a second approval, deliver. */
 export async function approveAndDeliver(ctx: GuardianContext, id: number, o: ApproveOptions): Promise<void> {
+  // What this computer approved is the screen the person confirmed, recorded then (decide.ts). A reading of the
+  // network that is not that warrant stops here, before the review looks up any event of its scope (verification of
+  // Dec 20, round 2, R2-1: a lying RPC showed the confirmed warrant with the scope of another one after the code).
+  const mine = loadApproval(ctx.home, ctx.chain.contractId, id);
+  if (mine) {
+    const now = await getWarrant(ctx, id);
+    if (!matchesApproval(mine, now, await ctx.chain.authority(now.authority))) {
+      throw new Error(
+        `refusing to act on warrant ${id}: the network now shows it with another scope, authority, authority keys, epoch or generation than the screen you approved on this computer. Nothing was written. Do not act on this instance and tell the operator`,
+      );
+    }
+  }
   const rv = await reviewWarrant(ctx, id);
   const failed = rv.checks.filter((c) => !c.ok);
   if (failed.length > 0) {
     throw new Error(`refusing to approve warrant ${id}: ${failed.length} automatic check(s) failed (see review ${id}). The recommendation is to reject it.`);
   }
-  recordWarrantApproval(ctx, id, rv);
+  if (o.approval && !o.approval.matches(rv)) throw new Error(`warrant ${id} changed after it was shown: nothing was written. Run review ${id} again`);
   const w = rv.warrant;
   if (w.rejections.includes(ctx.index)) throw new Error(`you already rejected warrant ${id}`);
   if (w.decision === "Rejected") throw new Error(`warrant ${id} was rejected by two guardians`);
   // Already delivered: nothing left to do. Otherwise an approved warrant takes a third approver until it expires, also after two deliveries (the contract allows it: verification of Dec 20, N1), so an approver that never delivers, or delivers a bundle that opens nothing, cannot hold it.
   if (w.delivered.includes(ctx.index)) return;
+  // The record comes from the screen the person said yes to, and a later reading never replaces it. The network's
+  // word that this guardian already voted never becomes one (verification of Dec 20, round 2, R1): the command
+  // shows the review and asks (decide.ts). A caller that shows no screen and votes in this call (the tests, the
+  // offline demo) gets the record from this reading.
+  if (o.approval) recordWarrantApproval(ctx, id, o.approval.review);
+  else if (!mine) {
+    if (w.approvals.includes(ctx.index)) {
+      throw new Error(
+        `this computer has no record of a screen on which you approved warrant ${id}, and the network says you already voted: nothing is delivered on the network's word. Run npm run guardian -- approve ${id}: it shows the review and asks; answer yes only if you approved this warrant yourself`,
+      );
+    }
+    recordWarrantApproval(ctx, id, rv);
+  }
   if (!w.approvals.includes(ctx.index)) {
     const auth = rv.authority.record!;
     if (auth.state === "Pending" && !auth.approvals.includes(ctx.index)) {
@@ -1363,15 +1408,38 @@ export async function approveAndDeliver(ctx: GuardianContext, id: number, o: App
 }
 
 /**
- * What the person approves on this computer, written once the review passes and before any vote: the scope, the
- * authority and the keys the review read, the epoch and the generation. deliverWarrant delivers only to such a
- * record (verification of Dec 20): the network's word that this guardian approved is not enough.
+ * What the person approves on this computer, written from the screen they said yes to (decide.ts) and before any
+ * vote: the scope, the authority and the keys that review read, the epoch and the generation. deliverWarrant
+ * delivers only to such a record (verification of Dec 20): the network's word that this guardian approved is not
+ * enough.
  */
-function recordWarrantApproval(ctx: GuardianContext, id: number, rv: Review): void {
+export function recordWarrantApproval(ctx: GuardianContext, id: number, rv: Review): void {
   const auth = rv.authority.record;
   if (!auth) throw new Error(`the authority of warrant ${id} is not registered`);
   const w = rv.warrant;
-  saveApproval(ctx.home, ctx.chain.contractId, { warrant: id, scopeHash: w.scopeHash, authority: w.authority, key: auth.key, x25519: auth.x25519, epoch: w.epoch, generation: w.generation, noticeAt: w.noticeAt });
+  saveApproval(ctx.home, ctx.chain.contractId, {
+    warrant: id,
+    scopeHash: w.scopeHash,
+    authority: w.authority,
+    key: auth.key,
+    x25519: auth.x25519,
+    epoch: w.epoch,
+    generation: w.generation,
+    noticeAt: w.noticeAt,
+  });
+}
+
+/** Whether the network's warrant and its authority are the ones of this computer's approval record. */
+function matchesApproval(mine: WarrantApproval, w: Warrant, auth: Authority | null): boolean {
+  return (
+    same(mine.scopeHash, w.scopeHash) &&
+    mine.authority === w.authority &&
+    mine.epoch === w.epoch &&
+    mine.generation === w.generation &&
+    auth !== null &&
+    same(auth.key, mine.key) &&
+    same(auth.x25519, mine.x25519)
+  );
 }
 
 /**
@@ -1387,7 +1455,7 @@ export async function deliverWarrant(ctx: GuardianContext, id: number, emit: (e:
   if (ctx.tokenCheck && !ctx.tokenCheck.ok) throw new Error(`refusing to deliver warrant ${id}: ${ctx.tokenCheck.en}`);
   const mine = loadApproval(ctx.home, ctx.chain.contractId, id);
   if (!mine) {
-    throw new Error(`this computer has no record that you approved warrant ${id} here, so it delivers nothing on the network's word alone: run npm run guardian -- approve ${id}, which shows the review again and delivers`);
+    throw new Error(`this computer has no record that you approved warrant ${id} here, so it delivers nothing on the network's word alone: run npm run guardian -- approve ${id}, which shows the review again and asks: answer yes only if you approved this warrant yourself`);
   }
   if (!same(mine.scopeHash, w.scopeHash) || mine.authority !== w.authority || mine.epoch !== w.epoch || mine.generation !== w.generation) {
     throw new Error(`refusing to deliver warrant ${id}: the network shows it with another scope, authority, epoch or generation than the one you approved on this computer. Do not act on this instance and tell the operator`);

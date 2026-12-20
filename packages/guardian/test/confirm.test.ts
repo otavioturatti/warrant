@@ -93,6 +93,12 @@ const codeIn = (text: string, command: string, id: number): string => {
   return m[1]!;
 };
 
+/** A decision without the screen it carries (an approval carries the review it was given for). */
+const plain = <D extends { act: boolean }>(d: D): Omit<D, "approval"> => {
+  const { approval: _screen, ...rest } = d as D & { approval?: unknown };
+  return rest;
+};
+
 test("args: approve and extend take --confirm with the 8-character code; anything else is refused", () => {
   assert.deepEqual(parseArgs(["approve", "3", "--confirm", "AB12cd34"]), { command: "approve", id: 3, wait: 900, confirm: "ab12cd34" });
   assert.deepEqual(parseArgs(["approve", "3", "--confirm=ab12cd34", "--wait", "1m"]), { command: "approve", id: 3, wait: 60, confirm: "ab12cd34" });
@@ -129,7 +135,7 @@ test("approve <id> without a terminal shows the review and writes nothing withou
   // The code the review showed: approved, and the pending authority endorsed, as the review said.
   const ok = asker({ tty: false });
   const go = await decideApproval(ctxs[0]!, eight, "en", ok.io, code8);
-  assert.deepEqual(go, { act: true, endorse: true });
+  assert.deepEqual(plain(go), { act: true, endorse: true });
   await approveAndDeliver(ctxs[0]!, eight, { waitSeconds: 0, emit: () => {}, endorse: go.act && go.endorse });
   assert.deepEqual((await chain.warrant(eight))!.approvals, [1]);
 
@@ -149,7 +155,7 @@ test("approve <id> at a terminal asks after the review, naming the endorsement; 
   assert.match(no.text(), /Nada foi feito/);
   assert.deepEqual((await chain.warrant(id))!.approvals, []);
   const yes = asker({ tty: true, answers: [true] });
-  assert.deepEqual(await decideApproval(ctxs[1]!, id, "pt", yes.io), { act: true, endorse: true });
+  assert.deepEqual(plain(await decideApproval(ctxs[1]!, id, "pt", yes.io)), { act: true, endorse: true });
 });
 
 test("approve <id> of a warrant whose checks fail shows them, asks nothing and refuses as before", async () => {
