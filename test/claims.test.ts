@@ -297,3 +297,12 @@ test("the README says what verify does with each kind of pinned build, as checks
   assert.doesNotMatch(readme, /and warns on the older builds;/);
   assert.match(readme, /warns on older instance builds, fails the gate skeleton and cost bench/);
 });
+
+// Verification of Dec 20, F13 remnant: the threat model said a copy of ~/.warrant opens only in that account, but the
+// authority's and the operator's files in the same folder are plain JSON (packages/cli/src/store.ts).
+test("the threat model says only the guardian's files in a copy of ~/.warrant need that account, not the whole folder", () => {
+  const tm = flat("docs/THREAT_MODEL.md");
+  assert.doesNotMatch(tm, /A copy of `~\/\.warrant` opens only in that account/);
+  assert.doesNotMatch(tm, /protects copies of `~\/\.warrant`/);
+  assert.match(tm, /The guardian's encrypted files in a copy of `~\/\.warrant` open only in that account on that computer/);
+});
