@@ -651,6 +651,7 @@ pub struct Reshare {
     pub new_guardians: Vec<GuardianCard>,
     pub phase: ResharePhase,
     pub approvals: Vec<u32>,
+    pub held: bool,
     pub dealt: Vec<u32>,
     pub dealers: Vec<u32>,
     pub confirmed: Vec<u32>,
@@ -713,7 +714,7 @@ pub trait QuorumAuditorKey {
 
     // Redistribution of the shares, with the same key.
     fn propose_reshare(e: Env, guardian: Address, new_cards: Vec<GuardianCard>) -> u32;
-    fn vote_reshare(e: Env, guardian: Address, id: u32);
+    fn vote_reshare(e: Env, guardian: Address, id: u32, cards_hash: BytesN<32>) -> bool;
     fn post_reshare_dealing(e: Env, id: u32, guardian: Address, b0: BytesN<64>, b1: BytesN<64>, shares: Vec<EncryptedShare>);
     fn confirm_reshare(e: Env, id: u32, new_guardian: Address, dealers: Vec<u32>, pok: BytesN<48>);
     fn reshare_timeout(e: Env, id: u32);
@@ -881,6 +882,9 @@ pub struct ReshareProposed { #[topic] pub id: u32, pub generation: u32, pub prop
 #[contractevent(topics = ["reshare_vote"])]
 pub struct ReshareVote { #[topic] pub id: u32, pub guardian: u32 }
 
+#[contractevent(topics = ["reshare_held"])]
+pub struct ReshareHeld { #[topic] pub id: u32, pub guardian: u32 }
+
 #[contractevent(topics = ["reshare_approved"])]
 pub struct ReshareApproved { #[topic] pub id: u32, pub approvers: Vec<u32> }
 
@@ -973,6 +977,7 @@ pub enum Error {
     ReshareNotApproved = 73,
     EarlierGeneration = 74,
     ReshareCooldown = 75,
+    CardsMismatch = 76,
 }
 ```
 
@@ -1148,7 +1153,14 @@ for good. A session's `blamed` lists the guardians in `faulted` and a signer
 silent in the session before, but MUST leave at least `THRESHOLD` guardians
 who may commit: the silence is dropped first, and when the faults alone would
 leave fewer (two wrong partials, outside the threat model) nobody is kept out;
-`faulted` stays on record either way.
+`faulted` stays on record either way. `pop_silent` names every signer that
+did not answer, also one whose silence the floor drops: `blamed` in
+`pop_state`, not the event, says who sits out. These rules let a saboteur delay the
+proof, never forge it: it can close the set after a lone honest commitment
+and answer (the honest signer, gone, is blamed), then stay away from the
+next session (the other honest signer commits alone, nobody is blamed), and
+repeat. A guardian client SHOULD stay until the set closes and answer, which
+ends the cycle; so do two honest guardians that commit in the same session.
 
 #### `propose_authority`
 
@@ -1192,11 +1204,12 @@ key epoch and the generation of shares current at opening.
 - Events: `warrant_vote` (approve true), and on the second counted approval `warrant_approved`.
 
 A guardian that has not voted MAY also approve a warrant already `Approved`,
-until two guardians delivered (`AlreadyDecided` after that) and before
-`expires_at`: it joins the approvers and may deliver, so that an approver that
-never delivers cannot hold the warrant alone. The warrant was already
-authorized by two; a joining approval emits only `warrant_vote` and puts the
-warrant back in the list of deliveries due until its delivery.
+until `expires_at`, also after two deliveries: it joins the approvers and may
+deliver, so that an approver that never delivers, or delivers a bundle that
+opens nothing (which the contract cannot tell), cannot hold the warrant alone.
+The warrant was already authorized by two; a joining approval emits only
+`warrant_vote` and, while fewer than two guardians delivered, puts the warrant
+back in the list of deliveries due until its delivery.
 
 The guardian MUST have endorsed the authority, unless the authority is
 already `Active`. `Expired` when `now > expires_at`. Votes are stored by
@@ -1283,7 +1296,12 @@ longer vote, endorse, extend or deliver; its votes already cast stand, but
 stop counting. The contract MUST NOT refuse a bundle for its size up to
 `MAX_BUNDLE_ITEMS` (`TooManyItems` above it): a bundle larger than any scope
 is checked item by item like any other, so a guardian cannot make its own
-bundle unpublishable by committing to more items. Publication stores the
+bundle unpublishable by committing to more items. Above `MAX_BUNDLE_ITEMS`
+it can, and this draft accepts that limit: the commitment covers the whole
+bundle and the envelope is opaque, so a bundle of more items (repeated
+items compress) is never published and an out-of-scope item in it is never
+recorded, as with a bundle whose envelope opens nothing. A commitment each
+item can be proven against alone (a Merkle tree) would remove it. Publication stores the
 items and drops the sealed copy; the commitment stays in the trail.
 
 #### `challenge_item`
@@ -1330,14 +1348,29 @@ approval and holds nothing on its own. Returns the redistribution id (1, 2,
 #### `vote_reshare`
 
 - Auth: `guardian`, a current guardian, not suspended.
-- Errors, in order: `NotGuardian`, `Suspended`, `UnknownReshare`, `AlreadyDecided`, `ReshareClosed`, `AlreadyVoted`, `WarrantsPending`.
-- Events: `reshare_vote` on every vote; `reshare_approved` on the second counted approval.
+- Errors, in order: `NotGuardian`, `Suspended`, `UnknownReshare`, `AlreadyDecided`, `ReshareClosed`, `CardsMismatch`, `AlreadyVoted`.
+- Events: `reshare_vote` on every recorded vote; `reshare_approved` on the second counted approval; `reshare_held` for an approval held by a warrant.
 
 `AlreadyDecided` once approved, `ReshareClosed` once completed or
-cancelled. Two counted approvals move the redistribution to `Dealing`, after
-the `WarrantsPending` check of `propose_reshare`; from then on `open_warrant`,
-`approve` and `reject` MUST refuse with `ReshareActive` until it completes or
-is cancelled. Approvals are counted at this vote.
+cancelled. The vote names the cards it approves, and the contract MUST
+refuse it with `CardsMismatch` unless
+
+```
+cards_hash = SHA-256( "WARRANT_RESHARE_CARDS_V1" || be32(id) || be32(3)
+                      || 3 x ( strkey(address) (56) || x25519 (32) ) )
+```
+
+over the proposal's cards, in order: an approval a client gave for the
+cards it showed (which an RPC may have changed) never counts for others.
+A client MUST compute it from the cards it showed and recorded, not from a
+second read. Two counted approvals move the redistribution to `Dealing`; from
+then on `open_warrant`, `approve` and `reject` MUST refuse with
+`ReshareActive` until it completes or is cancelled. Approvals are counted at
+this vote. The function returns whether the approval was recorded. While the
+`WarrantsPending` condition of `propose_reshare` holds, the approval that
+would start the dealing MUST NOT be recorded: the call returns `false`, sets
+`held` on the proposal, emits `reshare_held` and leaves `updated_at` as it
+is. The transaction succeeds, so the record stays.
 
 #### `post_reshare_dealing`
 
@@ -1380,9 +1413,10 @@ left), and leave `K` and the registry unchanged.
 No auth. Once the redistribution has not changed for `DKG_STEP_WINDOW`
 seconds, it is cancelled and the current generation stays as it is. A
 proposal cancelled with one approval MUST keep its proposer from proposing
-again for `RESHARE_COOLDOWN` seconds, unless the `WarrantsPending` condition
-of `propose_reshare` holds at the cancellation: such a warrant refuses every
-second approval, so the proposer is not the one keeping the proposal open.
+again for `RESHARE_COOLDOWN` seconds, unless it is `held` (another
+guardian's approval of it was held by a warrant): then the proposer is not
+the one keeping the proposal open. The exemption MUST NOT depend on whether a
+warrant holds at the cancellation, a moment whoever cancels chooses.
 
 ### Read functions
 
@@ -2113,15 +2147,23 @@ R of the proof of possession
   the proof of possession keeps a signer out of the next session only, a
   wrong partial stays on record in `PopState.faulted`, and a session never
   keeps out so many guardians that fewer than `THRESHOLD` may commit. A
-  guardian that has not voted may join an approved warrant until two
-  guardians delivered, two deliveries serve a warrant (it no longer blocks a
-  redistribution), and `warrant_late` names the approvers that never
+  guardian that has not voted may join an approved warrant until its expiry
+  (also after two deliveries, one of which may open nothing), two deliveries
+  serve a warrant (it no longer blocks a redistribution), and `warrant_late` names the approvers that never
   delivered (`undelivered`). `dkg_timeout` disqualifies the silent guardians
   at once. `publish_delivery` accepts a bundle up to `MAX_BUNDLE_ITEMS` and
   checks it item by item. Every redistribution vote is an event
-  (`reshare_vote`), and a proposal cancelled while a warrant with a delivery
-  due held its second approval costs its proposer no `RESHARE_COOLDOWN`. For
-  guardian clients: deal only in a redistribution its operator proposed,
+  (`reshare_vote`), and a proposal whose second approval, by another
+  guardian, was held by a warrant with a delivery due costs its proposer no
+  `RESHARE_COOLDOWN`: `vote_reshare` returns `false` and records only that
+  (`Reshare.held`, event `reshare_held`), so the exemption no longer depends
+  on the moment of the cancellation. A redistribution vote names the cards
+  it approves (`cards_hash`, under `WARRANT_RESHARE_CARDS_V1`; error
+  `CardsMismatch`, 76). A bundle of more than `MAX_BUNDLE_ITEMS` items stays
+  unpublishable, a limit stated in `publish_delivery`, and a saboteur can
+  delay the proof of possession, a limit stated in `pop_restart`. For
+  guardian clients: stay in a proof-of-possession session until its signer
+  set closes, and answer; deal only in a redistribution its operator proposed,
   approved or agreed to, to exactly the cards it saw, and refuse a card that
   gives a current guardian's address another X25519 key; never answer a
   complaint of one's own and reveal at most one point per epoch; record each

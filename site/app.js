@@ -2928,6 +2928,8 @@
         return { text: `Guardian ${n(d2.proposer) ?? "?"} proposes to replace the guardians (redistribution ${id ?? "?"}); the key stays the same`, tone: "neutral" };
       case "reshare_vote":
         return { text: `Guardian ${g ?? "?"} approves redistribution ${id ?? "?"}`, tone: "neutral" };
+      case "reshare_held":
+        return { text: `Guardian ${g ?? "?"} approves redistribution ${id ?? "?"}, but an approved warrant still waits for a delivery: the approval is not counted, and the proposer is spared the cooldown`, tone: "neutral" };
       case "reshare_approved":
         return { text: `Redistribution ${id ?? "?"} approved by ${guardians(list(d2.approvers))}: the current guardians deal their shares`, tone: "neutral" };
       case "reshare_dealing":
@@ -3584,7 +3586,8 @@
     72: "KeyMismatch",
     73: "ReshareNotApproved",
     74: "EarlierGeneration",
-    75: "ReshareCooldown"
+    75: "ReshareCooldown",
+    76: "CardsMismatch"
   };
 
   // site/src/shim/stellar-sdk.ts
@@ -3770,6 +3773,7 @@
       newGuardians: o.new_guardians.map((c) => ({ address: String(obj(c).address), x25519: bytes(obj(c).x25519) })),
       phase: enumName2(o.phase),
       approvals: nums(o.approvals),
+      held: o.held === true,
       dealt: nums(o.dealt),
       dealers: nums(o.dealers),
       confirmed: nums(o.confirmed),

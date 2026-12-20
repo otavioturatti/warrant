@@ -953,7 +953,8 @@ of the current generation `g`, `K_j = k_j·H`:
 
 ```
 propose_reshare      a current guardian names three cards (the same three: a refresh)
-vote_reshare         a second current guardian approves                      Voting -> Dealing
+vote_reshare         a second current guardian approves the cards it names   Voting -> Dealing
+                     cards_hash = SHA-256("WARRANT_RESHARE_CARDS_V1" || be32(id) || be32(3) || 3 x (strkey || x25519))
 post_reshare_dealing dealer j samples c_j, s_j(x) = k_j + c_j·x,
                      posts b0_j = k_j·H, b1_j = c_j·H and seals s_j(i) to new guardian i
                      info = "WARRANT_RESHARE_V1" || instance || be32(id) || be32(g + 1) || be32(j) || be32(i)
@@ -1019,7 +1020,10 @@ erased only then. Measured in the wasm
 confirmation costs 130M instructions with `D = {1, 2}`, 129M with `{2, 3}`,
 132M with `{1, 2, 3}` and 194M with `{1, 3}` (the scalar multiplication by
 `(q + 1)/2`); the second and the third 124M to 130M each (the proof); a
-proposal 1.6M, an approval 1.2M, a dealing 1.6M, all below the 400M limit.
+proposal 1.6M, an approval 1.4M (1.5M when a warrant holds it and the
+contract records `held`), a dealing 1.6M, a cancellation 1.2M, all below
+the 400M limit. A warrant approval costs 1.4M to 1.6M, a joining one
+included (`joining_held_approvals_and_the_largest_bundle_fit_the_limits_in_wasm`).
 
 **What the contract checks.** The proposer and the approver are current,
 non-suspended guardians (the proposer's approval counts at the second vote
@@ -1048,11 +1052,17 @@ judge's extension order stays effective during a redistribution; their votes
 carry the generation, and votes of an earlier generation are dropped. A
 proposal cancelled with one approval keeps its proposer from proposing again
 for `RESHARE_COOLDOWN` (7 days; `ReshareCooldown`), so one guardian cannot
-keep a proposal open to stop the other two from proposing. Not when an
-approved warrant with a delivery due holds at the cancellation: it refuses
-every second approval (`WarrantsPending`), so a guardian that approves a
-warrant after the proposal and never delivers would otherwise put an honest
-proposer in cooldown. Every vote is an event (`reshare_vote`), also one that
+keep a proposal open to stop the other two from proposing. Not when another
+guardian's approval was held by an approved warrant with a delivery due: such
+an approval is not counted (`vote_reshare` returns `false`), but the proposal
+records it (`held`, event `reshare_held`), so a guardian that approves a
+warrant after the proposal and never delivers does not put an honest
+proposer in cooldown. The exemption rests on that record, never on whether a
+warrant holds at the cancellation: the caller of `reshare_timeout` chooses
+that moment, so judging it there gave the cooldown back to an honest
+proposer whose held warrant expired or was delivered first, and spared a
+malicious proposer that approved a warrant itself and cancelled its own lone
+proposal while its delivery was due (verification of Dec 20, N2). Every vote is an event (`reshare_vote`), also one that
 does not reach two counted approvals because the proposer was suspended since. Each dealer deals once,
 with valid points, `b0 == K_j` and one box of at most 256 bytes for each new
 guardian; only the three new guardians confirm, each once, over a set of at
@@ -1228,15 +1238,19 @@ tells it that the new guardians wait for its dealing, and
   approving and dealing need guardians not suspended, so two suspensions (two
   violations, or one honest guardian blamed and one guilty) leave the instance
   without a way to change its set, even with the third guardian honest.
-- **An approver that does not deliver no longer holds a warrant.** Two
-  approvals fix who must deliver only until someone else steps in: a guardian
-  that has not voted may join an approved warrant until two guardians
-  delivered, and two deliveries serve it, so the guardian that votes first and
-  never delivers neither vetoes the opening nor holds the redistribution that
-  would remove it (audit of Dec 18, C2). It still delays both until the third
-  guardian joins and delivers, and `warrant_late` names it if the trail is
-  late; if the third guardian refused the warrant, the warrant waits for its
-  approver or its `expires_at`, as before.
+- **An approver that does not deliver, or delivers a bundle that opens
+  nothing, no longer holds a warrant.** Two approvals fix who must deliver
+  only until someone else steps in: a guardian that has not voted may join an
+  approved warrant until its expiry, also after two deliveries, and two
+  deliveries serve it, so the guardian that votes first and never delivers, or
+  delivers junk, neither vetoes the opening nor holds the redistribution that
+  would remove it (audit of Dec 18, C2; verification of Dec 20, N1). It still
+  delays the opening until the third guardian joins and delivers (only the
+  authority can tell that a partial is useless, and the guardians learn it
+  from the authority), and a junk bundle is never published, so it is never
+  recorded as a violation: `warrant_late` lists it as unpublished. If the
+  third guardian refused the warrant, the warrant waits for its approver or
+  its `expires_at`, as before.
 - **What the old guardians knew stays known.** A guardian that left saw every
   warrant of its generations; a redistribution changes who can act from now
   on, not the past.

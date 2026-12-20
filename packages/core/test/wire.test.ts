@@ -13,6 +13,7 @@ import {
   POK_DOMAIN,
   authorityCtx,
   bundleHash,
+  reshareCardsHash,
   decodeBundle,
   decodeScope,
   deliveryCtx,
@@ -147,4 +148,18 @@ test("scopeEnvelopeInfo: the sealed scope is bound to the warrant's authority, l
   assert.notDeepEqual(scopeEnvelopeInfo(inst, a, new Uint8Array(32).fill(3), sh), info, "another legal basis");
   assert.throws(() => scopeEnvelopeInfo(inst, a, legal, new Uint8Array(31)));
   assert.throws(() => scopeEnvelopeInfo(inst, "not an address", legal, sh));
+});
+
+test("reshareCardsHash: what a redistribution vote approves, byte for byte with the contract (verification of Dec 20, N5)", () => {
+  const cards = [
+    "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H",
+    "GABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEJXA",
+    "GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
+  ].map((address, k) => ({ address, x25519: new Uint8Array(32).fill(0x11 + k) }));
+  // The same vector as contracts/warrant/src/test/reshare.rs (the_cards_hash_is_the_one_packages_core_computes).
+  assert.equal(toHex(reshareCardsHash(7, cards)), "106166818cabc97cded7b5b5dfdd2f26c8eb9ac749af70e095fcfa2da7563584");
+  // Another id, another order or another key is another hash.
+  assert.notEqual(toHex(reshareCardsHash(8, cards)), toHex(reshareCardsHash(7, cards)));
+  assert.notEqual(toHex(reshareCardsHash(7, [cards[1]!, cards[0]!, cards[2]!])), toHex(reshareCardsHash(7, cards)));
+  assert.throws(() => reshareCardsHash(7, [{ address: "not a strkey", x25519: new Uint8Array(32) }]));
 });

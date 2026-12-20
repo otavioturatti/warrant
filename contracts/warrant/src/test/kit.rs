@@ -558,6 +558,14 @@ impl Kit {
     }
 
     /// Names (first topic) of the events emitted by the last top-level call.
+    /// The hash a vote for redistribution `id` names: its cards on chain (zeros for an unknown id).
+    pub fn cards_hash(&self, id: u32) -> BytesN<32> {
+        match self.c.try_reshare_state(&id) {
+            Ok(Ok(r)) => crate::proofs::reshare_cards_hash(&self.e, id, &r.new_guardians),
+            _ => BytesN::from_array(&self.e, &[0; 32]),
+        }
+    }
+
     pub fn topics_seen(&self) -> StdVec<String> {
         use soroban_sdk::testutils::Events as _;
         use soroban_sdk::xdr::{ContractEventBody, ScVal};

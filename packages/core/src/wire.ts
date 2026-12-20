@@ -45,6 +45,7 @@ export interface DeliveryItem {
 export const MAX_ITEMS = 8;
 export const SCOPE_TAG = "WARRANT_SCOPE_V1";
 export const BUNDLE_TAG = "WARRANT_BUNDLE_V1";
+export const RESHARE_CARDS_TAG = "WARRANT_RESHARE_CARDS_V1";
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 
@@ -122,6 +123,11 @@ export function scopeHash(items: readonly ScopeItem[], salt: Uint8Array): Uint8A
 
 export function bundleHash(warrant: number, guardian: number, items: readonly DeliveryItem[]): Uint8Array {
   return sha256(concat(utf8(BUNDLE_TAG), be32(warrant), be32(guardian), be32(items.length), ...items.map(deliveryItemBytes)));
+}
+
+/** What a vote for redistribution `id` approves (`vote_reshare`): its cards, in order. Byte-compatible with `reshare_cards_hash` in contracts/warrant/src/proofs.rs. */
+export function reshareCardsHash(id: number, cards: readonly { address: string; x25519: Uint8Array }[]): Uint8Array {
+  return sha256(concat(utf8(RESHARE_CARDS_TAG), be32(id), be32(cards.length), ...cards.map((c) => concat(strkey(c.address), fixed(c.x25519, 32, "x25519")))));
 }
 
 // ---------------------------------------------------------------- sealed payloads

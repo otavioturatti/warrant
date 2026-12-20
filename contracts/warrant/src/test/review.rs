@@ -395,3 +395,38 @@ fn two_wrong_partials_keep_nobody_out() {
     assert_eq!(k.reg.get_key(&0), k.c.group_key().key);
     assert_eq!(k.c.pop_state(&1).faulted, Vec::from_array(e, [2u32, 1]), "the faults stay on record");
 }
+
+#[test]
+fn a_saboteur_that_pairs_late_only_delays_the_proof_until_two_honest_guardians_commit_in_one_session() {
+    // Verification of Dec 20, N4, declared and not fixed in the contract: with honest guardians that commit and leave,
+    // the saboteur (guardian 2) closes the set after guardian 1 left and answers, so guardian 1 sits out the next
+    // session; there guardian 3 commits alone and the saboteur does not, and the session after is like the first.
+    // Nobody is kept out for good and nothing is forged: the cycle ends when the two honest guardians commit in the
+    // same session before the saboteur, or when the one that commits waits for the set to close and answers.
+    let k = bound();
+    let e = &k.e;
+    for round in 0..2u32 {
+        let s0 = k.c.pop_state(&1).session;
+        commit(&k, 1, &std::format!("n4 {round} a"));
+        k.advance(1_000);
+        let nm = commit(&k, 2, &std::format!("n4 {round} m"));
+        assert!(respond(&k, 2, &nm));
+        k.advance(POP_SESSION_TIMEOUT + 1);
+        k.c.pop_restart(&1);
+        assert_eq!(k.c.pop_state(&1).blamed, Vec::from_array(e, [1u32]));
+        commit(&k, 3, &std::format!("n4 {round} b"));
+        k.advance(POP_SESSION_TIMEOUT + 1);
+        k.c.pop_restart(&1);
+        let ps = k.c.pop_state(&1);
+        assert_eq!((ps.session, ps.blamed.len(), ps.faulted.len()), (s0 + 2, 0, 0), "back to the start, nobody kept out");
+    }
+    assert_eq!(k.c.try_pop_proof(&1).unwrap_err(), err(Error::NoPopProof));
+    // The two honest guardians commit in the same session, before the saboteur: they finish whenever they answer.
+    let n1 = commit(&k, 1, "n4 end a");
+    k.advance(1_000);
+    let n3 = commit(&k, 3, "n4 end b");
+    assert!(respond(&k, 3, &n3));
+    k.advance(2_000);
+    assert!(respond(&k, 1, &n1));
+    assert_eq!(k.reg.get_key(&0), k.c.group_key().key);
+}

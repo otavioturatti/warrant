@@ -150,7 +150,7 @@ test("N2 (V-P3a): the guardian being removed approves before guardian 2; the new
   const cards = [ids[0]!, ids[1]!, ids[3]!].map((x) => ({ address: x.address, x25519: x.box.publicKey }));
   const id = await proposeReshare(await ctx(0, instance), cards, () => {});
   // Guardian 3 approves its own removal with its own tool, before guardian 2, and deals a bad subshare to new guardian 3.
-  await chain.voteReshare(ids[2]!.keypair, id);
+  await chain.voteReshare(ids[2]!.keypair, id, cards);
   await badDeal(chain, ids[2]!, id, k3);
   // Guardian 2 did not approve on its computer: it does not deal, and is told the new guardians wait for it.
   const told: GuardianEvent[] = [];

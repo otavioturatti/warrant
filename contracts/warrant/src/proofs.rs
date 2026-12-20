@@ -18,7 +18,7 @@ use soroban_sdk::{Address, Bytes, BytesN, Env, Vec};
 
 use crate::glv;
 use crate::grumpkin::{Affine, Curve};
-use crate::types::{DeliveryItem, EventRef, ScopeItem};
+use crate::types::{DeliveryItem, EventRef, GuardianCard, ScopeItem};
 
 /// The confidential-token SDK's generator H: auditor keys are k*H.
 pub const H_BYTES: [u8; 64] = [
@@ -40,6 +40,7 @@ pub const DLEQ_DOMAIN: &[u8] = b"WARRANT_DLEQ_V1";
 pub const DELIVERY_DOMAIN: &[u8] = b"WARRANT_DELIVERY_V1";
 pub const SCOPE_TAG: &[u8] = b"WARRANT_SCOPE_V1";
 pub const BUNDLE_TAG: &[u8] = b"WARRANT_BUNDLE_V1";
+pub const RESHARE_CARDS_TAG: &[u8] = b"WARRANT_RESHARE_CARDS_V1";
 
 /// 128-bit Fiat-Shamir challenge, byte-compatible with `challenge` in packages/core/src/proofs.ts.
 pub fn challenge(e: &Env, domain: &[u8], ctx: &Bytes, points: &[&BytesN<64>]) -> [u8; 16] {
@@ -261,6 +262,20 @@ pub fn bundle_hash(e: &Env, warrant: u32, guardian: u32, items: &Vec<DeliveryIte
         b.extend_from_array(&it.u.to_array());
         b.extend_from_array(&it.v.to_array());
         b.extend_from_array(&it.proof.to_array());
+    }
+    e.crypto().sha256(&b).into()
+}
+
+/// What a vote for redistribution `id` approves: its cards, in order.
+/// SHA-256(RESHARE_CARDS_TAG || be32(id) || be32(n) || n x (strkey(address) || x25519)),
+/// byte-compatible with `reshareCardsHash` in packages/core/src/wire.ts.
+pub fn reshare_cards_hash(e: &Env, id: u32, cards: &Vec<GuardianCard>) -> BytesN<32> {
+    let mut b = Bytes::from_slice(e, RESHARE_CARDS_TAG);
+    b.extend_from_array(&id.to_be_bytes());
+    b.extend_from_array(&cards.len().to_be_bytes());
+    for c in cards.iter() {
+        b.extend_from_array(&strkey(&c.address));
+        b.extend_from_array(&c.x25519.to_array());
     }
     e.crypto().sha256(&b).into()
 }

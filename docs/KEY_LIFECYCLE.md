@@ -64,8 +64,8 @@ new set opens every transfer made before.
    are voted on as usual. The contract refuses while an approved warrant still
    waits for a delivery before its expiry. If nobody approves within a day,
    anyone cancels the proposal, and its proposer cannot propose again for 7
-   days (the other two can), unless an approved warrant waiting for a
-   delivery kept the second approval out until then.
+   days (the other two can), unless another guardian's approval was held by
+   an approved warrant waiting for a delivery (the proposal records it).
 3. The operator may write the new guardians into the instance file and
    publish it (`git pull` for the reference instance):
    `npm run operator -- update-guardians --cards <new card>` (labels from the

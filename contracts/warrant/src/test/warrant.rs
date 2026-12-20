@@ -108,8 +108,10 @@ fn only_approvers_deliver_and_only_after_two_approvals() {
     assert_eq!(st.delivered, Vec::from_array(e, [1u32, 2]));
     assert_eq!(k.c.delivery(&id, &1).bundle_hash, bh);
     assert_eq!(k.c.try_delivery(&id, &3).unwrap_err(), err(Error::NoDelivery));
-    // Two deliveries serve the warrant: nobody joins the approvers any more.
-    assert_eq!(k.c.try_approve(&id, &k.g[2]).unwrap_err(), err(Error::AlreadyDecided));
+    // Two deliveries serve the warrant, but the third guardian may still join it until the expiry: a delivery
+    // that opens nothing must not close the warrant to it (verification of Dec 20, N1).
+    k.c.approve(&id, &k.g[2]);
+    assert_eq!(k.c.status(&id).approvals, Vec::from_array(e, [1u32, 2, 3]));
 }
 
 #[test]

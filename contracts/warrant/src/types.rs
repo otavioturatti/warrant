@@ -196,6 +196,9 @@ pub enum Error {
     /// propose_reshare: this guardian's last proposal was cancelled without a second
     /// approval less than RESHARE_COOLDOWN seconds ago.
     ReshareCooldown = 75,
+    /// vote_reshare: the cards the vote names (their hash) are not the
+    /// proposal's cards.
+    CardsMismatch = 76,
 }
 
 /// A guardian as given to the constructor: its account and its X25519 public key
@@ -674,6 +677,11 @@ pub struct Reshare {
     pub phase: ResharePhase,
     /// Current guardians that approved, the proposer first.
     pub approvals: Vec<u32>,
+    /// A second approval, by another current guardian, was refused while an
+    /// approved warrant had a delivery due (WarrantsPending): the proposer
+    /// is not the one keeping the proposal open, and gets no cooldown when it
+    /// is cancelled.
+    pub held: bool,
     /// Current guardians that posted a dealing.
     pub dealt: Vec<u32>,
     /// The dealer set D, sorted, fixed by the first confirmation.

@@ -240,13 +240,15 @@ test("offline: the in-memory contract refuses what the contract refuses, with th
   // One approval holds nothing: warrants are approved as usual; the second approval waits for their deliveries.
   await chain.approve(kp(1), during.id);
   await chain.approve(kp(3), during.id);
-  await assert.rejects(chain.voteReshare(kp(2), 1), code(65));
+  // Held (WarrantsPending): not counted, and the proposal records it (verification of Dec 20, N2).
+  assert.equal((await chain.voteReshare(kp(2), 1, cards)).recorded, false);
+  assert.equal((await chain.reshareState(1))!.held, true);
   chain.clock += 301; // past its expiry: no delivery can come any more
   await assert.rejects(chain.reshareTimeout(kp(1), 1), code(71)); // ReshareWindowOpen
   const share = (i: number) => loadShare(homes[i - 1]!, chain.contractId)!.share;
   const d1 = dealReshare(1, share(1));
   await assert.rejects(chain.postReshareDealing(kp(1), 1, pointToBytes(d1.b0), pointToBytes(d1.b1), boxes), code(73)); // ReshareNotApproved
-  await chain.voteReshare(kp(2), 1);
+  await chain.voteReshare(kp(2), 1, cards);
   await assert.rejects(chain.approve(kp(1), undecided.id), code(64)); // approved: no warrant vote while it runs
   // b0 must be the dealer's own K_j: guardian 1 dealing guardian 2's K_2 is refused (BadDealing).
   await assert.rejects(chain.postReshareDealing(kp(1), 1, gk.verification[1]!, pointToBytes(d1.b1), boxes), code(68));
@@ -275,7 +277,7 @@ test("offline: the in-memory contract refuses what the contract refuses, with th
   assert.equal(await chain.departedAt(ids[2]!.address), chain.clock);
   assert.equal(await chain.departedAt(ids[0]!.address), null);
   await assert.rejects(chain.reshareTimeout(kp(1), 1), code(67)); // ReshareClosed
-  await assert.rejects(chain.voteReshare(kp(1), 2), code(66)); // UnknownReshare
+  await assert.rejects(chain.voteReshare(kp(1), 2, cards), code(66)); // UnknownReshare
   // The undecided warrant of generation 1 is not decided by the new set (EarlierGeneration).
   await assert.rejects(chain.approve(ids[3]!.keypair, undecided.id), code(74));
   await assert.rejects(chain.reject(kp(1), undecided.id), code(74));

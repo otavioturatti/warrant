@@ -251,3 +251,36 @@ fn full_cycle_opens_exactly_the_scoped_event() {
     assert_eq!(st.state, WarrantState::Published);
     assert_eq!(st.violations, 0);
 }
+
+#[test]
+fn a_bundle_of_more_items_than_publication_accepts_is_never_published_and_records_nothing() {
+    // Verification of Dec 20, N3, declared and not fixed: the envelope is opaque, so a guardian can commit to more than
+    // MAX_BUNDLE_ITEMS items (54 with 53 copies of one out-of-scope item fit in a compressed envelope of about 1.2 KB).
+    // Publication refuses more than MAX_BUNDLE_ITEMS items and fewer do not match the commitment: the out-of-scope
+    // item never becomes a violation, as for a bundle that opens nothing; status and warrant_late list it as unpublished.
+    // Fixing it needs a commitment each item can be proven against alone (a Merkle tree), a format change.
+    let k = Kit::ready();
+    let e = &k.e;
+    let id = k.open(&[1], DAY, HOUR);
+    k.c.approve(&id, &k.g[0]);
+    k.c.approve(&id, &k.g[1]);
+    k.deliver(id, 1, &honest_items(e, &[1], 1));
+    let mut big = honest_items(e, &[1], 2);
+    for _ in 0..MAX_BUNDLE_ITEMS {
+        big.push_back(filler_item(e, ev(e, 9), r_e(e, 9), 2));
+    }
+    let bh = k.bundle_hash(id, 2, &big);
+    k.c.deliver(&id, &k.g[1], &bh, &envelope(e, 700));
+    k.advance(DAY);
+    k.reveal(id, &[1]);
+    k.c.publish_delivery(&id, &1, &honest_items(e, &[1], 1));
+    assert_eq!(k.c.try_publish_delivery(&id, &2, &big).unwrap_err(), err(Error::TooManyItems));
+    let mut first = Vec::new(e);
+    for i in 0..MAX_BUNDLE_ITEMS {
+        first.push_back(big.get(i).unwrap());
+    }
+    assert_eq!(k.c.try_publish_delivery(&id, &2, &first).unwrap_err(), err(Error::BundleMismatch));
+    assert_eq!(k.c.violations(&id).len(), 0);
+    assert!(!k.c.guardians().get(1).unwrap().suspended);
+    assert_eq!(k.c.status(&id).unpublished, Vec::from_array(e, [2u32]));
+}

@@ -78,6 +78,7 @@ export const ERROR_NAMES: Readonly<Record<number, string>> = {
   73: "ReshareNotApproved",
   74: "EarlierGeneration",
   75: "ReshareCooldown",
+  76: "CardsMismatch",
 };
 
 export class ContractError extends Error {

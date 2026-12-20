@@ -217,6 +217,8 @@ export function describe(e: EventJson, names: Names): { text: string; tone: Tone
       return { text: `Guardian ${n(d.proposer) ?? "?"} proposes to replace the guardians (redistribution ${id ?? "?"}); the key stays the same`, tone: "neutral" };
     case "reshare_vote":
       return { text: `Guardian ${g ?? "?"} approves redistribution ${id ?? "?"}`, tone: "neutral" };
+    case "reshare_held":
+      return { text: `Guardian ${g ?? "?"} approves redistribution ${id ?? "?"}, but an approved warrant still waits for a delivery: the approval is not counted, and the proposer is spared the cooldown`, tone: "neutral" };
     case "reshare_approved":
       return { text: `Redistribution ${id ?? "?"} approved by ${guardians(list(d.approvers))}: the current guardians deal their shares`, tone: "neutral" };
     case "reshare_dealing":
