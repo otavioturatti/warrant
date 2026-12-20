@@ -177,8 +177,8 @@ test("offline: guardian 3 replaced by guardian 4, same key; the new set opens a 
   const items = await scopeFromTransfers(transfers, [{ txHash: t.event.txHash }]);
   const w = await openWarrant(chain, auth, { items, legalText: "order after the change", noticeIn: 240, expiresIn: 200 });
   updated.sealedDocuments[toHex(w.legalHash)] = w.legalDocument;
-  await approveAndDeliver(c1, w.id, { waitSeconds: 0, emit: () => {} });
-  await approveAndDeliver(c4, w.id, { waitSeconds: 0, emit: () => {} });
+  await approveAndDeliver(c1, w.id, { waitSeconds: 0, emit: () => {}, recordFromReading: true });
+  await approveAndDeliver(c4, w.id, { waitSeconds: 0, emit: () => {}, recordFromReading: true });
   await runNext(c1, { waitSeconds: 0, emit: () => {} });
   assert.deepEqual((await chain.status(w.id)).delivered.sort(), [1, 3]);
   const res = await openResult(chain, auth, transfers, w.id);
@@ -423,8 +423,8 @@ test("offline: a guardian that left still publishes the trail of its generation'
   const items = await scopeFromTransfers(transfers, [{ txHash: t.event.txHash }]);
   const w = await openWarrant(chain, auth, { items, legalText: "order before the change", noticeIn: 40_000, expiresIn: 200 });
   instance.sealedDocuments[toHex(w.legalHash)] = w.legalDocument;
-  await approveAndDeliver(ctxs[0]!, w.id, { waitSeconds: 0, emit: () => {} });
-  await approveAndDeliver(ctxs[2]!, w.id, { waitSeconds: 0, emit: () => {} });
+  await approveAndDeliver(ctxs[0]!, w.id, { waitSeconds: 0, emit: () => {}, recordFromReading: true });
+  await approveAndDeliver(ctxs[2]!, w.id, { waitSeconds: 0, emit: () => {}, recordFromReading: true });
   await runNext(ctxs[0]!, { waitSeconds: 0, emit: () => {} });
   assert.deepEqual((await chain.status(w.id)).delivered.sort(), [1, 3]);
   // Guardian 3 is replaced by guardian 4.
@@ -536,8 +536,8 @@ test("offline: a refresh that changes the guardians' order; a warrant from befor
   const items = await scopeFromTransfers(transfers, [{ txHash: t.event.txHash }]);
   const before = await openWarrant(chain, auth, { items, legalText: "order before the refresh", noticeIn: 40_000, expiresIn: 200 });
   instance.sealedDocuments[toHex(before.legalHash)] = before.legalDocument;
-  await approveAndDeliver(ctxs[0]!, before.id, { waitSeconds: 0, emit: () => {} });
-  await approveAndDeliver(ctxs[1]!, before.id, { waitSeconds: 0, emit: () => {} });
+  await approveAndDeliver(ctxs[0]!, before.id, { waitSeconds: 0, emit: () => {}, recordFromReading: true });
+  await approveAndDeliver(ctxs[1]!, before.id, { waitSeconds: 0, emit: () => {}, recordFromReading: true });
   await runNext(ctxs[0]!, { waitSeconds: 0, emit: () => {} });
   assert.deepEqual((await chain.status(before.id)).delivered.sort(), [1, 2]);
   // The same three guardians in another order: guardian 3 becomes 1, guardian 1 becomes 2, guardian 2 becomes 3.
@@ -553,8 +553,8 @@ test("offline: a refresh that changes the guardians' order; a warrant from befor
   reordered.labels[auth.address] = auth.label;
   const after = await openWarrant(chain, auth, { items, legalText: "order after the refresh", noticeIn: 240, expiresIn: 200 });
   reordered.sealedDocuments[toHex(after.legalHash)] = after.legalDocument;
-  await approveAndDeliver(now[0]!, after.id, { waitSeconds: 0, emit: () => {} });
-  await approveAndDeliver(now[2]!, after.id, { waitSeconds: 0, emit: () => {} });
+  await approveAndDeliver(now[0]!, after.id, { waitSeconds: 0, emit: () => {}, recordFromReading: true });
+  await approveAndDeliver(now[2]!, after.id, { waitSeconds: 0, emit: () => {}, recordFromReading: true });
   await runNext(now[0]!, { waitSeconds: 0, emit: () => {} });
   assert.deepEqual((await chain.status(after.id)).delivered.sort(), [1, 2]);
   for (const w of [before, after]) {

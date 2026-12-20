@@ -52,7 +52,7 @@ test("publishWarrant: an RPC that reports a later ledger time gets no scope befo
   transfers.add(tr);
   const w = await openWarrant(chain, auth, { items: await scopeFromTransfers(transfers, [{ txHash: tr.event.txHash }]), legalText: "order of Dec 20", noticeIn: 40_000, expiresIn: 200 });
   instance.sealedDocuments[toHex(w.legalHash)] = w.legalDocument;
-  for (const c of ctxs.slice(0, 2)) await approveAndDeliver(c, w.id, { waitSeconds: 0, emit: () => {} });
+  for (const c of ctxs.slice(0, 2)) await approveAndDeliver(c, w.id, { waitSeconds: 0, emit: () => {}, recordFromReading: true });
   await runNext(ctxs[0]!, { waitSeconds: 0, emit: () => {} });
   assert.deepEqual((await chain.status(w.id)).delivered.sort(), [1, 2]);
 

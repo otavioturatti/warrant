@@ -71,7 +71,7 @@ test("deliverWarrant: a warrant the network says this guardian approved, with no
   assert.ok(ev.some((e) => e.kind === "warrant-error" && e.id === id && /no record that you approved warrant 1/.test(e.message)));
   assert.deepEqual((await chain.status(id)).delivered, []);
   // Without a screen, approveAndDeliver does not turn the network's word into a record either (round 2, R1).
-  await assert.rejects(approveAndDeliver(ctxs[0]!, id, quiet), /no record of a screen on which you approved warrant 1, and the network says you already voted/);
+  await assert.rejects(approveAndDeliver(ctxs[0]!, id, { ...quiet, recordFromReading: true }), /no record of a screen on which you approved warrant 1, and the network says you already voted/);
   assert.deepEqual((await chain.status(id)).delivered, []);
   // The person reviews it and says yes on this computer (approve <id>): the record is written from that screen and the delivery goes out.
   const { approvalSeen } = await import("../src/decide.js");
@@ -81,8 +81,8 @@ test("deliverWarrant: a warrant the network says this guardian approved, with no
 
 test("deliverWarrant: the authority's keys at delivery must be the ones the review showed; another key gets nothing", async (t) => {
   const { chain, ctxs, homes, ids, instance, transfers, id } = await setup(t);
-  await approveAndDeliver(ctxs[0]!, id, quiet); // guardian 1 approves on its computer; not approved yet, so nothing delivered
-  await approveAndDeliver(ctxs[1]!, id, quiet);
+  await approveAndDeliver(ctxs[0]!, id, { ...quiet, recordFromReading: true }); // guardian 1 approves on its computer; not approved yet, so nothing delivered
+  await approveAndDeliver(ctxs[1]!, id, { ...quiet, recordFromReading: true });
   assert.deepEqual((await chain.status(id)).delivered, [2]);
   const evil = x25519Keypair();
   const other = createAuthority(join(homes[0]!, "..", "other"), "someone else");
@@ -102,8 +102,8 @@ test("deliverWarrant: the authority's keys at delivery must be the ones the revi
 
 test("deliverWarrant: the envelope is sealed only to the instance file's guardian keys", async (t) => {
   const { chain, ctxs, id } = await setup(t);
-  await approveAndDeliver(ctxs[0]!, id, quiet);
-  await approveAndDeliver(ctxs[1]!, id, quiet);
+  await approveAndDeliver(ctxs[0]!, id, { ...quiet, recordFromReading: true });
+  await approveAndDeliver(ctxs[1]!, id, { ...quiet, recordFromReading: true });
   const evil = [0, 1, 2].map(() => x25519Keypair());
   const c1 = ctxs[0]!;
   const honest = c1.guardians;

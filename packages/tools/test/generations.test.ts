@@ -113,9 +113,9 @@ test("verify: a warrant opened after the redistribution is checked against the n
   const items = await scopeFromTransfers(sc.transfers, [{ txHash: sc.t2.event.txHash }]);
   const w = await openWarrant(sc.chain, sc.auth, { items, legalText: "order after the change", noticeIn: 120, expiresIn: 100 });
   sc.instance.sealedDocuments[toHex(w.legalHash)] = w.legalDocument;
-  await approveAndDeliver(g1, w.id, quiet);
-  await approveAndDeliver(g4, w.id, quiet);
-  await approveAndDeliver(g1, w.id, quiet);
+  await approveAndDeliver(g1, w.id, { ...quiet, recordFromReading: true });
+  await approveAndDeliver(g4, w.id, { ...quiet, recordFromReading: true });
+  await approveAndDeliver(g1, w.id, { ...quiet, recordFromReading: true });
   assert.deepEqual((await sc.chain.status(w.id)).delivered.sort(), [1, 3]);
   sc.chain.clock += 200;
   await publishTrail(sc.chain, sc.auth, w.id);

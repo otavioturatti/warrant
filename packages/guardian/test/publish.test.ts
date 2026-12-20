@@ -55,7 +55,7 @@ async function setup(t: { after: (fn: () => void) => void }) {
     const w = await openWarrant(chain, auth, { items: await scopeFromTransfers(transfers, [{ txHash: tr.event.txHash }]), legalText: legal, noticeIn: 240, expiresIn: 200 });
     instance.sealedDocuments[toHex(w.legalHash)] = w.legalDocument;
     // Approved on the guardians' own computers (a delivery needs that record); the second approval also delivers.
-    for (const c of ctxs.slice(0, 2)) await approveAndDeliver(c, w.id, { waitSeconds: 0, emit: () => {} });
+    for (const c of ctxs.slice(0, 2)) await approveAndDeliver(c, w.id, { waitSeconds: 0, emit: () => {}, recordFromReading: true });
     return w.id;
   };
   return { chain, transfers, ctxs, auth, open };

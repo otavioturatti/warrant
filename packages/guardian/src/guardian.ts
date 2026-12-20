@@ -1409,8 +1409,22 @@ export interface ApproveOptions extends RunOptions {
    * The screen the guardian said yes to. The commands always pass it: the
    * vote and the record are for that screen, and a new reading that is not
    * that screen any more does nothing (verification of Dec 20, round 2, R2-1).
+   * Without it, and without this computer's record of an earlier screen,
+   * nothing is voted or written (round 3, R3-1).
    */
   approval?: ApprovalSeen;
+  /**
+   * For the tests and the offline demo only, never the commands: with no
+   * screen, the record and the vote come from this call's own reading.
+   */
+  recordFromReading?: boolean;
+}
+
+/** The network says this guardian voted, and this computer holds no screen it voted on (round 2, R1). */
+function votedWithoutRecord(id: number): Error {
+  return new Error(
+    `this computer has no record of a screen on which you approved warrant ${id}, and the network says you already voted: nothing is delivered on the network's word. Run npm run guardian -- approve ${id}: it shows the review and asks; answer yes only if you approved this warrant yourself`,
+  );
 }
 
 /** Approve (endorsing a new authority first if needed and agreed), wait for a second approval, deliver. */
@@ -1426,6 +1440,15 @@ export async function approveAndDeliver(ctx: GuardianContext, id: number, o: App
         `refusing to act on warrant ${id}: the network now shows it with another scope, authority, authority keys, epoch or generation than the screen you approved on this computer. Nothing was written. Do not act on this instance and tell the operator`,
       );
     }
+  } else if (!o.approval && !o.recordFromReading) {
+    // No screen and no record of one (round 3, R3-1: a first reading that said "Rejected" skipped the question):
+    // nothing is voted or written, and only the warrant is read, to say why; no event of any scope is looked up.
+    const now = await getWarrant(ctx, id);
+    if (now.rejections.includes(ctx.index)) throw new Error(`you already rejected warrant ${id}`);
+    if (now.decision === "Rejected") throw new Error(`warrant ${id} was rejected by two guardians`);
+    if (now.delivered.includes(ctx.index)) return;
+    if (now.approvals.includes(ctx.index)) throw votedWithoutRecord(id);
+    throw new Error(`warrant ${id} was not approved on a screen of this computer: nothing was voted or written. Run npm run guardian -- approve ${id}: it shows the review and asks`);
   }
   const rv = await reviewWarrant(ctx, id);
   const failed = rv.checks.filter((c) => !c.ok);
@@ -1440,15 +1463,11 @@ export async function approveAndDeliver(ctx: GuardianContext, id: number, o: App
   if (w.delivered.includes(ctx.index)) return;
   // The record comes from the screen the person said yes to, and a later reading never replaces it. The network's
   // word that this guardian already voted never becomes one (verification of Dec 20, round 2, R1): the command
-  // shows the review and asks (decide.ts). A caller that shows no screen and votes in this call (the tests, the
-  // offline demo) gets the record from this reading.
+  // shows the review and asks (decide.ts). With no screen and no record nothing is voted or written either (above);
+  // only the tests and the offline demo ask, with recordFromReading, for the record of this reading.
   if (o.approval) recordWarrantApproval(ctx, id, o.approval.review);
   else if (!mine) {
-    if (w.approvals.includes(ctx.index)) {
-      throw new Error(
-        `this computer has no record of a screen on which you approved warrant ${id}, and the network says you already voted: nothing is delivered on the network's word. Run npm run guardian -- approve ${id}: it shows the review and asks; answer yes only if you approved this warrant yourself`,
-      );
-    }
+    if (w.approvals.includes(ctx.index)) throw votedWithoutRecord(id);
     recordWarrantApproval(ctx, id, rv);
   }
   if (!w.approvals.includes(ctx.index)) {

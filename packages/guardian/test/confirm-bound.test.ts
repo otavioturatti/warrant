@@ -180,8 +180,8 @@ test("extend --confirm: another extension on screen with the same code does noth
   const s = await setup();
   const { decideExtension } = await import("../src/decide.js");
   const id = await s.open("order 1");
-  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
-  await approveAndDeliver(s.ctxs[1]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
+  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true, recordFromReading: true });
+  await approveAndDeliver(s.ctxs[1]!, id, { waitSeconds: 0, emit: () => {}, endorse: true, recordFromReading: true });
   const req = await requestExtension(s.chain, s.auth, id, { noticeIn: 3600, orderText: "order 1, extended" });
   s.instance.sealedDocuments[toHex(req.orderHash)] = req.orderDocument;
   const { chain, lie } = lyingChain(s.chain, { extensionRequest: (x: { newNoticeAt: number }) => ({ ...x, newNoticeAt: x.newNoticeAt + 30 * 86_400 }) });
@@ -200,8 +200,8 @@ test("extend: the authority swaps its request for one with another salt and the 
   const s = await setup();
   const { decideExtension } = await import("../src/decide.js");
   const id = await s.open("order 1");
-  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
-  await approveAndDeliver(s.ctxs[1]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
+  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true, recordFromReading: true });
+  await approveAndDeliver(s.ctxs[1]!, id, { waitSeconds: 0, emit: () => {}, endorse: true, recordFromReading: true });
   // The authority's own requests, on the real chain: the same text and date each time, a new salt each time.
   const ask = async () => {
     const r = await requestExtension(s.chain, s.auth, id, { noticeIn: 3600, orderText: "order 1, extended" });
@@ -233,8 +233,8 @@ test("extend: the code covers the whole request, also when it was asked (verific
   const s = await setup();
   const { decideExtension } = await import("../src/decide.js");
   const id = await s.open("order 1");
-  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
-  await approveAndDeliver(s.ctxs[1]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
+  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true, recordFromReading: true });
+  await approveAndDeliver(s.ctxs[1]!, id, { waitSeconds: 0, emit: () => {}, endorse: true, recordFromReading: true });
   const req = await requestExtension(s.chain, s.auth, id, { noticeIn: 3600, orderText: "order 1, extended" });
   s.instance.sealedDocuments[toHex(req.orderHash)] = req.orderDocument;
   const { chain, lie } = lyingChain(s.chain, { extensionRequest: (x: { requestedAt: number }) => ({ ...x, requestedAt: x.requestedAt + 1 }) });
@@ -249,8 +249,8 @@ test("extend: the digest kept in shown-codes.json holds no unsalted hash of the 
   const s = await setup();
   const { extensionDigest } = await import("../src/decide.js");
   const id = await s.open("order 1");
-  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
-  await approveAndDeliver(s.ctxs[1]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
+  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true, recordFromReading: true });
+  await approveAndDeliver(s.ctxs[1]!, id, { waitSeconds: 0, emit: () => {}, endorse: true, recordFromReading: true });
   const req = await requestExtension(s.chain, s.auth, id, { noticeIn: 3600, orderText: "order 1, extended" });
   s.instance.sealedDocuments[toHex(req.orderHash)] = req.orderDocument;
   const rv = await reviewWarrant(s.ctxs[2]!, id);
@@ -312,8 +312,8 @@ test("at a terminal, a yes to a warrant that changed while the person read does 
   assert.deepEqual(plain(await decideApproval(s.ctxs[0]!, id, "en", slowYes(() => {}).io)), { act: true, endorse: true });
 
   // The same for an extension and for a redistribution.
-  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
-  await approveAndDeliver(s.ctxs[1]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
+  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true, recordFromReading: true });
+  await approveAndDeliver(s.ctxs[1]!, id, { waitSeconds: 0, emit: () => {}, endorse: true, recordFromReading: true });
   const req = await requestExtension(s.chain, s.auth, id, { noticeIn: 3600, orderText: "order 1, extended" });
   s.instance.sealedDocuments[toHex(req.orderHash)] = req.orderDocument;
   const x = lyingChain(s.chain, { extensionRequest: (r: { newNoticeAt: number }) => ({ ...r, newNoticeAt: r.newNoticeAt + 86_400 }) });

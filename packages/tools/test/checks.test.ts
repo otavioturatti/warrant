@@ -152,8 +152,8 @@ test("warrant: a third guardian that joined an approved warrant and delivered in
   const w = (await sc.chain.warrant(sc.id))!;
   await sc.chain.approveAuthority(sc.ctxs[1]!.identity.keypair, w.authority);
   await sc.chain.approve(sc.ctxs[1]!.identity.keypair, sc.id);
-  await approveAndDeliver(sc.ctxs[0]!, sc.id, silent);
-  await approveAndDeliver(sc.ctxs[2]!, sc.id, silent);
+  await approveAndDeliver(sc.ctxs[0]!, sc.id, { ...silent, recordFromReading: true });
+  await approveAndDeliver(sc.ctxs[2]!, sc.id, { ...silent, recordFromReading: true });
   const ev = await evidence(sc);
   assert.deepEqual(ev.guardians, [1, 3]);
   passNotice(sc);

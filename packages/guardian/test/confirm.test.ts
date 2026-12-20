@@ -136,7 +136,7 @@ test("approve <id> without a terminal shows the review and writes nothing withou
   const ok = asker({ tty: false });
   const go = await decideApproval(ctxs[0]!, eight, "en", ok.io, code8);
   assert.deepEqual(plain(go), { act: true, endorse: true });
-  await approveAndDeliver(ctxs[0]!, eight, { waitSeconds: 0, emit: () => {}, endorse: go.act && go.endorse });
+  await approveAndDeliver(ctxs[0]!, eight, { waitSeconds: 0, emit: () => {}, endorse: go.act && go.endorse, recordFromReading: true });
   assert.deepEqual((await chain.warrant(eight))!.approvals, [1]);
 
   // Once voted, approve only resumes the delivery: no code needed.
@@ -173,8 +173,8 @@ test("extend <id> shows the extension and asks; without a terminal it votes only
   const { chain, instance, ctxs, auth, open } = await setup();
   const { decideExtension } = await import("../src/decide.js");
   const id = await open("order 1");
-  await approveAndDeliver(ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
-  await approveAndDeliver(ctxs[1]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
+  await approveAndDeliver(ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true, recordFromReading: true });
+  await approveAndDeliver(ctxs[1]!, id, { waitSeconds: 0, emit: () => {}, endorse: true, recordFromReading: true });
   const req = await requestExtension(chain, auth, id, { noticeIn: 3600, orderText: "order 1, extended" });
   instance.sealedDocuments[toHex(req.orderHash)] = req.orderDocument;
 
@@ -201,7 +201,7 @@ test("review shows the code to approve by command only while this guardian still
   const rv = await reviewWarrant(ctxs[0]!, id);
   assert.deepEqual(reviewFooter(ctxs[0]!, rv, "en"), [`To approve this warrant after reading this screen, run: npm run guardian -- approve ${id} --confirm ${approvalCode(ctxs[0]!, rv)} (the code changes if the warrant does)`]);
   assert.match(reviewFooter(ctxs[0]!, rv, "pt")[0]!, /^Para aprovar esta ordem depois de ler esta tela, rode: npm run guardian -- approve/);
-  await approveAndDeliver(ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
+  await approveAndDeliver(ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true, recordFromReading: true });
   assert.deepEqual(reviewFooter(ctxs[0]!, await reviewWarrant(ctxs[0]!, id), "en"), [], "already voted");
   // Another guardian's code differs while the endorsement differs: guardian 1 endorsed, guardian 2's approval still endorses.
   const g2 = await reviewWarrant(ctxs[1]!, id);
