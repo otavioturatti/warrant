@@ -6,7 +6,7 @@ Title: Quorum-Held Auditor Keys for Confidential Tokens
 Author: @otavioturatti
 Status: Draft
 Created: 2026-12-16
-Updated: 2026-12-19
+Updated: 2026-12-20
 Version: 0.0.5
 Discussion: TBA
 ```
@@ -2092,19 +2092,10 @@ R of the proof of possession
   notice date; the text of a warrant never approved stays sealed. A guardian approves
   only after its own box opens and matches. The contract is unchanged: both
   values were always opaque 32 bytes.
-- `v0.0.5`: Changes from the audit of Dec 18. Silence in the proof of
-  possession keeps a signer out of the next session only, a wrong partial
-  stays on record in `PopState.faulted`, and a session never keeps out so
-  many guardians that fewer than `THRESHOLD` may commit. A guardian that has
-  not voted may join an approved warrant until two guardians delivered, two
-  deliveries serve a warrant (it no longer blocks a redistribution), and
-  `warrant_late` names the approvers that never delivered (`undelivered`).
-  `dkg_timeout` disqualifies the silent guardians at once. `publish_delivery`
-  accepts a bundle up to `MAX_BUNDLE_ITEMS` and checks it item by item.
 - `v0.0.4`: Redistribution of the shares with the same key:
   `propose_reshare`, `vote_reshare`, `post_reshare_dealing` (with
   `b0` equal to the dealer's `K_j`), `confirm_reshare` and
-  `reshare_timeout`, with an event for every vote (`reshare_vote`); generations of shares (`generation`,
+  `reshare_timeout`; generations of shares (`generation`,
   `generation_info`, `departed_at`), warrants, endorsements and extension
   votes bound to their generation; subshares sealed under
   `WARRANT_RESHARE_V1`, bound to the new generation; each confirmation
@@ -2114,9 +2105,38 @@ R of the proof of possession
   warrant of an earlier generation is no longer decided; only approved
   warrants with a delivery due block a proposal or its second approval, read
   from a list written at the approval; `RESHARE_COOLDOWN` after a proposal
-  cancelled with one approval while no warrant was pending; suspensions kept by address, with an event
+  cancelled with one approval; suspensions kept by address, with an event
   for an address that left; extensions record their generation; errors 63
   to 75 (59 to 62 are left for another extension). `confirm_dkg` and
   `dkg_timeout` refuse a key that the shares revealed in answer to
   complaints would leave to one guardian (`dkg_failed`, and epoch + 1
   starts), and a verifier checks the revealed shares.
+- `v0.0.5`: Changes from the audit of Dec 18. In the contract: silence in
+  the proof of possession keeps a signer out of the next session only, a
+  wrong partial stays on record in `PopState.faulted`, and a session never
+  keeps out so many guardians that fewer than `THRESHOLD` may commit. A
+  guardian that has not voted may join an approved warrant until two
+  guardians delivered, two deliveries serve a warrant (it no longer blocks a
+  redistribution), and `warrant_late` names the approvers that never
+  delivered (`undelivered`). `dkg_timeout` disqualifies the silent guardians
+  at once. `publish_delivery` accepts a bundle up to `MAX_BUNDLE_ITEMS` and
+  checks it item by item. Every redistribution vote is an event
+  (`reshare_vote`), and a proposal cancelled while a warrant with a delivery
+  due held its second approval costs its proposer no `RESHARE_COOLDOWN`. For
+  guardian clients: deal only in a redistribution its operator proposed,
+  approved or agreed to, to exactly the cards it saw, and refuse a card that
+  gives a current guardian's address another X25519 key; never answer a
+  complaint of one's own and reveal at most one point per epoch; record each
+  proof-of-possession response, with its session and signer set, and erase
+  the nonces before sending it; the first confirmation of a redistribution
+  chooses dealers that stay. Security Concerns gain the RPC a client does not
+  authenticate, and the shares from generation 2 on, which the X25519 key of
+  a guardian's card opens again. The reference implementation changed too,
+  without changing this specification: its guardian client checks the
+  instance's token, registry and auditor id against the chain, confirms an
+  archived transfer on Horizon (also one sent inside a fee bump), refuses a
+  secret file in clear text in an encrypted folder, and shows what it
+  decides on and asks before it approves a warrant, an extension or a
+  redistribution by command; its verifier no longer counts a fact it
+  could not check as `ok`, and fails unpinned, gate and bench builds; the
+  sealed-records example proves knowledge of each record's `r`.
