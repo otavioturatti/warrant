@@ -270,11 +270,12 @@ async function confirm(o: { ctx: GuardianContext; shown: Shown; given: string | 
 
 /**
  * Whether approving this warrant is still this guardian's decision: it has
- * not voted, and the warrant is pending, or approved by two others that have
- * not both delivered (approveAndDeliver takes a third approver then, and its
- * vote hands the authority one more partial: verification of 20/12, V2).
+ * not voted, and the warrant is pending, or approved by two others. The
+ * contract takes a third approver until the warrant expires, however many
+ * delivered, and its vote hands the authority one more partial
+ * (verification of 20/12, V2).
  */
-const approvalToDecide = (rv: Review): boolean => rv.myVote === null && (rv.warrant.decision === "Pending" || (rv.warrant.decision === "Approved" && rv.warrant.delivered.length < 2));
+const approvalToDecide = (rv: Review): boolean => rv.myVote === null && (rv.warrant.decision === "Pending" || rv.warrant.decision === "Approved");
 
 /**
  * The review's last lines: how to approve by command, with the code (only
@@ -292,8 +293,8 @@ export function reviewFooter(ctx: GuardianContext, rv: Review, lang: Lang): stri
 /**
  * `approve <id>`: the review, then the guardian's yes, also to join a warrant
  * two others approved as its third approver. A warrant this guardian already
- * voted on, or that is over for it (rejected, or delivered by two), needs no
- * new answer (approveAndDeliver resumes the delivery, or says why not).
+ * voted on, or that was rejected, needs no new answer (approveAndDeliver
+ * resumes the delivery, or says why not).
  */
 export async function decideApproval(ctx: GuardianContext, id: number, lang: Lang, io: Asker, given?: string, archive: ArchiveTransferLookup | null = null): Promise<Decision> {
   const rv = await reviewWarrant(ctx, id);
@@ -310,7 +311,7 @@ export async function decideApproval(ctx: GuardianContext, id: number, lang: Lan
     io.say(
       yellow(
         lang === "pt"
-          ? `  Dois guardiões já aprovaram (${w.approvals.join(" e ")}) e só ${w.delivered.length} entregou: aprovar agora soma o seu voto como terceiro e entrega a sua parcial, e a autoridade recebe uma parcial a mais.`
+          ? `  Dois guardiões já aprovaram (${w.approvals.join(" e ")}) e ${w.delivered.length === 1 ? "1 entregou" : `${w.delivered.length} entregaram`}: aprovar agora soma o seu voto como terceiro e entrega a sua parcial, e a autoridade recebe uma parcial a mais.`
           : `  Two guardians already approved (${w.approvals.join(" and ")}) and ${w.delivered.length} delivered: approving now adds your vote as a third and delivers your partial, and the authority gets one more partial.`,
       ),
     );

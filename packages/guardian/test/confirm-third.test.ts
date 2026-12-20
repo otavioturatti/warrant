@@ -1,11 +1,11 @@
 /**
- * `approve <id>` of a warrant that two other guardians approved and that has
- * fewer than two deliveries (verification of 20/12, V2): approveAndDeliver
- * takes this guardian as a third approver then (the contract allows it, so an
- * approver that never delivers cannot hold the warrant), and the vote hands
- * the authority one more partial. That is a decision like any approval: the
- * review, then the question at a terminal, or `--confirm` with the code of
- * that screen without one.
+ * `approve <id>` of a warrant that two other guardians approved (verification
+ * of 20/12, V2): the contract takes this guardian as a third approver then,
+ * until the warrant expires, however many delivered (so an approver that
+ * never delivers cannot hold the warrant), and the vote hands the authority
+ * one more partial. That is a decision like any approval: the review, then
+ * the question at a terminal, or `--confirm` with the code of that screen
+ * without one.
  */
 
 import assert from "node:assert/strict";
@@ -136,9 +136,26 @@ test("review shows the code to join as a third approver; the approvers themselve
   // Guardian 1 approved and has not delivered: approve resumes its delivery, nothing to ask.
   assert.deepEqual(reviewFooter(s.ctxs[0]!, await reviewWarrant(s.ctxs[0]!, id), "en"), []);
   assert.deepEqual(await decideApproval(s.ctxs[0]!, id, "en", blind().io), { act: true, endorse: false });
-  // Once two delivered, there is nothing left to approve: approve says why (approveAndDeliver), no code.
+});
+
+test("approve <id> as a third approver after two deliveries is still a decision: the review, the code, the question (verification 20/12, V2)", async () => {
+  const s = await setup();
+  const { decideApproval, reviewFooter } = await import("../src/decide.js");
+  const id = await approvedByTwo(s);
   await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {} });
-  assert.deepEqual(reviewFooter(s.ctxs[2]!, await reviewWarrant(s.ctxs[2]!, id), "en"), []);
-  assert.deepEqual(await decideApproval(s.ctxs[2]!, id, "en", blind().io), { act: true, endorse: false });
-  await assert.rejects(approveAndDeliver(s.ctxs[2]!, id, { waitSeconds: 0, emit: () => {} }), /already approved and delivered by two other guardians/);
+  assert.deepEqual((await s.chain.warrant(id))!.delivered, [2, 1]);
+  // The contract takes a third approver until the warrant expires, however many delivered: its vote is a decision too.
+  const line = reviewFooter(s.ctxs[2]!, await reviewWarrant(s.ctxs[2]!, id), "en");
+  assert.equal(line.length, 1);
+  assert.match(line[0]!, new RegExp(`npm run guardian -- approve ${id} --confirm [0-9a-f]{8}`));
+  const first = blind();
+  assert.deepEqual(await decideApproval(s.ctxs[2]!, id, "en", first.io), { act: false, exitCode: 2 }, "nothing without the code");
+  assert.match(first.text(), /Two guardians already approved \(1 and 2\) and 2 delivered: approving now adds your vote as a third/);
+  const asked: string[] = [];
+  const lines: string[] = [];
+  const io = { tty: true, say: (l = "") => void lines.push(l), ask: async (q: string) => (asked.push(q), false) };
+  assert.deepEqual(await decideApproval(s.ctxs[2]!, id, "pt", io), { act: false, exitCode: 0 });
+  assert.match(lines.join("\n"), /Dois guardiões já aprovaram \(1 e 2\) e 2 entregaram: aprovar agora soma o seu voto como terceiro/);
+  assert.deepEqual(asked, ["Aprovar esta ordem? (s/n)"]);
+  assert.deepEqual((await s.chain.warrant(id))!.approvals, [1, 2], "not voted");
 });
