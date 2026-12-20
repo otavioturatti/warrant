@@ -1358,21 +1358,28 @@ export interface ExtensionSeen {
 
 /**
  * Votes for the authority's pending extension request with exactly its
- * parameters; two votes apply it. With `seen`, the request the guardian's
+ * parameters; two votes apply it. `seen` is the request the guardian's
  * screen showed: the authority can swap its pending request at any moment
  * (the contract allows it), so a request that is not that one any more is
- * not voted (verification of 20/12, the crypto addendum).
+ * not voted (verification of 20/12, the crypto addendum). Without it nothing
+ * is voted (round 3, R3-2); "from-reading", for the tests only, votes the
+ * request of this reading.
  */
-export async function approveExtension(ctx: GuardianContext, id: number, emit: (e: GuardianEvent) => void, seen?: ExtensionSeen): Promise<TxResult> {
+export async function approveExtension(ctx: GuardianContext, id: number, emit: (e: GuardianEvent) => void, seen?: ExtensionSeen | "from-reading"): Promise<TxResult> {
   const rv = await reviewWarrant(ctx, id);
   const x = rv.extension;
   if (!x) throw new Error(`warrant ${id} has no extension request from its authority`);
-  if (seen && (seen.newNoticeAt !== x.newNoticeAt || seen.orderHash !== x.orderHash)) {
+  if (seen && seen !== "from-reading" && (seen.newNoticeAt !== x.newNoticeAt || seen.orderHash !== x.orderHash)) {
     throw new Error(`the extension request of warrant ${id} changed after it was shown: nothing was voted. Run review ${id} again`);
   }
   if (x.myVote) throw new Error(`you already voted for this extension of warrant ${id}; a vote from another guardian applies it`);
   const failed = x.checks.filter((c) => !c.ok);
   if (failed.length > 0) throw new Error(`refusing to approve the extension of warrant ${id}: ${failed.length} check(s) failed (see review ${id})`);
+  // Only the request of a screen is voted (round 3, R3-2: a first reading that said "you already voted" skipped the
+  // question); the tests ask with "from-reading" for the request of this reading.
+  if (!seen) {
+    throw new Error(`the extension request of warrant ${id} was not shown on a screen of this computer: nothing was voted. Run npm run guardian -- extend ${id}: it shows the review and asks`);
+  }
   // Written before the vote: publication waits for this date even if the RPC later hides the extension (R2).
   saveExtensionVote(ctx.home, ctx.chain.contractId, id, x.newNoticeAt);
   const tx = await ctx.chain.extend(signer(ctx), id, x.newNoticeAt, fromHex(x.orderHash));

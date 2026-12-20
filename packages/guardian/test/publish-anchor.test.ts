@@ -120,7 +120,7 @@ test("R2: an extension voted on this computer holds publication back to its date
   const original = (await chain.warrant(w.id))!.noticeAt;
   const req = await requestExtension(chain, auth, w.id, { noticeIn: 80_000, orderText: "Example Court, testnet fiction: notice extended" });
   instance.sealedDocuments[toHex(req.orderHash)] = req.orderDocument;
-  for (const c of ctxs.slice(0, 2)) await approveExtension(c, w.id, () => {});
+  for (const c of ctxs.slice(0, 2)) await approveExtension(c, w.id, () => {}, "from-reading");
   assert.equal((await chain.warrant(w.id))!.noticeAt, req.newNoticeAt);
   // Between the two dates, an RPC that shows the original date (the extension hidden).
   chain.clock = original + 60;

@@ -520,8 +520,8 @@ test("warrant: an extension applied while the warrant was pending follows the wa
   const hash = toHex(req.orderHash);
   sc.instance.sealedDocuments[hash] = req.orderDocument;
   sc.info.sealedDocuments = { ...(sc.info.sealedDocuments ?? {}), [hash]: req.orderDocument };
-  await approveExtension(sc.ctxs[0]!, sc.id, () => {});
-  await approveExtension(sc.ctxs[1]!, sc.id, () => {});
+  await approveExtension(sc.ctxs[0]!, sc.id, () => {}, "from-reading");
+  await approveExtension(sc.ctxs[1]!, sc.id, () => {}, "from-reading");
   assert.equal((await sc.chain.extensions(sc.id)).length, 1, "the contract applies an extension to a pending warrant");
   sc.reader.extensions = async (id) => (await sc.chain.extensions(id)).map((e) => ({ orderHash: toHex(e.orderHash), previousNoticeAt: e.previousNoticeAt, newNoticeAt: e.newNoticeAt, approvers: e.approvers, recordedAt: e.recordedAt }));
   sc.chain.clock += 800;

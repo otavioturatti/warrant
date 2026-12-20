@@ -112,7 +112,7 @@ test("offline: the authority asks for an extension, the review shows it, two gua
 
   // First vote: recorded, not applied; the same guardian cannot vote twice.
   const ev1: GuardianEvent[] = [];
-  await approveExtension(ctxs[2]!, w.id, (e) => ev1.push(e));
+  await approveExtension(ctxs[2]!, w.id, (e) => ev1.push(e), "from-reading");
   assert.deepEqual(
     ev1.map((e) => e.kind === "extension-voted" && e.applied),
     [false],
@@ -124,7 +124,7 @@ test("offline: the authority asks for an extension, the review shows it, two gua
 
   // Second vote with the same parameters applies it.
   const ev2: GuardianEvent[] = [];
-  await approveExtension(ctxs[0]!, w.id, (e) => ev2.push(e));
+  await approveExtension(ctxs[0]!, w.id, (e) => ev2.push(e), "from-reading");
   assert.ok(ev2.some((e) => e.kind === "extension-voted" && e.applied && e.at === req.newNoticeAt));
   const st = await chain.status(w.id);
   assert.equal(st.noticeAt, req.newNoticeAt);
