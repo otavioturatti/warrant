@@ -462,6 +462,20 @@ test("a transfer whose reading failed is not readable, with the reason in what w
   assert.equal(code, 3, text);
 });
 
+// Verification of Dec 20, N7: the try/catch of LiveReader.transfer (audit F8) had no test that went through it.
+test("LiveReader.transfer: a transaction of an unexpected shape makes that transfer unreadable, with its reason, and does not throw", async () => {
+  const ref = { txHash: Buffer.alloc(32, 0xab), eventIndex: 0 };
+  const odd = { switch: () => { throw new Error("an envelope of an unexpected shape"); } };
+  let asked = 0;
+  const server = { getTransaction: async () => ((asked += 1), { status: "SUCCESS", envelopeXdr: odd, ledger: 1 }) };
+  // No token named: the reader asks the transaction which contract it called, and the envelope cannot say.
+  const r = new LiveReader({ contract: "CAX5XZXMSXRMJ4DKCVSDPFUQ246WFS2UZKYGKOWTOBGVAYSZGMUHMX7Y", registry: "", auditorId: 0, token: "" }, null, { server: server as never, raw: async () => ({}) });
+  assert.equal(await r.transfer(ref), null);
+  assert.equal(asked, 1, "the transaction was read");
+  assert.match(r.whyNot(ref) ?? "(no reason)", /an envelope of an unexpected shape/);
+  assert.equal(r.whyNot({ txHash: Buffer.alloc(32, 0xcd), eventIndex: 0 }), undefined, "only that transfer");
+});
+
 // Audit of Dec 18, F15: when getLedgers returned no ledger, the close time silently became this computer's clock.
 test("LiveReader.ledger fails when the RPC returns no close time for the latest ledger, instead of using the local clock", async () => {
   const raw = async (method: string) => (method === "getLatestLedger" ? { sequence: 1000 } : { ledgers: [] });
