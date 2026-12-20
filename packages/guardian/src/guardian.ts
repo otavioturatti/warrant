@@ -708,6 +708,11 @@ export async function dkgStep(ctx: GuardianContext): Promise<DkgOutcome> {
       // that changed after the share was computed: the share is computed again over the final dealer set.
       const again = await shareOverQual(ctx, st, loadCoefficients(home, contract, epoch)).catch(() => null);
       if (again?.kind === "ok" && fits(again.share)) saveShare(home, contract, { epoch, index: me, share: again.share });
+      else if (again?.kind === "unverified" && (!stored || stored.epoch !== epoch))
+        // Round 3d: the key was made without this computer, and the dealer whose box failed authorized its round in a form this command cannot verify.
+        throw new Error(
+          `the group key was created without this computer's share, and guardian ${again.dealer}'s round is on the network but this computer cannot verify it was signed by guardian ${again.dealer}'s own key: do not use this key; redeploy the instance without guardian ${again.dealer}. Tell the operator of the instance`,
+        );
       else if (!stored || stored.epoch !== epoch) {
         // A redistribution in progress names this guardian again: it gets a new share there (KEY_LIFECYCLE, a lost share).
         if (!(await named())) {

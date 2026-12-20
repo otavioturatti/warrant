@@ -248,11 +248,13 @@ window (about 7 days). A malicious guardian that authorizes with another signer
 it added to its account, or in a format newer than the pinned SDK reads, is
 taken as not having signed (the account's signers are state the RPC reports):
 its complaints go unanswered; against its bad round the cheated guardian
-neither complains nor confirms, and says once, in red, that the key of this
-epoch must not be used and the instance must be redone without that guardian
-(`dkg-dealer-unverified`). The contract can still make the key with the other
-two after a day, with no share for the cheated guardian; the warning is what
-stands between that key and its use. A lying RPC can raise the same warning
+neither complains nor confirms, and says once, in red, naming that guardian,
+that its round is on the network but cannot be verified as signed by its own
+key and that a key made without this computer must not be used: redeploy the
+instance without that guardian (`dkg-dealer-unverified`). The contract can
+still make the key with the other two after a day, with no share for the
+cheated guardian, whose "no share" error then names that guardian too; the
+warning is what stands between that key and its use. A lying RPC can raise the same warning
 against an honest dealer: availability, not confidentiality.
 
 **Deadline, `dkg_timeout` (implemented and run on testnet: set up on Dec 16,

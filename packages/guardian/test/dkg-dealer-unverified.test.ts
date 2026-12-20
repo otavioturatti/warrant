@@ -12,13 +12,13 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { Keypair, type xdr } from "@stellar/stellar-sdk";
-import { addrVal, bytesVal, parseInstance, structVal, u32Val, vecVal, type DeployedInstance } from "@warrant/chain";
+import { DKG_STEP_WINDOW, addrVal, bytesVal, parseInstance, structVal, u32Val, vecVal, type DeployedInstance } from "@warrant/chain";
 import { toHex } from "@warrant/core";
 
 import { MemoryTransfers, MemoryWarrant, signedInvocation } from "../../chain/testing/memory.js";
 import { dkgStep, guardianContext, runDkg } from "../src/guardian.js";
 import { initIdentity, type Identity } from "../src/identity.js";
-import { render, type GuardianEvent } from "../src/messages.js";
+import { errorText, render, type GuardianEvent } from "../src/messages.js";
 
 const made: string[] = [];
 after(() => {
@@ -103,8 +103,17 @@ test("a dealer whose bad box comes with a round authorized in a form the command
     await runDkg(await ctxOf(1), { waitSeconds: 0, emit: (e) => events.push(e), sleep: async () => {} });
     const told = events.filter((e) => e.kind === "dkg-dealer-unverified");
     assert.ok(told.length >= 1 && told.every((e) => JSON.stringify(e) === JSON.stringify(told[0])), JSON.stringify(events));
-    assert.match(render("en", told[0]!), /^The key of this epoch must not be used; redo the instance without guardian 3\./);
-    assert.match(render("pt", told[0]!), /^A chave desta época não deve ser usada; refaça a instância sem o guardião 3\./);
+    assert.match(render("en", told[0]!), /^Guardian 3's round is on the network but this computer cannot verify it was signed by guardian 3's own key; if the key of epoch 1 is created without this computer, do not use it: redeploy the instance without guardian 3\./);
+    assert.match(render("pt", told[0]!), /^A rodada do guardião 3 está na rede, mas este computador não consegue verificar que foi assinada pela chave do próprio guardião 3; se a chave da época 1 for criada sem este computador, não a use: refaça a instância sem o guardião 3\./);
+    // The key made without guardian 1 (dkg_timeout, a day later): its "no share" names the suspect dealer.
+    chain.clock += DKG_STEP_WINDOW + 1;
+    await chain.dkgTimeout(ids[1]!.keypair, 1);
+    assert.ok(await chain.groupKey(), `${what}: the key is made by the other two`);
+    await assert.rejects(dkgStep(await ctxOf(1)), (err: Error) => {
+      assert.match(err.message, /^the group key was created without this computer's share, and guardian 3's round is on the network but this computer cannot verify it was signed by guardian 3's own key: do not use this key; redeploy the instance without guardian 3\./);
+      assert.match(errorText("pt", err.message), /^a chave do grupo foi criada sem a parte deste computador, e a rodada do guardião 3 está na rede.+refaça a instância sem o guardião 3\./);
+      return true;
+    }, what);
   }
 });
 
