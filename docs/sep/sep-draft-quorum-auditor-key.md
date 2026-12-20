@@ -1289,7 +1289,12 @@ longer vote, endorse, extend or deliver; its votes already cast stand, but
 stop counting. The contract MUST NOT refuse a bundle for its size up to
 `MAX_BUNDLE_ITEMS` (`TooManyItems` above it): a bundle larger than any scope
 is checked item by item like any other, so a guardian cannot make its own
-bundle unpublishable by committing to more items. Publication stores the
+bundle unpublishable by committing to more items. Above `MAX_BUNDLE_ITEMS`
+it can, and this draft accepts that limit: the commitment covers the whole
+bundle and the envelope is opaque, so a bundle of more items (repeated
+items compress) is never published and an out-of-scope item in it is never
+recorded, as with a bundle whose envelope opens nothing. A commitment each
+item can be proven against alone (a Merkle tree) would remove it. Publication stores the
 items and drops the sealed copy; the commitment stays in the trail.
 
 #### `challenge_item`
@@ -2149,7 +2154,8 @@ R of the proof of possession
   (`Reshare.held`, event `reshare_held`), so the exemption no longer depends
   on the moment of the cancellation. A redistribution vote names the cards
   it approves (`cards_hash`, under `WARRANT_RESHARE_CARDS_V1`; error
-  `CardsMismatch`, 76). For
+  `CardsMismatch`, 76). A bundle of more than `MAX_BUNDLE_ITEMS` items stays
+  unpublishable, a limit stated in `publish_delivery`. For
   guardian clients: deal only in a redistribution its operator proposed,
   approved or agreed to, to exactly the cards it saw, and refuse a card that
   gives a current guardian's address another X25519 key; never answer a
