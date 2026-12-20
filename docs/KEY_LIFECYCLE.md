@@ -81,7 +81,13 @@ new set opens every transfer made before.
    `previousGuardians`, and lists exactly the network's guardians; with the
    old file it refuses, says why and erases nothing (verification of Dec 20,
    R3), also in a run already under way when the redistribution completes
-   (R3b). If the redistribution is cancelled, the
+   (R3b). `update-guardians` run again after the end keeps `previousGuardians`;
+   on a file not updated during the redistribution it sets them from the
+   file's guardians when `--cards` gives the card of each new guardian (else
+   it says so and leaves them out). The next redistribution's file replaces
+   them, so a guardian that left runs its command before that file is
+   published; `update-guardians` names the ones it no longer covers. If the
+   redistribution is cancelled, the
    commands keep working and say so, and the operator runs `update-guardians`
    again, which writes the current guardians back.
 4. A second current guardian runs `npm run guardian`, which shows who
