@@ -63,11 +63,26 @@ What Warrant defends against and what it does not. The cryptography is in
   approved on that computer, to the authority keys that review read; it
   reveals at most one point of its DKG polynomial per epoch, never for a
   complaint by itself; a proof-of-possession nonce pair answers one
-  challenge, written down before the answer goes out; and it publishes a
-  warrant's scope and bundles only when both the ledger time the RPC reports
-  and this computer's clock have passed the notice date (an RPC that reported
-  a later time used to receive the revealing transaction early: the contract
-  refuses it, but the RPC has read which events the warrant names). What
+  challenge, written down before the answer goes out; it erases its share
+  for a departure only when the instance file says so too (it no longer
+  lists the guardian, lists it with that computer's key in
+  `previousGuardians`, and lists exactly the network's guardians), since a
+  lying RPC that showed a departure used to erase the share, and with one
+  endpoint for the three guardians `k` with the three shares (verification of
+  Dec 20, R3); and it publishes a warrant's scope and bundles only for a
+  warrant approved on that computer (its approval record), and only when both
+  the ledger time the RPC reports and this computer's clock have passed the
+  latest notice date that computer knows of: the one its approval screen
+  showed, an extension voted on it, or the network's when later, since an
+  extension only moves the date later (an RPC that reported a later time, an
+  earlier notice date, or a rejected warrant as approved used to receive the
+  revealing transaction early: the contract refuses it, but the RPC has read
+  which events the warrant names; verification of Dec 20, R2). Two cases
+  remain on the RPC: an extension voted by the two other guardians and
+  hidden by the RPC, whose scope it then receives between the original date
+  and the new one, and a warrant approved on that computer but rejected by
+  the other two and shown approved, whose scope it receives at the notice
+  date. What
   still rests on the RPC is in the rows "A lying RPC" below and in the review
   of warrants, which checks transfers through it and reads the authority's
   keys from it (the instance file names authorities, not their keys); the

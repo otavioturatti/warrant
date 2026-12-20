@@ -37,6 +37,7 @@ export type GuardianEvent =
   | { kind: "warrant-error"; id: number; message: string }
   | { kind: "needs-decision"; id: number }
   | { kind: "publish-later"; id: number; at: number }
+  | { kind: "publish-unrecorded"; id: number }
   /** endorses: approving also endorses this pending authority (audit G8). */
   | { kind: "ask-approve"; id: number; endorses?: { label: string | null; address: string } }
   | { kind: "needs-extension"; id: number; at: number }
@@ -193,6 +194,10 @@ export function render(lang: Lang, ev: GuardianEvent, contact: string | null = n
       return pt
         ? `A trilha da ordem ${ev.id} pode ser publicada a partir de ${when(ev.at, lang)}. Rode o mesmo comando depois disso.`
         : `the trail of warrant ${ev.id} can be published from ${when(ev.at, lang)}. Run npm run guardian -- next after that.`;
+    case "publish-unrecorded":
+      return pt
+        ? `A rede mostra a ordem ${ev.id} aprovada e entregue por você, mas este computador não tem registro de que você aprovou a ordem ${ev.id} neste computador (ou a rede a mostra com outro escopo ou outra autoridade): ele não publica o escopo dela pela palavra da rede. Outro guardião que a entregou a publica na data de aviso. Se você a aprovou aqui, avise o operador da instância.`
+        : `the network shows warrant ${ev.id} approved and delivered by you, but there is no record that you approved warrant ${ev.id} on this computer (or the network shows it with another scope or authority): this computer does not publish its scope on the network's word. Another guardian that delivered it publishes it at the notice date. If you did approve it here, tell the operator of the instance.`;
     case "ask-approve": {
       if (!ev.endorses) return pt ? "Aprovar esta ordem? (s/n)" : "Approve this warrant? (y/n)";
       const who = ev.endorses.label !== null ? `"${ev.endorses.label}" (${ev.endorses.address})` : ev.endorses.address;
@@ -373,6 +378,16 @@ const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
   [/^the share guardian (\d+) revealed on chain does not verify on this computer\. Tell the operator of the instance\.$/, (m) => `a parcela que o guardião ${m[1]} revelou na rede não confere neste computador. Avise o operador da instância.`],
   [/^the contract (\S+) runs wasm (\S+), which is not a pinned build of deployments\/warrant-wasm\.json: run git pull; if it is still not pinned, do not act on this instance and tell the operator$/, (m) => `o contrato ${m[1]} roda o wasm ${m[2]}, que não é um build fixado em deployments/warrant-wasm.json: rode git pull; se continuar fora da lista, não aja nesta instância e avise o operador`],
   [/^the DKG is confirmed but the contract has no group key$/, () => "a cerimônia de chave terminou, mas o contrato não tem chave do grupo"],
+  [
+    /^the network says your address (\S+) left the guardians of the instance (\S+), but (.+): nothing was erased\. Run git pull and the command again; if the file still does not confirm it, do not act on this instance and tell the operator$/,
+    (m) => {
+      const why = m[3]!
+        .replace(/^the instance file (.+) still lists you as guardian (\d+)$/, "o arquivo da instância $1 ainda lista você como guardião $2")
+        .replace(/^the instance file (.+) does not list you, with this computer's key, in previousGuardians \(the guardians before the redistribution that removed you\)$/, "o arquivo da instância $1 não lista você, com a chave deste computador, em previousGuardians (os guardiões de antes da troca que tirou você)")
+        .replace(/^the network's guardians are not the ones the instance file lists$/, "os guardiões da rede não são os que o arquivo da instância lista");
+      return `a rede diz que o seu endereço ${m[1]} saiu dos guardiões da instância ${m[2]}, mas ${why}: nada foi apagado. Rode git pull e o comando de novo; se o arquivo continuar sem confirmar, não aja nesta instância e avise o operador`;
+    },
+  ],
   [
     /^your address (\S+) left the guardians of the instance (\S+) on (\S+) \(the shares were redistributed without it\)(; your old share was erased from this computer)?$/,
     (m) => `o seu endereço ${m[1]} saiu dos guardiões da instância ${m[2]} em ${m[3]} (as partes foram redistribuídas sem ele)${m[4] ? "; a sua parte antiga foi apagada deste computador" : ""}`,

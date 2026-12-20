@@ -75,7 +75,12 @@ new set opens every transfer made before.
    only when the network's current guardians are exactly those, so a lying
    RPC cannot pass its own keys off as theirs (verification of Dec 20, N1).
    The commands work with the old file until the redistribution completes,
-   and with the new one meanwhile; if the redistribution is cancelled, the
+   and with the new one meanwhile. A guardian that leaves erases its old
+   share only with the new file: its command takes the network's word that
+   it left only when the file no longer lists it, lists it with its key in
+   `previousGuardians`, and lists exactly the network's guardians; with the
+   old file it refuses, says why and erases nothing (verification of Dec 20,
+   R3). If the redistribution is cancelled, the
    commands keep working and say so, and the operator runs `update-guardians`
    again, which writes the current guardians back.
 4. A second current guardian runs `npm run guardian`, which shows who

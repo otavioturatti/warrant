@@ -437,8 +437,13 @@ test("offline: a guardian that left still publishes the trail of its generation'
   await runNext(g4, { waitSeconds: 0, emit: () => {} });
   await runNext(ctxs[1]!, { waitSeconds: 0, emit: () => {} });
   assert.equal(await chain.generation(), 2);
+  // The operator publishes the instance file of generation 2, with the guardians before it in previousGuardians:
+  // only then does guardian 3's command take the network's word that it left (verification of Dec 20, R3).
+  await assert.rejects(guardianContext({ home: homes[2]!, identity: ids[2]!, instance, chain, transfers, allowDeparted: true }), /still lists you as guardian 3: nothing was erased/);
+  assert.ok(loadShare(homes[2]!, chain.contractId));
+  const updated = { ...instanceFor(chain, [ids[0]!, ids[1]!, ids[3]!], ids.slice(0, 3)), labels: instance.labels, sealedDocuments: instance.sealedDocuments };
   // Before the notice date: the share is erased, and the trail of warrant 1 is still guardian 3's to publish.
-  const left = await guardianContext({ home: homes[2]!, identity: ids[2]!, instance, chain, transfers, allowDeparted: true });
+  const left = await guardianContext({ home: homes[2]!, identity: ids[2]!, instance: updated, chain, transfers, allowDeparted: true });
   assert.ok(left.departed && left.departed.erased);
   assert.equal(loadShare(homes[2]!, chain.contractId), null);
   const before = collect();
@@ -455,7 +460,7 @@ test("offline: a guardian that left still publishes the trail of its generation'
   assert.ok(at.events.some((e) => e.kind === "departed-done"));
   assert.match(render("en", { kind: "departed-done" }), /nothing more for you to do on this instance/);
   // Commands that need a current guardian still refuse it.
-  await assert.rejects(guardianContext({ home: homes[2]!, identity: ids[2]!, instance, chain, transfers }), (err: unknown) => err instanceof DepartedError);
+  await assert.rejects(guardianContext({ home: homes[2]!, identity: ids[2]!, instance: updated, chain, transfers }), (err: unknown) => err instanceof DepartedError);
 });
 
 test("offline: a redistribution that completes between two reads of a joining guardian's run: its share is adopted in that same run (testnet, Dec 20)", async () => {

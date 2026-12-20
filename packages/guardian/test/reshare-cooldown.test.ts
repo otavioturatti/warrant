@@ -71,7 +71,7 @@ const code = (n: number) => (e: unknown) => e instanceof ContractError && e.code
 async function recordApproval(ctx: GuardianContext, id: number): Promise<void> {
   const w = (await ctx.chain.warrant(id))!;
   const a = (await ctx.chain.authority(w.authority))!;
-  saveApproval(ctx.home, ctx.chain.contractId, { warrant: id, scopeHash: w.scopeHash, authority: w.authority, key: a.key, x25519: a.x25519, epoch: w.epoch, generation: w.generation });
+  saveApproval(ctx.home, ctx.chain.contractId, { warrant: id, scopeHash: w.scopeHash, authority: w.authority, key: a.key, x25519: a.x25519, epoch: w.epoch, generation: w.generation, noticeAt: w.noticeAt });
 }
 
 test("P6: a proposal whose second approval waits for a warrant does not put its honest proposer in cooldown", async () => {

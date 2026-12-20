@@ -38,7 +38,14 @@
  *                       hash, authority and its keys, epoch, generation). The
  *                       partials are delivered only for a warrant with such a
  *                       record and to these keys, never on what the RPC alone
- *                       says; kept with the warrant's trail
+ *                       says; kept with the warrant's trail. With the notice
+ *                       date the review showed: the trail is published only
+ *                       for a warrant with such a record, and not before
+ *                       that date
+ *   extension-warrant<id>.json
+ *                       not a secret: the latest notice date this computer
+ *                       voted for in an extension of warrant <id>, written
+ *                       before the vote; the trail is not published before it
  *
  * Nothing here adds or interpolates shares of different guardians.
  */
@@ -300,6 +307,8 @@ interface ApprovalFile {
   x25519: string;
   epoch: number;
   generation: number;
+  /** The notice date the review showed (verification of Dec 20, R2); records written before it have none. */
+  noticeAt?: number;
   at: string;
 }
 
@@ -312,6 +321,8 @@ export interface WarrantApproval {
   x25519: Uint8Array;
   epoch: number;
   generation: number;
+  /** The notice date the review showed; publication waits at least for it (verification of Dec 20, R2). */
+  noticeAt?: number;
 }
 
 const approvalPath = (home: string, contract: string, id: number) => join(dir(home, contract), `approval-warrant${id}.json`);
@@ -327,6 +338,7 @@ export function saveApproval(home: string, contract: string, a: WarrantApproval)
     x25519: toHex(a.x25519),
     epoch: a.epoch,
     generation: a.generation,
+    ...(a.noticeAt !== undefined ? { noticeAt: a.noticeAt } : {}),
     at: new Date().toISOString(),
   } satisfies ApprovalFile);
 }
@@ -334,8 +346,40 @@ export function saveApproval(home: string, contract: string, a: WarrantApproval)
 export function loadApproval(home: string, contract: string, id: number): WarrantApproval | null {
   const f = readSecretJson<ApprovalFile>(approvalPath(home, contract, id));
   return f && f.contract === contract && f.warrant === id
-    ? { warrant: f.warrant, scopeHash: fromHex(f.scopeHash), authority: f.authority, key: fromHex(f.key), x25519: fromHex(f.x25519), epoch: f.epoch, generation: f.generation }
+    ? {
+        warrant: f.warrant,
+        scopeHash: fromHex(f.scopeHash),
+        authority: f.authority,
+        key: fromHex(f.key),
+        x25519: fromHex(f.x25519),
+        epoch: f.epoch,
+        generation: f.generation,
+        ...(typeof f.noticeAt === "number" ? { noticeAt: f.noticeAt } : {}),
+      }
     : null;
+}
+
+interface ExtensionVoteFile {
+  contract: string;
+  warrant: number;
+  newNoticeAt: number;
+  at: string;
+}
+
+const extensionVotePath = (home: string, contract: string, id: number) => join(dir(home, contract), `extension-warrant${id}.json`);
+
+/**
+ * Records, before the vote, the notice date this computer votes for in an extension of warrant `id` (the latest one
+ * when it votes more than once): the trail is not published before it, whatever the RPC shows (verification of Dec 20, R2).
+ */
+export function saveExtensionVote(home: string, contract: string, id: number, newNoticeAt: number): void {
+  const before = loadExtensionVote(home, contract, id);
+  writeSecretJson(extensionVotePath(home, contract, id), { contract, warrant: id, newNoticeAt: Math.max(before ?? 0, newNoticeAt), at: new Date().toISOString() } satisfies ExtensionVoteFile);
+}
+
+export function loadExtensionVote(home: string, contract: string, id: number): number | null {
+  const f = readSecretJson<ExtensionVoteFile>(extensionVotePath(home, contract, id));
+  return f && f.contract === contract && f.warrant === id && typeof f.newNoticeAt === "number" ? f.newNoticeAt : null;
 }
 
 interface PopNoncesFile {

@@ -1138,9 +1138,11 @@ tells it that the new guardians wait for its dealing, and
   share) still give `k`, for the transfers made before and after the
   redistribution, for good. The guardian command erases the old share when
   the generation advances, and a departed guardian's own command erases its
-  share on its next run; that is erasure by software, which nobody can check
-  (CHURP requires the same: "members of the old committee C delete their old
-  full shares"), and a best effort even on an
+  share on its next run with the instance file that confirms the departure
+  (the network's word alone erases nothing: verification of Dec 20, R3);
+  that is erasure by software, which nobody can check (CHURP requires the
+  same: "members of the old committee C delete their old full shares"), and
+  a best effort even on an
   honest computer: overwriting a file does not reach the copies an SSD, a
   snapshot, a backup or a synced folder may keep. Those copies stay sealed by
   the guardian's keystore, which is what protects them
