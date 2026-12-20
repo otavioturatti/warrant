@@ -104,6 +104,12 @@ const codeIn = (text: string, command: string, id: number): string => {
   return m[1]!;
 };
 
+/** A decision without the screen it carries (an approval carries the review it was given for). */
+const plain = <D extends { act: boolean }>(d: D): Omit<D, "approval"> => {
+  const { approval: _screen, ...rest } = d as D & { approval?: unknown };
+  return rest;
+};
+
 /** Runs `body` with every screen's code equal to "c0ffee00". */
 async function sameCodeForAll(body: () => Promise<void>): Promise<void> {
   const { codeSeam } = await import("../src/decide.js");
@@ -149,7 +155,7 @@ test("approve --confirm with a code this computer never showed does nothing; the
     assert.deepEqual(await decideApproval(s.ctxs[1]!, id, "en", two.io, code), { act: false, exitCode: 2 });
     assert.match(two.text(), /was not shown on this computer/);
     assert.equal(codeIn(two.text(), "approve", id), code, "this run showed it");
-    assert.deepEqual(await decideApproval(s.ctxs[1]!, id, "en", blind().io, code), { act: true, endorse: true });
+    assert.deepEqual(plain(await decideApproval(s.ctxs[1]!, id, "en", blind().io, code)), { act: true, endorse: true });
   });
 });
 
@@ -167,7 +173,7 @@ test("review records the screen it shows the code with: approve --confirm acts o
   });
   // Without the lie, the code of the review approves.
   const line = reviewFooter(s.ctxs[2]!, await reviewWarrant(s.ctxs[2]!, id), "en")[0]!;
-  assert.deepEqual(await decideApproval(s.ctxs[2]!, id, "en", blind().io, codeIn(line, "approve", id)), { act: true, endorse: true });
+  assert.deepEqual(plain(await decideApproval(s.ctxs[2]!, id, "en", blind().io, codeIn(line, "approve", id))), { act: true, endorse: true });
 });
 
 test("extend --confirm: another extension on screen with the same code does nothing (verification 20/12, N2)", async () => {
@@ -286,7 +292,7 @@ test("at a terminal, a yes to a warrant that changed while the person read does 
   assert.deepEqual(await decideApproval({ ...s.ctxs[0]!, chain: w.chain } as GuardianContext, id, "en", yes.io), { act: false, exitCode: 2 });
   assert.match(yes.text(), /The warrant changed while you were reading/);
   // Unchanged, the yes is a yes.
-  assert.deepEqual(await decideApproval(s.ctxs[0]!, id, "en", slowYes(() => {}).io), { act: true, endorse: true });
+  assert.deepEqual(plain(await decideApproval(s.ctxs[0]!, id, "en", slowYes(() => {}).io)), { act: true, endorse: true });
 
   // The same for an extension and for a redistribution.
   await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });

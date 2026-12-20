@@ -79,6 +79,11 @@ test("errors: a Portuguese run shows the guardian's errors in Portuguese; an unk
     ["you already rejected warrant 3", /^você já recusou a ordem 3$/],
     ["warrant 3 was rejected by two guardians", /^a ordem 3 foi recusada por dois guardiões$/],
     ["warrant 3 is already approved and delivered by two other guardians; there is nothing for you to deliver", /^a ordem 3 já foi aprovada e entregue por dois outros guardiões/],
+    ["warrant 3 changed after it was shown: nothing was written. Run review 3 again", /^a ordem 3 mudou depois de mostrada: nada foi gravado\. Rode npm run guardian -- review 3 de novo$/],
+    [
+      "refusing to act on warrant 3: the network now shows it with another scope, authority, authority keys, epoch or generation than the screen you approved on this computer. Nothing was written. Do not act on this instance and tell the operator",
+      /^não ajo sobre a ordem 3: a rede agora a mostra com outro escopo, autoridade, chaves da autoridade, época ou geração que os da tela que você aprovou neste computador\. Nada foi gravado\./,
+    ],
     ["warrant 3 is not approved (decision Pending)", /^a ordem 3 não está aprovada \(decisão Pending\)$/],
     ["you did not approve warrant 3; only approvers deliver", /^você não aprovou a ordem 3/],
     ["this computer has no share for key epoch 2", /^este computador não tem a parte da chave da época 2$/],

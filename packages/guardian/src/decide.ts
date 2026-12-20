@@ -8,7 +8,8 @@
  * `--confirm <code>` carries the code that this screen shows (`review <id>`
  * shows it for a warrant, `status` for a redistribution). The code is bound
  * to what was shown (instance, warrant, scope and legal basis commitments,
- * authority, dates, whether approving also endorses; for an extension the
+ * authority and its keys, key epoch and generation, dates, whether
+ * approving also endorses; for an extension the
  * whole request, its order's salt included through the commitment; for a
  * redistribution everything its screen shows), so
  * `approve 8` typed instead of `approve 7`, or a code read before the warrant
@@ -31,11 +32,25 @@ import { sha256 } from "@noble/hashes/sha2";
 import type { ReshareState } from "@warrant/chain";
 import { be32, concat, fromHex, toHex } from "@warrant/core";
 
-import { approveReshare, consentReshare, keyChangeRefusal, reviewReshare, reviewWarrant, type ExtensionSeen, type GuardianContext, type Review } from "./guardian.js";
+import {
+  approveAndDeliver,
+  approveReshare,
+  consentReshare,
+  keyChangeRefusal,
+  recordWarrantApproval,
+  rejectWarrant,
+  reviewReshare,
+  reviewWarrant,
+  type ApprovalSeen,
+  type ExtensionSeen,
+  type GuardianContext,
+  type Review,
+} from "./guardian.js";
 import { render, type GuardianEvent, type Lang } from "./messages.js";
 import type { ArchiveTransferLookup } from "./archive.js";
 import { readSecretJson, writeSecretJson } from "./home.js";
 import { reshareScreen } from "./reshare-view.js";
+import { loadApproval } from "./secrets.js";
 import { approveQuestion, printArchive, printReview, type Say } from "./screens.js";
 import { askYesNo, red, say as sayLine, yellow } from "./ui.js";
 
@@ -51,10 +66,39 @@ const digest = (...parts: Uint8Array[]): string => toHex(sha256(concat(utf8("WAR
  */
 export const codeSeam = { short: (fullDigest: string): string => fullDigest.slice(0, 8) };
 
-/** The digest of an approval's screen. */
+/**
+ * The digest of an approval's screen: the warrant (its scope and legal basis
+ * commitments, authority, dates, decision), where its partials go (the
+ * authority's key A and X25519 key, the key epoch and generation of shares:
+ * verification of 20/12, round 2, R2-1), whether approving also endorses,
+ * and whether this guardian already voted.
+ */
 export function approvalDigest(ctx: GuardianContext, rv: Review): string {
   const w = rv.warrant;
-  return digest(field("approve"), ctx.instanceBytes, be32(rv.id), w.scopeHash, w.legalBasisHash, field(w.authority), field(String(w.expiresAt)), field(String(w.noticeAt)), field(rv.endorses ? "endorses" : ""), field(w.decision));
+  const a = rv.authority.record;
+  const keys = a ? concat(field("keys"), be32(a.key.length), a.key, be32(a.x25519.length), a.x25519) : field("no authority");
+  return digest(
+    field("approve"),
+    ctx.instanceBytes,
+    be32(rv.id),
+    w.scopeHash,
+    w.legalBasisHash,
+    field(w.authority),
+    keys,
+    field(String(w.epoch)),
+    field(String(w.generation)),
+    field(String(w.expiresAt)),
+    field(String(w.noticeAt)),
+    field(rv.endorses ? "endorses" : ""),
+    field(w.decision),
+    field(rv.myVote ?? ""),
+  );
+}
+
+/** What approveAndDeliver acts on: the review a screen showed, and whether a new reading is still that screen. */
+export function approvalSeen(ctx: GuardianContext, rv: Review): ApprovalSeen {
+  const shown = approvalDigest(ctx, rv);
+  return { review: rv, matches: (now) => approvalDigest(ctx, now) === shown };
 }
 
 /** The code of an approval, as the review shows it. */
@@ -138,7 +182,7 @@ const operatorOf = (io: Asker, lang: Lang): string => io.operator ?? (lang === "
  * authority; for an extension, on the request the screen showed), or stop
  * with this exit code.
  */
-export type Decision = { act: true; endorse: boolean; seen?: ExtensionSeen } | { act: false; exitCode: number };
+export type Decision = { act: true; endorse: boolean; seen?: ExtensionSeen; approval?: ApprovalSeen } | { act: false; exitCode: number };
 
 const normalize = (s: string) => s.trim().toLowerCase();
 
@@ -269,13 +313,20 @@ async function confirm(o: { ctx: GuardianContext; shown: Shown; given: string | 
 }
 
 /**
- * Whether approving this warrant is still this guardian's decision: it has
- * not voted, and the warrant is pending, or approved by two others. The
+ * Whether approving this warrant is still this guardian's decision. It has
+ * not voted, and the warrant is pending, or approved by two others: the
  * contract takes a third approver until the warrant expires, however many
  * delivered, and its vote hands the authority one more partial
- * (verification of 20/12, V2).
+ * (verification of 20/12, V2). Or it voted, has not delivered, and this
+ * computer holds no record of the screen it approved (it voted from another
+ * computer, or with an earlier version): its partial goes out from here, so
+ * the screen it goes out for is a decision too (round 2, R2-1).
  */
-const approvalToDecide = (rv: Review): boolean => rv.myVote === null && (rv.warrant.decision === "Pending" || rv.warrant.decision === "Approved");
+const approvalToDecide = (ctx: GuardianContext, rv: Review): boolean => {
+  const w = rv.warrant;
+  if (rv.myVote === null) return w.decision === "Pending" || w.decision === "Approved";
+  return rv.myVote === "approved" && w.decision !== "Rejected" && !w.delivered.includes(ctx.index) && loadApproval(ctx.home, ctx.chain.contractId, rv.id) === null;
+};
 
 /**
  * The review's last lines: how to approve by command, with the code (only
@@ -284,7 +335,7 @@ const approvalToDecide = (rv: Review): boolean => rv.myVote === null && (rv.warr
  */
 export function reviewFooter(ctx: GuardianContext, rv: Review, lang: Lang): string[] {
   const out: string[] = [];
-  if (rv.allOk && approvalToDecide(rv)) out.push(confirmLine("approve", rv.id, remember(ctx, { command: "approve", id: rv.id, digest: approvalDigest(ctx, rv) }), lang));
+  if (rv.allOk && approvalToDecide(ctx, rv)) out.push(confirmLine("approve", rv.id, remember(ctx, { command: "approve", id: rv.id, digest: approvalDigest(ctx, rv) }), lang));
   const x = rv.extension;
   if (x && x.allOk && !x.myVote) out.push(confirmLine("extend", rv.id, remember(ctx, { command: "extend", id: rv.id, digest: extensionDigest(ctx, rv)! }), lang));
   return out;
@@ -292,21 +343,32 @@ export function reviewFooter(ctx: GuardianContext, rv: Review, lang: Lang): stri
 
 /**
  * `approve <id>`: the review, then the guardian's yes, also to join a warrant
- * two others approved as its third approver. A warrant this guardian already
- * voted on, or that was rejected, needs no new answer (approveAndDeliver
- * resumes the delivery, or says why not).
+ * two others approved as its third approver. The yes is to this screen: it
+ * is recorded on this computer, and approveAndDeliver acts only while the
+ * network still shows it (verification of 20/12, round 2, R2-1). A warrant
+ * this guardian already voted on with this computer's record, or that was
+ * rejected, needs no new answer (approveAndDeliver resumes the delivery
+ * against that record, or says why not).
  */
 export async function decideApproval(ctx: GuardianContext, id: number, lang: Lang, io: Asker, given?: string, archive: ArchiveTransferLookup | null = null): Promise<Decision> {
   const rv = await reviewWarrant(ctx, id);
   printReview(rv, lang, io.say);
   printArchive(archive, lang, io.say);
-  if (!approvalToDecide(rv)) return { act: true, endorse: false };
+  if (!approvalToDecide(ctx, rv)) return { act: true, endorse: false };
   if (!rv.allOk) {
     // The same refusal as before this screen existed (the guides and the end-to-end runs quote it), after the review.
     const failed = rv.checks.filter((c) => !c.ok).length;
     throw new Error(`refusing to approve warrant ${id}: ${failed} automatic check(s) failed (see review ${id}). The recommendation is to reject it.`);
   }
-  if (rv.warrant.decision === "Approved") {
+  if (rv.myVote === "approved") {
+    io.say(
+      yellow(
+        lang === "pt"
+          ? "  Você já aprovou esta ordem na rede, mas este computador não tem registro da tela em que a aprovou: entregar a sua parcial daqui também é uma decisão."
+          : "  You already approved this warrant on chain, but this computer has no record of the screen you approved it on: delivering your partial from here is a decision too.",
+      ),
+    );
+  } else if (rv.warrant.decision === "Approved") {
     const w = rv.warrant;
     io.say(
       yellow(
@@ -318,7 +380,41 @@ export async function decideApproval(ctx: GuardianContext, id: number, lang: Lan
   }
   const again = async () => approvalDigest(ctx, await reviewWarrant(ctx, id));
   const answer = await confirm({ ctx, shown: { command: "approve", id, digest: approvalDigest(ctx, rv) }, given, question: approveQuestion(rv, lang), lang, io, again });
-  return answer === true ? { act: true, endorse: rv.endorses } : { act: false, exitCode: answer as number };
+  if (answer !== true) return { act: false, exitCode: answer as number };
+  // What this computer approves is this screen: recorded now, it is what approveAndDeliver and every delivery hold the network to.
+  recordWarrantApproval(ctx, id, rv);
+  return { act: true, endorse: rv.endorses, approval: approvalSeen(ctx, rv) };
+}
+
+/**
+ * The interactive mode's turn for a warrant this guardian has to decide on:
+ * the review, then the question, then the vote, on the warrant of that
+ * review: the yes is recorded with it, and approveAndDeliver acts only while
+ * a new reading is still that screen (verification of 20/12, round 2,
+ * R2-1). A failed check: the recommendation to reject, and the question to
+ * reject.
+ */
+export async function askWarrant(ctx: GuardianContext, id: number, lang: Lang, io: Asker, emit: (e: GuardianEvent) => void, waitSeconds: number): Promise<void> {
+  const t = (pt: string, en: string) => (lang === "pt" ? pt : en);
+  const rv = await reviewWarrant(ctx, id);
+  printReview(rv, lang, io.say);
+  io.say("");
+  if (rv.allOk) {
+    // The question says when approving also endorses the authority, and the approval endorses only then (audit G4, G8).
+    if (await io.ask(approveQuestion(rv, lang))) {
+      recordWarrantApproval(ctx, id, rv);
+      await approveAndDeliver(ctx, id, { waitSeconds, emit, endorse: rv.endorses, approval: approvalSeen(ctx, rv) });
+    } else if (await io.ask(t("Registrar a RECUSA desta ordem na rede? (s/n)", "Record a REJECTION of this warrant on chain? (y/n)"))) {
+      await rejectWarrant(ctx, id, emit);
+    } else {
+      io.say(t("Nada foi feito. Rode o mesmo comando quando decidir.", "Nothing was done. Run the same command when you decide."));
+    }
+  } else {
+    const who = operatorOf(io, lang);
+    io.say(red(t(`Alguma conferência FALHOU. Recomendação: recusar. Mande esta tela para ${who} antes de responder.`, `Some check FAILED. Recommendation: reject. Send this output to ${who} before answering.`)));
+    if (await io.ask(t("Recusar esta ordem? (s/n)", "Reject this warrant? (y/n)"))) await rejectWarrant(ctx, id, emit);
+    else io.say(t("Nada foi feito.", "Nothing was done."));
+  }
 }
 
 /** `extend <id>`: the review with the extension the authority asks for, then the guardian's yes, for that request. */

@@ -59,8 +59,8 @@ import {
 } from "./guardian.js";
 import { reshareScreen } from "./reshare-view.js";
 import { lockHome, warrantHome } from "./home.js";
-import { decideApproval, decideExtension, reshareById, reshareFooter, reviewFooter, terminalAsker } from "./decide.js";
-import { approveQuestion, printArchive, printReview } from "./screens.js";
+import { askWarrant, decideApproval, decideExtension, reshareById, reshareFooter, reviewFooter, terminalAsker } from "./decide.js";
+import { printArchive, printReview } from "./screens.js";
 import { FallbackTransferLookup, archiveFor, rpcOldestLedger, type ArchiveTransferLookup } from "./archive.js";
 import { initIdentity, loadIdentity, cardOf, type Identity } from "./identity.js";
 import { contactFor, operatorContact, pickLang } from "./lang.js";
@@ -406,7 +406,7 @@ async function cmdApprove(id: number, wait: number, confirm: string | undefined,
     process.exitCode = d.exitCode;
     return;
   }
-  await approveAndDeliver(s.ctx, id, { waitSeconds: wait, emit: emitter(lang), endorse: d.endorse });
+  await approveAndDeliver(s.ctx, id, { waitSeconds: wait, emit: emitter(lang), endorse: d.endorse, approval: d.approval });
 }
 
 /** extend <id>: the review with the extension, then the guardian's yes, then the vote (audit G7). */
@@ -512,23 +512,7 @@ async function interactive(lang: Lang): Promise<void> {
   const work = await warrantWork(s.ctx);
   for (const id of work.decide) {
     say("");
-    const rv = await reviewWarrant(s.ctx, id);
-    printReview(rv, lang);
-    say("");
-    if (rv.allOk) {
-      // The question says when approving also endorses the authority, and the approval endorses only then (audit G4, G8).
-      if (await askYesNo(approveQuestion(rv, lang), lang)) {
-        await approveAndDeliver(s.ctx, id, { waitSeconds: INTERACTIVE_WAIT, emit, endorse: rv.endorses });
-      } else if (await askYesNo(t("Registrar a RECUSA desta ordem na rede? (s/n)", "Record a REJECTION of this warrant on chain? (y/n)"), lang)) {
-        await rejectWarrant(s.ctx, id, emit);
-      } else {
-        say(t("Nada foi feito. Rode o mesmo comando quando decidir.", "Nothing was done. Run the same command when you decide."));
-      }
-    } else {
-      say(red(t(`Alguma conferência FALHOU. Recomendação: recusar. Mande esta tela para ${operator(lang)} antes de responder.`, `Some check FAILED. Recommendation: reject. Send this output to ${operator(lang)} before answering.`)));
-      if (await askYesNo(t("Recusar esta ordem? (s/n)", "Reject this warrant? (y/n)"), lang)) await rejectWarrant(s.ctx, id, emit);
-      else say(t("Nada foi feito.", "Nothing was done."));
-    }
+    await askWarrant(s.ctx, id, lang, terminalAsker(lang, operator(lang)), emit, INTERACTIVE_WAIT);
   }
   for (const id of work.extend) {
     say("");
