@@ -284,14 +284,16 @@ function provenance(e: Entry): HTMLElement {
       h(
         "summary",
         null,
-        stamp(r.fail ? "Check failed" : "Rechecked here", r.fail ? "bad" : "ok"),
-        ` In your browser, the checks of npm run verify: ${r.ok} ok, ${r.warn} warning(s) (misbehaviour the contract recorded), ${r.fail} failed, in ${r.ms} ms.`,
+        stamp(r.fail ? "Check failed" : r.unchecked ? "Not fully checked" : "Rechecked here", r.fail ? "bad" : r.unchecked ? "warn" : "ok"),
+        ` In your browser, the checks of npm run verify: ${r.ok} ok, ${r.warn} warning(s) (misbehaviour the contract recorded), ${r.fail} failed${r.unchecked ? `, ${r.unchecked} not checked (data the page could not read: npm run verify checks them)` : ""}, in ${r.ms} ms.`,
         e.recheckTransfersFromArchive ? " The transfers' points come from the archive: the browser does not read the token." : "",
       ),
       h(
         "ul",
         { class: "check-lines" },
-        r.lines.map((l) => h("li", { class: `check check-${l.verdict}` }, h("span", { class: "verdict" }, l.verdict === "ok" ? "ok" : l.verdict === "warn" ? "warning" : l.verdict === "fail" ? "failed" : "note"), " ", l.text, " ", l.tx && /^[0-9a-f]{64}$/.test(l.tx) ? tx(l.tx) : null)),
+        r.lines.map((l) =>
+          h("li", { class: `check check-${l.verdict}` }, h("span", { class: "verdict" }, l.verdict === "ok" ? "ok" : l.verdict === "warn" ? "warning" : l.verdict === "fail" ? "failed" : l.verdict === "unchecked" ? "not checked" : "note"), " ", l.text, " ", l.tx && /^[0-9a-f]{64}$/.test(l.tx) ? tx(l.tx) : null),
+        ),
       ),
     );
   } else if (v.format === "older")
@@ -300,7 +302,8 @@ function provenance(e: Entry): HTMLElement {
   return h("div", { class: "provenance" }, lines, check);
 }
 
-function guardianCopies(v: InstanceView, labels: Record<number, string>): HTMLElement {
+/** `labels`: by address, from the reference file; a label goes only on the address the file names for it. */
+function guardianCopies(v: InstanceView, labels: Record<string, string>): HTMLElement {
   return h(
     "ol",
     { class: "copies", "aria-label": "Guardians" },
@@ -308,7 +311,7 @@ function guardianCopies(v: InstanceView, labels: Record<number, string>): HTMLEl
       h(
         "li",
         { class: `copy copy-${g.index}${g.suspended ? " is-suspended" : ""}` },
-        h("span", { class: "copy-name" }, `Guardian ${g.index}`, labels[g.index] || g.label ? h("span", { class: "copy-label" }, ` ${labels[g.index] ?? g.label}`) : null),
+        h("span", { class: "copy-name" }, `Guardian ${g.index}`, labels[g.address] || g.label ? h("span", { class: "copy-label" }, ` ${labels[g.address] ?? g.label}`) : null),
         account(g.address),
         g.suspended ? stamp(`Suspended in warrant ${g.suspendedIn ?? "?"}`, "bad", "stamp-small") : null,
         g.popBlamed ? stamp("Blamed in the proof of possession", "warn", "stamp-small") : null,
@@ -399,10 +402,11 @@ function warrantSection(e: Entry, w: WarrantView): HTMLElement {
 export function renderCase(e: Entry, archive: Archive | null): HTMLElement {
   const v = e.view;
   const run = e.run;
-  const guardianLabels: Record<number, string> = {};
+  const guardianLabels: Record<string, string> = {};
   if (e.role === "reference") {
-    const gs = (archive?.reference.file.guardians as { index: number; label?: string }[] | undefined) ?? [];
-    for (const g of gs) if (g.label) guardianLabels[g.index] = g.label;
+    // By address: the file's label for guardian i shows only if the chain's guardian i has the address the file names.
+    const gs = (archive?.reference.file.guardians as { index: number; address?: string; label?: string }[] | undefined) ?? [];
+    for (const g of gs) if (g.label && g.address && v.guardians.some((x) => x.index === g.index && x.address === g.address)) guardianLabels[g.address] = g.label;
   }
   const liveUntil = v.liveUntilLedger !== null ? `ledger ${v.liveUntilLedger} (around ${new Date((v.readAt.ledgerTime + (v.liveUntilLedger - v.readAt.ledger) * 5) * 1000).toISOString().slice(0, 10)}), extended by every write` : "not live now";
   return h(
@@ -422,7 +426,7 @@ export function renderCase(e: Entry, archive: Archive | null): HTMLElement {
       "dl",
       { class: "fields" },
       field("Contract", contractLink(v.contract)),
-      field("Code", v.build.name ? [`pinned build ${v.build.name}`, h("span", { class: "muted" }, ` (built from commit ${v.build.commit?.slice(0, 7)}; wasm `), hash(v.build.sha256, "SHA-256 of the wasm the instance runs"), h("span", { class: "muted" }, ")")] : v.build.sha256 ? ["wasm ", hash(v.build.sha256, "SHA-256"), h("span", { class: "no" }, " (not a build pinned in deployments/warrant-wasm.json)")] : h("span", { class: "muted" }, "not read")),
+      field("Code", v.build.name ? [`pinned build ${v.build.name}`, h("span", { class: "muted" }, ` (built from commit ${v.build.commit?.slice(0, 7)}; wasm `), hash(v.build.sha256, "SHA-256 of the wasm the instance runs"), h("span", { class: "muted" }, ")"), v.build.caveat ? h("span", { class: "no" }, ` ${v.build.caveat}`) : null] : v.build.sha256 ? ["wasm ", hash(v.build.sha256, "SHA-256"), h("span", { class: "no" }, " (not a build pinned in deployments/warrant-wasm.json)")] : h("span", { class: "muted" }, "not read")),
       field("Threshold", "2 of 3 guardians, fixed in the contract"),
       field("Registry", modeText(v)),
       field("Auditor key", v.registryHoldsGroupKey === true ? h("span", { class: "yes" }, `The registry's key for auditor id ${v.auditorId} is the guardians' group key${v.keyEpoch !== null ? ` (key ceremony epoch ${v.keyEpoch}${v.confirmedBy.length ? `, confirmed by guardians ${v.confirmedBy.join(", ")}` : ""})` : ""}. `) : v.registryHoldsGroupKey === false ? h("span", { class: "no" }, "The registry's key is not the guardians' group key. ") : h("span", { class: "muted" }, "not read. "), tx(v.keySetTx, "key written")),

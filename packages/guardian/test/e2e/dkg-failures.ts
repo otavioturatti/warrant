@@ -122,7 +122,7 @@ async function keepAlive(run: Run, kp: Keypair): Promise<Ttl> {
 /** `npm run operator -- deploy --mode bound` from three guardian cards; binds `auditorId` of the registry to the new instance. */
 async function deployInstance(run: Run, stack: { registry: string; token: string }, auditorId: number, out: string, prefix: string): Promise<DeployedInstance> {
   const cards = [1, 2, 3].map((i) => join(run.home(`${prefix}${i}`), "card.txt"));
-  const dep = await run.run("operator", "operator", ["deploy", ...cards.flatMap((c) => ["--cards", c]), "--registry", stack.registry, "--auditor-id", String(auditorId), "--token", stack.token, "--mode", "bound", "--out", out]);
+  const dep = await run.run("operator", "operator", ["deploy", "--yes", ...cards.flatMap((c) => ["--cards", c]), "--registry", stack.registry, "--auditor-id", String(auditorId), "--token", stack.token, "--mode", "bound", "--out", out]);
   assert.match(dep, /deployed C[A-Z2-7]{55} \(mode Bound\)/);
   assert.match(dep, new RegExp(`bind_auditor\\(${auditorId}, C[A-Z2-7]{55}, G[A-Z2-7]{55}\\)`));
   const inst = loadInstance(out) as DeployedInstance;

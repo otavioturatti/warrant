@@ -14,16 +14,16 @@ export const cyan = paint("36");
 export type Sink = (line: string) => void;
 export const stdout: Sink = (line) => process.stdout.write(`${line}\n`);
 
-const MARK: Record<CheckLine["verdict"], string> = { ok: "ok  ", fail: "FAIL", warn: "WARN", info: "info" };
+const MARK: Record<CheckLine["verdict"], string> = { ok: "ok  ", fail: "FAIL", warn: "WARN", unchecked: "SKIP", info: "info" };
 
 export function checkLine(l: CheckLine): string {
   const m = MARK[l.verdict];
-  const mark = l.verdict === "ok" ? green(m) : l.verdict === "fail" ? red(m) : l.verdict === "warn" ? yellow(m) : dim(m);
+  const mark = l.verdict === "ok" ? green(m) : l.verdict === "fail" ? red(m) : l.verdict === "warn" ? yellow(m) : l.verdict === "unchecked" ? bold(yellow(m)) : dim(m);
   return `  ${mark} ${l.text}`;
 }
 
 export function tally(lines: CheckLine[]): Record<CheckLine["verdict"], number> {
-  const t = { ok: 0, fail: 0, warn: 0, info: 0 };
+  const t = { ok: 0, fail: 0, warn: 0, unchecked: 0, info: 0 };
   for (const l of lines) t[l.verdict] += 1;
   return t;
 }

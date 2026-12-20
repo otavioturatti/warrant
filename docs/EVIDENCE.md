@@ -12,7 +12,13 @@ Two words used below:
   [deployments/warrant-wasm.json](../deployments/warrant-wasm.json) under a
   name, with the SHA-256 of its wasm and the commit it was built from, and CI
   rebuilds it from that commit. `warrant-phase2` to `warrant-phase4` are
-  earlier builds; `warrant-rfc9591` is the current one (section 8).
+  earlier builds; `warrant-rfc9591` is the current one (section 8). Since Dec
+  19, 2026 each pin also says what it is for: `npm run verify` and the page
+  call a build an `ok` only when it is for an instance and no later build
+  superseded it (`warrant-phase4`, `warrant-rfc9591`); the older builds
+  (`warrant-cycle-1`, `warrant-cycle-2`, `warrant-phase2`, `warrant-phase3`)
+  give a warning that names the fixes of the internal review they lack, and
+  the gate skeleton and the cost bench fail.
 - **Gate runs.** The first testnet runs, on Dec 15, 2026, made by the scripts
   in [examples/gate](../examples/gate/README.md) to check, before building the
   rest, that the idea works on the real OpenZeppelin contracts.

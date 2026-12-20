@@ -67,9 +67,11 @@ import {
  * ok: checked and holds. fail: the records are inconsistent (the chain data,
  * the contract or a file disagrees with the recomputation). warn: misbehaviour
  * that the records show correctly (a violation, a LATE trail, a drift to look
- * at). info: context.
+ * at). unchecked: a fact the verifier had to check and could not (data it
+ * could not read): never counted as a success, the run is incomplete. info:
+ * context.
  */
-export type Verdict = "ok" | "fail" | "warn" | "info";
+export type Verdict = "ok" | "fail" | "warn" | "unchecked" | "info";
 
 export interface CheckLine {
   verdict: Verdict;
@@ -82,6 +84,7 @@ const ok = (text: string, tx?: string): CheckLine => ({ verdict: "ok", text, ...
 const fail = (text: string, tx?: string): CheckLine => ({ verdict: "fail", text, ...(tx ? { tx } : {}) });
 const warn = (text: string, tx?: string): CheckLine => ({ verdict: "warn", text, ...(tx ? { tx } : {}) });
 const info = (text: string, tx?: string): CheckLine => ({ verdict: "info", text, ...(tx ? { tx } : {}) });
+const unchecked = (text: string, tx?: string): CheckLine => ({ verdict: "unchecked", text, ...(tx ? { tx } : {}) });
 
 export const short = (h: string): string => (h.length > 16 ? `${h.slice(0, 8)}...${h.slice(-6)}` : h);
 export const eventName = (s: Snapshot, e: EventRefJson): string => {
@@ -91,6 +94,26 @@ export const eventName = (s: Snapshot, e: EventRefJson): string => {
 export const isoTime = (t: number): string => new Date(t * 1000).toISOString().replace(".000Z", "Z");
 
 const instanceBytes = (s: Snapshot) => instanceCtx(networkId(TESTNET.passphrase), s.contract);
+
+/**
+ * A point or a delivery proof from bytes a guardian chose (a published item): null when they do not decode (a
+ * coordinate past the field, not on the curve, cut short). The contract stores published items without decoding
+ * them, so such an item is a failed proof (BadProof), never an exception that stops the run (audit K4).
+ */
+function tryPoint(b: Uint8Array): Point | null {
+  try {
+    return pointFromBytes(b);
+  } catch {
+    return null;
+  }
+}
+function tryDelivery(index: number, it: { u: Uint8Array; v: Uint8Array; proof: Uint8Array }): Parameters<typeof verifyDelivery>[0] | null {
+  try {
+    return { index, U: pointFromBytes(it.u), V: pointFromBytes(it.v), proof: deliveryProofFromBytes(it.proof) };
+  } catch {
+    return null;
+  }
+}
 
 /** The dealings that make the key of `epoch`: every dealer not disqualified (at least two), or null if one is missing. */
 export function publicDealings(s: Snapshot, epoch: number): PublicDealing[] | null {
@@ -186,7 +209,15 @@ function generationChecks(s: Snapshot, epoch: number, K: Point): CheckLine[] {
       ? ok(`group_key() reports the K_i of generation ${last.generation}, the current one`)
       : fail(`group_key() does not report the K_i of the current generation ${last.generation}`),
   );
-  const firstReshare = Math.min(...s.events.filter((e) => e.name === "reshare_completed").map((e) => e.ledger));
+  const completed = s.events.filter((e) => e.name === "reshare_completed").map((e) => e.ledger);
+  if (completed.length === 0) {
+    // No event to date the redistributions (an RPC that left them out, or older than its window): Math.min() of
+    // nothing is Infinity, which made "not written again" an ok with nothing behind it (audit of Dec 18, F15).
+    out.push(hexOf(K) === gk.key ? ok(`guardians replaced, same key: ${gens.length - 1} redistribution(s) kept K = ${short(gk.key)}`) : fail(`the key changed across the generations of shares`));
+    out.push(unchecked("that the registry was not written again after the redistributions is NOT checked: no reshare_completed event in this snapshot to date them"));
+    return out;
+  }
+  const firstReshare = Math.min(...completed);
   const keyWrittenAfter = s.events.some((e) => e.name === "key_set" && e.ledger >= firstReshare);
   out.push(
     hexOf(K) === gk.key && !keyWrittenAfter
@@ -257,8 +288,41 @@ function revealedShareChecks(d: DkgEpochJson, verification: readonly string[]): 
   return out;
 }
 
-/** `pinned`: SHA-256 of the Warrant builds pinned in deployments/warrant-wasm.json; when given, the instance must run one of them. */
-export function setupChecks(s: Snapshot, pinned?: readonly string[]): CheckLine[] {
+/**
+ * A build of deployments/warrant-wasm.json, as setupChecks compares the instance's code with it. A bare SHA-256
+ * is a current instance build with no name (tests). `role` "gate" or "bench": not a build for an instance (a
+ * failure); `supersededBy`: an instance build replaced by a later one with security fixes (a warning naming
+ * what it lacks). Only a current instance build is an ok.
+ */
+export interface PinnedBuild {
+  sha256: string;
+  name?: string;
+  commit?: string;
+  role?: "instance" | "gate" | "bench";
+  supersededBy?: string;
+  lacks?: string;
+}
+export type Pinned = string | PinnedBuild;
+
+/** The line on the code the instance runs, `w`, given the pinned builds. */
+function codeLine(w: string, pins: readonly PinnedBuild[], file: string): CheckLine {
+  const pin = pins.find((p) => p.sha256 === w);
+  if (!pin) return fail(`the instance runs wasm ${short(w)}${file}, which is not a pinned build of deployments/warrant-wasm.json: its code is not this repository's`);
+  const which = pin.name ? ` (${pin.name}${pin.commit ? `, built from commit ${pin.commit.slice(0, 7)} of this repository` : ""})` : " (built from a commit of this repository)";
+  if (pin.role === "gate" || pin.role === "bench")
+    return fail(`the instance runs wasm ${short(w)}${file}, the pinned build ${pin.name ?? short(w)}, which is ${pin.role === "gate" ? "the gate skeleton" : "a cost bench"} and not a build for a Warrant instance: it does not hold the protocol's checks`);
+  if (pin.supersededBy)
+    return warn(`the instance runs wasm ${short(w)}${file}, the pinned build ${pin.name ?? short(w)}, superseded by ${pin.supersededBy}: it lacks ${pin.lacks ?? "the security fixes of the builds after it"}`);
+  if (file) return warn(`the instance runs wasm ${short(w)}${file}, a pinned build of deployments/warrant-wasm.json${which}: no ledger entry was read, so the code it runs now is not checked`);
+  return ok(`the instance runs wasm ${short(w)}, a pinned build of deployments/warrant-wasm.json${which}`);
+}
+
+/**
+ * `pinned`: the Warrant builds pinned in deployments/warrant-wasm.json; when given, the instance must run a current one.
+ * An empty list (no pins found: not a checkout of the repository) leaves the code unchecked, a SKIP line, never an ok.
+ * Leaving it out entirely is for the unit tests of the other checks: every tool passes the list.
+ */
+export function setupChecks(s: Snapshot, pinned?: readonly Pinned[]): CheckLine[] {
   const out: CheckLine[] = [];
   const addrs = new Set(s.guardians.map((g) => g.address));
   out.push(
@@ -267,21 +331,36 @@ export function setupChecks(s: Snapshot, pinned?: readonly string[]): CheckLine[
       : fail(`expected 3 distinct guardians, found ${s.guardians.length}`),
   );
   for (const g of s.guardians.filter((x) => x.suspended)) out.push(warn(`guardian ${g.index} is suspended (violation in warrant ${g.suspendedIn ?? "?"})`));
+  // The instance file names the guardians with labels: each must be the chain's guardian at that index (a label is shown only then).
+  for (const n of s.named?.guardians ?? []) {
+    const g = s.guardians.find((x) => x.index === n.index);
+    const pending = s.reshares?.find((r) => (r.phase === "Voting" || r.phase === "Dealing") && r.newGuardians[n.index - 1]?.address === n.address);
+    if (!g) out.push(fail(`the instance file names guardian ${n.index} as ${short(n.address)}, but the chain has no guardian ${n.index}`));
+    else if (g.address !== n.address && pending)
+      out.push(
+        warn(`the instance file names guardian ${n.index} as ${short(n.address)}, the new guardian of redistribution ${pending.id} (${pending.phase}); until it completes, the chain's guardian ${n.index} is ${short(g.address)}, shown with no label`),
+      );
+    else if (g.address !== n.address) out.push(fail(`the instance file names guardian ${n.index} as ${short(n.address)}, but the chain's guardian ${n.index} is ${short(g.address)}: the file does not describe this instance (no label is shown for it)`));
+    else if (g.x25519 !== n.x25519) out.push(fail(`the instance file names guardian ${n.index} with X25519 key ${short(n.x25519)}, but the chain has ${short(g.x25519)} for ${short(g.address)} (no label is shown for it)`));
+  }
+  // The instance file only names the registry and the auditor id; the contract's config() is what the token and the key use.
+  if (s.named?.registry !== undefined && (s.named.registry !== s.registry || s.named.auditorId !== s.auditorId)) {
+    out.push(
+      fail(
+        `the instance file names registry ${short(s.named.registry)} and auditor id ${s.named.auditorId}, but the contract's config() is registry ${short(s.registry)}, auditor id ${s.auditorId}: the file does not describe this instance (the registry key below is read where the contract points)`,
+      ),
+    );
+  }
   if (s.executable !== undefined) {
     // Only a plain Wasm hash pins the code (the Stellar security notice on CAP-85 cited in docs/THREAT_MODEL.md).
     out.push(fail(`the instance's executable ${NOT_PLAIN_WASM}: it is ${s.executable}`));
+  } else if (pinned && pinned.length === 0) {
+    out.push(unchecked("the code the instance runs was not compared with any pinned build: no deployments/warrant-wasm.json here (run npm run verify from a checkout of the repository)"));
   } else if (pinned) {
     const w = s.wasmSha256;
     const file = s.wasmFrom === "instance-file" ? " (from the instance file, not read from the ledger)" : "";
-    out.push(
-      w === undefined
-        ? fail("the wasm the instance runs could not be read")
-        : !pinned.includes(w)
-          ? fail(`the instance runs wasm ${short(w)}${file}, which is not a pinned build of deployments/warrant-wasm.json: its code is not this repository's`)
-          : file
-            ? warn(`the instance runs wasm ${short(w)}${file}, a pinned build of deployments/warrant-wasm.json: no ledger entry was read, so the code it runs now is not checked`)
-            : ok(`the instance runs wasm ${short(w)}, a pinned build of deployments/warrant-wasm.json (built from a commit of this repository)`),
-    );
+    const pins = pinned.map((p) => (typeof p === "string" ? { sha256: p } : p));
+    out.push(w === undefined ? fail("the wasm the instance runs could not be read") : codeLine(w, pins, file));
   }
 
   const gk = s.groupKey;
@@ -327,8 +406,9 @@ export function setupChecks(s: Snapshot, pinned?: readonly string[]): CheckLine[
   if (epoch) out.push(...revealedShareChecks(epoch, first));
   out.push(...generationChecks(s, gk.epoch, K));
   const keyTx = s.events.filter((e) => e.name === "key_set").pop()?.txHash;
+  const from = s.registryFrom === "config" ? "; registry and auditor id read from the contract's config()" : " (registry and auditor id as this snapshot recorded them, before verify compared them with the contract's config())";
   if (s.registryKey === null) out.push(fail(`registry ${short(s.registry)} has no key for auditor id ${s.auditorId}`));
-  else if (s.registryKey === gk.key) out.push(ok(`registry get_key(${s.auditorId}) == K: every new transfer under auditor id ${s.auditorId} is encrypted to the quorum`, keyTx));
+  else if (s.registryKey === gk.key) out.push(ok(`registry get_key(${s.auditorId}) == K: every new transfer under auditor id ${s.auditorId} is encrypted to the quorum${from}`, keyTx));
   else out.push(fail(`registry get_key(${s.auditorId}) = ${short(s.registryKey)} is NOT the group key: the registry's manager rotated it after the DKG (drift)`, keyTx));
   out.push(info("Nobody ever held the whole key: not provable from outside. The protocol never needs the key, but public data cannot show it was never assembled."));
   return out;
@@ -503,8 +583,16 @@ export function warrantChecks(s: Snapshot, id: number): CheckLine[] {
   if (w.lateFlaggedAt !== null) out.push(info(`it had been flagged LATE on chain at ${isoTime(w.lateFlaggedAt)}`, eventTx(s, "warrant_late", id)));
   for (const it of scope.items) {
     const t = transferOf(s, it.event);
-    if (!t) out.push(info(`${eventName(s, it.event)}: transfer not in this snapshot (older than the RPC window?), R_e not checkable here`));
-    else out.push(t.transfer.rE === it.rE ? ok(`${eventName(s, it.event)}: the scope's R_e is the transfer's R_e on chain`) : fail(`${eventName(s, it.event)}: the scope's R_e is NOT the transfer's on chain (a false scope)`));
+    if (!t)
+      out.push(
+        unchecked(`${eventName(s, it.event)}: transfer not in this snapshot (older than the RPC window? npm run verify -- --archive <file> reads it from the token's event archive), R_e not checkable here: the scope's point was NOT compared with the transfer it names`),
+      );
+    else if (t.transfer.rE !== it.rE) out.push(fail(`${eventName(s, it.event)}: the scope's R_e is NOT the transfer's on chain (a false scope)`));
+    else if (!s.token)
+      out.push(
+        unchecked(`${eventName(s, it.event)}: the scope's R_e is the R_e of that transaction's event, but no token was named (--contract without --token), so that it is a transfer of the instance's confidential token is NOT checked: run with --token C... or --instance <file>`),
+      );
+    else out.push(ok(`${eventName(s, it.event)}: the scope's R_e is the transfer's R_e on chain`));
   }
 
   // Published bundles.
@@ -513,8 +601,15 @@ export function warrantChecks(s: Snapshot, id: number): CheckLine[] {
   const proofs = new Map<string, boolean>();
   const badOnChain = new Set(wj.violations.filter((v) => v.kind === "BadProof").map((v) => `${v.guardian}/${v.slot}`));
   const inst = instanceBytes(s);
+  let unread = 0;
   for (const d of wj.deliveries) {
     const pub = wj.published.find((p) => p.guardian === d.guardian);
+    if (!pub && w.published.includes(d.guardian)) {
+      // The record says published: a bundle that was not read hides its items, their proofs and their violations.
+      unread += 1;
+      out.push(fail(`guardian ${d.guardian}: its bundle is published on chain, but its items could not be read (published(${id}, ${d.guardian}) returned none): its points and delivery proofs were NOT checked`));
+      continue;
+    }
     if (!pub) {
       out.push(st === "Revealed" ? warn(`guardian ${d.guardian}: bundle not published yet`) : info(`guardian ${d.guardian}: bundle not published`));
       continue;
@@ -526,8 +621,9 @@ export function warrantChecks(s: Snapshot, id: number): CheckLine[] {
       const cls = classifyItem(scope.items, it);
       if (cls !== "in-scope") recomputed.push({ guardian: d.guardian, kind: cls, event: eventKey(it.event), slot });
       const item = deliveryItemOf(it);
-      const proofOk =
-        Ki !== null && A !== null && verifyDelivery({ index: d.guardian, U: pointFromBytes(item.u), V: pointFromBytes(item.v), proof: deliveryProofFromBytes(item.proof) }, Ki, pointFromBytes(item.rE), A, deliveryCtx(inst, id, item.event, item.rE));
+      const del = tryDelivery(d.guardian, item);
+      const rE = tryPoint(item.rE);
+      const proofOk = Ki !== null && A !== null && del !== null && rE !== null && verifyDelivery(del, Ki, rE, A, deliveryCtx(inst, id, item.event, item.rE));
       proofs.set(`${d.guardian}/${slot}`, proofOk);
       const label = eventName(s, it.event);
       if (cls === "in-scope") {
@@ -569,7 +665,7 @@ export function warrantChecks(s: Snapshot, id: number): CheckLine[] {
     else if (!now && s.gaps.length > 0) out.push(warn(`${who} left the guardians; its suspension, kept by address, shows only in the guardian_suspended event, which is not among the events read (${s.gaps.join("; ")})`));
     else out.push(fail(`${who} has a violation but its address is not suspended`));
   }
-  if (st === "Published") out.push(ok(`trail published: scope revealed and every delivered bundle published`));
+  if (st === "Published" && unread === 0) out.push(ok(`trail published: scope revealed and every delivered bundle published, read and checked`));
   return out;
 }
 
@@ -598,6 +694,8 @@ export interface Evidence {
 export interface EvidenceResult {
   lines: CheckLine[];
   verdict: "ACCEPTED" | "PENDING" | "REJECTED";
+  /** PENDING because the scope or a used bundle is still sealed (run again after the notice date). */
+  sealed?: boolean;
 }
 
 export function evidenceChecks(s: Snapshot, e: Evidence): EvidenceResult {
@@ -610,10 +708,19 @@ export function evidenceChecks(s: Snapshot, e: Evidence): EvidenceResult {
   out.push(w.decision === "Approved" ? ok(`warrant ${e.warrant} was approved by guardians [${w.approvals.join(",")}]`) : fail(`warrant ${e.warrant} is ${w.decision}, not approved`));
 
   const t = transferOf(s, e.event);
-  if (!t) out.push(fail(`${eventName(s, e.event)}: the transfer is not readable (not in the snapshot or older than the RPC window)`));
+  if (!t)
+    out.push(
+      unchecked(`${eventName(s, e.event)}: the transfer could not be read (not in the snapshot, or older than the RPC window: npm run verify -- --archive <file> reads it from the token's event archive), so the opening was NOT compared with C_transfer`, e.event.txHash),
+    );
   else {
     const opens = commit(BigInt(e.amount), BigInt(e.rTransfer)).equals(pointFromBytes(unhex(t.cTransfer)));
-    out.push(opens ? ok(`amount ${e.amount} and r_transfer open C_transfer of ${eventName(s, e.event)} (from the transaction's arguments on chain)`, e.event.txHash) : fail(`amount and r_transfer do NOT open C_transfer of ${eventName(s, e.event)}`, e.event.txHash));
+    out.push(
+      !opens
+        ? fail(`amount and r_transfer do NOT open C_transfer of ${eventName(s, e.event)}`, e.event.txHash)
+        : !s.token
+          ? unchecked(`amount and r_transfer open C_transfer of ${eventName(s, e.event)}, but no token was named (--contract without --token), so that it is a transfer of the instance's confidential token is NOT checked`, e.event.txHash)
+          : ok(`amount ${e.amount} and r_transfer open C_transfer of ${eventName(s, e.event)} (from the transaction's arguments on chain)`, e.event.txHash),
+    );
     if (e.senderBalance !== undefined && e.senderBlinding !== undefined && t.cSpendNew) {
       const opensSpend = commit(BigInt(e.senderBalance), BigInt(e.senderBlinding)).equals(pointFromBytes(unhex(t.cSpendNew)));
       out.push(opensSpend ? ok("sender balance and blinding open the sender's new spendable commitment on chain") : fail("sender balance and blinding do NOT open the sender's new spendable commitment"));
@@ -639,6 +746,10 @@ export function evidenceChecks(s: Snapshot, e: Evidence): EvidenceResult {
     const auth = s.authorities.find((a) => a.address === w.authority);
     for (const g of used) {
       const pub = wj.published.find((p) => p.guardian === g);
+      if (!pub && w.published.includes(g)) {
+        out.push(fail(`guardian ${g}: its bundle is published on chain, but its items could not be read: the item this evidence relies on was NOT checked`));
+        continue;
+      }
       if (!pub) {
         pending = true;
         out.push(info(`guardian ${g}: bundle not published yet`));
@@ -646,20 +757,14 @@ export function evidenceChecks(s: Snapshot, e: Evidence): EvidenceResult {
       }
       const it = pub.items.find((x) => eventKey(x.event) === eventKey(e.event) && inScope && x.rE === inScope.rE);
       const Ki = verificationKeyOf(s, w.epoch, g, w.generation ?? 1);
-      const good =
-        it !== undefined &&
-        Ki !== null &&
-        auth !== undefined &&
-        verifyDelivery(
-          { index: g, U: pointFromBytes(unhex(it.u)), V: pointFromBytes(unhex(it.v)), proof: deliveryProofFromBytes(unhex(it.proof)) },
-          Ki,
-          pointFromBytes(unhex(it.rE)),
-          pointFromBytes(unhex(auth.key)),
-          deliveryCtx(instanceBytes(s), e.warrant, deliveryItemOf(it).event, unhex(it.rE)),
-        );
+      const item = it !== undefined ? deliveryItemOf(it) : null;
+      const del = item ? tryDelivery(g, item) : null;
+      const rE = item ? tryPoint(item.rE) : null;
+      const good = item !== null && del !== null && rE !== null && Ki !== null && auth !== undefined && verifyDelivery(del, Ki, rE, pointFromBytes(unhex(auth.key)), deliveryCtx(instanceBytes(s), e.warrant, item.event, item.rE));
       out.push(good ? ok(`guardian ${g}: its published item for this event has the scope's point and a valid delivery proof bound to warrant ${e.warrant}`) : fail(`guardian ${g}: no valid published item for this event`));
     }
   }
   const failed = out.some((l) => l.verdict === "fail");
-  return { lines: out, verdict: failed ? "REJECTED" : pending ? "PENDING" : "ACCEPTED" };
+  const skipped = out.some((l) => l.verdict === "unchecked");
+  return { lines: out, verdict: failed ? "REJECTED" : pending || skipped ? "PENDING" : "ACCEPTED", ...(pending ? { sealed: true } : {}) };
 }

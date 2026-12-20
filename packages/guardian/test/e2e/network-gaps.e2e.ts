@@ -178,7 +178,7 @@ test("testnet phase 2: complaint, finalize_key, extension, OutOfScope, challenge
   const opInit = await run("operator", "operator", ["init"]);
   assert.doesNotMatch(opInit, /\bS[A-Z2-7]{55}\b/, "no secret printed");
   const cards = [1, 2, 3].map((i) => join(home(`g${i}`), "card.txt"));
-  const deployOut = await run("operator", "operator", ["deploy", ...cards.flatMap((c) => ["--cards", c]), "--registry", dep.registry!, "--auditor-id", String(AUDITOR_ID), "--token", dep.token!, "--out", INSTANCE, "--min-notice", "60", "--grace", "60"]);
+  const deployOut = await run("operator", "operator", ["deploy", "--yes", ...cards.flatMap((c) => ["--cards", c]), "--registry", dep.registry!, "--auditor-id", String(AUDITOR_ID), "--token", dep.token!, "--out", INSTANCE, "--min-notice", "60", "--grace", "60"]);
   assert.match(deployOut, /could not grant the manager role/, "the operator is not the registry admin: the key will be pending");
   const inst0 = loadInstance(INSTANCE) as DeployedInstance;
   const chain = new WarrantClient(inst0.contract, inst0.deployedLedger);

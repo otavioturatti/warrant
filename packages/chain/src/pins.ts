@@ -16,6 +16,12 @@ export interface WasmPin {
   commit: string;
   /** Builds with the threshold proof of possession: which binding factors they use ("v1" 128 bits, "rfc9591" RFC 9591 section 4.4). */
   popBinding?: PopBinding;
+  /** "instance": a build for a Warrant instance; "gate" (the gate skeleton) and "bench" (cost measurements) are not. Absent: an instance build. */
+  role?: "instance" | "gate" | "bench";
+  /** An instance build that a later one replaced with security fixes: the name of that build. */
+  supersededBy?: string;
+  /** What a superseded build lacks, in words. */
+  lacks?: string;
 }
 
 /** The pins of contracts/warrant, oldest first: the last one is the current build. None when the file is missing. */

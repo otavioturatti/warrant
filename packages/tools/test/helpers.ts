@@ -10,7 +10,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { TESTNET, parseInstance, type DeliveryItem, type DeployedInstance } from "@warrant/chain";
+import { TESTNET, parseInstance, warrantPins, type DeliveryItem, type DeployedInstance } from "@warrant/chain";
 import {
   be32,
   bundleHash,
@@ -31,6 +31,7 @@ import { approveAndDeliver, dkgStep, guardianContext, type GuardianContext } fro
 import { initIdentity } from "../../guardian/src/identity.js";
 import { loadShare } from "../../guardian/src/secrets.js";
 import { collect, type InstanceInfo, type InstanceReader } from "../src/collect.js";
+import { REPO_ROOT } from "../src/infra.js";
 import { evidenceFromOpening } from "../src/evidence.js";
 import { rogueBundle, type RogueMode } from "../src/demo/rogue.js";
 import { eventRefJson, type Snapshot, type TransferJson } from "../src/snapshot.js";
@@ -46,6 +47,8 @@ const fresh = () => {
   return join(d, "home");
 };
 const utf8 = (s: string) => new TextEncoder().encode(s);
+/** The build the in-memory contract plays: the current pin of contracts/warrant. */
+export const CURRENT_WASM = warrantPins(REPO_ROOT).at(-1)!.sha256;
 export const LEGAL = "Example Court, testnet fiction: order 2026-12-15/demo-1";
 
 export interface Scenario {
@@ -73,6 +76,8 @@ export async function scenario(): Promise<Scenario> {
   const homes = [fresh(), fresh(), fresh()];
   const ids = await Promise.all(homes.map((h, i) => initIdentity(h, { label: `guardian ${i + 1}`, fund: async () => "funded" })));
   const chain = new MemoryWarrant(ids.map((r) => ({ address: r.identity.address, x25519: r.identity.box.publicKey })));
+  // It runs the current pinned build, as a new instance does.
+  chain.wasm = CURRENT_WASM;
   const published = new Map<string, DeliveryItem[]>();
   const publish = chain.publishDelivery.bind(chain);
   chain.publishDelivery = async (signer, id, g, items) => {
@@ -83,10 +88,11 @@ export async function scenario(): Promise<Scenario> {
   const transfers = new MemoryTransfers();
   const info: InstanceInfo = {
     contract: chain.contractId,
-    registry: "CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU",
+    // The registry the contract is configured with: verify reads config() and compares the instance file with it.
+    registry: chain.registryId,
     auditorId: 0,
     token: "CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO",
-    guardianLabels: { 1: "guardian 1", 2: "guardian 2", 3: "guardian 3" },
+    guardians: ids.map((r, i) => ({ index: i + 1, address: r.identity.address, x25519: toHex(r.identity.box.publicKey), label: `guardian ${i + 1}` })),
   };
   const instance = parseInstance(
     {
@@ -154,7 +160,7 @@ export async function scenario(): Promise<Scenario> {
  * contract of main refuses it; the contract of the gaps branch records it as
  * BadProof when someone calls challenge_item.
  */
-export async function approveWith(sc: Scenario, rogue: RogueMode | "badproof" | null): Promise<void> {
+export async function approveWith(sc: Scenario, rogue: RogueMode | "badproof" | "noncanonical" | null): Promise<void> {
   const g2 = sc.ctxs[1]!;
   const g1 = sc.ctxs[0]!;
   const silent = { waitSeconds: 0, emit: () => undefined };
@@ -172,8 +178,10 @@ export async function approveWith(sc: Scenario, rogue: RogueMode | "badproof" | 
   const auth = (await sc.chain.authority(w.authority))!;
   const inst = instanceCtx(networkId(TESTNET.passphrase), sc.chain.contractId);
   const scope = await scopeFromTransfers(sc.transfers, [{ txHash: sc.t1.event.txHash }]);
-  let items = await rogueBundle({ mode: rogue === "badproof" ? "disguise" : rogue, index: 2, share: share.share, authorityKey: pointFromBytes(auth.key), instanceBytes: inst, warrant: sc.id, scope, transfers: sc.transfers, smuggle: sc.t2 });
+  let items = await rogueBundle({ mode: rogue === "badproof" || rogue === "noncanonical" ? "disguise" : rogue, index: 2, share: share.share, authorityKey: pointFromBytes(auth.key), instanceBytes: inst, warrant: sc.id, scope, transfers: sc.transfers, smuggle: sc.t2 });
   if (rogue === "badproof") items = [{ ...items[0]!, proof: items[1]!.proof }];
+  // "noncanonical" (tests only): U is not a point at all (coordinates past the field), bytes the contract stores without decoding.
+  if (rogue === "noncanonical") items = [{ ...items[0]!, u: new Uint8Array(64).fill(0xff) }];
   const env = sealEnvelope([auth.x25519, ...g2.guardians.map((g) => g.x25519)], encodeBundle(items), concat(utf8("WARRANT_BUNDLE_ENVELOPE_V1"), inst, be32(sc.id), be32(2)));
   await sc.chain.deliver(g2.identity.keypair, sc.id, bundleHash(sc.id, 2, items), env);
 }

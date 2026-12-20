@@ -12,8 +12,9 @@ import { compareRecords, eventIdentity } from "./compare.js";
 import { replace, useDocument } from "./dom.js";
 import { mergeRecord } from "./merge.js";
 import { instanceView, type ViewOptions } from "./model.js";
+import { namedGuardians } from "../../packages/tools/src/collect.js";
 import { readInstances, type ReadOptions } from "./reader.js";
-import { recheck } from "./recheck.js";
+import { PAGE_PINS, recheck } from "./recheck.js";
 import { renderCase, renderDocket, renderReference, renderSources, renderSummary, type Entry, type LiveState, type Source } from "./render.js";
 import { makeRpc, type Rpc } from "./rpc.js";
 import { RUNS } from "./runs.js";
@@ -54,6 +55,8 @@ function readOptionsFor(role: "reference" | "demo", contract: string, file: Reco
     return {
       ...(typeof file.registry === "string" ? { registry: file.registry } : {}),
       ...(typeof file.auditorId === "number" ? { auditorId: file.auditorId } : {}),
+      ...(typeof file.token === "string" ? { token: file.token } : {}),
+      ...(Array.isArray(file.guardians) ? { guardians: namedGuardians(file.guardians as { index: number; address: string; x25519: string; label?: string }[])! } : {}),
       ...(file.labels ? { labels: file.labels as Record<string, string> } : {}),
       ...(file.documents ? { documents: file.documents as Record<string, string> } : {}),
       ...(file.sealedDocuments ? { sealedDocuments: file.sealedDocuments as Record<string, SealedDocument> } : {}),
@@ -62,6 +65,7 @@ function readOptionsFor(role: "reference" | "demo", contract: string, file: Reco
   }
   const run = RUNS.find((r) => r.contract === contract);
   return {
+    ...(run?.token ? { token: run.token } : {}),
     ...(run?.labels ? { labels: run.labels } : {}),
     ...(run?.documents ? { documents: run.documents } : {}),
     ...(run?.sealedDocuments ? { sealedDocuments: run.sealedDocuments } : {}),
@@ -90,7 +94,8 @@ export function boot(o: BootOptions): Page {
   } catch (err) {
     archiveError = err instanceof Error ? err.message : String(err);
   }
-  const pins = archive?.pins ?? [];
+  // The pins built into the page (deployments/warrant-wasm.json at build time), not only those of an archive that may be missing.
+  const pins: Pin[] = [...PAGE_PINS];
   let referenceFile: Record<string, unknown> | null = archive?.reference.file ?? null;
 
   const entries: Entry[] = [];
@@ -156,7 +161,7 @@ export function boot(o: BootOptions): Page {
         defer(() => {
           const rec = e.live ? displayed(e) : e.archived;
           try {
-            e.recheck = rec?.snapshot ? recheck(rec.snapshot, pins.map((p) => p.sha256)) : null;
+            e.recheck = rec?.snapshot ? recheck(rec.snapshot, pins) : null;
           } catch (err) {
             e.recheck = null;
             e.liveError = e.liveError ?? `the recheck stopped: ${err instanceof Error ? err.message : String(err)}`;

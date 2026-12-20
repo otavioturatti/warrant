@@ -2845,7 +2845,7 @@
       return { record: withEvents(kept, events, eventsFrom), conflicts };
     }
     let record = withEvents(fresh, events, eventsFrom);
-    if (record.snapshot && prev.snapshot) {
+    if (record.snapshot && prev.snapshot && prev.snapshot.token === record.snapshot.token) {
       const have = new Set(record.snapshot.transfers.map((t) => eventKey(t.event)));
       const keep = prev.snapshot.transfers.filter((t) => !have.has(eventKey(t.event)));
       if (keep.length > 0) {
@@ -3162,7 +3162,12 @@
       format: r.format,
       readAt: r.readAt,
       stateFrom: r.stateFrom ?? null,
-      build: { name: pin?.name ?? null, commit: pin?.commit ?? null, sha256: r.wasmSha256 },
+      build: {
+        name: pin?.name ?? null,
+        commit: pin?.commit ?? null,
+        sha256: r.wasmSha256,
+        caveat: pin?.role === "gate" || pin?.role === "bench" ? `not a build for an instance (${pin.role === "gate" ? "the gate skeleton" : "a cost bench"})` : pin?.supersededBy ? `superseded by ${pin.supersededBy}: it lacks ${pin.lacks ?? "later security fixes"}` : null
+      },
       mode: r.mode,
       registry: s.registry,
       auditorId: s.auditorId,
@@ -3195,13 +3200,24 @@
     };
   }
 
+  // packages/chain/src/network.ts
+  var TESTNET = {
+    name: "testnet",
+    passphrase: "Test SDF Network ; September 2015",
+    rpcUrl: "https://soroban-testnet.stellar.org",
+    horizonUrl: "https://horizon-testnet.stellar.org",
+    friendbotUrl: "https://friendbot.stellar.org"
+  };
+
   // packages/chain/src/executable.ts
   var NOT_PLAIN_WASM = "is not a plain Wasm hash (a CAP-85 external reference can be repointed by its owner)";
   var hex2 = (b) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
-  function executableOf(entry) {
+  function executableOf(entry, contractId) {
     const v = new DataView(entry.buffer, entry.byteOffset, entry.byteLength);
     const at = (o) => o + 4 <= entry.length ? v.getInt32(o) : null;
     if (at(0) !== 6 || at(4) !== 0 || at(8) !== 1 || at(44) !== 20 || at(52) !== 19) return { kind: "unknown", detail: "the ledger entry is not a contract instance entry" };
+    if (at(48) !== 1) return { kind: "unknown", detail: "the instance entry is not persistent" };
+    if (contractId && (contractId.length !== 32 || entry.subarray(12, 44).some((b, i) => b !== contractId[i]))) return { kind: "unknown", detail: "the ledger entry returned is the instance of another contract" };
     const type = at(56);
     switch (type) {
       case 0:
@@ -3234,6 +3250,197 @@
       case "not-read":
         return "not read (an in-memory contract has no ledger entry)";
     }
+  }
+
+  // packages/tools/src/collect.ts
+  var namedKeyHex = (text) => typeof text === "string" ? text.trim().replace(/^x25519:/, "").toLowerCase() : "";
+  function namedGuardians(gs) {
+    return gs?.map((g) => ({ index: g.index, address: g.address, x25519: namedKeyHex(g.x25519), ...g.label ? { label: g.label } : {} }));
+  }
+  function labelOf(info2, index, address, x25519) {
+    const n2 = info2.guardians?.find((g) => g.index === index);
+    return n2 && n2.address === address && (x25519 === void 0 || namedKeyHex(n2.x25519) === x25519) ? n2.label : void 0;
+  }
+  function orderTextOf(info2, commitment) {
+    const pub = info2.publishedDocuments?.[commitment];
+    const legacy = info2.documents?.[commitment];
+    const sealed = info2.sealedDocuments?.[commitment];
+    const sealedFor = sealed ? Object.keys(sealed.boxes).map(Number).filter((r) => r >= 1).sort((a, b) => a - b) : void 0;
+    return {
+      ...pub ? { text: pub.text, salt: pub.salt } : legacy !== void 0 ? { text: legacy } : {},
+      ...sealedFor ? { sealedFor } : {}
+    };
+  }
+  var legalFields = (o) => ({
+    ...o.text !== void 0 ? { legalText: o.text } : {},
+    ...o.salt ? { legalSalt: o.salt } : {},
+    ...o.sealedFor ? { legalSealedFor: o.sealedFor } : {}
+  });
+  async function collect(reader, info2, opts = {}) {
+    const chain = reader.chain;
+    const gaps = [];
+    const { sequence, closeTime } = await reader.ledger();
+    const exe = await chain.executable();
+    const fromFile = exe.kind === "not-read" && info2.wasmSha256 !== void 0;
+    const wasm = exe.kind === "wasm" ? exe.sha256 : fromFile ? info2.wasmSha256 : void 0;
+    const config = await chain.config();
+    const named = info2.registry !== "" || info2.auditorId >= 0 || info2.guardians ? {
+      ...info2.registry !== "" || info2.auditorId >= 0 ? { registry: info2.registry, auditorId: info2.auditorId } : {},
+      ...info2.guardians ? { guardians: info2.guardians.map((g) => ({ index: g.index, address: g.address, x25519: namedKeyHex(g.x25519) })) } : {}
+    } : void 0;
+    const guardians2 = (await chain.guardians()).map((g) => guardianJson(g, labelOf(info2, g.index, g.address, hex(g.x25519))));
+    const epoch = await chain.epoch();
+    const dkg = [];
+    for (let e = 1; e <= epoch; e += 1) {
+      const st = await chain.dkgStatus(e);
+      const dealings = [];
+      for (let j = 1; j <= 3; j += 1) {
+        const d2 = await chain.dealing(e, j);
+        if (d2) dealings.push(dealingJson(j, d2));
+      }
+      dkg.push({ ...st, dealings });
+    }
+    const gk = await chain.groupKey();
+    const registryKey = await reader.registryKey(config.registry, config.auditorId);
+    const reshareFields = await collectGenerations(chain, (i, address) => labelOf(info2, i, address));
+    const { events, gaps: eventGaps } = await reader.events(info2.deployedLedger);
+    gaps.push(...eventGaps);
+    const count = await chain.warrantCount();
+    const warrants = [];
+    const authorityAddrs = new Set(events.filter((e) => e.name === "authority_proposed").map((e) => String(e.topics[0])));
+    const wantTransfers = /* @__PURE__ */ new Map();
+    for (const t of opts.transfers ?? []) wantTransfers.set(eventKey(t.event), t);
+    for (let id = 1; id <= count; id += 1) {
+      const w = await chain.warrant(id);
+      authorityAddrs.add(w.authority);
+      const status = await chain.status(id);
+      const deliveries = [];
+      for (const g of w.delivered) {
+        const d2 = await chain.delivery(id, g);
+        if (d2) deliveries.push({ guardian: g, bundleHash: hex(d2.bundleHash), envelope: hex(d2.envelope), deliveredAt: d2.deliveredAt });
+      }
+      const scope = await chain.scope(id);
+      const published = [];
+      for (const g of w.published) {
+        const items = await reader.published(id, g);
+        if (items) published.push({ guardian: g, items: items.map(deliveryItemJson) });
+      }
+      for (const it of scope?.items ?? []) if (!wantTransfers.has(eventKey(eventRefJson(it.event)))) wantTransfers.set(eventKey(eventRefJson(it.event)), { event: eventRefJson(it.event) });
+      for (const p of published) for (const it of p.items) if (!wantTransfers.has(eventKey(it.event))) wantTransfers.set(eventKey(it.event), { event: it.event });
+      const legalHash = hex(w.legalBasisHash);
+      warrants.push({
+        id,
+        warrant: warrantRecordJson(w),
+        status,
+        deliveries,
+        scope: scope ? revealedScopeJson(scope) : null,
+        published,
+        violations: (await chain.violations(id)).map(violationJson),
+        extensions: (await reader.extensions(id)).map((x) => {
+          const o = orderTextOf(info2, x.orderHash);
+          return { ...x, ...o.text !== void 0 ? { orderText: o.text } : {}, ...o.salt ? { orderSalt: o.salt } : {}, ...o.sealedFor ? { orderSealedFor: o.sealedFor } : {} };
+        }),
+        ...legalFields(orderTextOf(info2, legalHash))
+      });
+    }
+    const authorities = [];
+    for (const a of authorityAddrs) {
+      const rec = await chain.authority(a);
+      if (rec) authorities.push(authorityJson(a, rec, info2.labels?.[a]));
+    }
+    const transfers = [];
+    for (const t of wantTransfers.values()) {
+      const found = await reader.transfer(eventRefOf(t.event));
+      if (found) transfers.push({ ...found, ...t.label ? { label: t.label } : {} });
+      else {
+        const why = reader.whyNot?.(eventRefOf(t.event));
+        gaps.push(`transfer ${t.event.txHash}#${t.event.eventIndex} not readable (${why ?? "older than the RPC window?"})`);
+      }
+    }
+    const known = new Map((opts.knownTxs ?? []).map((t) => [t.hash, t]));
+    const hashes = /* @__PURE__ */ new Set([...events.map((e) => e.txHash), ...known.keys(), ...info2.deployTx ? [info2.deployTx] : []]);
+    let txs = [];
+    if (opts.readTxs !== false) {
+      const read = await reader.txs([...hashes]);
+      const byHash = new Map(read.map((t) => [t.hash, t]));
+      txs = [...hashes].map((h2) => {
+        const r = byHash.get(h2);
+        const k = known.get(h2);
+        return r ? { ...r, ...k?.who ? { who: k.who } : {}, ...k?.label ? { label: k.label } : {} } : void 0;
+      }).filter((t) => t !== void 0);
+      for (const h2 of hashes) if (!byHash.has(h2)) gaps.push(`transaction ${h2} not readable (older than the RPC window?)`);
+    }
+    txs.sort((a, b) => a.ledger - b.ledger || a.hash.localeCompare(b.hash));
+    return {
+      version: SNAPSHOT_VERSION,
+      network: "testnet",
+      takenAt: new Date(closeTime * 1e3).toISOString(),
+      ledger: sequence,
+      ledgerTime: closeTime,
+      contract: info2.contract,
+      ...info2.deployedLedger !== void 0 ? { deployedLedger: info2.deployedLedger } : {},
+      ...info2.deployTx ? { deployTx: info2.deployTx } : {},
+      ...wasm ? { wasmSha256: wasm } : {},
+      ...fromFile ? { wasmFrom: "instance-file" } : {},
+      ...exe.kind !== "wasm" && exe.kind !== "not-read" ? { executable: notPlainWasm(exe) } : {},
+      ...info2.sealedDocuments !== void 0 ? { sealedOrders: true } : {},
+      registry: config.registry,
+      auditorId: config.auditorId,
+      registryFrom: "config",
+      ...named ? { named } : {},
+      token: info2.token,
+      profile: config.profile,
+      guardians: guardians2,
+      epoch,
+      dkg,
+      groupKey: gk ? groupKeyJson(gk) : null,
+      ...reshareFields,
+      registryKey: registryKey ? hex(registryKey) : null,
+      authorities,
+      warrants,
+      transfers,
+      events,
+      txs,
+      ...info2.labels && Object.keys(info2.labels).length > 0 ? { labels: { ...info2.labels } } : {},
+      gaps
+    };
+  }
+  async function collectGenerations(chain, label) {
+    const current = await chain.generation();
+    const generations = [];
+    for (let g = 1; g <= current; g += 1) {
+      const r = await chain.generationInfo(g);
+      if (!r) return {};
+      generations.push({
+        generation: r.generation,
+        guardians: r.guardians.map((x) => guardianJson(x, g === current ? label(x.index, x.address) : void 0)),
+        verification: r.verification.map(hex),
+        startedAt: r.startedAt,
+        endedAt: r.endedAt,
+        reshare: r.reshare,
+        dealers: [...r.dealers]
+      });
+    }
+    if (generations.length === 0) return {};
+    const reshares = [];
+    for (let id = 1; ; id += 1) {
+      const r = await chain.reshareState(id);
+      if (!r) break;
+      const dealings = [];
+      for (const j of r.dealt) {
+        const d2 = await chain.reshareDealing(id, j);
+        if (d2) dealings.push({ dealer: j, b0: hex(d2.b0), b1: hex(d2.b1), shares: d2.shares.length });
+      }
+      reshares.push({ ...r, newGuardians: r.newGuardians.map((c) => ({ address: c.address, x25519: hex(c.x25519) })), dealings });
+    }
+    const departed = {};
+    for (const g of generations.slice(0, -1)) {
+      for (const x of g.guardians) {
+        const t = await chain.departedAt(x.address);
+        if (t !== null) departed[x.address] = t;
+      }
+    }
+    return { generations, reshares, ...Object.keys(departed).length > 0 ? { departed } : {} };
   }
 
   // packages/chain/src/errors.ts
@@ -3505,189 +3712,6 @@
   function toReshareDealing(v) {
     const o = obj(v);
     return { b0: bytes(o.b0), b1: bytes(o.b1), shares: o.shares.map((s) => ({ to: num(obj(s).to), ciphertext: bytes(obj(s).ciphertext) })) };
-  }
-
-  // packages/chain/src/network.ts
-  var TESTNET = {
-    name: "testnet",
-    passphrase: "Test SDF Network ; September 2015",
-    rpcUrl: "https://soroban-testnet.stellar.org",
-    horizonUrl: "https://horizon-testnet.stellar.org",
-    friendbotUrl: "https://friendbot.stellar.org"
-  };
-
-  // packages/tools/src/collect.ts
-  function orderTextOf(info2, commitment) {
-    const pub = info2.publishedDocuments?.[commitment];
-    const legacy = info2.documents?.[commitment];
-    const sealed = info2.sealedDocuments?.[commitment];
-    const sealedFor = sealed ? Object.keys(sealed.boxes).map(Number).filter((r) => r >= 1).sort((a, b) => a - b) : void 0;
-    return {
-      ...pub ? { text: pub.text, salt: pub.salt } : legacy !== void 0 ? { text: legacy } : {},
-      ...sealedFor ? { sealedFor } : {}
-    };
-  }
-  var legalFields = (o) => ({
-    ...o.text !== void 0 ? { legalText: o.text } : {},
-    ...o.salt ? { legalSalt: o.salt } : {},
-    ...o.sealedFor ? { legalSealedFor: o.sealedFor } : {}
-  });
-  async function collect(reader, info2, opts = {}) {
-    const chain = reader.chain;
-    const gaps = [];
-    const { sequence, closeTime } = await reader.ledger();
-    const exe = await chain.executable();
-    const fromFile = exe.kind === "not-read" && info2.wasmSha256 !== void 0;
-    const wasm = exe.kind === "wasm" ? exe.sha256 : fromFile ? info2.wasmSha256 : void 0;
-    const config = await chain.config();
-    const guardians2 = (await chain.guardians()).map((g) => guardianJson(g, info2.guardianLabels?.[g.index]));
-    const epoch = await chain.epoch();
-    const dkg = [];
-    for (let e = 1; e <= epoch; e += 1) {
-      const st = await chain.dkgStatus(e);
-      const dealings = [];
-      for (let j = 1; j <= 3; j += 1) {
-        const d2 = await chain.dealing(e, j);
-        if (d2) dealings.push(dealingJson(j, d2));
-      }
-      dkg.push({ ...st, dealings });
-    }
-    const gk = await chain.groupKey();
-    const registryKey = await reader.registryKey(info2.registry, info2.auditorId);
-    const reshareFields = await collectGenerations(chain, (i) => info2.guardianLabels?.[i]);
-    const { events, gaps: eventGaps } = await reader.events(info2.deployedLedger);
-    gaps.push(...eventGaps);
-    const count = await chain.warrantCount();
-    const warrants = [];
-    const authorityAddrs = new Set(events.filter((e) => e.name === "authority_proposed").map((e) => String(e.topics[0])));
-    const wantTransfers = /* @__PURE__ */ new Map();
-    for (const t of opts.transfers ?? []) wantTransfers.set(eventKey(t.event), t);
-    for (let id = 1; id <= count; id += 1) {
-      const w = await chain.warrant(id);
-      authorityAddrs.add(w.authority);
-      const status = await chain.status(id);
-      const deliveries = [];
-      for (const g of w.delivered) {
-        const d2 = await chain.delivery(id, g);
-        if (d2) deliveries.push({ guardian: g, bundleHash: hex(d2.bundleHash), envelope: hex(d2.envelope), deliveredAt: d2.deliveredAt });
-      }
-      const scope = await chain.scope(id);
-      const published = [];
-      for (const g of w.published) {
-        const items = await reader.published(id, g);
-        if (items) published.push({ guardian: g, items: items.map(deliveryItemJson) });
-      }
-      for (const it of scope?.items ?? []) if (!wantTransfers.has(eventKey(eventRefJson(it.event)))) wantTransfers.set(eventKey(eventRefJson(it.event)), { event: eventRefJson(it.event) });
-      for (const p of published) for (const it of p.items) if (!wantTransfers.has(eventKey(it.event))) wantTransfers.set(eventKey(it.event), { event: it.event });
-      const legalHash = hex(w.legalBasisHash);
-      warrants.push({
-        id,
-        warrant: warrantRecordJson(w),
-        status,
-        deliveries,
-        scope: scope ? revealedScopeJson(scope) : null,
-        published,
-        violations: (await chain.violations(id)).map(violationJson),
-        extensions: (await reader.extensions(id)).map((x) => {
-          const o = orderTextOf(info2, x.orderHash);
-          return { ...x, ...o.text !== void 0 ? { orderText: o.text } : {}, ...o.salt ? { orderSalt: o.salt } : {}, ...o.sealedFor ? { orderSealedFor: o.sealedFor } : {} };
-        }),
-        ...legalFields(orderTextOf(info2, legalHash))
-      });
-    }
-    const authorities = [];
-    for (const a of authorityAddrs) {
-      const rec = await chain.authority(a);
-      if (rec) authorities.push(authorityJson(a, rec, info2.labels?.[a]));
-    }
-    const transfers = [];
-    for (const t of wantTransfers.values()) {
-      const found = await reader.transfer(eventRefOf(t.event));
-      if (found) transfers.push({ ...found, ...t.label ? { label: t.label } : {} });
-      else gaps.push(`transfer ${t.event.txHash}#${t.event.eventIndex} not readable (older than the RPC window?)`);
-    }
-    const known = new Map((opts.knownTxs ?? []).map((t) => [t.hash, t]));
-    const hashes = /* @__PURE__ */ new Set([...events.map((e) => e.txHash), ...known.keys(), ...info2.deployTx ? [info2.deployTx] : []]);
-    let txs = [];
-    if (opts.readTxs !== false) {
-      const read = await reader.txs([...hashes]);
-      const byHash = new Map(read.map((t) => [t.hash, t]));
-      txs = [...hashes].map((h2) => {
-        const r = byHash.get(h2);
-        const k = known.get(h2);
-        return r ? { ...r, ...k?.who ? { who: k.who } : {}, ...k?.label ? { label: k.label } : {} } : void 0;
-      }).filter((t) => t !== void 0);
-      for (const h2 of hashes) if (!byHash.has(h2)) gaps.push(`transaction ${h2} not readable (older than the RPC window?)`);
-    }
-    txs.sort((a, b) => a.ledger - b.ledger || a.hash.localeCompare(b.hash));
-    return {
-      version: SNAPSHOT_VERSION,
-      network: "testnet",
-      takenAt: new Date(closeTime * 1e3).toISOString(),
-      ledger: sequence,
-      ledgerTime: closeTime,
-      contract: info2.contract,
-      ...info2.deployedLedger !== void 0 ? { deployedLedger: info2.deployedLedger } : {},
-      ...info2.deployTx ? { deployTx: info2.deployTx } : {},
-      ...wasm ? { wasmSha256: wasm } : {},
-      ...fromFile ? { wasmFrom: "instance-file" } : {},
-      ...exe.kind !== "wasm" && exe.kind !== "not-read" ? { executable: notPlainWasm(exe) } : {},
-      ...info2.sealedDocuments !== void 0 ? { sealedOrders: true } : {},
-      registry: info2.registry,
-      auditorId: info2.auditorId,
-      token: info2.token,
-      profile: config.profile,
-      guardians: guardians2,
-      epoch,
-      dkg,
-      groupKey: gk ? groupKeyJson(gk) : null,
-      ...reshareFields,
-      registryKey: registryKey ? hex(registryKey) : null,
-      authorities,
-      warrants,
-      transfers,
-      events,
-      txs,
-      ...info2.labels && Object.keys(info2.labels).length > 0 ? { labels: { ...info2.labels } } : {},
-      gaps
-    };
-  }
-  async function collectGenerations(chain, label) {
-    const current = await chain.generation();
-    const generations = [];
-    for (let g = 1; g <= current; g += 1) {
-      const r = await chain.generationInfo(g);
-      if (!r) return {};
-      generations.push({
-        generation: r.generation,
-        guardians: r.guardians.map((x) => guardianJson(x, g === current ? label(x.index) : void 0)),
-        verification: r.verification.map(hex),
-        startedAt: r.startedAt,
-        endedAt: r.endedAt,
-        reshare: r.reshare,
-        dealers: [...r.dealers]
-      });
-    }
-    if (generations.length === 0) return {};
-    const reshares = [];
-    for (let id = 1; ; id += 1) {
-      const r = await chain.reshareState(id);
-      if (!r) break;
-      const dealings = [];
-      for (const j of r.dealt) {
-        const d2 = await chain.reshareDealing(id, j);
-        if (d2) dealings.push({ dealer: j, b0: hex(d2.b0), b1: hex(d2.b1), shares: d2.shares.length });
-      }
-      reshares.push({ ...r, newGuardians: r.newGuardians.map((c) => ({ address: c.address, x25519: hex(c.x25519) })), dealings });
-    }
-    const departed = {};
-    for (const g of generations.slice(0, -1)) {
-      for (const x of g.guardians) {
-        const t = await chain.departedAt(x.address);
-        if (t !== null) departed[x.address] = t;
-      }
-    }
-    return { generations, reshares, ...Object.keys(departed).length > 0 ? { departed } : {} };
   }
 
   // site/src/rpc.ts
@@ -4238,14 +4262,16 @@
     const e = res.entries?.[0];
     if (!e) return null;
     if (e.liveUntilLedgerSeq !== void 0 && e.liveUntilLedgerSeq < res.latestLedger) return null;
-    const executable = executableOf(fromBase64(e.xdr));
+    const executable = executableOf(fromBase64(e.xdr), decodeStrKey(contract).payload);
     return { wasm: wasmOf(executable), executable, liveUntil: e.liveUntilLedgerSeq ?? null, latest: res.latestLedger };
   }
   async function latestLedger(rpc) {
     const l = await rpc("getLatestLedger");
     if (l.closeTime !== void 0) return { sequence: l.sequence, closeTime: Number(l.closeTime) };
     const res = await rpc("getLedgers", { startLedger: l.sequence, pagination: { limit: 1 } });
-    return { sequence: l.sequence, closeTime: Number(res.ledgers?.[0]?.ledgerCloseTime ?? Math.floor(Date.now() / 1e3)) };
+    const closeTime = Number(res.ledgers?.[0]?.ledgerCloseTime);
+    if (!Number.isSafeInteger(closeTime) || closeTime <= 0) throw new Error(`getLedgers returned no close time for ledger ${l.sequence}: the time of the chain is unknown, read again`);
+    return { sequence: l.sequence, closeTime };
   }
   function eventJson(e) {
     const [name, ...rest] = e.topic.map((t) => toNative(decodeScVal(t)));
@@ -4433,6 +4459,9 @@
     transfer(ref) {
       return this.transfers ? this.transfers(ref) : Promise.resolve(null);
     }
+    whyNot(ref) {
+      return this.transfers?.whyNot?.(ref);
+    }
     async events(fromLedger) {
       if (this.scanned) return { events: this.scanned.events, gaps: [] };
       const scan = await scanEvents(this.rpc, [this.info.contract], fromLedger ?? null);
@@ -4535,11 +4564,12 @@
       const config = await new SimChain(rpc, contract).config();
       const info2 = {
         contract,
-        registry: o.registry ?? config.registry,
-        auditorId: o.auditorId ?? config.auditorId,
+        // What the instance file names: collect() reads the contract's config() and fails a file that names another registry or id.
+        registry: o.registry ?? "",
+        auditorId: o.auditorId ?? -1,
         token: o.token ?? "",
         ...o.deployedLedger !== void 0 ? { deployedLedger: o.deployedLedger } : {},
-        ...o.guardianLabels ? { guardianLabels: o.guardianLabels } : {},
+        ...o.guardians ? { guardians: o.guardians } : {},
         ...o.labels ? { labels: o.labels } : {},
         ...o.documents ? { documents: o.documents } : {},
         ...o.sealedDocuments ? { sealedDocuments: o.sealedDocuments } : {},
@@ -4551,7 +4581,7 @@
       let boundTo;
       if (config.mode === "Bound") {
         try {
-          const v = await simulateRead(rpc, info2.registry, "get_auditor", [u32(info2.auditorId)]);
+          const v = await simulateRead(rpc, config.registry, "get_auditor", [u32(config.auditorId)]);
           boundTo = typeof v === "string" ? v : null;
         } catch (err) {
           if (!(err instanceof ContractFailure || err instanceof HostFailure)) throw err;
@@ -4576,11 +4606,147 @@
     return { records, scan };
   }
 
+  // deployments/warrant-wasm.json
+  var warrant_wasm_default = {
+    what: "Every contract wasm we deployed, pinned to the commit it was built from. CI rebuilds each pin with `stellar contract build` from `git archive <commit>` and compares the SHA-256 (scripts/check-wasm-pins.mjs). Add a pin for every new deployment.",
+    toolchain: "rustc 1.100.1, target wasm32v1-none; stellar-cli as recorded per pin",
+    pins: [
+      {
+        name: "warrant-skeleton",
+        role: "gate",
+        commit: "60c8019df0211f54ce74ce5b90d9beaa403a5259",
+        crate: "contracts/warrant",
+        artifact: "target/wasm32v1-none/release/warrant.wasm",
+        sha256: "d2444136fff4f37c5adcce48010320c2b49e75022ed69bafd9cd13c0cdd69d8b",
+        bytes: 14958,
+        stellarCli: "30.0.1",
+        network: "testnet",
+        contracts: ["CDQSZRJLUIHVSVQPTXSKE6BVWEVHGKHPEB5B37NDQFN24EHPIUO4MDYY"],
+        note: "Gate skeleton (npm run gate:warrant). Hash read back from testnet on 2026-12-15."
+      },
+      {
+        name: "warrant-proof-bench",
+        role: "bench",
+        commit: "2658744c67e7ae69a64260d43f7b7e3c477cfa88",
+        crate: "contracts/warrant",
+        artifact: "target/wasm32v1-none/release/warrant.wasm",
+        sha256: "00180c9a235e9fc74ed9d141bdcbf26243a8ac730d95dddb0f9331285cc7bdaa",
+        bytes: 16944,
+        stellarCli: "30.0.1",
+        network: "testnet",
+        contracts: ["CA3GHMIO2ZXWSPHYXCSAW5KX27WZYAFWIAOIWCFDKG62ZFFLZH42UXUH"],
+        note: "Stateless instance for proof-check costs (npm run gate:proof-costs); build log gate/logs/5b-warrant-build.log."
+      },
+      {
+        name: "warrant-cycle-1",
+        role: "instance",
+        supersededBy: "warrant-phase4",
+        lacks: "the fixes of the internal review (docs/INTERNAL_REVIEW.md): dkg_timeout, blame of a silent signer in pop_restart, votes of suspended guardians not counted, low-order X25519 keys refused, ShareRevealed; and every feature of the phases after it",
+        commit: "153b7688cb8c535b45c186fabc93207ab1b09846",
+        crate: "contracts/warrant",
+        artifact: "target/wasm32v1-none/release/warrant.wasm",
+        sha256: "eef33ea7ccdb876be45b8d78b7cbbb285faf74151ab37109a2f4036fce803039",
+        bytes: 53097,
+        stellarCli: "30.0.1",
+        network: "testnet",
+        contracts: ["CA6DZGWFBRY36APSBB7SYZJY2M2ZKQEC26CGB2EFY4OH7LTG3PGSDPMQ"],
+        note: "First full cycle (npm run gate:cycle); gate/logs/7-warrant-cycle.log."
+      },
+      {
+        name: "warrant-cycle-2",
+        role: "instance",
+        supersededBy: "warrant-phase4",
+        lacks: "the fixes of the internal review (docs/INTERNAL_REVIEW.md): dkg_timeout, blame of a silent signer in pop_restart, votes of suspended guardians not counted, low-order X25519 keys refused, ShareRevealed; and every feature of the phases after it",
+        commit: "a20133f923e78f8f150aa1179671be76d52fac66",
+        crate: "contracts/warrant",
+        artifact: "target/wasm32v1-none/release/warrant.wasm",
+        sha256: "7b53113901c88d7514cd7c92a3801deb8e81164e1bbe68bc0f277072d95eabc2",
+        bytes: 53128,
+        stellarCli: "30.0.1",
+        network: "testnet",
+        contracts: ["CAN3VAOH5HXDZZVJRDNJLRWC3G6THOFPAULBQTFYJYUKEGF75KP36TLF", "CA5DGMUEXROFKU52SPAPXDVHXDPEBXM6EJW27MWNCZGIHNLB6P5WNFFN"],
+        note: "Second full cycle (npm run gate:cycle); gate/deployments/testnet-cycle.json. The contract source is unchanged since this commit; the same wasm was deployed by npm run operator in the guardian command run (npm run test:e2e), gate/deployments/testnet-guardian-e2e.json."
+      },
+      {
+        name: "warrant-phase2",
+        role: "instance",
+        supersededBy: "warrant-phase4",
+        lacks: "the fixes of the internal review (docs/INTERNAL_REVIEW.md): dkg_timeout, blame of a silent signer in pop_restart, votes of suspended guardians not counted, low-order X25519 keys refused, ShareRevealed; and the phase 3 changes (threshold proof of possession, verifiable DKG blame, storage lifetimes per instance)",
+        commit: "cec059a2d14708ebb6493cc3e95e179ef35912ca",
+        crate: "contracts/warrant",
+        artifact: "target/wasm32v1-none/release/warrant.wasm",
+        sha256: "cde12b2eacc37868ae4a33d21f728cc993bb83625f572735e1415f41efe62623",
+        bytes: 63077,
+        stellarCli: "30.0.1",
+        network: "testnet",
+        contracts: ["CCZYXO4H2QNSSOHCOZ3PMCNP7HUJ7QAJMSE5PNGSZSFZGNJVCAINVVJC"],
+        note: "Extension requested by the authority, challenge_item with GLV, sunsets refused by new instances. Phase 2 test instance (auditor id 13): contracts/warrant/evidence/testnet-phase2.json. Its recorded demo (instance CDS7SK34B43VMABOLIOEKWRJ4CC5Z4ZVLBXTMJ5QPG3RW2KS6BN35ZSQ) is in fixtures/demo at commit 251e26f; since phase 3, npm run demo deploys warrant-phase3."
+      },
+      {
+        name: "warrant-phase3",
+        role: "instance",
+        supersededBy: "warrant-phase4",
+        lacks: "the fixes of the internal review (docs/INTERNAL_REVIEW.md): dkg_timeout, blame of a silent signer in pop_restart, votes of suspended guardians not counted, low-order X25519 keys refused, ShareRevealed",
+        commit: "e48f51cd3ec0daacfe9cc52497405e88974c1f6a",
+        crate: "contracts/warrant",
+        artifact: "target/wasm32v1-none/release/warrant.wasm",
+        sha256: "255e29956efe2322f34d4284af3f49276207ab3b9bdf4fc0e1d02d3fb7308438",
+        bytes: 84933,
+        stellarCli: "30.0.1",
+        network: "testnet",
+        contracts: ["CDL4NEF3YPGJB3T6IIATMAWTJMKKNCTY6H6I4SFGFVTEG53XZ3FKLGXQ", "CAPHWCUSJBL4BNQVIHWWUEF2B4KIU3VVFQQSNZXDSKYGNA2RLAC2TXBW", "CAWNY2Q3EYZ4LGOGQVPYUIP4H4T5JSL556DSKX65BBGBESE445Z6GNFV"],
+        popBinding: "v1",
+        note: "Threshold proof of possession for the #983 registry (bound mode), verifiable DKG blame, storage lifetimes per instance, no sunset. The first contract is the npm run demo:pop instance (bound to the #983 registry CBU6XIRXLI444I5REDF7LCJBHAW32C3CIWB3XGGJVUU4CMDCZFYQHXYH), the second a V080 instance deployed only to measure the deploy cost (both in contracts/warrant/evidence/testnet-pop-phase3.json), the third a full npm run demo on this build (10 steps, 25 facts ok and the 2 expected warnings, evidence package ACCEPTED). Its npm run demo -- --full run (instance CDDFHVSCXTJGKJ5TV2CL3FJGGQEWSYRTGFTMBBF2VEK2RHUDOFWEKOJ5, 28 facts: 26 ok and the 2 expected warnings, ACCEPTED) is in fixtures/demo at commit 58b242e; since phase 4, npm run demo deploys warrant-phase4."
+      },
+      {
+        name: "warrant-phase4",
+        role: "instance",
+        commit: "ed0f3bf43973ee8f8f0c4b3182c54bbb88d7887f",
+        crate: "contracts/warrant",
+        artifact: "target/wasm32v1-none/release/warrant.wasm",
+        sha256: "a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e",
+        bytes: 89194,
+        stellarCli: "30.0.1",
+        network: "testnet",
+        contracts: ["CAX2FGFYRCEFF7M3OW6QZA3UMWXVTHPDMHXKURM6SQXKXMZ2EOFXIBMT", "CC7GFYBO5X7FABCQX3SANOZJLTLEV23VCH7O3ZADV4QGXHI65XXXZJ63", "CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW"],
+        popBinding: "v1",
+        note: "The phase 3 build with the fixes of the internal review (docs/INTERNAL_REVIEW.md): dkg_timeout, blame of a silent signer in pop_restart, votes of suspended guardians not counted, low-order X25519 keys refused, ShareRevealed. Rebuilt from git archive of this commit with the same hash. The first contract is the npm run demo:pop instance (bound to the #983 registry CCJTDHO3VZ6MXF7L3DZCOCDX7GABC73BGSZBB3MARMPWJSNP6B7VSWSV), the second a V080 instance deployed only to measure the deploy cost (both in contracts/warrant/evidence/testnet-pop.json), the third the npm run demo -- --full run recorded in fixtures/demo (28 facts: 26 ok and the 2 expected warnings, ACCEPTED). Until warrant-rfc9591, npm run demo, npm run doctor and npm run operator -- deploy deployed this build from wasm/warrant/; npm run operator -- deploy --wasm wasm/warrant/warrant-a165917f.wasm still does."
+      },
+      {
+        name: "warrant-rfc9591",
+        role: "instance",
+        commit: "9bf33ffe1c6a897959fa6ee918e4abb05924e71d",
+        crate: "contracts/warrant",
+        artifact: "target/wasm32v1-none/release/warrant.wasm",
+        sha256: "088fd0054f916a82dfc1528abd29fbfae8daa8d65dc0b5fea411791745c4e208",
+        bytes: 90320,
+        stellarCli: "30.0.1",
+        network: "testnet",
+        contracts: ["CANLSU7QNENSVI3XRHEHPQOCLBGB4FWZXYX2WMZ2XOTRQHDZ2QLXZMPQ", "CA272R7J33WYUKMEDFUHY4ZQK36XF7ZSM3X7CJIXFX7EZPNKR3KSJMOI", "CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF"],
+        popBinding: "rfc9591",
+        note: "The warrant-phase4 build with the binding factors of RFC 9591 (section 4.4) in the threshold proof of possession, full size instead of 128 bits, and lib.rs split into modules (dkg, pop, warrants, trail) with no other change of behavior. The first contract is the npm run demo:pop instance (contracts/warrant/evidence/testnet-pop-rfc9591.json), the second the three guardian processes of packages/guardian/test/e2e/pop.e2e.ts (testnet-pop-guardians-rfc9591.json), the third the commands of both guardian guides in Portuguese, from init to the published trail (testnet-guide-cycle-rfc9591.json). npm run demo, npm run doctor and npm run operator -- deploy deploy this build from wasm/warrant/."
+      },
+      {
+        name: "grumpkin-bench",
+        commit: "0e548d1621d9a53b822361fd8ac75ce2c6670c38",
+        crate: "contracts/grumpkin-bench",
+        artifact: "target/wasm32v1-none/release/grumpkin_bench.wasm",
+        sha256: "b9c4f0fd26f989527c2a30dd63073791d7e674682bb49aeade9c31c1f15c9b51",
+        bytes: 6625,
+        stellarCli: "30.0.1",
+        network: "testnet",
+        contracts: ["CDNZA6TCYLWPUV72MAKCQNBUM6ZX3WW6SVZOJGGQCR5NPH65U4CXVHBW"],
+        note: "Cost bench with OpenZeppelin v0.8.0 arithmetic (npm run gate:bench); build log gate/logs/5-grumpkin-bench-build.log."
+      }
+    ]
+  };
+
   // packages/tools/src/checks.ts
   var ok = (text, tx2) => ({ verdict: "ok", text, ...tx2 ? { tx: tx2 } : {} });
   var fail = (text, tx2) => ({ verdict: "fail", text, ...tx2 ? { tx: tx2 } : {} });
   var warn = (text, tx2) => ({ verdict: "warn", text, ...tx2 ? { tx: tx2 } : {} });
   var info = (text, tx2) => ({ verdict: "info", text, ...tx2 ? { tx: tx2 } : {} });
+  var unchecked = (text, tx2) => ({ verdict: "unchecked", text, ...tx2 ? { tx: tx2 } : {} });
   var short = (h2) => h2.length > 16 ? `${h2.slice(0, 8)}...${h2.slice(-6)}` : h2;
   var eventName = (s, e) => {
     const t = s.transfers.find((x) => eventKey(x.event) === eventKey(e));
@@ -4588,6 +4754,20 @@
   };
   var isoTime = (t) => new Date(t * 1e3).toISOString().replace(".000Z", "Z");
   var instanceBytes = (s) => instanceCtx(networkId(TESTNET.passphrase), s.contract);
+  function tryPoint(b) {
+    try {
+      return pointFromBytes(b);
+    } catch {
+      return null;
+    }
+  }
+  function tryDelivery(index, it) {
+    try {
+      return { index, U: pointFromBytes(it.u), V: pointFromBytes(it.v), proof: deliveryProofFromBytes(it.proof) };
+    } catch {
+      return null;
+    }
+  }
   function publicDealings(s, epoch) {
     const d2 = s.dkg.find((x) => x.epoch === epoch);
     if (!d2) return null;
@@ -4662,7 +4842,13 @@
     out.push(
       last.verification.every((v, k) => v === gk.verification[k]) ? ok(`group_key() reports the K_i of generation ${last.generation}, the current one`) : fail(`group_key() does not report the K_i of the current generation ${last.generation}`)
     );
-    const firstReshare = Math.min(...s.events.filter((e) => e.name === "reshare_completed").map((e) => e.ledger));
+    const completed = s.events.filter((e) => e.name === "reshare_completed").map((e) => e.ledger);
+    if (completed.length === 0) {
+      out.push(hexOf(K) === gk.key ? ok(`guardians replaced, same key: ${gens.length - 1} redistribution(s) kept K = ${short(gk.key)}`) : fail(`the key changed across the generations of shares`));
+      out.push(unchecked("that the registry was not written again after the redistributions is NOT checked: no reshare_completed event in this snapshot to date them"));
+      return out;
+    }
+    const firstReshare = Math.min(...completed);
     const keyWrittenAfter = s.events.some((e) => e.name === "key_set" && e.ledger >= firstReshare);
     out.push(
       hexOf(K) === gk.key && !keyWrittenAfter ? ok(`guardians replaced, same key: ${gens.length - 1} redistribution(s) kept K = ${short(gk.key)}, and the registry was not written again`) : fail(`the key changed across the generations of shares`)
@@ -4708,6 +4894,17 @@
     );
     return out;
   }
+  function codeLine(w, pins, file) {
+    const pin = pins.find((p) => p.sha256 === w);
+    if (!pin) return fail(`the instance runs wasm ${short(w)}${file}, which is not a pinned build of deployments/warrant-wasm.json: its code is not this repository's`);
+    const which = pin.name ? ` (${pin.name}${pin.commit ? `, built from commit ${pin.commit.slice(0, 7)} of this repository` : ""})` : " (built from a commit of this repository)";
+    if (pin.role === "gate" || pin.role === "bench")
+      return fail(`the instance runs wasm ${short(w)}${file}, the pinned build ${pin.name ?? short(w)}, which is ${pin.role === "gate" ? "the gate skeleton" : "a cost bench"} and not a build for a Warrant instance: it does not hold the protocol's checks`);
+    if (pin.supersededBy)
+      return warn(`the instance runs wasm ${short(w)}${file}, the pinned build ${pin.name ?? short(w)}, superseded by ${pin.supersededBy}: it lacks ${pin.lacks ?? "the security fixes of the builds after it"}`);
+    if (file) return warn(`the instance runs wasm ${short(w)}${file}, a pinned build of deployments/warrant-wasm.json${which}: no ledger entry was read, so the code it runs now is not checked`);
+    return ok(`the instance runs wasm ${short(w)}, a pinned build of deployments/warrant-wasm.json${which}`);
+  }
   function setupChecks(s, pinned) {
     const out = [];
     const addrs = new Set(s.guardians.map((g) => g.address));
@@ -4715,14 +4912,33 @@
       s.guardians.length === 3 && addrs.size === 3 ? ok(`3 distinct guardians: ${s.guardians.map((g) => `${g.index} ${short(g.address)}${g.label ? ` (${g.label})` : ""}`).join(", ")}`) : fail(`expected 3 distinct guardians, found ${s.guardians.length}`)
     );
     for (const g of s.guardians.filter((x) => x.suspended)) out.push(warn(`guardian ${g.index} is suspended (violation in warrant ${g.suspendedIn ?? "?"})`));
+    for (const n2 of s.named?.guardians ?? []) {
+      const g = s.guardians.find((x) => x.index === n2.index);
+      const pending = s.reshares?.find((r) => (r.phase === "Voting" || r.phase === "Dealing") && r.newGuardians[n2.index - 1]?.address === n2.address);
+      if (!g) out.push(fail(`the instance file names guardian ${n2.index} as ${short(n2.address)}, but the chain has no guardian ${n2.index}`));
+      else if (g.address !== n2.address && pending)
+        out.push(
+          warn(`the instance file names guardian ${n2.index} as ${short(n2.address)}, the new guardian of redistribution ${pending.id} (${pending.phase}); until it completes, the chain's guardian ${n2.index} is ${short(g.address)}, shown with no label`)
+        );
+      else if (g.address !== n2.address) out.push(fail(`the instance file names guardian ${n2.index} as ${short(n2.address)}, but the chain's guardian ${n2.index} is ${short(g.address)}: the file does not describe this instance (no label is shown for it)`));
+      else if (g.x25519 !== n2.x25519) out.push(fail(`the instance file names guardian ${n2.index} with X25519 key ${short(n2.x25519)}, but the chain has ${short(g.x25519)} for ${short(g.address)} (no label is shown for it)`));
+    }
+    if (s.named?.registry !== void 0 && (s.named.registry !== s.registry || s.named.auditorId !== s.auditorId)) {
+      out.push(
+        fail(
+          `the instance file names registry ${short(s.named.registry)} and auditor id ${s.named.auditorId}, but the contract's config() is registry ${short(s.registry)}, auditor id ${s.auditorId}: the file does not describe this instance (the registry key below is read where the contract points)`
+        )
+      );
+    }
     if (s.executable !== void 0) {
       out.push(fail(`the instance's executable ${NOT_PLAIN_WASM}: it is ${s.executable}`));
+    } else if (pinned && pinned.length === 0) {
+      out.push(unchecked("the code the instance runs was not compared with any pinned build: no deployments/warrant-wasm.json here (run npm run verify from a checkout of the repository)"));
     } else if (pinned) {
       const w = s.wasmSha256;
       const file = s.wasmFrom === "instance-file" ? " (from the instance file, not read from the ledger)" : "";
-      out.push(
-        w === void 0 ? fail("the wasm the instance runs could not be read") : !pinned.includes(w) ? fail(`the instance runs wasm ${short(w)}${file}, which is not a pinned build of deployments/warrant-wasm.json: its code is not this repository's`) : file ? warn(`the instance runs wasm ${short(w)}${file}, a pinned build of deployments/warrant-wasm.json: no ledger entry was read, so the code it runs now is not checked`) : ok(`the instance runs wasm ${short(w)}, a pinned build of deployments/warrant-wasm.json (built from a commit of this repository)`)
-      );
+      const pins = pinned.map((p) => typeof p === "string" ? { sha256: p } : p);
+      out.push(w === void 0 ? fail("the wasm the instance runs could not be read") : codeLine(w, pins, file));
     }
     const gk = s.groupKey;
     if (!gk) {
@@ -4763,8 +4979,9 @@
     if (epoch) out.push(...revealedShareChecks(epoch, first));
     out.push(...generationChecks(s, gk.epoch, K));
     const keyTx = s.events.filter((e) => e.name === "key_set").pop()?.txHash;
+    const from = s.registryFrom === "config" ? "; registry and auditor id read from the contract's config()" : " (registry and auditor id as this snapshot recorded them, before verify compared them with the contract's config())";
     if (s.registryKey === null) out.push(fail(`registry ${short(s.registry)} has no key for auditor id ${s.auditorId}`));
-    else if (s.registryKey === gk.key) out.push(ok(`registry get_key(${s.auditorId}) == K: every new transfer under auditor id ${s.auditorId} is encrypted to the quorum`, keyTx));
+    else if (s.registryKey === gk.key) out.push(ok(`registry get_key(${s.auditorId}) == K: every new transfer under auditor id ${s.auditorId} is encrypted to the quorum${from}`, keyTx));
     else out.push(fail(`registry get_key(${s.auditorId}) = ${short(s.registryKey)} is NOT the group key: the registry's manager rotated it after the DKG (drift)`, keyTx));
     out.push(info("Nobody ever held the whole key: not provable from outside. The protocol never needs the key, but public data cannot show it was never assembled."));
     return out;
@@ -4873,16 +5090,30 @@
     if (w.lateFlaggedAt !== null) out.push(info(`it had been flagged LATE on chain at ${isoTime(w.lateFlaggedAt)}`, eventTx(s, "warrant_late", id)));
     for (const it of scope.items) {
       const t = transferOf(s, it.event);
-      if (!t) out.push(info(`${eventName(s, it.event)}: transfer not in this snapshot (older than the RPC window?), R_e not checkable here`));
-      else out.push(t.transfer.rE === it.rE ? ok(`${eventName(s, it.event)}: the scope's R_e is the transfer's R_e on chain`) : fail(`${eventName(s, it.event)}: the scope's R_e is NOT the transfer's on chain (a false scope)`));
+      if (!t)
+        out.push(
+          unchecked(`${eventName(s, it.event)}: transfer not in this snapshot (older than the RPC window? npm run verify -- --archive <file> reads it from the token's event archive), R_e not checkable here: the scope's point was NOT compared with the transfer it names`)
+        );
+      else if (t.transfer.rE !== it.rE) out.push(fail(`${eventName(s, it.event)}: the scope's R_e is NOT the transfer's on chain (a false scope)`));
+      else if (!s.token)
+        out.push(
+          unchecked(`${eventName(s, it.event)}: the scope's R_e is the R_e of that transaction's event, but no token was named (--contract without --token), so that it is a transfer of the instance's confidential token is NOT checked: run with --token C... or --instance <file>`)
+        );
+      else out.push(ok(`${eventName(s, it.event)}: the scope's R_e is the transfer's R_e on chain`));
     }
     const A = auth ? pointFromBytes(unhex(auth.key)) : null;
     const recomputed = [];
     const proofs = /* @__PURE__ */ new Map();
     const badOnChain = new Set(wj.violations.filter((v) => v.kind === "BadProof").map((v) => `${v.guardian}/${v.slot}`));
     const inst = instanceBytes(s);
+    let unread = 0;
     for (const d2 of wj.deliveries) {
       const pub = wj.published.find((p) => p.guardian === d2.guardian);
+      if (!pub && w.published.includes(d2.guardian)) {
+        unread += 1;
+        out.push(fail(`guardian ${d2.guardian}: its bundle is published on chain, but its items could not be read (published(${id}, ${d2.guardian}) returned none): its points and delivery proofs were NOT checked`));
+        continue;
+      }
       if (!pub) {
         out.push(st === "Revealed" ? warn(`guardian ${d2.guardian}: bundle not published yet`) : info(`guardian ${d2.guardian}: bundle not published`));
         continue;
@@ -4894,7 +5125,9 @@
         const cls = classifyItem(scope.items, it);
         if (cls !== "in-scope") recomputed.push({ guardian: d2.guardian, kind: cls, event: eventKey(it.event), slot });
         const item = deliveryItemOf(it);
-        const proofOk = Ki !== null && A !== null && verifyDelivery({ index: d2.guardian, U: pointFromBytes(item.u), V: pointFromBytes(item.v), proof: deliveryProofFromBytes(item.proof) }, Ki, pointFromBytes(item.rE), A, deliveryCtx(inst, id, item.event, item.rE));
+        const del = tryDelivery(d2.guardian, item);
+        const rE = tryPoint(item.rE);
+        const proofOk = Ki !== null && A !== null && del !== null && rE !== null && verifyDelivery(del, Ki, rE, A, deliveryCtx(inst, id, item.event, item.rE));
         proofs.set(`${d2.guardian}/${slot}`, proofOk);
         const label = eventName(s, it.event);
         if (cls === "in-scope") {
@@ -4929,16 +5162,17 @@
       else if (!now && s.gaps.length > 0) out.push(warn(`${who} left the guardians; its suspension, kept by address, shows only in the guardian_suspended event, which is not among the events read (${s.gaps.join("; ")})`));
       else out.push(fail(`${who} has a violation but its address is not suspended`));
     }
-    if (st === "Published") out.push(ok(`trail published: scope revealed and every delivered bundle published`));
+    if (st === "Published" && unread === 0) out.push(ok(`trail published: scope revealed and every delivered bundle published, read and checked`));
     return out;
   }
 
   // site/src/recheck.ts
+  var PAGE_PINS = warrant_wasm_default.pins.filter((p) => p.crate === "contracts/warrant").map((p) => ({ sha256: p.sha256, name: p.name, commit: p.commit, ...p.role ? { role: p.role } : {}, ...p.supersededBy ? { supersededBy: p.supersededBy } : {}, ...p.lacks ? { lacks: p.lacks } : {} }));
   function recheck(s, pinned) {
     const t0 = Date.now();
-    const lines = [...setupChecks(s, pinned && pinned.length > 0 ? pinned : void 0), ...s.warrants.flatMap((w) => warrantChecks(s, w.id))];
+    const lines = [...setupChecks(s, pinned && pinned.length > 0 ? pinned : PAGE_PINS), ...s.warrants.flatMap((w) => warrantChecks(s, w.id))];
     const count = (v) => lines.filter((l) => l.verdict === v).length;
-    return { lines, ok: count("ok"), warn: count("warn"), fail: count("fail"), info: count("info"), ms: Date.now() - t0 };
+    return { lines, ok: count("ok"), warn: count("warn"), fail: count("fail"), unchecked: count("unchecked"), info: count("info"), ms: Date.now() - t0 };
   }
 
   // site/src/runs.ts
@@ -4948,6 +5182,7 @@
   var RUNS = [
     {
       contract: "CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW",
+      token: "CBUXL5PPMPQFK43P3EDYLGNNFZZ62BCARPITCNEVTBT62WHZLUEBOI3M",
       name: "Full demo",
       title: "The recorded npm run demo -- --full",
       summary: "One warrant for one real confidential transfer. Guardians 1 and 2 approve and deliver; guardian 2 slips in a partial of another transfer on purpose. The notice date moves under a new order two guardians approve, nobody publishes in time and anyone records LATE; at publication the contract records guardian 2's WrongPoint violation and suspends it, then checks one published proof on request.",
@@ -4990,6 +5225,7 @@
     },
     {
       contract: "CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF",
+      token: "CCTVBSRX6M7BVNA3WSKWOZPXT2X5LKLOJNMJZ7QDK7YILGHOSZ35Z52F",
       name: "Guardian guides",
       title: "The guardian guides in Portuguese on the build with the binding factors of RFC 9591",
       summary: "The build warrant-rfc9591, whose threshold proof of possession uses the binding factors of RFC 9591. Three guardian processes, each with its own state folder, run the commands of both guardian guides in Portuguese: the key ceremony and the proof of possession on the registry of the #983 fix, a real confidential transfer under the key, warrant 1 approved and delivered by guardians 1 and 2, warrant 2 rejected by guardians 2 and 3, and the trail of warrant 1 published at its notice date.",
@@ -5012,6 +5248,7 @@
     },
     {
       contract: "CBTVBT2POW5IV336XCRMRYRUPDJI5MJKUZ6FO45AKUJ4YEJCOI65GOC2",
+      token: "CAJLRWHX4RVEHITRZZ6KEUF7DEPQ2J4MDKH3DMOD4K5JTLWE5CNSBUAF",
       name: "Sealed orders",
       title: "The guardian guides with each court order sealed to the guardians until its notice date",
       summary: "The build warrant-rfc9591, with the text of each court order sealed to each guardian: on chain and in the instance file only a salted commitment and the sealed copies. The authority reads each text from a file. Three guardian processes run the commands of both guardian guides in Portuguese; a leaked copy of the text is refused, and an entry that does not open its commitment is set aside. Warrant 1 is approved, delivered and extended under a new sealed order; at the notice date its trail is published, and the authority publishes its texts with their salts, checked against the commitments. Warrant 2 is refused: its text stays sealed after its notice date. Warrant 3 is opened with a notice date 30 days away: its text stays sealed.",
@@ -5361,14 +5598,16 @@
         h(
           "summary",
           null,
-          stamp(r.fail ? "Check failed" : "Rechecked here", r.fail ? "bad" : "ok"),
-          ` In your browser, the checks of npm run verify: ${r.ok} ok, ${r.warn} warning(s) (misbehaviour the contract recorded), ${r.fail} failed, in ${r.ms} ms.`,
+          stamp(r.fail ? "Check failed" : r.unchecked ? "Not fully checked" : "Rechecked here", r.fail ? "bad" : r.unchecked ? "warn" : "ok"),
+          ` In your browser, the checks of npm run verify: ${r.ok} ok, ${r.warn} warning(s) (misbehaviour the contract recorded), ${r.fail} failed${r.unchecked ? `, ${r.unchecked} not checked (data the page could not read: npm run verify checks them)` : ""}, in ${r.ms} ms.`,
           e.recheckTransfersFromArchive ? " The transfers' points come from the archive: the browser does not read the token." : ""
         ),
         h(
           "ul",
           { class: "check-lines" },
-          r.lines.map((l) => h("li", { class: `check check-${l.verdict}` }, h("span", { class: "verdict" }, l.verdict === "ok" ? "ok" : l.verdict === "warn" ? "warning" : l.verdict === "fail" ? "failed" : "note"), " ", l.text, " ", l.tx && /^[0-9a-f]{64}$/.test(l.tx) ? tx(l.tx) : null))
+          r.lines.map(
+            (l) => h("li", { class: `check check-${l.verdict}` }, h("span", { class: "verdict" }, l.verdict === "ok" ? "ok" : l.verdict === "warn" ? "warning" : l.verdict === "fail" ? "failed" : l.verdict === "unchecked" ? "not checked" : "note"), " ", l.text, " ", l.tx && /^[0-9a-f]{64}$/.test(l.tx) ? tx(l.tx) : null)
+          )
         )
       );
     } else if (v.format === "older")
@@ -5384,7 +5623,7 @@
         (g) => h(
           "li",
           { class: `copy copy-${g.index}${g.suspended ? " is-suspended" : ""}` },
-          h("span", { class: "copy-name" }, `Guardian ${g.index}`, labels[g.index] || g.label ? h("span", { class: "copy-label" }, ` ${labels[g.index] ?? g.label}`) : null),
+          h("span", { class: "copy-name" }, `Guardian ${g.index}`, labels[g.address] || g.label ? h("span", { class: "copy-label" }, ` ${labels[g.address] ?? g.label}`) : null),
           account(g.address),
           g.suspended ? stamp(`Suspended in warrant ${g.suspendedIn ?? "?"}`, "bad", "stamp-small") : null,
           g.popBlamed ? stamp("Blamed in the proof of possession", "warn", "stamp-small") : null,
@@ -5473,7 +5712,7 @@
     const guardianLabels = {};
     if (e.role === "reference") {
       const gs = archive?.reference.file.guardians ?? [];
-      for (const g of gs) if (g.label) guardianLabels[g.index] = g.label;
+      for (const g of gs) if (g.label && g.address && v.guardians.some((x) => x.index === g.index && x.address === g.address)) guardianLabels[g.address] = g.label;
     }
     const liveUntil = v.liveUntilLedger !== null ? `ledger ${v.liveUntilLedger} (around ${new Date((v.readAt.ledgerTime + (v.liveUntilLedger - v.readAt.ledger) * 5) * 1e3).toISOString().slice(0, 10)}), extended by every write` : "not live now";
     return h(
@@ -5491,7 +5730,7 @@
         "dl",
         { class: "fields" },
         field("Contract", contractLink(v.contract)),
-        field("Code", v.build.name ? [`pinned build ${v.build.name}`, h("span", { class: "muted" }, ` (built from commit ${v.build.commit?.slice(0, 7)}; wasm `), hash(v.build.sha256, "SHA-256 of the wasm the instance runs"), h("span", { class: "muted" }, ")")] : v.build.sha256 ? ["wasm ", hash(v.build.sha256, "SHA-256"), h("span", { class: "no" }, " (not a build pinned in deployments/warrant-wasm.json)")] : h("span", { class: "muted" }, "not read")),
+        field("Code", v.build.name ? [`pinned build ${v.build.name}`, h("span", { class: "muted" }, ` (built from commit ${v.build.commit?.slice(0, 7)}; wasm `), hash(v.build.sha256, "SHA-256 of the wasm the instance runs"), h("span", { class: "muted" }, ")"), v.build.caveat ? h("span", { class: "no" }, ` ${v.build.caveat}`) : null] : v.build.sha256 ? ["wasm ", hash(v.build.sha256, "SHA-256"), h("span", { class: "no" }, " (not a build pinned in deployments/warrant-wasm.json)")] : h("span", { class: "muted" }, "not read")),
         field("Threshold", "2 of 3 guardians, fixed in the contract"),
         field("Registry", modeText(v)),
         field("Auditor key", v.registryHoldsGroupKey === true ? h("span", { class: "yes" }, `The registry's key for auditor id ${v.auditorId} is the guardians' group key${v.keyEpoch !== null ? ` (key ceremony epoch ${v.keyEpoch}${v.confirmedBy.length ? `, confirmed by guardians ${v.confirmedBy.join(", ")}` : ""})` : ""}. `) : v.registryHoldsGroupKey === false ? h("span", { class: "no" }, "The registry's key is not the guardians' group key. ") : h("span", { class: "muted" }, "not read. "), tx(v.keySetTx, "key written")),
@@ -5531,6 +5770,8 @@
       return {
         ...typeof file.registry === "string" ? { registry: file.registry } : {},
         ...typeof file.auditorId === "number" ? { auditorId: file.auditorId } : {},
+        ...typeof file.token === "string" ? { token: file.token } : {},
+        ...Array.isArray(file.guardians) ? { guardians: namedGuardians(file.guardians) } : {},
         ...file.labels ? { labels: file.labels } : {},
         ...file.documents ? { documents: file.documents } : {},
         ...file.sealedDocuments ? { sealedDocuments: file.sealedDocuments } : {},
@@ -5539,6 +5780,7 @@
     }
     const run = RUNS.find((r) => r.contract === contract);
     return {
+      ...run?.token ? { token: run.token } : {},
       ...run?.labels ? { labels: run.labels } : {},
       ...run?.documents ? { documents: run.documents } : {},
       ...run?.sealedDocuments ? { sealedDocuments: run.sealedDocuments } : {},
@@ -5564,7 +5806,7 @@
     } catch (err) {
       archiveError = err instanceof Error ? err.message : String(err);
     }
-    const pins = archive?.pins ?? [];
+    const pins = [...PAGE_PINS];
     let referenceFile = archive?.reference.file ?? null;
     const entries = [];
     const makeEntry = (role, contract, archived) => {
@@ -5624,7 +5866,7 @@
         defer(() => {
           const rec = e.live ? displayed(e) : e.archived;
           try {
-            e.recheck = rec?.snapshot ? recheck(rec.snapshot, pins.map((p) => p.sha256)) : null;
+            e.recheck = rec?.snapshot ? recheck(rec.snapshot, pins) : null;
           } catch (err) {
             e.recheck = null;
             e.liveError = e.liveError ?? `the recheck stopped: ${err instanceof Error ? err.message : String(err)}`;

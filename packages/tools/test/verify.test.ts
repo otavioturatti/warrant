@@ -5,11 +5,16 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdtempSync as mkdtempSyncFs, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync as mkdtempSyncFs, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
+import { Keypair } from "@stellar/stellar-sdk";
+import { H, pointToBytes } from "@warrant/core";
+
+import { REPO_ROOT } from "../src/infra.js";
+import { LiveReader } from "../src/live.js";
 import { parseVerifyArgs, runVerify, type VerifyDeps } from "../src/verify.js";
 import { toJsonText } from "../src/snapshot.js";
 import { LEGAL, approveWith, evidence, passNotice, publish, publishTexts, scenario, type Scenario } from "./helpers.js";
@@ -27,10 +32,18 @@ after(() => {
 
 const tmp = () => mkdtempSync(join(tmpdir(), "warrant-verify-"));
 
+/** A folder with the repository's pinned builds and nothing else (no demo instance, no reference file): verify compares the code with them. */
+function pinnedRoot(): string {
+  const d = tmp();
+  mkdirSync(join(d, "deployments"));
+  copyFileSync(join(REPO_ROOT, "deployments/warrant-wasm.json"), join(d, "deployments/warrant-wasm.json"));
+  return d;
+}
+
 function deps(sc: Scenario | null, out: string[], extra: Partial<VerifyDeps> = {}): VerifyDeps {
   return {
     out: (l) => out.push(l),
-    root: tmp(),
+    root: pinnedRoot(),
     env: {},
     reader: () => {
       if (!sc) throw new Error("no network in this test");
@@ -185,4 +198,242 @@ test("verify --archive <file>: transfers the RPC no longer has are read from the
   assert.ok(lookupWithArchive(rpcOnly, archive, archive.file.token) instanceof FallbackTransferLookup);
   assert.equal(lookupWithArchive(rpcOnly, archive, "COTHERTOKEN"), rpcOnly, "an archive of another token is not used");
   assert.equal(lookupWithArchive(rpcOnly, null, archive.file.token), rpcOnly);
+});
+
+// Audit of Dec 18, F3: a scope R_e that was never compared with the chain is not a success.
+test("a scope R_e that could not be compared with the chain is NOT CHECKED: exit 3, never 0", async () => {
+  const sc = await scenario();
+  await approveWith(sc, null);
+  passNotice(sc);
+  await publish(sc);
+  const blind = { ...sc.reader, transfer: async () => null };
+  const out: string[] = [];
+  const code = await runVerify(parseVerifyArgs(["--contract", sc.info.contract]), deps(sc, out, { reader: () => ({ reader: blind, info: sc.info }) }));
+  const text = out.join("\n");
+  assert.match(text, /R_e not checkable here/);
+  assert.match(text, /1 NOT checked/, text.split("\n").slice(-2).join("\n"));
+  assert.equal(code, 3, `exit ${code} with the scope's R_e never compared with the chain`);
+});
+
+// Audit of Dec 18, F1: an evidence package stands on its instance, so --evidence checks the setup and the warrant too.
+test("--evidence: an instance whose executable is a CAP-85 external reference is REJECTED (exit 1), as plain verify fails it", async () => {
+  const sc = await scenario();
+  await approveWith(sc, null);
+  const ev = await evidence(sc);
+  passNotice(sc);
+  await publish(sc);
+  sc.chain.exe = { kind: "external-ref" };
+  const file = join(tmp(), "ev.json");
+  writeFileSync(file, JSON.stringify(ev));
+  const all: string[] = [];
+  assert.equal(await runVerify(parseVerifyArgs(["--contract", sc.info.contract]), deps(sc, all)), 1, "plain verify does fail on the executable");
+  const out: string[] = [];
+  const code = await runVerify(parseVerifyArgs(["--evidence", file, "--contract", sc.info.contract]), deps(sc, out));
+  const text = out.join("\n");
+  assert.equal(code, 1, `--evidence exit ${code}:\n${text}`);
+  assert.match(text, /FAIL .*not a plain Wasm hash/);
+  assert.match(text, /verdict: REJECTED/);
+});
+
+test("--evidence: outside a checkout (no pinned builds to compare the code with) the verdict is at most PENDING, exit 3", async () => {
+  const sc = await scenario();
+  await approveWith(sc, null);
+  const ev = await evidence(sc);
+  passNotice(sc);
+  await publish(sc);
+  const file = join(tmp(), "ev.json");
+  writeFileSync(file, JSON.stringify(ev));
+  const out: string[] = [];
+  const code = await runVerify(parseVerifyArgs(["--evidence", file, "--contract", sc.info.contract]), deps(sc, out, { root: tmp() }));
+  const text = out.join("\n");
+  assert.match(text, /SKIP .*not compared with any pinned build/);
+  assert.match(text, /verdict: PENDING/);
+  assert.doesNotMatch(text, /ACCEPTED/);
+  assert.equal(code, 3, text);
+});
+
+// Audit of Dec 18, F2: the registry and the auditor id come from the contract's config(), never from the instance file alone.
+test("--instance: a registry or auditor id that differs from the contract's config() fails, and the key checked is the config's", async () => {
+  const sc = await scenario();
+  const K = sc.chain.registry.get(0)!;
+  sc.chain.registry.set(7, K); // a registry entry that holds K
+  sc.chain.registry.set(0, pointToBytes(H)); // the id the contract is configured for: rotated away
+  const file = join(tmp(), "inst.json");
+  writeFileSync(file, JSON.stringify({ ...sc.instance.file, auditorId: 7 }));
+  const out: string[] = [];
+  const code = await runVerify(parseVerifyArgs(["--instance", file]), deps(sc, out, { reader: (info) => ({ reader: sc.reader, info }) }));
+  const text = out.join("\n");
+  assert.doesNotMatch(text, /ok +registry get_key\(7\) == K/, text);
+  assert.match(text, /FAIL .*the instance file names .*auditor id 7.*the contract's config\(\) is .*auditor id 0/);
+  assert.match(text, /FAIL .*registry get_key\(0\) = .* is NOT the group key/);
+  assert.equal(code, 1);
+});
+
+test("--instance naming the contract's own registry and auditor id: the registry line says they were read from config()", async () => {
+  const sc = await scenario();
+  const file = join(tmp(), "inst.json");
+  writeFileSync(file, JSON.stringify(sc.instance.file));
+  const out: string[] = [];
+  const code = await runVerify(parseVerifyArgs(["--instance", file, "--setup"]), deps(sc, out, { reader: (info) => ({ reader: sc.reader, info }) }));
+  const text = out.join("\n");
+  assert.match(text, /ok +registry get_key\(0\) == K.*auditor id read from the contract's config\(\)/);
+  assert.equal(code, 0, text);
+});
+
+test("--contract without --token: a scope R_e read from whatever contract the transaction called is not an ok", async () => {
+  const sc = await publishedScenario();
+  const out: string[] = [];
+  const code = await runVerify(parseVerifyArgs(["--contract", sc.info.contract, "--warrant", "1"]), deps(sc, out, { reader: (info) => ({ reader: sc.reader, info: { ...sc.info, ...info, token: "" } }) }));
+  const text = out.join("\n");
+  assert.doesNotMatch(text, /ok +.*the scope's R_e is the transfer's R_e on chain/, text);
+  assert.match(text, /SKIP .*no token was named/);
+  assert.equal(code, 3);
+});
+
+// Audit of Dec 18, F4: live, before the notice date the scope is sealed, so the collector never read the evidence's transfer.
+test("--evidence before the notice date: the evidence's transfer is read, the verdict is PENDING (exit 0), not REJECTED", async () => {
+  const sc = await scenario();
+  await approveWith(sc, null);
+  const ev = await evidence(sc);
+  const file = join(tmp(), "ev.json");
+  writeFileSync(file, JSON.stringify(ev));
+  const out: string[] = [];
+  const code = await runVerify(parseVerifyArgs(["--evidence", file, "--contract", sc.info.contract]), deps(sc, out));
+  const text = out.join("\n");
+  assert.match(text, /ok +amount \d+ and r_transfer open C_transfer/, text);
+  assert.match(text, /verdict: PENDING/, text);
+  assert.equal(code, 0, text);
+});
+
+test("--evidence whose transfer cannot be read (older than the RPC window, no --archive): not checked, PENDING and exit 3, never ACCEPTED", async () => {
+  const sc = await publishedScenario();
+  const ev = await evidence(sc);
+  const file = join(tmp(), "ev.json");
+  writeFileSync(file, JSON.stringify(ev));
+  const blind = { ...sc.reader, transfer: async () => null };
+  const out: string[] = [];
+  const code = await runVerify(parseVerifyArgs(["--evidence", file, "--contract", sc.info.contract]), deps(sc, out, { reader: () => ({ reader: blind, info: sc.info }) }));
+  const text = out.join("\n");
+  assert.match(text, /SKIP .*the transfer could not be read/, text);
+  assert.match(text, /verdict: PENDING/, text);
+  assert.equal(code, 3, text);
+});
+
+// Audit of Dec 18, F5: only a reference file that says contract null is "not deployed yet" (exit 0); a broken one is an error.
+const BROKEN_REFERENCES = [
+  ["not JSON", "{ not json"],
+  ["a mainnet file", JSON.stringify({ network: "mainnet", contract: "CAX5XZXMSXRMJ4DKCVSDPFUQ246WFS2UZKYGKOWTOBGVAYSZGMUHMX7Y" })],
+  ["an invalid contract id", JSON.stringify({ network: "testnet", contract: "not-a-contract" })],
+] as const;
+
+test("--reference: an unreadable, mainnet or invalid reference file, or none at all, exits 2, not 0", async () => {
+  for (const [what, body] of BROKEN_REFERENCES) {
+    const root = tmp();
+    mkdirSync(join(root, "reference"));
+    writeFileSync(join(root, "reference/testnet.json"), body);
+    const out: string[] = [];
+    const code = await runVerify(parseVerifyArgs(["--reference"]), deps(null, out, { root }));
+    assert.equal(code, 2, `${what}: exit ${code}: ${out.join(" | ")}`);
+  }
+  const out: string[] = [];
+  assert.equal(await runVerify(parseVerifyArgs(["--reference"]), deps(null, out, { root: tmp() })), 2, out.join(" | "));
+});
+
+// Audit of Dec 18, F6: a bundle the record lists as published but that was not read was an info line, then "trail published".
+test("a bundle the record lists as published but that could not be read fails, and the trail is not called published", async () => {
+  const sc = await scenario();
+  await approveWith(sc, "badproof");
+  passNotice(sc);
+  await publish(sc);
+  const full: string[] = [];
+  await runVerify(parseVerifyArgs(["--contract", sc.info.contract, "--warrant", "1"]), deps(sc, full));
+  assert.match(full.join("\n"), /delivery proof does NOT verify/, "with the bundle readable, verify warns");
+  const hiding = { ...sc.reader, published: async (id: number, g: number) => (g === 2 ? null : sc.reader.published(id, g)) };
+  const out: string[] = [];
+  const code = await runVerify(parseVerifyArgs(["--contract", sc.info.contract, "--warrant", "1"]), deps(sc, out, { reader: () => ({ reader: hiding, info: sc.info }) }));
+  const text = out.join("\n");
+  assert.match(text, /FAIL +guardian 2: its bundle is published on chain, but its items could not be read/, text);
+  assert.doesNotMatch(text, /ok +trail published/, text);
+  assert.equal(code, 1, text);
+});
+
+// Audit of Dec 18, F7: guardian labels came from the instance file by index, with no comparison of the address with the chain.
+test("--instance: a guardian the file names at another address than the chain's fails, and its label is shown on no address", async () => {
+  const sc = await scenario();
+  const f = structuredClone(sc.instance.file) as { guardians: { index: number; address: string; x25519: string; label?: string }[] };
+  const stranger = Keypair.random().publicKey();
+  f.guardians[0] = { ...f.guardians[0]!, address: stranger, label: "Universidade Federal" };
+  f.guardians[1] = { ...f.guardians[1]!, label: "Second guardian" };
+  const file = join(tmp(), "inst.json");
+  writeFileSync(file, JSON.stringify(f));
+  const out: string[] = [];
+  const code = await runVerify(parseVerifyArgs(["--instance", file, "--setup"]), deps(sc, out, { reader: (info) => ({ reader: sc.reader, info }) }));
+  const text = out.join("\n");
+  const line = out.find((l) => /3 distinct guardians/.test(l)) ?? "";
+  assert.doesNotMatch(line, /Universidade Federal/, line);
+  assert.match(line, /Second guardian/, line);
+  assert.match(text, /FAIL +the instance file names guardian 1 as G[A-Z0-9.]+, but the chain's guardian 1 is G/, text);
+  assert.equal(code, 1, text);
+});
+
+test("--instance naming a guardian with another X25519 key than the chain's fails too", async () => {
+  const sc = await scenario();
+  const f = structuredClone(sc.instance.file) as { guardians: { index: number; address: string; x25519: string; label?: string }[] };
+  f.guardians[2] = { ...f.guardians[2]!, x25519: `x25519:${"11".repeat(32)}`, label: "Third guardian" };
+  const file = join(tmp(), "inst.json");
+  writeFileSync(file, JSON.stringify(f));
+  const out: string[] = [];
+  const code = await runVerify(parseVerifyArgs(["--instance", file, "--setup"]), deps(sc, out, { reader: (info) => ({ reader: sc.reader, info }) }));
+  const text = out.join("\n");
+  assert.match(text, /FAIL +the instance file names guardian 3 with X25519 key 11111111/, text);
+  assert.doesNotMatch(out.find((l) => /3 distinct guardians/.test(l)) ?? "", /Third guardian/);
+  assert.equal(code, 1, text);
+});
+
+// Audit of Dec 18, F10: --watch called setupChecks with no pin list, so an unpinned wasm never showed as a failure.
+test("--watch: an unpinned wasm is a failure (exit 1), as in plain verify", async () => {
+  const sc = await scenario();
+  sc.chain.wasm = "ab".repeat(32);
+  const out: string[] = [];
+  const a = parseVerifyArgs(["--watch", "1", "--contract", sc.info.contract]);
+  a.rounds = 1;
+  const code = await runVerify(a, deps(sc, out));
+  const text = out.join("\n");
+  assert.match(text, /FAIL +the instance runs wasm abababab.*not a pinned build/, text);
+  assert.equal(code, 1, text);
+});
+
+test("--watch outside a checkout: the code was compared with no build, a SKIP line and exit 3", async () => {
+  const sc = await scenario();
+  const out: string[] = [];
+  const a = parseVerifyArgs(["--watch", "1", "--contract", sc.info.contract]);
+  a.rounds = 1;
+  const code = await runVerify(a, deps(sc, out, { root: tmp() }));
+  const text = out.join("\n");
+  assert.match(text, /SKIP +the code the instance runs was not compared with any pinned build/, text);
+  assert.equal(code, 3, text);
+});
+
+// Audit of Dec 18, F8: a transfer the reader could not read (it threw) is a gap with its reason, and the run goes on.
+test("a transfer whose reading failed is not readable, with the reason in what was not available, and the run goes on (exit 3)", async () => {
+  const sc = await publishedScenario();
+  const reason = "the transaction calls CAX5XZXM, not the token";
+  const failing = { ...sc.reader, transfer: async () => null, whyNot: () => reason };
+  const out: string[] = [];
+  const code = await runVerify(parseVerifyArgs(["--contract", sc.info.contract, "--warrant", "1"]), deps(sc, out, { reader: () => ({ reader: failing, info: sc.info }) }));
+  const text = out.join("\n");
+  assert.match(text, /not available: transfer [0-9a-f]+#0 not readable \(the transaction calls CAX5XZXM, not the token\)/, text);
+  assert.equal(code, 3, text);
+});
+
+// Audit of Dec 18, F15: when getLedgers returned no ledger, the close time silently became this computer's clock.
+test("LiveReader.ledger fails when the RPC returns no close time for the latest ledger, instead of using the local clock", async () => {
+  const raw = async (method: string) => (method === "getLatestLedger" ? { sequence: 1000 } : { ledgers: [] });
+  const r = new LiveReader({ contract: "CAX5XZXMSXRMJ4DKCVSDPFUQ246WFS2UZKYGKOWTOBGVAYSZGMUHMX7Y", registry: "", auditorId: 0, token: "" }, null, { raw, server: {} as never });
+  await assert.rejects(r.ledger(), /getLedgers returned no close time for ledger 1000/);
+  const good = new LiveReader({ contract: "CAX5XZXMSXRMJ4DKCVSDPFUQ246WFS2UZKYGKOWTOBGVAYSZGMUHMX7Y", registry: "", auditorId: 0, token: "" }, null, {
+    raw: async (method: string) => (method === "getLatestLedger" ? { sequence: 1000 } : { ledgers: [{ ledgerCloseTime: "1766000000" }] }),
+    server: {} as never,
+  });
+  assert.deepEqual(await good.ledger(), { sequence: 1000, closeTime: 1766000000 });
 });

@@ -67,7 +67,7 @@ import {
 } from "../../../cli/src/authority-core.js";
 import { checkPublishedProofs } from "../../../cli/src/challenge.js";
 import { evidenceChecks } from "../checks.js";
-import { collect } from "../collect.js";
+import { collect, namedGuardians } from "../collect.js";
 import { evidenceFromOpening } from "../evidence.js";
 import { factLines, pinnedBuilds } from "../facts.js";
 import { REPO_ROOT, currentVerifier, deployContract, deployVerifier, demoDir, ensureWasm, saveVerifier, verifierHealthy, wasmBytes } from "../infra.js";
@@ -735,7 +735,7 @@ async function stepVerify(d: Demo): Promise<void> {
     deployedLedger: d.s.deployedLedger!,
     deployTx: d.s.deployTx!,
     wasmSha256: d.s.wasmSha256!,
-    guardianLabels: Object.fromEntries((inst.guardians ?? []).map((g) => [g.index, g.label ?? `guardian ${g.index}`])),
+    guardians: namedGuardians((inst.guardians ?? []).map((g) => ({ ...g, label: g.label ?? `guardian ${g.index}` })))!,
     labels: { ...(inst.labels ?? {}), [d.s.accounts!.issuer]: "issuer", [d.s.accounts!.alice]: "Alice", [d.s.accounts!.bob]: "Bob", ...(d.s.accounts!.carol ? { [d.s.accounts!.carol]: "Carol" } : {}) },
     documents: inst.documents ?? {},
     sealedDocuments: inst.sealedDocuments ?? {},
@@ -749,7 +749,7 @@ async function stepVerify(d: Demo): Promise<void> {
   writeFileSync(join(d.dir, "snapshot.json"), snapText);
   const lines = factLines(snap, pinnedBuilds());
   const t = tally(lines);
-  for (const l of lines.filter((x) => x.verdict === "warn" || x.verdict === "fail")) d.say(checkLine(l));
+  for (const l of lines.filter((x) => x.verdict === "warn" || x.verdict === "fail" || x.verdict === "unchecked")) d.say(checkLine(l));
   d.say(`  npm run verify recomputed ${t.ok + t.warn + t.fail} facts from public chain data: ${green(`${t.ok} ok`)}, ${t.warn ? yellow(`${t.warn} warnings`) : "0 warnings"} (misbehaviour, correctly recorded), ${t.fail ? red(`${t.fail} FAIL`) : "0 FAIL"}`);
   const evPath = join(d.dir, `evidence-warrant-${d.s.warrantId}.json`);
   const ev = evidenceChecks(snap, JSON.parse(readFileSync(evPath, "utf8")));
@@ -758,7 +758,7 @@ async function stepVerify(d: Demo): Promise<void> {
   writeFileSync(join(d.dir, "warrant-report.html"), html);
   d.say(`  audit report written: ${rel(join(d.dir, "warrant-report.html"))} (one file, opens offline)`);
   d.say(`  contract on stellar.expert: ${explorerContract(d.s.contract!)}`);
-  if (t.fail > 0 || ev.verdict !== "ACCEPTED") throw new Error("the independent check failed");
+  if (t.fail > 0 || t.unchecked > 0 || ev.verdict !== "ACCEPTED") throw new Error("the independent check failed");
   d.s.done = true;
   d.save();
 }

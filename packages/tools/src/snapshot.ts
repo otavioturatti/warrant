@@ -223,8 +223,17 @@ export interface Snapshot {
   wasmFrom?: "instance-file";
   /** Set when the instance's executable is not a plain Wasm hash: what it is, in words (a CAP-85 external reference, say). */
   executable?: string;
+  /** The registry and the auditor id registryKey was read under: the contract's config() (registryFrom "config"); older snapshots took them from the instance file. */
   registry: string;
   auditorId: number;
+  /** "config": registry and auditorId are the contract's own config(), read with the rest of the snapshot. Absent in snapshots taken before that comparison. */
+  registryFrom?: "config";
+  /**
+   * What the instance file named, compared with the chain: a registry or an auditor id that differs from config(),
+   * or a guardian at another address or with another X25519 key (hex), is a failure. Absent with --contract alone.
+   */
+  named?: { registry?: string; auditorId?: number; guardians?: { index: number; address: string; x25519: string }[] };
+  /** The confidential token the transfers were read from; "" when none was named (--contract without --token), and then no R_e counts as checked. */
   token: string;
   profile: Profile;
   guardians: GuardianJson[];

@@ -375,9 +375,15 @@ export async function openResult(chain: WarrantApi, auth: AuthorityIdentity, tra
     for (const it of items) {
       const key = `${toHex(it.event.txHash)}#${it.event.eventIndex}`;
       const inScope = scope.items.find((s) => same(s.event.txHash, it.event.txHash) && s.event.eventIndex === it.event.eventIndex);
-      const del = { index: g, U: pointFromBytes(it.u), V: pointFromBytes(it.v), proof: deliveryProofFromBytes(it.proof) };
-      const ok = inScope !== undefined && same(inScope.rE, it.rE) && verifyDelivery(del, Ki, pointFromBytes(inScope.rE), auth.A, deliveryCtx(instance, id, it.event, it.rE));
-      if (!ok) {
+      // Bytes the guardian chose: a point that does not decode makes the item invalid, like a proof that fails (audit K4).
+      let del: { index: number; U: Point; V: Point; proof: ReturnType<typeof deliveryProofFromBytes> } | null;
+      try {
+        del = { index: g, U: pointFromBytes(it.u), V: pointFromBytes(it.v), proof: deliveryProofFromBytes(it.proof) };
+      } catch {
+        del = null;
+      }
+      const ok = del !== null && inScope !== undefined && same(inScope.rE, it.rE) && verifyDelivery(del, Ki, pointFromBytes(inScope.rE), auth.A, deliveryCtx(instance, id, it.event, it.rE));
+      if (!ok || del === null) {
         all = false;
         invalid.set(key, [...(invalid.get(key) ?? []), g]);
         continue;

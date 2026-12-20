@@ -73,7 +73,7 @@ npm run test:site         # the page's tests, and its archive compared with the 
 `npm run doctor -- --fix` extends what is about to expire. Times on Linux and
 Windows 11: [docs/EVIDENCE.md](docs/EVIDENCE.md), section 10; macOS was not tried.
 
-On Dec 19, 2026, `npm test` runs 519 tests and `npm run test:repo` runs 61
+On Dec 19, 2026, `npm test` runs 554 tests and `npm run test:repo` runs 61
 repository checks, run on Linux (the Dec 18 set, 457 tests, also on Windows 11); 4 skip where they need another system's keystore or Unix file modes;
 `cargo test --release` runs 121 contract tests and ignores 5 (the four cost runs in wasm and the vector writer).
 
@@ -82,7 +82,8 @@ browser, no command needed: every instance this repository ran on the testnet
 and every warrant (who asked, each guardian's vote, delivery and publication,
 violations and `LATE`), each step linked to stellar.expert. It reads the
 testnet from your browser and an archive kept in `site/data/` (the RPC forgets
-events after about 7 days), and rechecks the proofs `npm run verify` checks.
+events after about 7 days), and rechecks what `npm run verify` checks; a fact it
+could not check shows "Not fully checked" ([docs/THREAT_MODEL.md](docs/THREAT_MODEL.md)).
 
 `npm run demo` tells the story in numbered steps, each transaction linked to
 stellar.expert: adoption with one role grant while three guardians run the DKG
@@ -261,8 +262,8 @@ A guardian must read the order, so a dishonest one can still warn the target: th
   `rotate_key`. In `Bound` mode the registry of our #983 fix binds the auditor
   id to the contract, which writes the key only with a proof of possession.
 - **Pinned build.** Each Warrant build we deployed, in [deployments/warrant-wasm.json](deployments/warrant-wasm.json)
-  with its wasm SHA-256 and commit (`warrant-phase2` to `warrant-rfc9591`, the
-  current one); CI rebuilds each from its commit and compares the hash.
+  with its wasm SHA-256 and commit; `npm run verify` passes only `warrant-phase4` and `warrant-rfc9591` (the
+  current one), and warns on the older builds; CI rebuilds each from its commit and compares the hash.
 - **Gate runs.** The first testnet runs, on Dec 15, 2026, by the `gate:*`
   scripts in [examples/gate](examples/gate/README.md).
 

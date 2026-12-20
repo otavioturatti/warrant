@@ -46,6 +46,7 @@ async function replaced(): Promise<{ sc: Scenario; g4: GuardianContext; registry
   await proposeReshare(g1, cards, () => undefined);
   // The operator writes the new guardians into the instance file (npm run operator -- update-guardians).
   sc.instance.guardians = [sc.instance.guardians[0]!, sc.instance.guardians[1]!, { index: 3, address: id4.address, x25519: `x25519:${toHex(id4.box.publicKey)}` }];
+  sc.info.guardians = [sc.info.guardians![0]!, sc.info.guardians![1]!, { index: 3, address: id4.address, x25519: toHex(id4.box.publicKey), label: "guardian 4" }];
   const g4 = await guardianContext({ home: join(dir, "home"), identity: id4, instance: sc.instance, chain: sc.chain, transfers: sc.transfers });
   await approveReshare(g2, 1, () => undefined);
   await runReshare(g2, quiet);
@@ -76,6 +77,18 @@ test("verify: a redistribution is recomputed from its dealings; K, the registry 
   // Warrant 1, opened in generation 1, is still checked against generation 1's K_i: no violation.
   assert.deepEqual(fails(warrantChecks(s, 1)), []);
   assert.equal(s.warrants.find((w) => w.id === 1)!.warrant.generation, 1);
+});
+
+// Audit of Dec 18, F15: with no reshare_completed event in the snapshot (an RPC that leaves them out), Math.min() of
+// nothing is Infinity, and "the registry was not written again" was an ok with nothing behind it.
+test("verify: without the events of the redistributions, that the registry was not written again is NOT CHECKED, not an ok", async () => {
+  const { sc } = await replaced();
+  const s = clone(await sc.snapshot());
+  s.events = s.events.filter((e) => e.name !== "reshare_completed");
+  const lines = setupChecks(s);
+  assert.ok(!has(lines, "ok", /the registry was not written again/), lines.map((l) => `${l.verdict} ${l.text}`).join("\n"));
+  assert.ok(has(lines, "ok", /^guardians replaced, same key: 1 redistribution\(s\) kept K/));
+  assert.ok(has(lines, "unchecked", /registry was not written again after the redistributions is NOT checked: no reshare_completed event/));
 });
 
 test("verify: a dealer whose b0 is not its K_j, or a K'_i the dealings do not give, fails", async () => {
@@ -110,4 +123,19 @@ test("verify: a warrant opened after the redistribution is checked against the n
   const lines = warrantChecks(s, w.id);
   assert.deepEqual(fails(lines), []);
   assert.ok(!has(lines, "warn", /violation/i), lines.filter((l) => l.verdict !== "ok").map((l) => l.text).join("\n"));
+});
+
+// Audit of Dec 18, F7: while a redistribution runs, the file already names the new guardian and the chain still has the old one.
+test("verify during a redistribution: an instance file that already names the new guardian is a warning, and its label goes on no old address", async () => {
+  const sc = await scenario();
+  const dir = mkdtempSync(join(tmpdir(), "warrant-gen-"));
+  made.push(dir);
+  const id4 = (await initIdentity(join(dir, "home"), { label: "guardian 4", fund: async () => "funded" })).identity;
+  const [g1, g2] = sc.ctxs as [GuardianContext, GuardianContext];
+  await proposeReshare(g1, [g1.identity, g2.identity, id4].map((x) => ({ address: x.address, x25519: x.box.publicKey })), () => undefined);
+  sc.info.guardians = [sc.info.guardians![0]!, sc.info.guardians![1]!, { index: 3, address: id4.address, x25519: toHex(id4.box.publicKey), label: "Universidade Federal" }];
+  const lines = setupChecks(await sc.snapshot());
+  assert.deepEqual(fails(lines), []);
+  assert.ok(has(lines, "warn", /the instance file names guardian 3 as G\w+\.\.\.\w+, the new guardian of redistribution 1 \(Voting\); until it completes, the chain's guardian 3 is G/), lines.map((l) => l.text).join("\n"));
+  assert.ok(!lines.some((l) => /Universidade Federal/.test(l.text)));
 });

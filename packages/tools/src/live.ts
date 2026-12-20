@@ -25,7 +25,7 @@ import {
 import { pointHex, toHex, transferEventToJson } from "@warrant/core";
 
 import { FallbackTransferLookup, rpcOldestLedger, type ArchiveTransferLookup } from "../../guardian/src/archive.js";
-import type { InstanceInfo, InstanceReader } from "./collect.js";
+import { namedGuardians, type InstanceInfo, type InstanceReader } from "./collect.js";
 import { eventRefJson, hex, type EventJson, type ExtensionJson, type TransferJson, type TxJson } from "./snapshot.js";
 
 /** Bytes as hex, bigint as a number when it fits (else a string), recursively. */
@@ -129,7 +129,11 @@ export class LiveReader implements InstanceReader {
   async ledger(): Promise<{ sequence: number; closeTime: number }> {
     const latest = (await this.ports.raw("getLatestLedger")) as { sequence: number };
     const res = (await this.ports.raw("getLedgers", { startLedger: latest.sequence, pagination: { limit: 1 } })) as { ledgers?: { ledgerCloseTime: string }[] };
-    return { sequence: latest.sequence, closeTime: Number(res.ledgers?.[0]?.ledgerCloseTime ?? Math.floor(Date.now() / 1000)) };
+    // The states (Approved, Delivered, LATE...) are recomputed from this time: it comes from the chain or the run
+    // stops, never from this computer's clock (audit of Dec 18, F15).
+    const closeTime = Number(res.ledgers?.[0]?.ledgerCloseTime);
+    if (!Number.isSafeInteger(closeTime) || closeTime <= 0) throw new Error(`getLedgers returned no close time for ledger ${latest.sequence}: the time of the chain is unknown, run again`);
+    return { sequence: latest.sequence, closeTime };
   }
 
   registryKey(registry: string, auditorId: number): Promise<Uint8Array | null> {
@@ -169,13 +173,27 @@ export class LiveReader implements InstanceReader {
     return ok;
   }
 
+  private readonly unreadable = new Map<string, string>();
+
+  /** Why reading a transfer failed, when it threw: that transfer is not readable, and the rest of the collection goes on. */
+  whyNot(ref: EventRef): string | undefined {
+    return this.unreadable.get(`${toHex(ref.txHash)}#${ref.eventIndex}`);
+  }
+
   async transfer(ref: EventRef): Promise<TransferJson | null> {
-    const lookup = await this.lookupFor(toHex(ref.txHash));
-    const t = lookup ? await lookup.transferAt(ref) : null;
-    if (!t) return null;
-    const tx = await this.tx(toHex(ref.txHash));
-    const spend = tx ? transferPayloadOf(tx.envelopeXdr)["c_spend_new"] : undefined;
-    return { event: eventRefJson(t.event), ledger: t.ledger, transfer: transferEventToJson(t.transfer), cTransfer: pointHex(t.cTransfer), ...(spend ? { cSpendNew: hex(spend) } : {}) };
+    try {
+      const lookup = await this.lookupFor(toHex(ref.txHash));
+      const t = lookup ? await lookup.transferAt(ref) : null;
+      if (!t) return null;
+      const tx = await this.tx(toHex(ref.txHash));
+      const spend = tx ? transferPayloadOf(tx.envelopeXdr)["c_spend_new"] : undefined;
+      return { event: eventRefJson(t.event), ledger: t.ledger, transfer: transferEventToJson(t.transfer), cTransfer: pointHex(t.cTransfer), ...(spend ? { cSpendNew: hex(spend) } : {}) };
+    } catch (err) {
+      // One transfer that cannot be read (a transaction of an unexpected shape, an RPC error) is not readable: a SKIP
+      // line where it is needed, never an ok, and never the end of the whole run.
+      this.unreadable.set(`${toHex(ref.txHash)}#${ref.eventIndex}`, errorMessage(err));
+      return null;
+    }
   }
 
   async events(fromLedger: number | undefined): Promise<{ events: EventJson[]; gaps: string[] }> {
@@ -234,7 +252,7 @@ export function infoOf(inst: DeployedInstance): InstanceInfo {
     ...(inst.deployedLedger !== undefined ? { deployedLedger: inst.deployedLedger } : {}),
     ...(inst.file.deployTx ? { deployTx: inst.file.deployTx } : {}),
     ...(inst.file.wasmSha256 ? { wasmSha256: inst.file.wasmSha256 } : {}),
-    guardianLabels: Object.fromEntries(inst.guardians.filter((g) => g.label).map((g) => [g.index, g.label!])),
+    guardians: namedGuardians(inst.guardians)!,
     labels: inst.labels,
     documents: inst.documents,
     // Only an instance file that has the map seals its order texts (older ones kept them in the clear).

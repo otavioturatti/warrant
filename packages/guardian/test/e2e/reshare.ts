@@ -235,7 +235,7 @@ async function main(): Promise<void> {
   // The operator deploys the stack and the instance of the local build in bound mode (#983 registry).
   await operator(["init"]);
   const stack = await deployStack(run, run.operatorKey());
-  const dep = await operator(["deploy", "--cards", cards[0]!, "--cards", cards[1]!, "--cards", cards[2]!, "--registry", stack.registry, "--auditor-id", String(AUDITOR_ID), "--token", stack.token, "--mode", "bound", "--local-build", "--out", run.instance, "--min-notice", "60", "--grace", "60"]);
+  const dep = await operator(["deploy", "--yes", "--cards", cards[0]!, "--cards", cards[1]!, "--cards", cards[2]!, "--registry", stack.registry, "--auditor-id", String(AUDITOR_ID), "--token", stack.token, "--mode", "bound", "--local-build", "--out", run.instance, "--min-notice", "60", "--grace", "60"]);
   const contract = /deployed (C[A-Z2-7]{55}) \(mode Bound\)/.exec(dep.text)![1]!;
   const deployTx = run.txs.find((t) => t.what.includes(`deployed ${contract}`))?.hash ?? "";
   const chain = new WarrantClient(contract);

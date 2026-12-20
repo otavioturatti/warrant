@@ -32,6 +32,8 @@ export interface Run {
   /** Labels known off chain (the contract stores only hashes): authority labels by address, transfer labels by "txhash#index". */
   labels?: Record<string, string>;
   transferLabels?: Record<string, string>;
+  /** The run's confidential token (from its evidence): the transfers are read from it, and a scope R_e counts as checked only against it. */
+  token?: string;
   /** Older runs: legal basis texts by their plain SHA-256, when the run recorded them. */
   documents?: Record<string, string>;
   /** Court orders sealed to the guardians, by their commitment: what the run's instance file holds before the notice date. */
@@ -46,6 +48,7 @@ const ONE_COMPUTER = "Three guardian accounts on one computer";
 export const RUNS: Run[] = [
   {
     contract: "CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW",
+    token: "CBUXL5PPMPQFK43P3EDYLGNNFZZ62BCARPITCNEVTBT62WHZLUEBOI3M",
     name: "Full demo",
     title: "The recorded npm run demo -- --full",
     summary:
@@ -90,6 +93,7 @@ export const RUNS: Run[] = [
   },
   {
     contract: "CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF",
+    token: "CCTVBSRX6M7BVNA3WSKWOZPXT2X5LKLOJNMJZ7QDK7YILGHOSZ35Z52F",
     name: "Guardian guides",
     title: "The guardian guides in Portuguese on the build with the binding factors of RFC 9591",
     summary:
@@ -113,6 +117,7 @@ export const RUNS: Run[] = [
   },
   {
     contract: "CBTVBT2POW5IV336XCRMRYRUPDJI5MJKUZ6FO45AKUJ4YEJCOI65GOC2",
+    token: "CAJLRWHX4RVEHITRZZ6KEUF7DEPQ2J4MDKH3DMOD4K5JTLWE5CNSBUAF",
     name: "Sealed orders",
     title: "The guardian guides with each court order sealed to the guardians until its notice date",
     summary:

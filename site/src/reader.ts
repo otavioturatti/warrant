@@ -30,12 +30,12 @@ import {
 } from "../../packages/chain/src/scval.js";
 import type { PublishedDocument, SealedDocument } from "../../packages/chain/src/instance.js";
 import type { DeliveryItem, EventRef, WarrantApi } from "../../packages/chain/src/types.js";
-import { collect, type InstanceInfo, type InstanceReader } from "../../packages/tools/src/collect.js";
+import { collect, type InstanceInfo, type InstanceReader, type NamedGuardian } from "../../packages/tools/src/collect.js";
 import type { EventJson, ExtensionJson, TransferJson, TxJson, ViolationJson } from "../../packages/tools/src/snapshot.js";
 
 import type { InstanceRecord, Mode, OlderState, OlderWarrant } from "./archive.js";
 import { RpcError, pool, type Rpc } from "./rpc.js";
-import { addr, contractInstanceKey, decodeScVal, fromBase64, invokeEnvelope, jsonSafe, toHex, toNative, u32, type ScVal } from "./xdr.js";
+import { addr, contractInstanceKey, decodeScVal, decodeStrKey, fromBase64, invokeEnvelope, jsonSafe, toHex, toNative, u32, type ScVal } from "./xdr.js";
 
 /** A read the contract refused with one of its own errors. */
 export class ContractFailure extends Error {
@@ -91,8 +91,8 @@ export async function instanceEntry(rpc: Rpc, contract: string): Promise<{ wasm:
   const e = res.entries?.[0];
   if (!e) return null;
   if (e.liveUntilLedgerSeq !== undefined && e.liveUntilLedgerSeq < res.latestLedger) return null;
-  // The executable's type from the bytes: a CAP-85 external reference (type 2) is named, not misread.
-  const executable = executableOf(fromBase64(e.xdr));
+  // The executable's type from the bytes: a CAP-85 external reference (type 2) is named, not misread; an entry of another contract is refused.
+  const executable = executableOf(fromBase64(e.xdr), decodeStrKey(contract).payload);
   return { wasm: wasmOf(executable), executable, liveUntil: e.liveUntilLedgerSeq ?? null, latest: res.latestLedger };
 }
 
@@ -101,7 +101,10 @@ export async function latestLedger(rpc: Rpc): Promise<{ sequence: number; closeT
   const l = (await rpc("getLatestLedger")) as { sequence: number; closeTime?: string };
   if (l.closeTime !== undefined) return { sequence: l.sequence, closeTime: Number(l.closeTime) };
   const res = (await rpc("getLedgers", { startLedger: l.sequence, pagination: { limit: 1 } })) as { ledgers?: { ledgerCloseTime: string }[] };
-  return { sequence: l.sequence, closeTime: Number(res.ledgers?.[0]?.ledgerCloseTime ?? Math.floor(Date.now() / 1000)) };
+  // The chain's time or none: the states are recomputed from it, never from the browser's clock (audit of Dec 18, F15).
+  const closeTime = Number(res.ledgers?.[0]?.ledgerCloseTime);
+  if (!Number.isSafeInteger(closeTime) || closeTime <= 0) throw new Error(`getLedgers returned no close time for ledger ${l.sequence}: the time of the chain is unknown, read again`);
+  return { sequence: l.sequence, closeTime };
 }
 
 interface RawEvent {
@@ -314,8 +317,11 @@ export class SimChain implements CollectReads {
   }
 }
 
-/** Transfers of the instance's token: the browser has no reader for them (they are only context for the checks). */
-export type TransferSource = (ref: EventRef) => Promise<TransferJson | null>;
+/**
+ * Transfers of the instance's token: the browser has no reader for them (they are only context for the checks).
+ * `whyNot` says why a transfer answered null, when the source knows (an error while reading it).
+ */
+export type TransferSource = ((ref: EventRef) => Promise<TransferJson | null>) & { whyNot?: (ref: EventRef) => string | undefined };
 
 /** collect()'s reader over fetch. Events can be handed in from a shared scan. */
 export class FetchReader implements InstanceReader {
@@ -364,6 +370,10 @@ export class FetchReader implements InstanceReader {
 
   transfer(ref: EventRef): Promise<TransferJson | null> {
     return this.transfers ? this.transfers(ref) : Promise.resolve(null);
+  }
+
+  whyNot(ref: EventRef): string | undefined {
+    return this.transfers?.whyNot?.(ref);
   }
 
   async events(fromLedger: number | undefined): Promise<{ events: EventJson[]; gaps: string[] }> {
@@ -465,9 +475,10 @@ export interface ReadOptions {
   deployedLedger?: number;
   /** Events from a shared scan of several instances. */
   scan?: EventScan;
-  /** Labels known off chain (authority labels by address, guardian labels by index, legal texts by hash). */
+  /** Labels known off chain (authority labels by address, legal texts by hash). */
   labels?: Record<string, string>;
-  guardianLabels?: Record<number, string>;
+  /** The guardians the instance file names, with their labels: compared with the chain's, a label shown only on its address. */
+  guardians?: NamedGuardian[];
   documents?: Record<string, string>;
   /** Court orders sealed to the guardians, and order texts published at the notice date, by their commitment. */
   sealedDocuments?: Record<string, SealedDocument>;
@@ -497,11 +508,12 @@ export async function readInstance(rpc: Rpc, contract: string, o: ReadOptions = 
     const config = await new SimChain(rpc, contract).config();
     const info: InstanceInfo = {
       contract,
-      registry: o.registry ?? config.registry,
-      auditorId: o.auditorId ?? config.auditorId,
+      // What the instance file names: collect() reads the contract's config() and fails a file that names another registry or id.
+      registry: o.registry ?? "",
+      auditorId: o.auditorId ?? -1,
       token: o.token ?? "",
       ...(o.deployedLedger !== undefined ? { deployedLedger: o.deployedLedger } : {}),
-      ...(o.guardianLabels ? { guardianLabels: o.guardianLabels } : {}),
+      ...(o.guardians ? { guardians: o.guardians } : {}),
       ...(o.labels ? { labels: o.labels } : {}),
       ...(o.documents ? { documents: o.documents } : {}),
       ...(o.sealedDocuments ? { sealedDocuments: o.sealedDocuments } : {}),
@@ -513,7 +525,7 @@ export async function readInstance(rpc: Rpc, contract: string, o: ReadOptions = 
     let boundTo: string | null | undefined;
     if (config.mode === "Bound") {
       try {
-        const v = await simulateRead(rpc, info.registry, "get_auditor", [u32(info.auditorId)]);
+        const v = await simulateRead(rpc, config.registry, "get_auditor", [u32(config.auditorId)]);
         boundTo = typeof v === "string" ? v : null;
       } catch (err) {
         if (!(err instanceof ContractFailure || err instanceof HostFailure)) throw err;

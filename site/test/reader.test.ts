@@ -11,7 +11,7 @@ import { test } from "node:test";
 
 import { compareRecords } from "../src/compare.js";
 import { mergeRecord } from "../src/merge.js";
-import { cursorLedger, readInstance, scanEvents, WINDOW_MARGIN } from "../src/reader.js";
+import { cursorLedger, latestLedger, readInstance, scanEvents, WINDOW_MARGIN } from "../src/reader.js";
 import { recheck } from "../src/recheck.js";
 import { RpcError, makeRpc } from "../src/rpc.js";
 import { RUNS } from "../src/runs.js";
@@ -24,7 +24,7 @@ const archive = loadArchive()!;
 const pins = loadPins();
 const optionsOf = (contract: string) => {
   const run = RUNS.find((r) => r.contract === contract)!;
-  return { ...(run.labels ? { labels: run.labels } : {}), ...(run.documents ? { documents: run.documents } : {}), ...(run.sealedDocuments ? { sealedDocuments: run.sealedDocuments } : {}), ...(run.publishedDocuments ? { publishedDocuments: run.publishedDocuments } : {}) };
+  return { ...(run.token ? { token: run.token } : {}), ...(run.labels ? { labels: run.labels } : {}), ...(run.documents ? { documents: run.documents } : {}), ...(run.sealedDocuments ? { sealedDocuments: run.sealedDocuments } : {}), ...(run.publishedDocuments ? { publishedDocuments: run.publishedDocuments } : {}) };
 };
 
 test("an instance on the current build reads as the verifier's snapshot and agrees with the archive", async () => {
@@ -55,7 +55,7 @@ test("the browser's path, a live read merged with the archive and rechecked, cou
   assert.equal(live.snapshot!.transfers.length, 0);
   const { record, conflicts } = mergeRecord(archive.records[rec.contract]!, live);
   assert.deepEqual(conflicts, []);
-  const r = recheck(record.snapshot!, pins.map((p) => p.sha256));
+  const r = recheck(record.snapshot!, pins);
   assert.deepEqual([r.ok, r.warn, r.fail], [27, 2, 0], r.lines.filter((l) => l.verdict !== "ok").map((l) => l.text).join("\n"));
 });
 
@@ -163,4 +163,22 @@ test("the RPC client tries a busy or failing RPC again, and stops at once on a r
 
   const down = makeRpc({ fetch: (async () => { throw new TypeError("fetch failed"); }) as typeof fetch, attempts: 2, sleep: async () => {} });
   await assert.rejects(down("getHealth"), (e: unknown) => e instanceof RpcError && e.transient);
+});
+
+// Audit of Dec 18, F3 (aggravating): npm run site:snapshot turned any error while reading a transfer into null, in silence.
+test("a transfer the snapshot's source could not read is a gap with the source's reason, not an anonymous null", async () => {
+  const rec = loadRecording("rpc-full-demo.json");
+  const source = Object.assign(async () => null, { whyNot: () => "the transaction calls CAX5XZXM, not the token" });
+  const r = await readInstance(replay(rec), rec.contract, { ...optionsOf(rec.contract), transfers: source });
+  const gaps = r.snapshot!.gaps.filter((g) => g.startsWith("transfer "));
+  assert.ok(gaps.length > 0, r.snapshot!.gaps.join("\n"));
+  for (const g of gaps) assert.match(g, /not readable \(the transaction calls CAX5XZXM, not the token\)/);
+});
+
+// Audit of Dec 18, F15: the page's clock is the chain's; with no close time from the RPC it stops, it does not use the browser's clock.
+test("the page's latest ledger time comes from the RPC or the read fails, never from the local clock", async () => {
+  const none = (async (method: string) => (method === "getLatestLedger" ? { sequence: 5 } : { ledgers: [] })) as unknown as Parameters<typeof latestLedger>[0];
+  await assert.rejects(latestLedger(none), /getLedgers returned no close time for ledger 5/);
+  const given = (async (method: string) => (method === "getLatestLedger" ? { sequence: 5 } : { ledgers: [{ ledgerCloseTime: "1766000000" }] })) as unknown as Parameters<typeof latestLedger>[0];
+  assert.deepEqual(await latestLedger(given), { sequence: 5, closeTime: 1766000000 });
 });

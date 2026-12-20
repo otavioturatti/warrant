@@ -78,6 +78,10 @@ export interface Pin {
   name: string;
   sha256: string;
   commit: string;
+  /** As in deployments/warrant-wasm.json: "gate" and "bench" builds are not for an instance; a superseded build lacks later security fixes. */
+  role?: "instance" | "gate" | "bench";
+  supersededBy?: string;
+  lacks?: string;
 }
 
 export interface Archive {

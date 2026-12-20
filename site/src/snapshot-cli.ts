@@ -17,6 +17,8 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import type { PublishedDocument, SealedDocument } from "../../packages/chain/src/instance.js";
+import type { EventRef } from "../../packages/chain/src/types.js";
+import { namedGuardians } from "../../packages/tools/src/collect.js";
 import { LiveReader } from "../../packages/tools/src/live.js";
 import { eventKey } from "../../packages/tools/src/snapshot.js";
 
@@ -32,7 +34,9 @@ export { ARCHIVE_PATH, REPO_ROOT, SITE_DIR };
 
 export function loadPins(root = REPO_ROOT): Pin[] {
   const file = JSON.parse(readFileSync(join(root, "deployments/warrant-wasm.json"), "utf8")) as { pins: (Pin & { crate: string })[] };
-  return file.pins.filter((p) => p.crate === "contracts/warrant").map((p) => ({ name: p.name, sha256: p.sha256, commit: p.commit }));
+  return file.pins
+    .filter((p) => p.crate === "contracts/warrant")
+    .map((p) => ({ name: p.name, sha256: p.sha256, commit: p.commit, ...(p.role ? { role: p.role } : {}), ...(p.supersededBy ? { supersededBy: p.supersededBy } : {}), ...(p.lacks ? { lacks: p.lacks } : {}) }));
 }
 
 export function loadReferenceFile(root = REPO_ROOT): Record<string, unknown> {
@@ -45,8 +49,7 @@ export function loadArchive(path = ARCHIVE_PATH): Archive | null {
 
 /** The reference instance's read options, from its instance file. */
 export function referenceOptions(f: Record<string, unknown>): ReadOptions {
-  const guardians = (f.guardians as { index: number; label?: string }[] | undefined) ?? [];
-  const guardianLabels = Object.fromEntries(guardians.filter((g) => g.label).map((g) => [g.index, g.label!]));
+  const guardians = namedGuardians(f.guardians as { index: number; address: string; x25519: string; label?: string }[] | undefined);
   return {
     ...(typeof f.deployedLedger === "number" ? { deployedLedger: f.deployedLedger } : {}),
     ...(typeof f.registry === "string" ? { registry: f.registry } : {}),
@@ -56,14 +59,17 @@ export function referenceOptions(f: Record<string, unknown>): ReadOptions {
     ...(f.documents ? { documents: f.documents as Record<string, string> } : {}),
     ...(f.sealedDocuments ? { sealedDocuments: f.sealedDocuments as Record<string, SealedDocument> } : {}),
     ...(f.publishedDocuments ? { publishedDocuments: f.publishedDocuments as Record<string, PublishedDocument> } : {}),
-    ...(Object.keys(guardianLabels).length ? { guardianLabels } : {}),
+    ...(guardians ? { guardians } : {}),
   };
 }
 
-/** Transfers read with the verifier's own live reader (Node only: it needs the SDK's event parser). */
+/**
+ * Transfers read with the verifier's own live reader (Node only: it needs the SDK's event parser). A transfer it
+ * could not read is null with the reason, which collect() puts in the snapshot's gaps (audit of Dec 18, F3).
+ */
 function transferSource(contract: string, token: string): TransferSource {
   const live = new LiveReader({ contract, registry: "", auditorId: 0, token });
-  return (ref) => live.transfer(ref).catch(() => null);
+  return Object.assign((ref: EventRef) => live.transfer(ref), { whyNot: (ref: EventRef) => live.whyNot(ref) });
 }
 
 export interface SnapshotResult {
@@ -78,11 +84,12 @@ export async function takeSnapshot(rpc: Rpc, previous: Archive | null, root = RE
   const items: { contract: string; options?: ReadOptions }[] = RUNS.map((r) => ({
     contract: r.contract,
     options: {
+      ...(r.token ? { token: r.token } : {}),
       ...(r.labels ? { labels: r.labels } : {}),
       ...(r.documents ? { documents: r.documents } : {}),
       ...(r.sealedDocuments ? { sealedDocuments: r.sealedDocuments } : {}),
       ...(r.publishedDocuments ? { publishedDocuments: r.publishedDocuments } : {}),
-      ...(withTransfers ? { transfers: transferSource(r.contract, "") } : {}),
+      ...(withTransfers ? { transfers: transferSource(r.contract, r.token ?? "") } : {}),
     },
   }));
   if (refContract) {

@@ -108,7 +108,8 @@ export interface InstanceView {
   format: InstanceRecord["format"];
   readAt: InstanceRecord["readAt"];
   stateFrom: string | null;
-  build: { name: string | null; commit: string | null; sha256: string | null };
+  /** `caveat`: a pinned build that is not current (a gate or bench build, or one superseded by security fixes), in words. */
+  build: { name: string | null; commit: string | null; sha256: string | null; caveat: string | null };
   mode: Mode | null;
   registry: string | null;
   auditorId: number | null;
@@ -509,7 +510,12 @@ export function instanceView(r: InstanceRecord, o: ViewOptions): InstanceView {
     format: r.format,
     readAt: r.readAt,
     stateFrom: r.stateFrom ?? null,
-    build: { name: pin?.name ?? null, commit: pin?.commit ?? null, sha256: r.wasmSha256 },
+    build: {
+      name: pin?.name ?? null,
+      commit: pin?.commit ?? null,
+      sha256: r.wasmSha256,
+      caveat: pin?.role === "gate" || pin?.role === "bench" ? `not a build for an instance (${pin.role === "gate" ? "the gate skeleton" : "a cost bench"})` : pin?.supersededBy ? `superseded by ${pin.supersededBy}: it lacks ${pin.lacks ?? "later security fixes"}` : null,
+    },
     mode: r.mode,
     registry: s.registry,
     auditorId: s.auditorId,
