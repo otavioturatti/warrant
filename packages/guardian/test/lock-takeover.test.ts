@@ -92,3 +92,28 @@ for (const [sig, code] of [["SIGINT", 130], ["SIGTERM", 143]] as const) {
     assert.ok(!existsSync(join(home, "guardian.lock")), "the lock is gone");
   });
 }
+
+test("a temporary file left by a command that died while writing is wiped when the folder is next taken (verification 20/12, I2)", async () => {
+  const home = fresh();
+  const inst = join(home, "instances", "CXYZ");
+  mkdirSync(inst, { recursive: true });
+  const dead = spawnSync(process.execPath, ["-e", ""]).pid!;
+  const left = [join(home, `identity.json.${dead}.0a1b2c3d4e5f.tmp`), join(inst, `share.json.${dead}.abcdef012345.tmp`)];
+  for (const f of left) writeFileSync(f, "{\"share\":\"secret\"}\n");
+  // One written right now by a live process (another computer's command on a synced folder, say) is not touched.
+  const live = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"]);
+  const kept = join(inst, `told.json.${live.pid}.0123456789ab.tmp`);
+  writeFileSync(kept, "{}\n");
+  // And a file that only looks like one is not touched either.
+  const other = join(inst, "notes.tmp");
+  writeFileSync(other, "x\n");
+  try {
+    const release = lockHome(home);
+    for (const f of left) assert.ok(!existsSync(f), `${f} is gone`);
+    assert.ok(existsSync(kept), "a live writer's temporary file stays");
+    assert.ok(existsSync(other));
+    release();
+  } finally {
+    live.kill("SIGKILL");
+  }
+});

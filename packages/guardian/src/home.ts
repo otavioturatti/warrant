@@ -9,7 +9,7 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { chmodSync, closeSync, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { constants, homedir, hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -248,6 +248,7 @@ export function lockHome(home: string): () => void {
     }
     break;
   }
+  wipeLeftTemps(home);
   let held = true;
   // Ctrl+C or a termination signal ends the command as before, and the lock goes with it (verification of 20/12, V7).
   const onSignal = (sig: NodeJS.Signals) => {
@@ -268,6 +269,43 @@ export function lockHome(home: string): () => void {
   process.on("exit", release);
   for (const s of LOCK_SIGNALS) process.on(s, onSignal);
   return release;
+}
+
+/** The temporary name writeFileAtomic gives a file: <file>.<pid>.<12 hex>.tmp. */
+const TEMP = /^.+\.(\d+)\.[0-9a-f]{12}\.tmp$/;
+
+/**
+ * Wipes the temporary files a command left when it died while writing
+ * (verification of 20/12, I2): with names of their own they are never
+ * written over, and one may hold a secret (sealed, or in clear text with
+ * WARRANT_KEYSTORE=off). Runs with the folder taken, so no command of this
+ * computer is writing; a file whose process still runs is left alone.
+ */
+function wipeLeftTemps(home: string): void {
+  const dirs = [home];
+  const inst = join(home, "instances");
+  try {
+    for (const c of readdirSync(inst)) dirs.push(join(inst, c));
+  } catch {
+    // No instance yet.
+  }
+  for (const d of dirs) {
+    let names: string[];
+    try {
+      names = readdirSync(d);
+    } catch {
+      continue;
+    }
+    for (const n of names) {
+      const m = TEMP.exec(n);
+      if (!m || running(Number(m[1]))) continue;
+      try {
+        removeSecretFile(join(d, n));
+      } catch {
+        // Gone already, or not a file: left as it is.
+      }
+    }
+  }
 }
 
 /** The signals that stop a command: Ctrl+C, a termination request, the terminal closing (on every system that has them). */
