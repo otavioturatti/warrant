@@ -3517,7 +3517,8 @@
     72: "KeyMismatch",
     73: "ReshareNotApproved",
     74: "EarlierGeneration",
-    75: "ReshareCooldown"
+    75: "ReshareCooldown",
+    76: "CardsMismatch"
   };
 
   // site/src/shim/stellar-sdk.ts

@@ -196,6 +196,9 @@ pub enum Error {
     /// propose_reshare: this guardian's last proposal was cancelled without a second
     /// approval less than RESHARE_COOLDOWN seconds ago.
     ReshareCooldown = 75,
+    /// vote_reshare: the cards the vote names (their hash) are not the
+    /// proposal's cards.
+    CardsMismatch = 76,
 }
 
 /// A guardian as given to the constructor: its account and its X25519 public key

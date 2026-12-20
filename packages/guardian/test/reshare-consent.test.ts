@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { parseInstance, x25519ToText, type DeployedInstance, type EncryptedShare } from "@warrant/chain";
+import { ContractError, parseInstance, x25519ToText, type DeployedInstance, type EncryptedShare } from "@warrant/chain";
 import { toHex, x25519Keypair } from "@warrant/core";
 
 import { MemoryTransfers, MemoryWarrant } from "../../chain/testing/memory.js";
@@ -101,7 +101,7 @@ test("P1: a dealer does not seal to a staying guardian's address under another x
   ];
   const { id } = await chain.proposeReshare(ids[2]!.keypair, tampered);
   // Guardian 2's approval lands on chain (another tool, or an earlier version of the command).
-  await chain.voteReshare(ids[1]!.keypair, id);
+  await chain.voteReshare(ids[1]!.keypair, id, tampered);
   const g2 = await guardianContext({ home: homes[1]!, identity: ids[1]!, instance, chain, transfers });
   const n2 = collect();
   await runNext(g2, { waitSeconds: 0, emit: n2.emit });
@@ -235,4 +235,30 @@ test("the approval screen shows each card's x25519 key, who proposed and who app
     "there is no redistribution 4 in its dealing phase (see npm run guardian -- status)",
   ])
     assert.doesNotMatch(errorText("pt", e), /texto técnico/, e);
+});
+
+test("N5 (verification of Dec 20): an approval names the cards it approves, so one a lying RPC showed other cards for does not count on chain", async () => {
+  const { homes, ids, chain, transfers, instance } = await setup();
+  const card = (x: Identity) => ({ address: x.address, x25519: x.box.publicKey });
+  // M (guardian 3) proposes on chain to remove guardian 1 and put an address of its own.
+  const real = [ids[3]!, ids[1]!, ids[2]!].map(card);
+  const { id } = await chain.proposeReshare(ids[2]!.keypair, real);
+  // The RPC shows guardian 2 the same proposal as "replace M by guardian 4", proposed by guardian 1.
+  const shown = [ids[0]!, ids[1]!, ids[3]!].map(card);
+  const lying = new Proxy(chain, {
+    get(target, prop, recv) {
+      if (prop === "activeReshare")
+        return async () => {
+          const r = await target.activeReshare();
+          return r ? { ...r, newGuardians: shown, approvals: r.approvals.map((a) => (a === 3 ? 1 : a)) } : r;
+        };
+      const v = Reflect.get(target, prop, recv);
+      return typeof v === "function" ? v.bind(target) : v;
+    },
+  });
+  const g2 = await guardianContext({ home: homes[1]!, identity: ids[1]!, instance, chain: lying, transfers });
+  await assert.rejects(approveReshare(g2, id, () => {}), (e: unknown) => e instanceof ContractError && e.code === 76, "the contract refuses an approval of other cards (CardsMismatch)");
+  const r = (await chain.activeReshare())!;
+  assert.equal(r.phase, "Voting", "M's proposal did not get guardian 2's approval");
+  assert.deepEqual(r.approvals, [3]);
 });

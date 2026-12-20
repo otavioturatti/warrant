@@ -191,19 +191,26 @@ impl WarrantContract {
     /// A second current guardian, not suspended, approves: the current
     /// guardians deal from now on, and new warrants and warrant votes wait.
     /// The proposer's approval counts only if it is not suspended now; once
-    /// dealing has started, a later suspension does not undo it. Returns true
+    /// dealing has started, a later suspension does not undo it. The vote
+    /// names the cards it approves: `cards_hash` must be
+    /// `proofs::reshare_cards_hash` of the proposal's cards (CardsMismatch), so
+    /// an approval given for the cards an RPC showed counts for no others.
+    /// Returns true
     /// when the approval is recorded. While an approved warrant has a delivery
     /// due, the approval that would start the dealing is not recorded and the
     /// call returns false: the proposal records only that it was held (`held`,
     /// event `reshare_held`), so its proposer gets no cooldown if it is
     /// cancelled; the guardian approves again once no warrant holds.
-    pub fn vote_reshare(e: Env, guardian: Address, id: u32) -> bool {
+    pub fn vote_reshare(e: Env, guardian: Address, id: u32, cards_hash: BytesN<32>) -> bool {
         let i = acting_guardian(&e, &guardian);
         let mut r = Self::load_reshare(&e, id);
         match r.phase {
             ResharePhase::Voting => {}
             ResharePhase::Dealing => panic_with_error!(&e, Error::AlreadyDecided),
             _ => panic_with_error!(&e, Error::ReshareClosed),
+        }
+        if cards_hash != proofs::reshare_cards_hash(&e, id, &r.new_guardians) {
+            panic_with_error!(&e, Error::CardsMismatch);
         }
         if r.approvals.contains(i) {
             panic_with_error!(&e, Error::AlreadyVoted);

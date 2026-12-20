@@ -232,7 +232,8 @@ fn redistribution_fits_the_transaction_limit_in_wasm() {
             ],
         );
         let id = c.run("propose_reshare", || k.c.propose_reshare(&k.g[0], &cards));
-        c.run("vote_reshare (second approval)", || k.c.vote_reshare(&k.g[1], &id));
+        let h = k.cards_hash(id);
+        c.run("vote_reshare (second approval)", || k.c.vote_reshare(&k.g[1], &id, &h));
         for &j in d {
             let b0 = mul_h(e, &k.share(j));
             let b1 = mul_h(e, &sc(&format!("cost reshare c {j}")));

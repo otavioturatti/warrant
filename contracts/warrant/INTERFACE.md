@@ -291,9 +291,9 @@ Auth `guardian`, a current guardian, not suspended. Three cards with the constru
 Errors: 1, 22, `KeyNotSet` 5 (no key in the registry yet), `ReshareActive` 64, `ReshareCooldown` 75 (this guardian's last proposal was cancelled with one approval, and no other guardian's approval of it was held by a warrant, less than `RESHARE_COOLDOWN`, 7 days, ago), `BadGuardians` 13, `WarrantsPending` 65 (an approved warrant, not expired, with a delivery still due from an approver not suspended). The contract reads only the warrants two guardians approved, from a persistent list written at the approval: an undecided warrant does not block and is not read, since any account can open one.
 Event `reshare_proposed`.
 
-`vote_reshare(guardian: Address, id: u32) -> bool`
-Auth `guardian`, a current guardian, not suspended. Two approvals of guardians not suspended move the redistribution to `Dealing`; from then on `open_warrant`, `approve` and `reject` are refused (`ReshareActive`) until it completes or is cancelled. Approvals are counted at this vote: a later suspension does not undo them. Returns `true` when the approval is recorded. While an approved warrant has a delivery due (the `WarrantsPending` condition of `propose_reshare`), the approval that would start the dealing is not recorded and the call returns `false`: the proposal records only that a second approval was held (`held`), which spares its proposer the cooldown if it is cancelled, and the window of `reshare_timeout` does not move. The guardian approves again once no warrant holds. (Before the verification of Dec 20 this approval was refused with `WarrantsPending` and left no trace, so the cooldown was judged at the cancellation, a moment the caller of `reshare_timeout` chooses.)
-Errors: 1, 22, `UnknownReshare` 66, `AlreadyDecided` 25, `ReshareClosed` 67, `AlreadyVoted` 7.
+`vote_reshare(guardian: Address, id: u32, cards_hash: BytesN<32>) -> bool`
+Auth `guardian`, a current guardian, not suspended. The vote names the cards it approves: `cards_hash = SHA-256("WARRANT_RESHARE_CARDS_V1" || be32(id) || be32(3) || 3 x (strkey(address) || x25519))` over the proposal's cards in order (`reshareCardsHash` in packages/core/src/wire.ts); any other value is refused (`CardsMismatch`), so an approval given for the cards an RPC showed never counts for other cards (verification of Dec 20, N5). Two approvals of guardians not suspended move the redistribution to `Dealing`; from then on `open_warrant`, `approve` and `reject` are refused (`ReshareActive`) until it completes or is cancelled. Approvals are counted at this vote: a later suspension does not undo them. Returns `true` when the approval is recorded. While an approved warrant has a delivery due (the `WarrantsPending` condition of `propose_reshare`), the approval that would start the dealing is not recorded and the call returns `false`: the proposal records only that a second approval was held (`held`), which spares its proposer the cooldown if it is cancelled, and the window of `reshare_timeout` does not move. The guardian approves again once no warrant holds. (Before the verification of Dec 20 this approval was refused with `WarrantsPending` and left no trace, so the cooldown was judged at the cancellation, a moment the caller of `reshare_timeout` chooses.)
+Errors: 1, 22, `UnknownReshare` 66, `AlreadyDecided` 25, `ReshareClosed` 67, `CardsMismatch` 76, `AlreadyVoted` 7.
 Events `reshare_vote` on every recorded vote; `reshare_approved` on the second counted approval; `reshare_held` for an approval held by a warrant.
 
 `post_reshare_dealing(id: u32, guardian: Address, b0: BytesN<64>, b1: BytesN<64>, shares: Vec<EncryptedShare>)`
@@ -498,6 +498,7 @@ Topics are `[Symbol(name), topic fields...]`; the data is a map of the remaining
 | 67 | ReshareClosed | 73 | ReshareNotApproved |
 | 68 | BadDealing | 74 | EarlierGeneration |
 | | | 75 | ReshareCooldown |
+| | | 76 | CardsMismatch |
 
 Codes 59 to 62 are left for another extension.
 

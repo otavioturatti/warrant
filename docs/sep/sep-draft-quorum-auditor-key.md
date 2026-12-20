@@ -714,7 +714,7 @@ pub trait QuorumAuditorKey {
 
     // Redistribution of the shares, with the same key.
     fn propose_reshare(e: Env, guardian: Address, new_cards: Vec<GuardianCard>) -> u32;
-    fn vote_reshare(e: Env, guardian: Address, id: u32) -> bool;
+    fn vote_reshare(e: Env, guardian: Address, id: u32, cards_hash: BytesN<32>) -> bool;
     fn post_reshare_dealing(e: Env, id: u32, guardian: Address, b0: BytesN<64>, b1: BytesN<64>, shares: Vec<EncryptedShare>);
     fn confirm_reshare(e: Env, id: u32, new_guardian: Address, dealers: Vec<u32>, pok: BytesN<48>);
     fn reshare_timeout(e: Env, id: u32);
@@ -977,6 +977,7 @@ pub enum Error {
     ReshareNotApproved = 73,
     EarlierGeneration = 74,
     ReshareCooldown = 75,
+    CardsMismatch = 76,
 }
 ```
 
@@ -1335,11 +1336,22 @@ approval and holds nothing on its own. Returns the redistribution id (1, 2,
 #### `vote_reshare`
 
 - Auth: `guardian`, a current guardian, not suspended.
-- Errors, in order: `NotGuardian`, `Suspended`, `UnknownReshare`, `AlreadyDecided`, `ReshareClosed`, `AlreadyVoted`.
+- Errors, in order: `NotGuardian`, `Suspended`, `UnknownReshare`, `AlreadyDecided`, `ReshareClosed`, `CardsMismatch`, `AlreadyVoted`.
 - Events: `reshare_vote` on every recorded vote; `reshare_approved` on the second counted approval; `reshare_held` for an approval held by a warrant.
 
 `AlreadyDecided` once approved, `ReshareClosed` once completed or
-cancelled. Two counted approvals move the redistribution to `Dealing`; from
+cancelled. The vote names the cards it approves, and the contract MUST
+refuse it with `CardsMismatch` unless
+
+```
+cards_hash = SHA-256( "WARRANT_RESHARE_CARDS_V1" || be32(id) || be32(3)
+                      || 3 x ( strkey(address) (56) || x25519 (32) ) )
+```
+
+over the proposal's cards, in order: an approval a client gave for the
+cards it showed (which an RPC may have changed) never counts for others.
+A client MUST compute it from the cards it showed and recorded, not from a
+second read. Two counted approvals move the redistribution to `Dealing`; from
 then on `open_warrant`, `approve` and `reject` MUST refuse with
 `ReshareActive` until it completes or is cancelled. Approvals are counted at
 this vote. The function returns whether the approval was recorded. While the
@@ -2135,7 +2147,9 @@ R of the proof of possession
   guardian, was held by a warrant with a delivery due costs its proposer no
   `RESHARE_COOLDOWN`: `vote_reshare` returns `false` and records only that
   (`Reshare.held`, event `reshare_held`), so the exemption no longer depends
-  on the moment of the cancellation. For
+  on the moment of the cancellation. A redistribution vote names the cards
+  it approves (`cards_hash`, under `WARRANT_RESHARE_CARDS_V1`; error
+  `CardsMismatch`, 76). For
   guardian clients: deal only in a redistribution its operator proposed,
   approved or agreed to, to exactly the cards it saw, and refuse a card that
   gives a current guardian's address another X25519 key; never answer a

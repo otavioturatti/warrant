@@ -947,7 +947,8 @@ of the current generation `g`, `K_j = k_j·H`:
 
 ```
 propose_reshare      a current guardian names three cards (the same three: a refresh)
-vote_reshare         a second current guardian approves                      Voting -> Dealing
+vote_reshare         a second current guardian approves the cards it names   Voting -> Dealing
+                     cards_hash = SHA-256("WARRANT_RESHARE_CARDS_V1" || be32(id) || be32(3) || 3 x (strkey || x25519))
 post_reshare_dealing dealer j samples c_j, s_j(x) = k_j + c_j·x,
                      posts b0_j = k_j·H, b1_j = c_j·H and seals s_j(i) to new guardian i
                      info = "WARRANT_RESHARE_V1" || instance || be32(id) || be32(g + 1) || be32(j) || be32(i)

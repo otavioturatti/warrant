@@ -378,7 +378,8 @@ export interface WarrantApi {
   proposeReshare(signer: Keypair, cards: { address: string; x25519: Uint8Array }[]): Promise<TxResult & { id: number }>;
   /** A second current guardian approves the redistribution. */
   /** `recorded` is false when a warrant with a delivery due held the approval: the proposal records only that (`held`). */
-  voteReshare(signer: Keypair, id: number): Promise<TxResult & { recorded: boolean }>;
+  /** `cards`: the proposal's cards as the guardian saw them; the vote sends their hash, and the contract refuses other cards (CardsMismatch). */
+  voteReshare(signer: Keypair, id: number, cards: { address: string; x25519: Uint8Array }[]): Promise<TxResult & { recorded: boolean }>;
   /** A current guardian deals its share: b0 must be its K_j; one sealed subshare per new guardian. */
   postReshareDealing(signer: Keypair, id: number, b0: Uint8Array, b1: Uint8Array, shares: EncryptedShare[]): Promise<TxResult>;
   /** A new guardian confirms over the dealer set it used; the third confirmation starts the next generation. */

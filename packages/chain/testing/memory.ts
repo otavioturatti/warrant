@@ -30,6 +30,7 @@ import {
   modN,
   mul,
   networkId,
+  reshareCardsHash,
   reshareCtx,
   reshareVerification,
   verifyNewShare,
@@ -969,12 +970,13 @@ export class MemoryWarrant implements WarrantApi {
     return { ...this.tx(m, signer.publicKey()), id };
   }
 
-  async voteReshare(signer: Keypair, id: number): Promise<TxResult & { recorded: boolean }> {
+  async voteReshare(signer: Keypair, id: number, cards: { address: string; x25519: Uint8Array }[]): Promise<TxResult & { recorded: boolean }> {
     const m = "vote_reshare";
     const i = this.acting(signer.publicKey(), m);
     const r = this.reshareRec(id, m);
     if (r.phase === "Dealing") fail(25, m);
     if (r.phase !== "Voting") fail(67, m);
+    if (!eq(reshareCardsHash(id, cards), reshareCardsHash(id, r.newGuardians))) fail(76, m);
     if (r.approvals.includes(i)) fail(7, m);
     const approvals = [...r.approvals, i];
     // Held by a warrant with a delivery due: not counted; the proposal records it (no cooldown for its proposer).
