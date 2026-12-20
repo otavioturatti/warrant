@@ -359,9 +359,11 @@ What a dishonest or broken RPC can no longer turn into an `ok` (audit of Dec
 - **A sponsored transfer.** A transfer sent inside a fee-bump envelope is read
   from its inner transaction, and a transfer that cannot be read is a gap with
   its reason; one such transfer no longer stops the run. The guardian's event
-  archive (`packages/guardian/src/archive.ts`) still refuses a fee-bump
-  transaction, so a sponsored transfer older than the RPC's window cannot be
-  read from the archive.
+  archive (`packages/guardian/src/archive.ts`) reads it the same way: the
+  entry is kept under the fee bump's hash, the one its events carry, the
+  checks read the inner transaction, and only the sender's signature on it
+  counts (the archive section above). So a sponsored transfer older than the
+  RPC's window is read from the archive like any other.
 - **A malformed published item.** A point a guardian published that does not
   decode is a failed delivery proof (`BadProof`), in the verifier, the page
   and the authority's opening, not an exception that stops them.

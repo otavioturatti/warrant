@@ -279,3 +279,12 @@ test("the README states how many tests npm test and npm run test:repo declare", 
   assert.ok(readme.includes(`\`npm test\` runs ${declared("test")} tests`), `README.md must say that npm test runs ${declared("test")} tests`);
   assert.ok(readme.includes(`\`npm run test:repo\` runs ${declared("test:repo")} repository checks`), `README.md must say that npm run test:repo runs ${declared("test:repo")} repository checks`);
 });
+
+// Verification of Dec 20, N6: a section said the archive still refused fee bumps after the archive learned to read them.
+test("the threat model describes sponsored transfers in the archive as packages/guardian/src/archive.ts reads them", () => {
+  const code = read("packages/guardian/src/archive.ts");
+  assert.match(code, /tx instanceof FeeBumpTransaction \? tx\.innerTransaction : tx/, "the archive reads the inner transaction of a fee bump");
+  const tm = flat("docs/THREAT_MODEL.md");
+  assert.doesNotMatch(tm, /(still )?refuses a fee-bump transaction|sponsored transfer older than the RPC's window cannot be read/i);
+  assert.match(tm, /A sponsored transfer\.\*\* [^*]*archive[^*]*inner transaction/);
+});
