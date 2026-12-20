@@ -1192,11 +1192,12 @@ key epoch and the generation of shares current at opening.
 - Events: `warrant_vote` (approve true), and on the second counted approval `warrant_approved`.
 
 A guardian that has not voted MAY also approve a warrant already `Approved`,
-until two guardians delivered (`AlreadyDecided` after that) and before
-`expires_at`: it joins the approvers and may deliver, so that an approver that
-never delivers cannot hold the warrant alone. The warrant was already
-authorized by two; a joining approval emits only `warrant_vote` and puts the
-warrant back in the list of deliveries due until its delivery.
+until `expires_at`, also after two deliveries: it joins the approvers and may
+deliver, so that an approver that never delivers, or delivers a bundle that
+opens nothing (which the contract cannot tell), cannot hold the warrant alone.
+The warrant was already authorized by two; a joining approval emits only
+`warrant_vote` and, while fewer than two guardians delivered, puts the warrant
+back in the list of deliveries due until its delivery.
 
 The guardian MUST have endorsed the authority, unless the authority is
 already `Active`. `Expired` when `now > expires_at`. Votes are stored by
@@ -2115,9 +2116,9 @@ R of the proof of possession
   the proof of possession keeps a signer out of the next session only, a
   wrong partial stays on record in `PopState.faulted`, and a session never
   keeps out so many guardians that fewer than `THRESHOLD` may commit. A
-  guardian that has not voted may join an approved warrant until two
-  guardians delivered, two deliveries serve a warrant (it no longer blocks a
-  redistribution), and `warrant_late` names the approvers that never
+  guardian that has not voted may join an approved warrant until its expiry
+  (also after two deliveries, one of which may open nothing), two deliveries
+  serve a warrant (it no longer blocks a redistribution), and `warrant_late` names the approvers that never
   delivered (`undelivered`). `dkg_timeout` disqualifies the silent guardians
   at once. `publish_delivery` accepts a bundle up to `MAX_BUNDLE_ITEMS` and
   checks it item by item. Every redistribution vote is an event

@@ -1091,3 +1091,36 @@ fn every_reshare_vote_is_an_event() {
     assert_eq!(seen.iter().filter(|t| t.as_str() == "reshare_vote").count(), 1, "the approving vote is an event too");
     assert!(seen.contains(&"reshare_approved".into()), "{seen:?}");
 }
+
+#[test]
+fn a_junk_delivery_from_the_first_voter_does_not_keep_the_third_guardian_out() {
+    // Verification of Dec 20, N1: guardian 2 votes first and delivers a bundle that opens nothing (any commitment,
+    // a 10-byte envelope); guardian 1's honest delivery made two deliveries, which closed the warrant to guardian 3,
+    // so guardian 2 vetoed the opening of every warrant it voted on first, with no violation on record.
+    let k = Kit::ready();
+    let e = &k.e;
+    let id = k.open(&[1], DAY, HOUR);
+    k.c.approve(&id, &k.g[1]);
+    k.c.approve(&id, &k.g[0]);
+    k.c.deliver(&id, &k.g[1], &BytesN::from_array(e, &[0xee; 32]), &envelope(e, 10));
+    k.deliver(id, 1, &honest_items(e, &[1], 1));
+    // The authority finds guardian 2's partial useless: guardian 3 joins and delivers in its place.
+    k.c.approve(&id, &k.g[2]);
+    // Two deliveries already serve the warrant, so the delivery now due from guardian 3 holds no redistribution.
+    let re = replace_third(&k, "n1");
+    let rid = k.c.propose_reshare(&k.g[0], &re.cards);
+    assert_eq!(k.c.reshare_state(&rid).phase, ResharePhase::Voting);
+    k.deliver(id, 3, &honest_items(e, &[1], 3));
+    let st = k.c.status(&id);
+    assert_eq!(st.approvals, Vec::from_array(e, [2u32, 1, 3]));
+    assert_eq!(st.delivered, Vec::from_array(e, [2u32, 1, 3]));
+    assert_eq!(st.state, WarrantState::Delivered);
+    // Until the expiry only: then nobody joins.
+    let late = k.open(&[2], DAY, HOUR);
+    k.c.approve(&late, &k.g[1]);
+    k.c.approve(&late, &k.g[0]);
+    k.c.deliver(&late, &k.g[1], &BytesN::from_array(e, &[0xee; 32]), &envelope(e, 10));
+    k.deliver(late, 1, &honest_items(e, &[2], 1));
+    k.advance(HOUR + 1);
+    assert_eq!(k.c.try_approve(&late, &k.g[2]).unwrap_err(), err(Error::Expired));
+}

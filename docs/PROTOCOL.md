@@ -1207,15 +1207,19 @@ confirmation and stall its own removal.
   approving and dealing need guardians not suspended, so two suspensions (two
   violations, or one honest guardian blamed and one guilty) leave the instance
   without a way to change its set, even with the third guardian honest.
-- **An approver that does not deliver no longer holds a warrant.** Two
-  approvals fix who must deliver only until someone else steps in: a guardian
-  that has not voted may join an approved warrant until two guardians
-  delivered, and two deliveries serve it, so the guardian that votes first and
-  never delivers neither vetoes the opening nor holds the redistribution that
-  would remove it (audit of Dec 18, C2). It still delays both until the third
-  guardian joins and delivers, and `warrant_late` names it if the trail is
-  late; if the third guardian refused the warrant, the warrant waits for its
-  approver or its `expires_at`, as before.
+- **An approver that does not deliver, or delivers a bundle that opens
+  nothing, no longer holds a warrant.** Two approvals fix who must deliver
+  only until someone else steps in: a guardian that has not voted may join an
+  approved warrant until its expiry, also after two deliveries, and two
+  deliveries serve it, so the guardian that votes first and never delivers, or
+  delivers junk, neither vetoes the opening nor holds the redistribution that
+  would remove it (audit of Dec 18, C2; verification of Dec 20, N1). It still
+  delays the opening until the third guardian joins and delivers (only the
+  authority can tell that a partial is useless, and the guardians learn it
+  from the authority), and a junk bundle is never published, so it is never
+  recorded as a violation: `warrant_late` lists it as unpublished. If the
+  third guardian refused the warrant, the warrant waits for its approver or
+  its `expires_at`, as before.
 - **What the old guardians knew stays known.** A guardian that left saw every
   warrant of its generations; a redistribution changes who can act from now
   on, not the past.

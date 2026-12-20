@@ -745,7 +745,7 @@ export class MemoryWarrant implements WarrantApi {
     this.noReshare(m);
     if (w.generation !== this.curGeneration) fail(74, m);
     // As the contract: a guardian may also join an approved warrant that two guardians have not delivered yet.
-    const joining = approve && w.decision === "Approved" && w.delivered.length < 2;
+    const joining = approve && w.decision === "Approved";
     if (w.decision !== "Pending" && !joining) fail(25, m);
     if (this.clock > w.expiresAt) fail(24, m);
     if (w.approvals.includes(i) || w.rejections.includes(i)) fail(7, m);
