@@ -1236,3 +1236,33 @@ fn the_cards_hash_is_the_one_packages_core_computes() {
     let h = crate::proofs::reshare_cards_hash(&e, 7, &cards);
     assert_eq!(hex::encode(h.to_array()), "106166818cabc97cded7b5b5dfdd2f26c8eb9ac749af70e095fcfa2da7563584");
 }
+
+#[test]
+fn joining_a_warrant_that_left_the_list_of_deliveries_due_puts_it_back() {
+    // Verification of Dec 20, N5 (the reviewer's proof): the joining approval puts the warrant back in the list a
+    // redistribution reads. Here guardian 1 delivers after guardian 3 was suspended, so that delivery took the warrant
+    // out of the list (nothing more was due from a guardian that may deliver); guardian 2 then joins, and its
+    // delivery is due. Without the list entry the redistribution would go ahead, and completing it would make that
+    // delivery impossible (EarlierGeneration).
+    let k = Kit::ready();
+    let e = &k.e;
+    let w1 = k.open(&[1], DAY, HOUR);
+    k.c.approve(&w1, &k.g[0]);
+    k.c.approve(&w1, &k.g[2]);
+    let bad = honest_items(e, &[9], 3);
+    k.deliver(w1, 3, &bad);
+    let w2 = k.open(&[2], 2 * DAY, 2 * DAY);
+    k.c.approve(&w2, &k.g[0]);
+    k.c.approve(&w2, &k.g[2]);
+    k.advance(DAY);
+    k.reveal(w1, &[1]);
+    k.c.publish_delivery(&w1, &3, &bad);
+    assert!(k.c.guardians().get(2).unwrap().suspended);
+    k.deliver(w2, 1, &honest_items(e, &[2], 1));
+    let re = replace_third(&k, "n5c");
+    k.c.approve(&w2, &k.g[1]);
+    assert_eq!(k.c.try_propose_reshare(&k.g[0], &re.cards).unwrap_err(), err(Error::WarrantsPending));
+    // Its delivery lets the redistribution go.
+    k.deliver(w2, 2, &honest_items(e, &[2], 2));
+    k.c.propose_reshare(&k.g[0], &re.cards);
+}
