@@ -338,6 +338,12 @@ export interface WarrantApi {
    * isSignedComplaint checks the accuser's signature: the RPC can make up the event and the envelope, not the signature.
    */
   complaintTx(epoch: number, by: number, against: number, filedAt: number): Promise<string | null>;
+  /**
+   * The signed envelope (base64 XDR) of the transaction that, as the RPC reports, posted `dealer`'s round 1
+   * (`post_dkg`) or round 2 (`post_dkg_shares`) in `epoch`; null when it shows none. Nothing in it counts before
+   * signedDkgRound1 or signedDkgRound2 checks the dealer's signature.
+   */
+  dkgRoundTx(round: 1 | 2, epoch: number, dealer: number): Promise<string | null>;
   /** Anyone, after the answer window: an unanswered complaint disqualifies the accused dealer. */
   resolveComplaint(signer: Keypair, epoch: number, by: number, against: number): Promise<TxResult>;
   /** Anyone, once the DKG stood still for DKG_STEP_WINDOW: disqualifies the guardians that did not take their step (or makes the key with two confirmations). */

@@ -220,13 +220,19 @@ point teaches nothing about `a_j0` to a guardian that does not hold a second
 one. Before the signature check, a lying RPC together with one malicious
 guardian learned `k` by inventing, for each honest dealer, a complaint by the
 other honest guardian, while the malicious guardian held the other point of
-each line (the share each dealer sealed to it). What remains: the RPC can
-still lead an honest guardian to complain for real, by showing it a round 1
-or a sealed share the dealer did not post; that complaint is signed, the
-dealer answers it, and with one malicious guardian the RPC learns `k` if it
-does so against both honest dealers. The complainer does not yet check the
-dealer's rounds against the transactions the dealer signed. An RPC alone
-learns one point of each line at most, which says nothing about `k`.
+each line (the share each dealer sealed to it). The RPC could then still lead
+an honest guardian to complain for real, by showing it a round 1 or a sealed
+share the dealer did not post. So the command also complains only when the
+round 1 and round 2 the dealer signed (the transactions behind `dkg_round1`
+and `dkg_round2`, checked the same way: the dealer's address in the instance
+file, this network, this contract, this epoch) fail its check too; when they
+verify, the RPC showed something else, and nothing is filed. An honest dealer
+never signs a bad round, so an honest guardian never complains against it,
+and a dealer reveals only to a guardian that signed a complaint: a lying RPC
+with one malicious guardian gets the point that guardian already holds. What
+remains is liveness: an RPC that hides the signed transactions keeps a real
+complaint from being answered or filed, and it serves them only within its
+window (about 7 days).
 
 **Deadline, `dkg_timeout` (implemented and run on testnet: set up on Dec 16,
 called by guardian 1's command on Dec 17, [EVIDENCE.md](EVIDENCE.md), section 13).** A

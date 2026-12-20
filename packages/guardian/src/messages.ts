@@ -369,8 +369,18 @@ const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
     (m) => `a rede mostra a troca ${m[1]}, mas esta instância ainda não tem chave e o contrato recusa troca antes dela: o RPC não está dizendo a verdade. Não aja nesta instância e avise o operador`,
   ],
   [
-    /^refusing to (seal for the guardians|answer a complaint): the network's guardian (\d+) is not the one the instance file (.+) lists; run git pull, and if it still does not match, do not act on this instance and tell the operator$/,
-    (m) => `${m[1] === "answer a complaint" ? "nenhuma reclamação foi respondida" : "nada foi selado para os guardiões"}: o guardião ${m[2]} da rede não é o que o arquivo da instância ${m[3]} lista; rode git pull e, se ainda não conferir, não aja nesta instância e avise o operador`,
+    /^refusing to (seal for the guardians|answer a complaint|complain): the network's guardian (\d+) is not the one the instance file (.+) lists; run git pull, and if it still does not match, do not act on this instance and tell the operator$/,
+    (m) =>
+      `${m[1] === "answer a complaint" ? "nenhuma reclamação foi respondida" : m[1] === "complain" ? "nenhuma reclamação foi registrada" : "nada foi selado para os guardiões"}: o guardião ${m[2]} da rede não é o que o arquivo da instância ${m[3]} lista; rode git pull e, se ainda não conferir, não aja nesta instância e avise o operador`,
+  ],
+  [
+    /^the share guardian (\d+) sent does not verify on this computer, but it finds no round 1 and round 2 that guardian \1 signed: it files no complaint on the network's word alone, since a complaint makes guardian \1 reveal a point of its polynomial in clear\. If this goes on, the RPC may not be telling the truth: tell the operator of the instance$/,
+    (m) =>
+      `a parte que o guardião ${m[1]} enviou não confere neste computador, mas ele não encontra rodada 1 e rodada 2 assinadas pelo guardião ${m[1]}: não registra reclamação só com a palavra da rede, porque uma reclamação faz o guardião ${m[1]} revelar em claro um ponto do seu polinômio. Se isso continuar, a RPC pode não estar dizendo a verdade: avise o operador da instância`,
+  ],
+  [
+    /^the network shows guardian (\d+)'s round 1 or round 2 other than the one guardian \1 signed, which verifies: the RPC is not telling the truth, and nothing was filed\. Do not act on this instance and tell the operator$/,
+    (m) => `a rede mostra a rodada 1 ou a rodada 2 do guardião ${m[1]} diferente da que o guardião ${m[1]} assinou, que confere: a RPC não está dizendo a verdade, e nada foi registrado. Não aja nesta instância e avise o operador`,
   ],
   [/^the x25519 key on chain for your address is not the one in your ~\/\.warrant identity$/, () => "a chave x25519 do seu endereço na rede não é a da sua identidade em ~/.warrant"],
   [

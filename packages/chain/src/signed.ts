@@ -54,6 +54,17 @@ export function signedCall(envelope: string, q: SignedCallQuery): xdr.ScVal[] {
   return call.args();
 }
 
+/** Arguments of a given type, or null. */
+const bytesArg = (v: xdr.ScVal | undefined): Uint8Array | null => (v !== undefined && v.switch() === xdr.ScValType.scvBytes() ? new Uint8Array(v.bytes()) : null);
+const u32Arg = (v: xdr.ScVal | undefined): number | null => (v !== undefined && v.switch() === xdr.ScValType.scvU32() ? v.u32() : null);
+const addressArg = (v: xdr.ScVal | undefined): string | null => {
+  try {
+    return v !== undefined && v.switch() === xdr.ScValType.scvAddress() ? Address.fromScVal(v).toString() : null;
+  } catch {
+    return null;
+  }
+};
+
 /**
  * Whether `envelope` is `accuser`'s own signed call `complain(epoch, accuser, against)` on `contract`, for
  * `passphrase` (signedCall, then the three arguments with their types). The guardian answers a DKG complaint
@@ -66,13 +77,55 @@ export function isSignedComplaint(envelope: string, o: { passphrase: string; con
   } catch {
     return false;
   }
-  const u32 = (v: xdr.ScVal | undefined) => (v !== undefined && v.switch() === xdr.ScValType.scvU32() ? v.u32() : null);
-  const address = (v: xdr.ScVal | undefined) => {
-    try {
-      return v !== undefined && v.switch() === xdr.ScValType.scvAddress() ? Address.fromScVal(v).toString() : null;
-    } catch {
-      return null;
-    }
-  };
-  return args.length === 3 && u32(args[0]) === o.epoch && address(args[1]) === o.accuser && u32(args[2]) === o.against;
+  return args.length === 3 && u32Arg(args[0]) === o.epoch && addressArg(args[1]) === o.accuser && u32Arg(args[2]) === o.against;
+}
+
+/** Where a dealer's signed DKG round is looked for: this network, this contract, this epoch, the dealer's address. */
+export interface SignedRoundQuery {
+  passphrase: string;
+  contract: string;
+  epoch: number;
+  dealer: string;
+}
+
+/** The arguments of `method` as `q.dealer` signed it, when the first two are this epoch and the dealer's address; else null. */
+function dealerCall(envelope: string, q: SignedRoundQuery, method: string): xdr.ScVal[] | null {
+  let args: xdr.ScVal[];
+  try {
+    args = signedCall(envelope, { passphrase: q.passphrase, contract: q.contract, method, signer: q.dealer });
+  } catch {
+    return null;
+  }
+  return u32Arg(args[0]) === q.epoch && addressArg(args[1]) === q.dealer ? args : null;
+}
+
+/**
+ * Round 1 as the dealer signed it: `post_dkg(epoch, dealer, a0, a1, pok)` (verification of Dec 20, K2 residue).
+ * Null when `envelope` is not that call, signed by the dealer for this network, contract and epoch.
+ */
+export function signedDkgRound1(envelope: string, q: SignedRoundQuery): { a0: Uint8Array; a1: Uint8Array; pok: Uint8Array } | null {
+  const args = dealerCall(envelope, q, "post_dkg");
+  if (args === null || args.length !== 5) return null;
+  const [a0, a1, pok] = [bytesArg(args[2]), bytesArg(args[3]), bytesArg(args[4])];
+  return a0 && a1 && pok ? { a0, a1, pok } : null;
+}
+
+/**
+ * Round 2 as the dealer signed it: `post_dkg_shares(epoch, dealer, shares)`, each share a map of `to` and
+ * `ciphertext` (verification of Dec 20, K2 residue). Null when `envelope` is not that call, signed by the dealer
+ * for this network, contract and epoch, or a share is not of that form.
+ */
+export function signedDkgRound2(envelope: string, q: SignedRoundQuery): { to: number; ciphertext: Uint8Array }[] | null {
+  const args = dealerCall(envelope, q, "post_dkg_shares");
+  if (args === null || args.length !== 3 || args[2]!.switch() !== xdr.ScValType.scvVec()) return null;
+  const out: { to: number; ciphertext: Uint8Array }[] = [];
+  for (const s of args[2]!.vec() ?? []) {
+    if (s.switch() !== xdr.ScValType.scvMap()) return null;
+    const field = (k: string) => (s.map() ?? []).find((e) => e.key().switch() === xdr.ScValType.scvSymbol() && e.key().sym().toString() === k)?.val();
+    const to = u32Arg(field("to"));
+    const ciphertext = bytesArg(field("ciphertext"));
+    if (to === null || ciphertext === null) return null;
+    out.push({ to, ciphertext });
+  }
+  return out;
 }

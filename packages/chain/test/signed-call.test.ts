@@ -11,7 +11,7 @@ import { test } from "node:test";
 
 import { Account, Address, Contract, Keypair, Networks, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
 
-import { TESTNET, isSignedComplaint, signedCall, u32Val } from "../src/index.js";
+import { TESTNET, bytesVal, isSignedComplaint, signedCall, signedDkgRound1, signedDkgRound2, structVal, u32Val, vecVal } from "../src/index.js";
 
 const CONTRACT = "CAJVPJ4SHX3MADQVHJ7F4WFWNUKDC6V3BUYVPPH2EXA3QBF4UC5BMCHP";
 const OTHER = "CAX5XZXMSXRMJ4DKCVSDPFUQ246WFS2UZKYGKOWTOBGVAYSZGMUHMX7Y";
@@ -95,4 +95,34 @@ test("isSignedComplaint holds only for the accuser's own complain(epoch, accuser
   ];
   for (const [what, env] of no) assert.equal(isSignedComplaint(env, o), false, what);
   assert.equal(isSignedComplaint(signed([u32Val(1), me, u32Val(3)]), { ...o, accuser: other.publicKey() }), false, "another accuser");
+});
+
+test("signedDkgRound1 and signedDkgRound2 read a round only as its dealer signed it, for this epoch", () => {
+  const kp = Keypair.random();
+  const other = Keypair.random();
+  const q = { passphrase: TESTNET.passphrase, contract: CONTRACT, epoch: 2, dealer: kp.publicKey() };
+  const sign = (method: string, args: xdr.ScVal[], by = kp) => {
+    const tx = new TransactionBuilder(new Account(by.publicKey(), "1"), { fee: "100", networkPassphrase: TESTNET.passphrase }).addOperation(new Contract(CONTRACT).call(method, ...args)).setTimeout(0).build();
+    tx.sign(by);
+    return tx.toEnvelope().toXDR("base64");
+  };
+  const me = (k = kp) => new Address(k.publicKey()).toScVal();
+  const b = (n: number, len = 64) => bytesVal(new Uint8Array(len).fill(n));
+  const r1 = signedDkgRound1(sign("post_dkg", [u32Val(2), me(), b(1), b(2), b(3, 48)]), q);
+  assert.deepEqual(r1 && [r1.a0[0], r1.a1[0], r1.pok.length], [1, 2, 48]);
+  const shares = vecVal([structVal({ to: u32Val(1), ciphertext: b(9, 80) }), structVal({ to: u32Val(3), ciphertext: b(8, 80) })]);
+  const r2 = signedDkgRound2(sign("post_dkg_shares", [u32Val(2), me(), shares]), q);
+  assert.deepEqual(r2?.map((s) => [s.to, s.ciphertext[0]]), [
+    [1, 9],
+    [3, 8],
+  ]);
+  const none: [string, unknown][] = [
+    ["round 1 of another epoch", signedDkgRound1(sign("post_dkg", [u32Val(1), me(), b(1), b(2), b(3, 48)]), q)],
+    ["round 1 naming another dealer", signedDkgRound1(sign("post_dkg", [u32Val(2), me(other), b(1), b(2), b(3, 48)]), q)],
+    ["round 1 sent by another account", signedDkgRound1(sign("post_dkg", [u32Val(2), me(), b(1), b(2), b(3, 48)], other), q)],
+    ["round 2 read as round 1", signedDkgRound1(sign("post_dkg_shares", [u32Val(2), me(), shares]), q)],
+    ["round 2 of another epoch", signedDkgRound2(sign("post_dkg_shares", [u32Val(3), me(), shares]), q)],
+    ["round 2 with a share that is not a map", signedDkgRound2(sign("post_dkg_shares", [u32Val(2), me(), vecVal([u32Val(1)])]), q)],
+  ];
+  for (const [what, got] of none) assert.equal(got, null, what);
 });

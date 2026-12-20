@@ -50,6 +50,8 @@ import {
   explorerContract,
   explorerTx,
   isSignedComplaint,
+  signedDkgRound1,
+  signedDkgRound2,
   type Authority,
   type Complaint,
   type Config,
@@ -601,12 +603,47 @@ async function shareOverQual(ctx: GuardianContext, st: DkgStatus, coeffs: bigint
     if (share === null || !verifyDealing(pub, params) || !verifyShare(pub, me, share)) {
       // One complaint per dealer and epoch: never a second one (the contract would refuse it on every run).
       if (answered) throw new Error(`the share guardian ${j} revealed on chain does not verify on this computer. Tell the operator of the instance.`);
+      await signedRoundsFail(ctx, epoch, j);
       return { kind: "complain", against: j };
     }
     dealings.push(pub);
     received.set(j, share);
   }
   return { kind: "ok", share: finalShareQualified(me, params, dealings, received) };
+}
+
+/**
+ * Before a complaint against dealer `j` (verification of Dec 20, K2 residue): the round 1 and round 2 that `j`
+ * signed, as the RPC reports their transactions, must fail the same check; otherwise this throws and nothing is
+ * filed. A complaint makes `j` reveal a point of its line in clear. A lying RPC that showed an honest guardian a
+ * round `j` did not post would get a signed complaint, hence that point, and with one malicious guardian (which
+ * holds another point of each line) `a_j0`. An honest dealer never signs a bad round, so an honest guardian never
+ * complains against one. The dealer's address is the instance file's.
+ */
+async function signedRoundsFail(ctx: GuardianContext, epoch: number, j: number): Promise<void> {
+  const { chain, index: me } = ctx;
+  const dealer = fileGuardianList(ctx, "refusing to complain").find((g) => g.index === j);
+  const q = { passphrase: TESTNET.passphrase, contract: chain.contractId, epoch, dealer: dealer?.address ?? "" };
+  const [e1, e2] = await Promise.all([chain.dkgRoundTx(1, epoch, j).catch(() => null), chain.dkgRoundTx(2, epoch, j).catch(() => null)]);
+  const r1 = dealer && e1 !== null ? signedDkgRound1(e1, q) : null;
+  const r2 = dealer && e2 !== null ? signedDkgRound2(e2, q) : null;
+  if (r1 === null || r2 === null)
+    throw new Error(
+      `the share guardian ${j} sent does not verify on this computer, but it finds no round 1 and round 2 that guardian ${j} signed: it files no complaint on the network's word alone, since a complaint makes guardian ${j} reveal a point of its polynomial in clear. If this goes on, the RPC may not be telling the truth: tell the operator of the instance`,
+    );
+  let verifies = false;
+  try {
+    const pub: PublicDealing = { dealer: j, commitments: [pointFromBytes(r1.a0), pointFromBytes(r1.a1)], pok: proofFromBytes(r1.pok) };
+    const box = r2.find((s) => s.to === me);
+    const share = box ? bytesToBigInt(openSealed(ctx.identity.box, box.ciphertext, shareInfo(ctx, epoch, j, me))) : null;
+    verifies = share !== null && verifyDealing(pub, dkgParams(ctx, epoch)) && verifyShare(pub, me, share);
+  } catch {
+    verifies = false; // points or a box the dealer signed that do not parse or open: the dealer's own fault
+  }
+  if (verifies)
+    throw new Error(
+      `the network shows guardian ${j}'s round 1 or round 2 other than the one guardian ${j} signed, which verifies: the RPC is not telling the truth, and nothing was filed. Do not act on this instance and tell the operator`,
+    );
 }
 
 /** One DKG action, or what it waits for. */

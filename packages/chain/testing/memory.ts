@@ -62,7 +62,7 @@ import { DOMAIN, commit, frMod, poseidonWithDomain, spongeSqueeze2, spongeSqueez
 import { ContractError } from "../src/errors.js";
 import type { Executable } from "../src/executable.js";
 import { TESTNET } from "../src/network.js";
-import { addrVal, u32Val } from "../src/scval.js";
+import { addrVal, bytesVal, structVal, u32Val, vecVal } from "../src/scval.js";
 import { DKG_ANSWER_WINDOW, DKG_STEP_WINDOW, POP_SESSION_TIMEOUT, RESHARE_COOLDOWN } from "../src/types.js";
 import type {
   Authority,
@@ -166,6 +166,8 @@ export class MemoryWarrant implements WarrantApi {
   private keyTx: string | null = null;
   /** The signed envelope of each complaint filed here, by "epoch:by:against". */
   private readonly complaintTxs = new Map<string, string>();
+  /** The key that posted each dealing, by "epoch:dealer" (dkgRoundTx). */
+  private readonly dealers = new Map<string, Keypair>();
   private readonly authorities = new Map<string, Authority>();
   private readonly warrants: WarrantRec[] = [];
   private readonly instance: Uint8Array;
@@ -412,8 +414,25 @@ export class MemoryWarrant implements WarrantApi {
     }
     if (!verifyPok(proofFromBytes(pok), A0, concat(dkgCtx(this.instance, epoch), be32(i)))) fail(11, m);
     d.dealings.set(i, { a0, a1, pok, shares: [] });
+    this.dealers.set(`${epoch}:${i}`, signer);
     d.updatedAt = this.clock;
     return this.tx(m, signer.publicKey());
+  }
+
+  /**
+   * A dealer's round as its signed transaction: signed, when asked, with the key that posted it, over the round as
+   * this contract holds it now. A test that changes a stored dealing plays a dealer that posted that (a lying RPC
+   * is a proxy over this contract instead).
+   */
+  async dkgRoundTx(round: 1 | 2, epoch: number, dealer: number): Promise<string | null> {
+    const rec = this.dkg.get(epoch);
+    const d = rec?.dealings.get(dealer);
+    const k = this.dealers.get(`${epoch}:${dealer}`);
+    if (!rec || !d || !k || (round === 2 && !rec.shared.has(dealer))) return null;
+    const who = addrVal(k.publicKey());
+    return round === 1
+      ? signedInvocation(k, this.contractId, "post_dkg", [u32Val(epoch), who, bytesVal(d.a0), bytesVal(d.a1), bytesVal(d.pok)])
+      : signedInvocation(k, this.contractId, "post_dkg_shares", [u32Val(epoch), who, vecVal(d.shares.map((s) => structVal({ to: u32Val(s.to), ciphertext: bytesVal(s.ciphertext) })))]);
   }
 
   async postDkgShares(signer: Keypair, epoch: number, shares: EncryptedShare[]): Promise<TxResult> {
