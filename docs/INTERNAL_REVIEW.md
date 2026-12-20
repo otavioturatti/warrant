@@ -9,7 +9,8 @@ finding below came with a concrete scenario; most were reproduced as a failing
 test before anything changed. No external cryptographer or auditing firm has
 reviewed Warrant (see [SECURITY.md](../SECURITY.md)). Finding C8 came from a
 later pass, on December 17, over the published build (`warrant-rfc9591`), and
-is recorded here in the same form.
+is recorded here in the same form. The passes of December 18 and 20, over
+what changed after them, are summarized in "Later passes", below.
 
 ## Scope
 
@@ -408,6 +409,108 @@ run on testnet. Listed in the threat model.
 `reveal_scope` does not look at the decision, as the design allows: whoever
 holds the scope may reveal it after the notice date. The threat model now says
 that the trail can show refused requests too.
+
+## Later passes: the audit of Dec 18 and the verification of Dec 20
+
+The findings above are those of Dec 16 and 17. Two later passes, internal and
+adversarial like this one and not an external audit, went over what changed
+after them, above all the redistribution of shares
+([PROTOCOL.md](PROTOCOL.md), section 15) and the guardian command around it.
+The other documents cite their findings as "audit of Dec 18, P1" or
+"verification of Dec 20, N1"; the numbering restarts in each part's report, so
+each citation says what the finding was. The method was the one above: a
+concrete scenario for each finding, and for the serious ones a test that
+failed before the change.
+
+| Pass | Code reviewed | Parts, one reviewer each | Findings |
+|---|---|---|---|
+| Audit of Dec 18 | commit `a3d317a` | contract C1 to C5, cryptography K1 to K5, protocol P1 to P6, guardian command G1 to G10, tools F1 to F15; and the documents against the code, D1 to D15 | 41 in code: 12 critical, 18 important, 11 minor |
+| Verification of Dec 20, round 1 | `b5c0f40`, with the fixes of Dec 18 | the same five parts, each finding of Dec 18 checked again (closed, partly closed or declared), and new ones: contract N1 to N7, cryptography N1 to N5, protocol N1 to N6, guardian command V1 to V7, tools N1 to N14 | 39 new: 5 high, 4 medium, 17 low, 13 informational |
+| Round 2 | `5b41c70`, with the fixes of round 1 | the same five parts | 16: 2 high (protocol R1 and R3), 3 medium, 3 low, 8 informational |
+| Round 3 | `14967a4`, with the fixes of round 2 | cryptography, protocol, guardian command | 12: 1 high (protocol S2), 3 medium, 3 low, 5 informational |
+| Round 4 | `acde487` to `241f78b`, the fix of S2 and S3 | protocol | 7: 1 high (T1), 2 low (T2 and U1), 4 informational |
+
+The high finding of round 3 was in how the command read a signature: a
+guardian that sent its DKG calls through another account, authorized in an
+authorization entry, went unseen as having signed them, so its bad share to
+an honest guardian never became a complaint, and its complaints against both
+honest dealers went unanswered and failed the epoch (protocol S2 and S3).
+The command now takes both forms Soroban authorizes, and a round authorized
+in a form it cannot verify stops the ceremony with a warning that names
+the dealer (`acde487`,
+`ad17e26`, `e5dc8d8`). The others fixed: `approve` and `extend` without a
+code, after a first reading that skipped the question, no longer vote what no
+screen showed (cryptography R3-1 and R3-2, `e90b9be`, `ae3862c`); `update-guardians` keeps `previousGuardians` after a
+redistribution (protocol S1, guardian command R3-1, `cc98122`); and a
+departure read after a run had started erases nothing without the instance
+file (R3b, found while writing these documents, `7792653`). Three points of
+the tools' round 2 followed: `npm run verify` and the page name the current
+build of a superseded one's chain and read `previousGuardians` (`f245977`,
+`5a49a76`, `eaa31b7`).
+
+Round 4 looked at that fix. A dealer that used its own key in a form the
+command did not read, a muxed `M...` source or a call from inside a contract
+of its own, was neither taken as signed nor warned about (T1): a muxed
+source now counts as its base account, and any other transaction behind a
+dealer's round is unverified, with the named warning (`e1caa29`, which also
+states the residue in full, T2). Because a lying RPC can show an honest
+dealer's round that way, the warning names the RPC too and says to check
+the dealer's rounds through another RPC or Horizon first (`241f78b`). U1 is
+open: a call whose target is a muxed contract address stops the command
+with a raw error instead of the named warning.
+
+What was fixed is in the code and its tests, and in the documents that
+describe it: the guardian command hands over no share, point of a polynomial
+or nonce on what the RPC says alone (audit K1 to K3 and P2; verification N1,
+R1 and R3; [THREAT_MODEL.md](THREAT_MODEL.md), "Assumptions"); a
+confirmation is bound to the screen that computer showed (verification,
+cryptography N2); `npm run verify` no longer counts what it did not check as
+a success, and reads the instance's code, registry and token from the chain
+(audit F1 to F3, F9 and F10; verification, tools N1). The contract's fixes are in the builds pinned as
+`warrant-dec18` and `warrant-dec20`
+([deployments/warrant-wasm.json](../deployments/warrant-wasm.json));
+`npm run verify` warns on an instance of an earlier build and names the
+fixes it lacks, as it does for the reference instance
+([EVIDENCE.md](EVIDENCE.md), section 15).
+
+What stays is stated where it applies:
+
+- From generation 2 on, a share comes back from the chain with
+  `identity.json` (audit P4): [THREAT_MODEL.md](THREAT_MODEL.md), "Known
+  limits".
+- The contract does not tie a card's X25519 key to the owner of its address;
+  the guardian command checks it (audit P1): THREAT_MODEL, "Threats".
+- What still rests on the RPC: two cases of a hidden extension or a rejected
+  warrant shown approved, and the liveness a lying RPC can cost, also in a DKG
+  complaint: transactions it hides, or no longer keeps after about 7 days, and
+  a dealer's round it makes look authorized in a form the command cannot
+  verify, which stops the ceremony (audit K2; verification N1 and R2; round
+  3, O1 and S2): THREAT_MODEL, "Assumptions", and
+  [PROTOCOL.md](PROTOCOL.md), section 3.
+- One RPC endpoint for the three guardians and the tools (audit F15), and the
+  secrets of the authority and the operator in plain files (audit F13):
+  THREAT_MODEL, "Assumptions" and "What the verifier and the page trust".
+- The name of an authority in the instance file is its own claim (audit G4):
+  THREAT_MODEL, "Threats".
+- A bundle of more than 53 items is never published (verification, contract
+  N3): PROTOCOL, section 6; a guardian can delay the proof of possession
+  without ever sitting out (verification, contract N4): both in
+  [INTERFACE.md](../contracts/warrant/INTERFACE.md), section 10.
+- The date voted for in an extension stays recorded on that computer if the
+  vote fails, and that computer publishes only from it (round 3, protocol
+  I12): PROTOCOL, section 7.
+- The command checks a signature against the testnet's network passphrase,
+  written in its code, so on another network it would refuse every complaint
+  (round 3, cryptography R3-3); it refuses any network other than the testnet
+  ([packages/guardian/README.md](../packages/guardian/README.md)).
+
+Running the redistribution and the guardian command on testnet, on Dec 18 and
+Dec 20, found three more defects, each fixed with a test: the end-to-end
+script did not answer the approval question that now names the endorsement
+(`3dd8ab9`); a redistribution that completed between two reads of one run
+was adopted only on the next run (`3124e3e`); and the command refused to
+approve and deliver as a third approver once two guardians had delivered,
+which the contract allows until the warrant expires (`892ad3b`).
 
 ## Left out
 

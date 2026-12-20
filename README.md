@@ -397,8 +397,9 @@ The first eight rows were read on Dec 17, 2026; quotes are from the linked page.
     on the testnet, an estimated 1.85 to 1.98 XLM on the mainnet; keeping the
     current wasm alive 30 more days, shared by every instance of the build,
     would cost 213.21 XLM on the testnet and about 27.6 XLM on the mainnet.
-13. **No external review.** The internal adversarial review, not an audit, is
-    in [docs/INTERNAL_REVIEW.md](docs/INTERNAL_REVIEW.md); [test-vectors/INSECURE](test-vectors/INSECURE/README.md)
+13. **No external review.** The internal adversarial reviews of Dec 16, Dec 18
+    and Dec 20, not an audit, with what each fixed and what stays a stated
+    limit, are in [docs/INTERNAL_REVIEW.md](docs/INTERNAL_REVIEW.md); [test-vectors/INSECURE](test-vectors/INSECURE/README.md)
     publishes test secrets on purpose.
 
 ## Prior work and pre-existing code
