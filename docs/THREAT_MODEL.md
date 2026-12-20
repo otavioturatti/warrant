@@ -71,7 +71,8 @@ What Warrant defends against and what it does not. The cryptography is in
   `previousGuardians`, and lists exactly the network's guardians), since a
   lying RPC that showed a departure used to erase the share, and with one
   endpoint for the three guardians `k` with the three shares (verification of
-  Dec 20, R3); and it publishes a warrant's scope and bundles only for a
+  Dec 20, R3; also in a run whose context was built before the RPC showed the
+  departure, R3b); and it publishes a warrant's scope and bundles only for a
   warrant approved on that computer (its approval record), and only when both
   the ledger time the RPC reports and this computer's clock have passed the
   latest notice date that computer knows of: the one its approval screen
@@ -84,7 +85,15 @@ What Warrant defends against and what it does not. The cryptography is in
   hidden by the RPC, whose scope it then receives between the original date
   and the new one, and a warrant approved on that computer but rejected by
   the other two and shown approved, whose scope it receives at the notice
-  date. What
+  date. Three changes to the share files still follow the network alone, at a
+  cost of availability (a guardian left without a usable share) and without
+  revealing anything: a new share replaces the old one once the network shows
+  its redistribution completed with that share's `K'_i` (computable from the
+  public dealings); a new share not yet adopted is erased once the network
+  shows its redistribution cancelled; and the DKG polynomials of other epochs
+  are erased once the network shows an epoch confirmed (R3b). The instance
+  file cannot anchor them, since the operator may list the new guardians while
+  the redistribution runs. What
   still rests on the RPC is in the rows "A lying RPC" below and in the review
   of warrants, which checks transfers through it and reads the authority's
   keys from it (the instance file names authorities, not their keys); the

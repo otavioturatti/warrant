@@ -264,6 +264,7 @@ export function infoOf(inst: DeployedInstance): InstanceInfo {
     ...(inst.file.deployTx ? { deployTx: inst.file.deployTx } : {}),
     ...(inst.file.wasmSha256 ? { wasmSha256: inst.file.wasmSha256 } : {}),
     guardians: namedGuardians(inst.guardians)!,
+    ...(inst.file.previousGuardians ? { previousGuardians: namedGuardians(inst.file.previousGuardians)! } : {}),
     labels: inst.labels,
     documents: inst.documents,
     // Only an instance file that has the map seals its order texts (older ones kept them in the clear).

@@ -556,6 +556,8 @@ export interface ReadOptions {
   labels?: Record<string, string>;
   /** The guardians the instance file names, with their labels: compared with the chain's, a label shown only on its address. */
   guardians?: NamedGuardian[];
+  /** The guardians the file keeps in previousGuardians (during a redistribution, the current ones). */
+  previousGuardians?: NamedGuardian[];
   documents?: Record<string, string>;
   /** Court orders sealed to the guardians, and order texts published at the notice date, by their commitment. */
   sealedDocuments?: Record<string, SealedDocument>;
@@ -591,6 +593,7 @@ export async function readInstance(rpc: Rpc, contract: string, o: ReadOptions = 
       token: o.token ?? "",
       ...(o.deployedLedger !== undefined ? { deployedLedger: o.deployedLedger } : {}),
       ...(o.guardians ? { guardians: o.guardians } : {}),
+      ...(o.previousGuardians ? { previousGuardians: o.previousGuardians } : {}),
       ...(o.labels ? { labels: o.labels } : {}),
       ...(o.documents ? { documents: o.documents } : {}),
       ...(o.sealedDocuments ? { sealedDocuments: o.sealedDocuments } : {}),

@@ -23,7 +23,7 @@ import { MemoryTransfers, MemoryWarrant, syntheticTransfer } from "../../chain/t
 import { createAuthority, openResult, openWarrant, registerAuthority, scopeFromTransfers } from "../../cli/src/authority-core.js";
 import { reconstructSecretTestOnly } from "../../core/test/helpers.js";
 import { parseArgs } from "../src/args.js";
-import { CancelledJoinError, DepartedError, approveAndDeliver, approveReshare, dkgStep, guardianContext, proposeReshare, runNext, statusReport, type GuardianContext } from "../src/guardian.js";
+import { CancelledJoinError, DepartedError, approveAndDeliver, approveReshare, consentReshare, dkgStep, guardianContext, proposeReshare, runNext, statusReport, type GuardianContext } from "../src/guardian.js";
 import { initIdentity, type Identity } from "../src/identity.js";
 import { exportBackup, importBackup } from "../src/keystore/backup.js";
 import { render, type GuardianEvent } from "../src/messages.js";
@@ -188,6 +188,43 @@ test("offline: guardian 3 replaced by guardian 4, same key; the new set opens a 
   const sdk = auditTransfer(k, t.transfer);
   assert.deepEqual({ amount: opened.amount, senderBalance: opened.senderBalance, senderBlinding: opened.senderBlinding, rTransfer: opened.rTransfer, channelsAgree: opened.channelsAgree }, sdk);
   assert.equal(opened.amount, 77_000_000n);
+});
+
+// R3b (Dec 20): the honest end of a departure through reshareStep. Guardian 3's `next --wait` was already running,
+// its context built during the redistribution on the file update-guardians wrote (previousGuardians): when the
+// redistribution completes, the same run erases its old share.
+test("offline: a guardian 3 whose run was waiting when the redistribution completed erases its old share in that run, the instance file confirming it", async () => {
+  const { homes, ids, chain, transfers, ctxs } = await setup();
+  const cards = [ids[0]!, ids[1]!, ids[3]!].map((id) => ({ address: id.address, x25519: id.box.publicKey }));
+  await proposeReshare(ctxs[0]!, cards, () => {});
+  const updated = instanceFor(chain, [ids[0]!, ids[1]!, ids[3]!], ids.slice(0, 3));
+  const c3 = await guardianContext({ home: homes[2]!, identity: ids[2]!, instance: updated, chain, transfers });
+  assert.equal(c3.index, 3);
+  const c2 = await guardianContext({ home: homes[1]!, identity: ids[1]!, instance: updated, chain, transfers });
+  await approveReshare(c2, 1, () => {});
+  // Two approvals put it in Dealing: guardian 3 agrees with `reshare 1` in this phase, as the guides say.
+  await consentReshare(c3, 1, () => {});
+  // Guardian 3's run deals and waits for the confirmations; while it sleeps, the others complete the redistribution.
+  let completedWhileWaiting = false;
+  const others = async () => {
+    // Each run of theirs is a process of its own, with its own context.
+    for (let round = 0; round < 4 && (await chain.generation()) === 1; round += 1) {
+      for (const g of [0, 1, 3]) {
+        if ((await chain.generation()) !== 1) break;
+        await runNext(await guardianContext({ home: homes[g]!, identity: ids[g]!, instance: updated, chain, transfers }), { waitSeconds: 0, emit: () => {} });
+      }
+    }
+    assert.equal(await chain.generation(), 2);
+    assert.ok(loadShare(homes[2]!, chain.contractId), "guardian 3's old share is there before its run goes on");
+    completedWhileWaiting = true;
+  };
+  const n3 = collect();
+  await runNext(c3, { waitSeconds: 600, emit: n3.emit, sleep: async () => (completedWhileWaiting ? undefined : others()) });
+  assert.ok(completedWhileWaiting, JSON.stringify(n3.events));
+  assert.ok(n3.events.some((e) => e.kind === "reshare-acted" && e.step === "deal"), JSON.stringify(n3.events));
+  assert.ok(n3.events.some((e) => e.kind === "reshare-done" && e.left), JSON.stringify(n3.events));
+  assert.equal(loadShare(homes[2]!, chain.contractId), null);
+  assert.equal(c3.index, 0);
 });
 
 test("offline: a redistribution nobody approves is cancelled after a day; the old shares keep working", async () => {

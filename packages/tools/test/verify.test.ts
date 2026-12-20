@@ -92,8 +92,12 @@ test("--evidence on an instance that runs a superseded build: the verdict names 
   const out: string[] = [];
   const code = await runVerify(parseVerifyArgs(["--evidence", file, "--contract", sc.info.contract]), deps(sc, out));
   const text = out.join("\n");
-  assert.match(text, /WARN .*superseded by/, text);
-  assert.match(text, /verdict: \S*ACCEPTED\S* \(the instance runs a superseded build, [^)]*: the WARN above\)/, text);
+  // Verification of Dec 20 (round 2), R3: the verdict names the current build, not the next one in the chain.
+  const current = warrantPins(REPO_ROOT).filter((p) => p.role === "instance" && !p.supersededBy).at(-1)!.name;
+  assert.match(text, new RegExp(`WARN .*${old.name}, superseded \\(the current build is ${current}\\)`), text);
+  assert.ok(text.includes(`verdict: `) && text.includes(`(the instance runs a superseded build, ${old.name}; the current build is ${current}: the WARN above)`), text);
+  // Verification of Dec 20 (round 2), R2: the summary does not call that warning misbehaviour the contract recorded.
+  assert.match(text, /\d+ warnings? \(misbehaviour or lateness the contract recorded, or a superseded build\)/, text);
   assert.equal(code, 0, text);
 });
 

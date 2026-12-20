@@ -36,7 +36,8 @@
  *   update-guardians [--cards <file> ...] [--out <instance file>]
  *                                      writes the guardians of the instance file from the chain: the
  *                                      new guardians of the redistribution in progress, or else the
- *                                      current ones (labels from the cards given, else from the file)
+ *                                      current ones (labels from the cards given, else from the file);
+ *                                      previousGuardians as update-guardians.ts says
  *   status                             the instance, its DKG and warrants
  */
 
@@ -73,6 +74,7 @@ import { idArg, one, parseCommandLine } from "./args.js";
 import { challengeInvalid, checkPublishedProofs } from "./challenge.js";
 import { DEPLOY_FLAGS, deploySummary, planDeploy } from "./deploy-plan.js";
 import { readSecretJson, warrantHome, writeSecretJson } from "./store.js";
+import { guardiansFile } from "./update-guardians.js";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const say = (s = "") => process.stdout.write(`${s}\n`);
@@ -233,36 +235,16 @@ async function main(): Promise<void> {
       if (!inst.deployed) throw new Error("no deployed instance");
       const chain = new WarrantClient(inst.contract, inst.deployedLedger);
       const active = await chain.activeReshare();
-      const set = active ? active.newGuardians : (await chain.guardians()).map((g) => ({ address: g.address, x25519: g.x25519 }));
+      const current = (await chain.guardians()).map((g) => ({ address: g.address, x25519: g.x25519 }));
       const cards = parseCards((p.opts.cards ?? []).map((f) => readFileSync(f, "utf8")).join("\n"));
       const labelOf = (address: string) => cards.find((c) => c.address === address)?.label || inst.guardians.find((g) => g.address === address)?.label;
       const raw = JSON.parse(readFileSync(path, "utf8")) as InstanceFile;
-      const listed = (cs: { address: string; x25519: Uint8Array }[]) =>
-        cs.map((c, i) => {
-          const label = labelOf(c.address);
-          return { index: i + 1, address: c.address, x25519: x25519ToText(c.x25519), ...(label ? { label } : {}) };
-        });
-      // During a redistribution the file also keeps the current guardians: the guardian command takes a file that
-      // already lists the new ones only when the network's current guardians are these (an RPC could show others).
-      // They come from the file as it was published (its guardians, or its previousGuardians on a second run), not
-      // from this RPC, and must be the network's current ones.
-      const rest: InstanceFile = { ...raw };
-      delete rest.previousGuardians;
-      let previous: InstanceGuardian[] | null = null;
-      if (active) {
-        const current = await chain.guardians();
-        const norm = (x: string) => x25519ToText(x25519FromText(x));
-        const isCurrent = (f?: InstanceGuardian[]) => !!f && f.length === current.length && current.every((c, k) => f[k]?.address === c.address && norm(f[k]!.x25519) === x25519ToText(c.x25519));
-        previous = isCurrent(raw.guardians) ? raw.guardians! : isCurrent(raw.previousGuardians) ? raw.previousGuardians! : null;
-        if (!previous) {
-          throw new Error(`${path} lists neither the network's current guardians nor them in previousGuardians: the file or the RPC is wrong. Compare the file's git history with the contract on the explorer before writing it`);
-        }
-      }
-      const file: InstanceFile = { ...rest, guardians: listed(set), ...(previous ? { previousGuardians: previous } : {}) };
+      const { file, notes } = guardiansFile(raw, current, active, { labelOf, source: path, cards });
       const out = one(p, "out") ?? path;
       saveInstance(out, file);
       say(`instance file written: ${out} (${active ? `the new guardians of redistribution ${active.id}, phase ${active.phase}` : `the current guardians, generation ${await chain.generation()}`})`);
       for (const g of file.guardians!) say(`  guardian ${g.index} ${g.address}${g.label ? ` (${g.label})` : ""}`);
+      for (const n of notes) say(`NOTE: ${n}`);
       return;
     }
     case "status": {

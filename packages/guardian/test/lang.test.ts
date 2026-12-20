@@ -78,7 +78,10 @@ test("errors: a Portuguese run shows the guardian's errors in Portuguese; an unk
     ["warrant 9 does not exist in CABC (there are 2)", /^a ordem 9 não existe em CABC \(existem 2\)$/],
     ["you already rejected warrant 3", /^você já recusou a ordem 3$/],
     ["warrant 3 was rejected by two guardians", /^a ordem 3 foi recusada por dois guardiões$/],
-    ["warrant 3 changed after it was shown: nothing was written. Run review 3 again", /^a ordem 3 mudou depois de mostrada: nada foi gravado\. Rode npm run guardian -- review 3 de novo$/],
+    [
+      "warrant 3 changed after it was shown: nothing was voted or delivered (this computer keeps the record of the screen you said yes to). Run review 3 again",
+      /^a ordem 3 mudou depois de mostrada: nada foi votado nem entregue \(este computador guarda o registro da tela a que você disse sim\)\. Rode npm run guardian -- review 3 de novo$/,
+    ],
     [
       "refusing to act on warrant 3: the network now shows it with another scope, authority, authority keys, epoch or generation than the screen you approved on this computer. Nothing was written. Do not act on this instance and tell the operator",
       /^não ajo sobre a ordem 3: a rede agora a mostra com outro escopo, autoridade, chaves da autoridade, época ou geração que os da tela que você aprovou neste computador\. Nada foi gravado\./,

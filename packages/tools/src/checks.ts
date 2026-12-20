@@ -304,6 +304,27 @@ export interface PinnedBuild {
 }
 export type Pinned = string | PinnedBuild;
 
+/**
+ * Of a superseded build, the current build (the end of its chain of supersededBy, verification of Dec 20 round 2,
+ * R3) and what it lacks: what each build of the chain before the current one lacks, in order.
+ */
+export function supersededText(pin: { name?: string; supersededBy?: string; lacks?: string }, pins: readonly { name?: string; supersededBy?: string; lacks?: string }[]): string {
+  const lacks: string[] = [];
+  let cur = pin;
+  const seen = new Set<string>();
+  while (cur.supersededBy && !seen.has(cur.supersededBy)) {
+    seen.add(cur.supersededBy);
+    lacks.push(cur.lacks ?? `the security fixes of ${cur.supersededBy}`);
+    const next = pins.find((p) => p.name === cur.supersededBy);
+    if (!next) {
+      cur = { name: cur.supersededBy };
+      break;
+    }
+    cur = next;
+  }
+  return `superseded (the current build is ${cur.name}): it lacks ${lacks.join("; and ")}`;
+}
+
 /** The line on the code the instance runs, `w`, given the pinned builds. */
 function codeLine(w: string, pins: readonly PinnedBuild[], file: string): CheckLine {
   const pin = pins.find((p) => p.sha256 === w);
@@ -312,7 +333,7 @@ function codeLine(w: string, pins: readonly PinnedBuild[], file: string): CheckL
   if (pin.role === "gate" || pin.role === "bench")
     return fail(`the instance runs wasm ${short(w)}${file}, the pinned build ${pin.name ?? short(w)}, which is ${pin.role === "gate" ? "the gate skeleton" : "a cost bench"} and not a build for a Warrant instance: it does not hold the protocol's checks`);
   if (pin.supersededBy)
-    return warn(`the instance runs wasm ${short(w)}${file}, the pinned build ${pin.name ?? short(w)}, superseded by ${pin.supersededBy}: it lacks ${pin.lacks ?? "the security fixes of the builds after it"}`);
+    return warn(`the instance runs wasm ${short(w)}${file}, the pinned build ${pin.name ?? short(w)}, ${supersededText(pin, pins)}`);
   if (file) return warn(`the instance runs wasm ${short(w)}${file}, a pinned build of deployments/warrant-wasm.json${which}: no ledger entry was read, so the code it runs now is not checked`);
   return ok(`the instance runs wasm ${short(w)}, a pinned build of deployments/warrant-wasm.json${which}`);
 }
@@ -357,15 +378,39 @@ export function setupChecks(s: Snapshot, pinned?: readonly Pinned[], token?: Tok
   );
   for (const g of s.guardians.filter((x) => x.suspended)) out.push(warn(`guardian ${g.index} is suspended (violation in warrant ${g.suspendedIn ?? "?"})`));
   // The instance file names the guardians with labels: each must be the chain's guardian at that index (a label is shown only then).
-  for (const n of s.named?.guardians ?? []) {
+  // During a redistribution, update-guardians writes its new guardians and keeps the current ones in previousGuardians
+  // (verification of Dec 20 round 2, R1): the file is then checked against both, as the guardian command takes it.
+  const listsSet = (list: readonly { index: number; address: string; x25519: string }[] | undefined, set: readonly { address: string; x25519: string }[]) =>
+    !!list && list.length === set.length && set.every((g, k) => list.some((n) => n.index === k + 1 && n.address === g.address && n.x25519 === g.x25519));
+  const chainSet = [...s.guardians].sort((a, b) => a.index - b.index);
+  const previous = s.named?.previousGuardians;
+  const live = s.reshares?.find((r) => r.phase === "Voting" || r.phase === "Dealing");
+  const latest = s.reshares?.reduce<(typeof s.reshares)[number] | undefined>((a, r) => (!a || r.id > a.id ? r : a), undefined);
+  let compared = s.named?.guardians ?? [];
+  if (previous && !listsSet(compared, chainSet)) {
+    if (live && listsSet(compared, live.newGuardians)) {
+      if (listsSet(previous, chainSet)) {
+        out.push(info(`the instance file names the new guardians of redistribution ${live.id} (${live.phase}), and the chain's current guardians in previousGuardians: both match; until it completes, the labels shown are those of previousGuardians`));
+        compared = [];
+      } else compared = previous;
+    } else if (!live && latest?.phase === "Cancelled" && listsSet(compared, latest.newGuardians) && listsSet(previous, chainSet)) {
+      out.push(warn(`the instance file still names the new guardians of redistribution ${latest.id}, which was cancelled; its previousGuardians are the chain's current guardians: the operator runs npm run operator -- update-guardians and publishes the file`));
+      compared = [];
+    }
+  }
+  const unmatched = previous && listsSet(previous, chainSet) ? "; its previousGuardians are the chain's guardians, but no redistribution to the guardians it names is in progress" : "";
+  for (const n of compared) {
     const g = s.guardians.find((x) => x.index === n.index);
     const pending = s.reshares?.find((r) => (r.phase === "Voting" || r.phase === "Dealing") && r.newGuardians[n.index - 1]?.address === n.address);
+    const pendingKey = pending?.newGuardians[n.index - 1]?.x25519;
     if (!g) out.push(fail(`the instance file names guardian ${n.index} as ${short(n.address)}, but the chain has no guardian ${n.index}`));
+    else if (g.address !== n.address && pending && pendingKey !== n.x25519)
+      out.push(fail(`the instance file names guardian ${n.index} as ${short(n.address)}, the new guardian of redistribution ${pending.id}, with X25519 key ${short(n.x25519)}, but the redistribution has ${short(pendingKey ?? "")} (no label is shown for it)`));
     else if (g.address !== n.address && pending)
       out.push(
         warn(`the instance file names guardian ${n.index} as ${short(n.address)}, the new guardian of redistribution ${pending.id} (${pending.phase}); until it completes, the chain's guardian ${n.index} is ${short(g.address)}, shown with no label`),
       );
-    else if (g.address !== n.address) out.push(fail(`the instance file names guardian ${n.index} as ${short(n.address)}, but the chain's guardian ${n.index} is ${short(g.address)}: the file does not describe this instance (no label is shown for it)`));
+    else if (g.address !== n.address) out.push(fail(`the instance file names guardian ${n.index} as ${short(n.address)}, but the chain's guardian ${n.index} is ${short(g.address)}: the file does not describe this instance${unmatched} (no label is shown for it)`));
     else if (g.x25519 !== n.x25519) out.push(fail(`the instance file names guardian ${n.index} with X25519 key ${short(n.x25519)}, but the chain has ${short(g.x25519)} for ${short(g.address)} (no label is shown for it)`));
   }
   const tv = tokenVerdict(s, token);

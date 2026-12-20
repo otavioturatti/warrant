@@ -57,6 +57,7 @@ function readOptionsFor(role: "reference" | "demo", contract: string, file: Reco
       ...(typeof file.auditorId === "number" ? { auditorId: file.auditorId } : {}),
       ...(typeof file.token === "string" ? { token: file.token } : {}),
       ...(Array.isArray(file.guardians) ? { guardians: namedGuardians(file.guardians as { index: number; address: string; x25519: string; label?: string }[])! } : {}),
+      ...(Array.isArray(file.previousGuardians) ? { previousGuardians: namedGuardians(file.previousGuardians as { index: number; address: string; x25519: string; label?: string }[])! } : {}),
       ...(file.labels ? { labels: file.labels as Record<string, string> } : {}),
       ...(file.documents ? { documents: file.documents as Record<string, string> } : {}),
       ...(file.sealedDocuments ? { sealedDocuments: file.sealedDocuments as Record<string, SealedDocument> } : {}),

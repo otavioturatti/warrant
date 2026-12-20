@@ -10,6 +10,7 @@ import { sha256 } from "@noble/hashes/sha2";
 import { fromHex, publishedOrderMatches, toHex } from "@warrant/core";
 
 import type { PublishedDocument, SealedDocument } from "../../packages/chain/src/instance.js";
+import { supersededText } from "../../packages/tools/src/checks.js";
 import type { EventJson, ExtensionJson, ViolationJson } from "../../packages/tools/src/snapshot.js";
 
 import { eventsOf, type InstanceRecord, type Mode, type Pin } from "./archive.js";
@@ -518,7 +519,7 @@ export function instanceView(r: InstanceRecord, o: ViewOptions): InstanceView {
       name: pin?.name ?? null,
       commit: pin?.commit ?? null,
       sha256: r.wasmSha256,
-      caveat: pin?.role === "gate" || pin?.role === "bench" ? `not a build for an instance (${pin.role === "gate" ? "the gate skeleton" : "a cost bench"})` : pin?.supersededBy ? `superseded by ${pin.supersededBy}: it lacks ${pin.lacks ?? "later security fixes"}` : null,
+      caveat: pin?.role === "gate" || pin?.role === "bench" ? `not a build for an instance (${pin.role === "gate" ? "the gate skeleton" : "a cost bench"})` : pin?.supersededBy ? supersededText(pin, o.pins) : null,
     },
     mode: r.mode,
     registry: s.registry,
