@@ -1,0 +1,417 @@
+{
+  "run": "2026-12-20T1444",
+  "network": "testnet",
+  "note": "npm run dkg-failures -- complaint (packages/guardian/test/e2e/dkg-failures.ts). Fresh accounts (Friendbot). Each guardian ran npm run guardian -- next as its own process with its own WARRANT_HOME; guardian 3's process was killed right after its round 1, and its round 2 was sent by the script with guardian 3's own key, the share for guardian 1 being f_3(1) + 1. The revealed share is public on chain by design (answer_complaint). No secret is recorded.",
+  "commit": "14967a414623c58d76733c5377a67b0749720851",
+  "registry983": {
+    "contract": "CC4Q6SHRNCFUYHIK63YFQQMKQBFEHYGCUVHQ7W37KX3IFOJZKUJC2TL7",
+    "wasmSha256": "26551acce3d4dfcbe8273dcb8a00867d141e954ba14e21d461d64d6430af5185"
+  },
+  "token": "CC3N2Z4SC2L35XBJRLM6LCOH74IYYMMPCW4FLYUOTSLQUK676UQFG3SU",
+  "warrant": {
+    "contract": "CBGXXY7MPUQGP4NRSAMT2FUYLYK6DF6WW44ZJG7W2N553IKEWOGFLC2Z",
+    "wasmSha256": "a5717a3635d6e7a557902ba7db95d5293c50e7622ebeca2cb332845fc6d5a880",
+    "mode": "Bound",
+    "deployTx": "f270be6c84f15b1a875c366c0630f61b4e4c9c8ee31bcd4b960d14d908af2e48",
+    "bindTx": "3ac4376db011854835929ba058146d81ab1563fe6dab112ce190cbcf43d1422a",
+    "auditorId": 0
+  },
+  "guardians": [
+    {
+      "index": 1,
+      "address": "GAOZ64B2NQEVEI7EE23WVRXNU7O5CSLUQ4LYPNBK6WHLQLOKQRMOPV2N"
+    },
+    {
+      "index": 2,
+      "address": "GDFS7ODKUFGACFHQKOSAH2MD44S5YW44U5SOZ2JBIROG5BW6RPOIHIDC"
+    },
+    {
+      "index": 3,
+      "address": "GA5PU6NRHR6W6TSXTCQ23GYWUCYMCKZ7INVAF2BZAARQULU6QG3FEQRS"
+    }
+  ],
+  "faultyRound2": {
+    "dealer": 3,
+    "to": 1,
+    "sealed": "f_3(1) + 1",
+    "tx": "77a635d853b46ded49eeb03d0149b6f4686f535eeb00413cdc9fdc49096478e0"
+  },
+  "complaint": {
+    "by": 1,
+    "against": 3,
+    "filedAt": 1797778046,
+    "tx": "2721cf08005e624025be1ccb5c09d65637f58732fae543ba7c4551006840b393"
+  },
+  "answer": {
+    "by": 3,
+    "tx": "426ac1785357482a69ea0fc5888e162d8f390285348653b658eb2c1e64881009",
+    "outcome": "ShareRevealed",
+    "revealedShare": "1912d8f081a38717d9ebeba30e133baaabf0998d6473131cad076d3e0d58b669",
+    "isF31": true,
+    "matchesCommitmentsOffChain": true
+  },
+  "dkg": {
+    "phase": "Confirmed",
+    "posted": [
+      3,
+      2,
+      1
+    ],
+    "shared": [
+      1,
+      2,
+      3
+    ],
+    "confirmed": [
+      2,
+      3,
+      1
+    ],
+    "disqualified": [],
+    "complaints": [
+      {
+        "by": 1,
+        "against": 3,
+        "filedAt": 1797778046,
+        "outcome": "ShareRevealed",
+        "share": "1912d8f081a38717d9ebeba30e133baaabf0998d6473131cad076d3e0d58b669"
+      }
+    ],
+    "updatedAt": 1797778071
+  },
+  "groupKey": "24e777ced0ca55b46a8e137db5f1cf41911135e529d72ed17eefe35103029f7d0e5ddc5cf4345e80cd6fd2e9d3c99463448ce9f80c372b9ebdd40f397af68db5",
+  "keyOverDealers": [
+    1,
+    2,
+    3
+  ],
+  "registryKeyEqualsK": true,
+  "pop": {
+    "c": "a2edc15e5290d3042f7ac304a51f140ba62a03c70ecf77b037ee7f7fd1923a17",
+    "s": "0a92d17246b97af1eafedb6d5c1c21f897ef39ae6103032797eaf9fe0625190b",
+    "r": "252d1e83144c555122722221e5dc4ad5a56fbcb187744459c2a92acbed4f917a2528c8e2bc8ae0a23590fcb8eab714b399554b7ef3edd0badb93721142c5a3e9",
+    "registryCheckRecomputedOffChain": true
+  },
+  "sharesFit": [
+    true,
+    true,
+    true
+  ],
+  "events": {
+    "dkg_complaint": [
+      {
+        "txHash": "2721cf08005e624025be1ccb5c09d65637f58732fae543ba7c4551006840b393",
+        "ledger": 6350878,
+        "value": {
+          "against": 3,
+          "by": 1
+        }
+      }
+    ],
+    "dkg_blame": [
+      {
+        "txHash": "426ac1785357482a69ea0fc5888e162d8f390285348653b658eb2c1e64881009",
+        "ledger": 6350880,
+        "value": {
+          "against": 3,
+          "by": 1,
+          "outcome": [
+            "ShareRevealed"
+          ],
+          "share": "1912d8f081a38717d9ebeba30e133baaabf0998d6473131cad076d3e0d58b669"
+        }
+      }
+    ]
+  },
+  "ttl": {
+    "entries": 24,
+    "extended": 6,
+    "extendTx": "b7afa1da9c51d99405d03c5e4ece0921ad47c14fea923db470d38184fdc78495",
+    "earliestLiveUntilLedger": 6866733,
+    "earliestLiveUntilUtc": "2027-01-19T11:15:21Z"
+  },
+  "processes": [
+    {
+      "who": "g1",
+      "command": "npm run guardian -- init --label complaint guardian 1",
+      "lang": "en",
+      "started": "2026-12-20T14:44:19.602Z",
+      "seconds": 9.9,
+      "exit": 0,
+      "killed": false
+    },
+    {
+      "who": "g2",
+      "command": "npm run guardian -- init --label complaint guardian 2",
+      "lang": "en",
+      "started": "2026-12-20T14:44:19.610Z",
+      "seconds": 9.1,
+      "exit": 0,
+      "killed": false
+    },
+    {
+      "who": "g3",
+      "command": "npm run guardian -- init --label complaint guardian 3",
+      "lang": "en",
+      "started": "2026-12-20T14:44:19.615Z",
+      "seconds": 9.1,
+      "exit": 0,
+      "killed": false
+    },
+    {
+      "who": "operator",
+      "command": "npm run operator -- init",
+      "lang": "en",
+      "started": "2026-12-20T14:44:29.454Z",
+      "seconds": 9.8,
+      "exit": 0,
+      "killed": false
+    },
+    {
+      "who": "operator",
+      "command": "npm run operator -- deploy --yes --cards <run>/g1/card.txt --cards <run>/g2/card.txt --cards <run>/g3/card.txt --registry CC4Q6SHRNCFUYHIK63YFQQMKQBFEHYGCUVHQ7W37KX3IFOJZKUJC2TL7 --auditor-id 0 --token CC3N2Z4SC2L35XBJRLM6LCOH74IYYMMPCW4FLYUOTSLQUK676UQFG3SU --mode bound --out <run>/instance.json",
+      "lang": "en",
+      "started": "2026-12-20T14:44:47.411Z",
+      "seconds": 10.9,
+      "exit": 0,
+      "killed": false
+    },
+    {
+      "who": "g3",
+      "command": "npm run guardian -- next --wait 10m",
+      "lang": "en",
+      "started": "2026-12-20T14:44:58.501Z",
+      "seconds": 8.7,
+      "exit": null,
+      "killed": true
+    },
+    {
+      "who": "g1",
+      "command": "npm run guardian -- next --wait 2m",
+      "lang": "en",
+      "started": "2026-12-20T14:45:07.245Z",
+      "seconds": 126.9,
+      "exit": 0,
+      "killed": false
+    },
+    {
+      "who": "g2",
+      "command": "npm run guardian -- next --wait 2m",
+      "lang": "en",
+      "started": "2026-12-20T14:45:07.253Z",
+      "seconds": 125.7,
+      "exit": 0,
+      "killed": false
+    },
+    {
+      "who": "g1",
+      "command": "npm run guardian -- next --wait 10m",
+      "lang": "en",
+      "started": "2026-12-20T14:47:16.760Z",
+      "seconds": 61,
+      "exit": 0,
+      "killed": false
+    },
+    {
+      "who": "g3",
+      "command": "npm run guardian -- next --wait 10m",
+      "lang": "en",
+      "started": "2026-12-20T14:47:27.097Z",
+      "seconds": 49.9,
+      "exit": 0,
+      "killed": false
+    },
+    {
+      "who": "g2",
+      "command": "npm run guardian -- next --wait 10m",
+      "lang": "en",
+      "started": "2026-12-20T14:47:27.105Z",
+      "seconds": 54.6,
+      "exit": 0,
+      "killed": false
+    }
+  ],
+  "transactions": [
+    {
+      "who": "operator",
+      "what": "#983 auditor registry deployed: CC4Q6SHRNCFUYHIK63YFQQMKQBFEHYGCUVHQ7W37KX3IFOJZKUJC2TL7 (admin and manager: the operator)",
+      "hash": "64f618b5cb54b16630bb1e86d8767d40bc5b51152e88aa609d8bd403b5c4a36b",
+      "ledger": 6350845,
+      "feeCharged": "588398",
+      "rentFee": "577553",
+      "instructions": 1461917
+    },
+    {
+      "who": "operator",
+      "what": "v0.8.0 confidential token deployed: CC3N2Z4SC2L35XBJRLM6LCOH74IYYMMPCW4FLYUOTSLQUK676UQFG3SU (registry CC4Q6SHRNCFUYHIK63YFQQMKQBFEHYGCUVHQ7W37KX3IFOJZKUJC2TL7)",
+      "hash": "51d05a569205a1a59122b312c1c5e149af854f212554a353e3346cbf21f40a75",
+      "ledger": 6350846,
+      "feeCharged": "425149",
+      "rentFee": "417771",
+      "instructions": 3881304
+    },
+    {
+      "who": "operator",
+      "what": "deployed CBGXXY7MPUQGP4NRSAMT2FUYLYK6DF6WW44ZJG7W2N553IKEWOGFLC2Z (mode Bound)",
+      "hash": "f270be6c84f15b1a875c366c0630f61b4e4c9c8ee31bcd4b960d14d908af2e48",
+      "ledger": 6350847,
+      "feeCharged": "10696356",
+      "rentFee": "10687049",
+      "instructions": 2200063
+    },
+    {
+      "who": "operator",
+      "what": "registry bind_auditor(0, CBGXXY7MPUQGP4NRSAMT2FUYLYK6DF6WW44ZJG7W2N553IKEWOGFLC2Z, GCVR2V4NRD4RHEFNAY3JUQ5SQZHA6PSRL646UDQ5DA2RZPZARDHS4JGR): only this contract can now register or rotate the key of id 0, and only with a proof of possession",
+      "hash": "3ac4376db011854835929ba058146d81ab1563fe6dab112ce190cbcf43d1422a",
+      "ledger": 6350848,
+      "feeCharged": "1445555",
+      "rentFee": "1441170",
+      "instructions": 772727
+    },
+    {
+      "who": "g3",
+      "what": "DKG round 1 posted: commitments and proof of knowledge.",
+      "hash": "56d9bf25abd1d51a891383560e6356ee75dd135563f48cfd74baf6550a3b2e29",
+      "ledger": 6350850,
+      "feeCharged": "1401845",
+      "rentFee": "1354757",
+      "instructions": 134663896
+    },
+    {
+      "who": "g2",
+      "what": "DKG round 1 posted: commitments and proof of knowledge.",
+      "hash": "bfacbd663755271e8abda8e8340a77c2ca47f52a484c4ddaca911225fb29786a",
+      "ledger": 6350852,
+      "feeCharged": "1400382",
+      "rentFee": "1354755",
+      "instructions": 129781509
+    },
+    {
+      "who": "g1",
+      "what": "DKG round 1 posted: commitments and proof of knowledge.",
+      "hash": "b2776ea0321e3405c907b1ba2c5601be598c343daafe02a67fe18de921e127dd",
+      "ledger": 6350853,
+      "feeCharged": "1400679",
+      "rentFee": "1354753",
+      "instructions": 130766986
+    },
+    {
+      "who": "g1",
+      "what": "DKG round 2 posted: sealed shares for the other two guardians.",
+      "hash": "af2d594fc9a427e6b69d9ec1666ce6f7e9fcd90f2151188cdf2637ea9d1714d6",
+      "ledger": 6350854,
+      "feeCharged": "1133233",
+      "rentFee": "1125136",
+      "instructions": 1647048
+    },
+    {
+      "who": "g2",
+      "what": "DKG round 2 posted: sealed shares for the other two guardians.",
+      "hash": "08f2a368ea7f8e63aa87771530bb1a572c45e3a7541a6506d3735dbb618fa0e5",
+      "ledger": 6350855,
+      "feeCharged": "1133244",
+      "rentFee": "1125140",
+      "instructions": 1658760
+    },
+    {
+      "who": "g3",
+      "what": "post_dkg_shares epoch 1, sent by this script with guardian 3's key: the share sealed to guardian 1 is f_3(1) + 1, which does not match guardian 3's commitments",
+      "hash": "77a635d853b46ded49eeb03d0149b6f4686f535eeb00413cdc9fdc49096478e0",
+      "ledger": 6350876,
+      "feeCharged": "1133353",
+      "rentFee": "1125242",
+      "instructions": 1670248
+    },
+    {
+      "who": "g1",
+      "what": "The share from guardian 3 does not verify. Complaint recorded; it has a day to reveal the share on chain, and leaves the key if the share does not match its commitments or if it does not answer.",
+      "hash": "2721cf08005e624025be1ccb5c09d65637f58732fae543ba7c4551006840b393",
+      "ledger": 6350878,
+      "feeCharged": "2762482",
+      "rentFee": "2757996",
+      "instructions": 1485937
+    },
+    {
+      "who": "g3",
+      "what": "Complaint against you answered: the share was revealed and the contract checked it against your commitments.",
+      "hash": "426ac1785357482a69ea0fc5888e162d8f390285348653b658eb2c1e64881009",
+      "ledger": 6350880,
+      "feeCharged": "960463",
+      "rentFee": "919759",
+      "instructions": 120598948
+    },
+    {
+      "who": "g2",
+      "what": "Shares received, checked against the commitments, and confirmed.",
+      "hash": "faf992f39f7920f716262c6e6bfd13ab742d7d2ad38ec101ff7860a3c4775b7c",
+      "ledger": 6350881,
+      "feeCharged": "158545",
+      "rentFee": "154355",
+      "instructions": 1406944
+    },
+    {
+      "who": "g3",
+      "what": "Shares received, checked against the commitments, and confirmed.",
+      "hash": "73a9f39b2506adbff0dd536dd1040535b9125b21b0f67e461f5afc1148932474",
+      "ledger": 6350882,
+      "feeCharged": "158551",
+      "rentFee": "154355",
+      "instructions": 1415133
+    },
+    {
+      "who": "g1",
+      "what": "Shares received, checked against the commitments, and confirmed.",
+      "hash": "82a240e8c5f87238f3fe4e2bb516f28d7720148d7be24f7946e69e04e106febc",
+      "ledger": 6350883,
+      "feeCharged": "31655260",
+      "rentFee": "31641604",
+      "instructions": 6361115
+    },
+    {
+      "who": "g3",
+      "what": "Proof of possession of the key, round 1 (session 1): nonce commitments posted.",
+      "hash": "43f0a6e4911e9112a4dd458537560c1766047afc1eb8868441d814d4c2fcc77f",
+      "ledger": 6350884,
+      "feeCharged": "1504935",
+      "rentFee": "1496348",
+      "instructions": 2009997
+    },
+    {
+      "who": "g1",
+      "what": "Proof of possession of the key, round 1 (session 1): nonce commitments posted.",
+      "hash": "2c64c9a95b693a72bc77f1f2efd1915602a6a6011a076e30cf3a66a50d9e12f7",
+      "ledger": 6350885,
+      "feeCharged": "1914266",
+      "rentFee": "1879050",
+      "instructions": 87281645
+    },
+    {
+      "who": "g1",
+      "what": "Proof of possession of the key, round 2 (session 1): partial response posted; the contract checked it against your public share K_i.",
+      "hash": "28439d806377740c035c1a7a3a5bf0a16a1ba45e91bd7935dc811bd02047b3e9",
+      "ledger": 6350886,
+      "feeCharged": "320646",
+      "rentFee": "281925",
+      "instructions": 114042952
+    },
+    {
+      "who": "g3",
+      "what": "Proof of possession of the key, round 2 (session 1): partial response posted; the contract checked it against your public share K_i.",
+      "hash": "876c7074673e6564af2c99f1c731a72d6682f40a7c18f417c5c4d1b9da8ddb3b",
+      "ledger": 6350887,
+      "feeCharged": "6411701",
+      "rentFee": "6316280",
+      "instructions": 281577096
+    },
+    {
+      "who": "operator",
+      "what": "extend the TTL of 6 contract entries (the registry's among them) to 518400 ledgers, about 30 days",
+      "hash": "b7afa1da9c51d99405d03c5e4ece0921ad47c14fea923db470d38184fdc78495",
+      "ledger": 6350891,
+      "feeCharged": "3276748",
+      "rentFee": "3274527",
+      "instructions": 0
+    }
+  ],
+  "totalSeconds": 257
+}

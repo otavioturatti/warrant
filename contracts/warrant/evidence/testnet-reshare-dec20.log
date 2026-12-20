@@ -1,10 +1,14 @@
-2026-12-20T14:38:42Z  # redistribution of the shares on the testnet, run 2026-12-20T1438
-2026-12-20T14:38:42Z  code: commit 14967a414623c58d76733c5377a67b0749720851; this script's SHA-256 0ebd4fd2d7acc78bb62aa054bf9631fc58feed99f0b7542254765fda12fbce75
-2026-12-20T14:38:42Z  local build a5717a3635d6e7a557902ba7db95d5293c50e7622ebeca2cb332845fc6d5a880 is pinned as warrant-dec20
-2026-12-20T14:38:42Z  [g1] npm run guardian -- init --label "Guardian 1 (test)"
-2026-12-20T14:38:42Z  [g2] npm run guardian -- init
-2026-12-20T14:38:42Z  [g3] npm run guardian -- init
-2026-12-20T14:38:42Z  [g4] npm run guardian -- init --label "Guardian 4 (test)"
+2026-12-20T16:14:35Z  # redistribution of the shares on the testnet, run 2026-12-20T1614
+2026-12-20T16:14:35Z  code: commit e4424f7cbcc33ec0163d2fd9ac77c0f7f972d40b; this script's SHA-256 0ebd4fd2d7acc78bb62aa054bf9631fc58feed99f0b7542254765fda12fbce75
+2026-12-20T16:14:35Z  local build a5717a3635d6e7a557902ba7db95d5293c50e7622ebeca2cb332845fc6d5a880 is pinned as warrant-dec20
+2026-12-20T16:14:35Z  [g1] npm run guardian -- init --label "Guardian 1 (test)"
+2026-12-20T16:14:35Z  [g2] npm run guardian -- init
+2026-12-20T16:14:35Z  [g3] npm run guardian -- init
+2026-12-20T16:14:35Z  [g4] npm run guardian -- init --label "Guardian 4 (test)"
+    [g1] 
+    [g1] > stellar-warrant@0.0.1 guardian
+    [g1] > tsx packages/guardian/src/main.ts init --label Guardian 1 (test)
+    [g1] 
     [g2] 
     [g2] > stellar-warrant@0.0.1 guardian
     [g2] > tsx packages/guardian/src/main.ts init
@@ -13,518 +17,514 @@
     [g3] > stellar-warrant@0.0.1 guardian
     [g3] > tsx packages/guardian/src/main.ts init
     [g3] 
-    [g1] 
-    [g1] > stellar-warrant@0.0.1 guardian
-    [g1] > tsx packages/guardian/src/main.ts init --label Guardian 1 (test)
-    [g1] 
     [g4] 
     [g4] > stellar-warrant@0.0.1 guardian
     [g4] > tsx packages/guardian/src/main.ts init --label Guardian 4 (test)
     [g4] 
-    [g1] guardian identity created in <run>/g1
-    [g1] testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GBEEKVLUINDCOOEZKROLLMXQHXBJQZ3ZK5H2DQZS3A6UDV4EMOTZDYEM
-    [g1] 
-    [g1] guardian card
-    [g1]   stellar: GBEEKVLUINDCOOEZKROLLMXQHXBJQZ3ZK5H2DQZS3A6UDV4EMOTZDYEM
-    [g1]   x25519:  x25519:47da7e3a7903fe33de92b9a085610750704f515012bdc8c5765b2a6e5d570448
-    [g1]   label:   Guardian 1 (test)
-    [g1] 
-    [g1] This card is public: send it to the operator. Never send anything from ~/.warrant.
-2026-12-20T14:38:47Z  [g1] npm run guardian -- init --label "Guardian 1 (test)": exit 0 after 4.7 s
-    [g2] guardian identity created in <run>/g2
-    [g2] testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GAN4GIEKLKOZRLLMQERKPHF4YKD4CC4HEHTQNYTSC36GHPUWTOUVGNMO
-    [g2] 
-    [g2] guardian card
-    [g2]   stellar: GAN4GIEKLKOZRLLMQERKPHF4YKD4CC4HEHTQNYTSC36GHPUWTOUVGNMO
-    [g2]   x25519:  x25519:28c89729c3db195f9a539ed9a344ba1ac21ed6863e770e624d4ca9a6805bf209
-    [g2]   label:
-    [g2] 
-    [g2] This card is public: send it to the operator. Never send anything from ~/.warrant.
-    [g2] No label on the card (optional): npm run guardian -- init --label "your name or nickname", or send the name with the card.
-2026-12-20T14:38:47Z  [g2] npm run guardian -- init: exit 0 after 5.4 s
     [g3] guardian identity created in <run>/g3
-    [g3] testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GC7QBYXUF3KRYIYTT7TUXACXPKRUEIVATVEY43UNRHXD3TTYSNUVNC7U
+    [g3] testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GD3HQTP7QJTDJV7ZHV6Z2VTN2SXS4HNZZNOJSWR4EE6DAITSXNCIEURY
     [g3] 
     [g3] guardian card
-    [g3]   stellar: GC7QBYXUF3KRYIYTT7TUXACXPKRUEIVATVEY43UNRHXD3TTYSNUVNC7U
-    [g3]   x25519:  x25519:84ced4dae407dcd7a1c55d6d3b338a3b092f812c56c1a873fd8b0d5d5df5ec42
+    [g3]   stellar: GD3HQTP7QJTDJV7ZHV6Z2VTN2SXS4HNZZNOJSWR4EE6DAITSXNCIEURY
+    [g3]   x25519:  x25519:b1f58e31371b8420730f4b058e5cbc9bfdd1cee3674d3051216c50ab4138ef38
     [g3]   label:
     [g3] 
     [g3] This card is public: send it to the operator. Never send anything from ~/.warrant.
     [g3] No label on the card (optional): npm run guardian -- init --label "your name or nickname", or send the name with the card.
-2026-12-20T14:38:48Z  [g3] npm run guardian -- init: exit 0 after 5.9 s
+    [g1] guardian identity created in <run>/g1
+    [g1] testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GDQZQEK7BR57S3O5QRL2SSEAGIN4AW4LFZQ4Y27BPVLY4EKWDFQGT66O
+    [g1] 
+    [g1] guardian card
+    [g1]   stellar: GDQZQEK7BR57S3O5QRL2SSEAGIN4AW4LFZQ4Y27BPVLY4EKWDFQGT66O
+    [g1]   x25519:  x25519:0a6a11513602751af713fc4f9e0f145f347b0f9914cc82df1772924297fff239
+    [g1]   label:   Guardian 1 (test)
+    [g1] 
+2026-12-20T16:14:41Z  [g3] npm run guardian -- init: exit 0 after 6.5 s
+    [g1] This card is public: send it to the operator. Never send anything from ~/.warrant.
+2026-12-20T16:14:42Z  [g1] npm run guardian -- init --label "Guardian 1 (test)": exit 0 after 6.6 s
     [g4] guardian identity created in <run>/g4
-    [g4] testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GBHIRWHI4V4VADW6OP6JBM5P3YXMYLZ52VB6N5QJTV6CRXJMI5KJ2JKZ
+    [g4] testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GCEQLXDJ5RM4LQQ4Y7VECIATNPKBMJSM6ODHYI7JCVV6T3VDMFMDKEDN
     [g4] 
     [g4] guardian card
-    [g4]   stellar: GBHIRWHI4V4VADW6OP6JBM5P3YXMYLZ52VB6N5QJTV6CRXJMI5KJ2JKZ
-    [g4]   x25519:  x25519:533d6e83808b867d7b804f0c511e4b3e74d093dabac6250d6c4d25c8e17e8c6f
+    [g4]   stellar: GCEQLXDJ5RM4LQQ4Y7VECIATNPKBMJSM6ODHYI7JCVV6T3VDMFMDKEDN
+    [g4]   x25519:  x25519:84be8f1b624edcc2ca2113c2ee2d83948e1eb4ab405f963d4ee88ed5ed47162a
     [g4]   label:   Guardian 4 (test)
     [g4] 
     [g4] This card is public: send it to the operator. Never send anything from ~/.warrant.
-2026-12-20T14:38:48Z  [g4] npm run guardian -- init --label "Guardian 4 (test)": exit 0 after 6.4 s
-2026-12-20T14:38:48Z    ok: guardian 1: the guardian card
-2026-12-20T14:38:48Z    ok: guardian 2: the guardian card
-2026-12-20T14:38:48Z    ok: guardian 3: the guardian card
-2026-12-20T14:38:48Z    ok: guardian 4: the guardian card
-2026-12-20T14:38:48Z  [operator] npm run operator -- init
+2026-12-20T16:14:42Z  [g4] npm run guardian -- init --label "Guardian 4 (test)": exit 0 after 7.4 s
+    [g2] guardian identity created in <run>/g2
+    [g2] testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GCW72GXEVWT3VCRWG4H54TQ5P5AFBOBTPFPXKIGBQL4AA7QHSSHT24LW
+    [g2] 
+    [g2] guardian card
+    [g2]   stellar: GCW72GXEVWT3VCRWG4H54TQ5P5AFBOBTPFPXKIGBQL4AA7QHSSHT24LW
+    [g2]   x25519:  x25519:79950ef810ebcd08d38f9a427affc8b06c11eba6609231f5bdaebb767798ae31
+    [g2]   label:
+    [g2] 
+    [g2] This card is public: send it to the operator. Never send anything from ~/.warrant.
+    [g2] No label on the card (optional): npm run guardian -- init --label "your name or nickname", or send the name with the card.
+2026-12-20T16:14:43Z  [g2] npm run guardian -- init: exit 0 after 8 s
+2026-12-20T16:14:43Z    ok: guardian 1: the guardian card
+2026-12-20T16:14:43Z    ok: guardian 2: the guardian card
+2026-12-20T16:14:43Z    ok: guardian 3: the guardian card
+2026-12-20T16:14:43Z    ok: guardian 4: the guardian card
+2026-12-20T16:14:43Z  [operator] npm run operator -- init
     [operator] 
     [operator] > stellar-warrant@0.0.1 operator
     [operator] > tsx packages/cli/src/operator.ts init
     [operator] 
-    [operator] operator GBEABP2IST5LGRVAJFTMHF2TKGN2USR4WBOEGIM2PSFCPHBP3LAM6CET: testnet account funded
-2026-12-20T14:38:53Z  [operator] npm run operator -- init: exit 0 after 4.7 s
-2026-12-20T14:38:57Z    [operator] #983 auditor registry deployed: CA6YB7UGJ26JEZYP3ZSPRIJX453Y3UWFVOGKFMX3HSPVEV3LYDXOPOJO (admin and manager: the operator): https://stellar.expert/explorer/testnet/tx/32366c49659a8952e5b30baf022a1281c7c40bce33c877bff1eae4b2cfe9afbe
-2026-12-20T14:38:58Z    verifier CAEYQ5TWWCWHX74KDVMBLUVQY3ZHT7SYXKYVGXWKUQ6VI2FDDAS5HZXS (the shared testnet verifier with the five v0.8.0 keys)
-2026-12-20T14:39:02Z    [operator] v0.8.0 confidential token deployed: CAUJKECHSRVNBEQXKDTKP7NTD4LPY7XHJUBED6RJONH63LD565VDXOE3 (registry CA6YB7UGJ26JEZYP3ZSPRIJX453Y3UWFVOGKFMX3HSPVEV3LYDXOPOJO): https://stellar.expert/explorer/testnet/tx/efdee31d65ef5d4cba9d3e0ec3cbfffbd8a188164cf3742fcecb497d8bf8861d
-2026-12-20T14:39:03Z  [operator] npm run operator -- deploy --yes --cards <run>/g1/card.txt --cards <run>/g2/card.txt --cards <run>/g3/card.txt --registry CA6YB7UGJ26JEZYP3ZSPRIJX453Y3UWFVOGKFMX3HSPVEV3LYDXOPOJO --auditor-id 0 --token CAUJKECHSRVNBEQXKDTKP7NTD4LPY7XHJUBED6RJONH63LD565VDXOE3 --mode bound --local-build --out <run>/instance.json --min-notice 60 --grace 60
+    [operator] operator GBZK3GJVJKP6OMKDMQUKIQ7BEMD2NAQQQGPQVAGX5PDMCQJ3CSHEX3T2: testnet account funded
+2026-12-20T16:14:47Z  [operator] npm run operator -- init: exit 0 after 4.1 s
+2026-12-20T16:14:51Z    [operator] #983 auditor registry deployed: CCXKXQI7ZKZI7QZWD24SNUDPQCUZ5HVP7UV2THVXZPLSULALT3O7WYP5 (admin and manager: the operator): https://stellar.expert/explorer/testnet/tx/8ba6a2a954cb4704cbd1be6671e660af98f909b6424cae66b1426ef498eaf741
+2026-12-20T16:14:52Z    verifier CAEYQ5TWWCWHX74KDVMBLUVQY3ZHT7SYXKYVGXWKUQ6VI2FDDAS5HZXS (the shared testnet verifier with the five v0.8.0 keys)
+2026-12-20T16:14:56Z    [operator] v0.8.0 confidential token deployed: CCWVFUQLU3BX3ENLGOYTDLH5MU6D3TWVD45BSVHKARBHQ4ZF5FIHDEJ2 (registry CCXKXQI7ZKZI7QZWD24SNUDPQCUZ5HVP7UV2THVXZPLSULALT3O7WYP5): https://stellar.expert/explorer/testnet/tx/9e93f6606ce57e03ebe8f341cca878c044036f81d822f949e1f8669166c6ac9f
+2026-12-20T16:14:57Z  [operator] npm run operator -- deploy --yes --cards <run>/g1/card.txt --cards <run>/g2/card.txt --cards <run>/g3/card.txt --registry CCXKXQI7ZKZI7QZWD24SNUDPQCUZ5HVP7UV2THVXZPLSULALT3O7WYP5 --auditor-id 0 --token CCWVFUQLU3BX3ENLGOYTDLH5MU6D3TWVD45BSVHKARBHQ4ZF5FIHDEJ2 --mode bound --local-build --out <run>/instance.json --min-notice 60 --grace 60
     [operator] 
     [operator] > stellar-warrant@0.0.1 operator
-    [operator] > tsx packages/cli/src/operator.ts deploy --yes --cards <run>/g1/card.txt --cards <run>/g2/card.txt --cards <run>/g3/card.txt --registry CA6YB7UGJ26JEZYP3ZSPRIJX453Y3UWFVOGKFMX3HSPVEV3LYDXOPOJO --auditor-id 0 --token CAUJKECHSRVNBEQXKDTKP7NTD4LPY7XHJUBED6RJONH63LD565VDXOE3 --mode bound --local-build --out <run>/instance.json --min-notice 60 --grace 60
+    [operator] > tsx packages/cli/src/operator.ts deploy --yes --cards <run>/g1/card.txt --cards <run>/g2/card.txt --cards <run>/g3/card.txt --registry CCXKXQI7ZKZI7QZWD24SNUDPQCUZ5HVP7UV2THVXZPLSULALT3O7WYP5 --auditor-id 0 --token CCWVFUQLU3BX3ENLGOYTDLH5MU6D3TWVD45BSVHKARBHQ4ZF5FIHDEJ2 --mode bound --local-build --out <run>/instance.json --min-notice 60 --grace 60
     [operator] 
     [operator] deploy on testnet:
     [operator]   wasm       119638 bytes, sha256 a5717a3635d6e7a557902ba7db95d5293c50e7622ebeca2cb332845fc6d5a880 (pinned build warrant-dec20)
-    [operator]   registry   CA6YB7UGJ26JEZYP3ZSPRIJX453Y3UWFVOGKFMX3HSPVEV3LYDXOPOJO, auditor id 0, mode Bound
-    [operator]   token      CAUJKECHSRVNBEQXKDTKP7NTD4LPY7XHJUBED6RJONH63LD565VDXOE3
-    [operator]   guardian 1 GBEEKVLUINDCOOEZKROLLMXQHXBJQZ3ZK5H2DQZS3A6UDV4EMOTZDYEM
-    [operator]   guardian 2 GAN4GIEKLKOZRLLMQERKPHF4YKD4CC4HEHTQNYTSC36GHPUWTOUVGNMO
-    [operator]   guardian 3 GC7QBYXUF3KRYIYTT7TUXACXPKRUEIVATVEY43UNRHXD3TTYSNUVNC7U
+    [operator]   registry   CCXKXQI7ZKZI7QZWD24SNUDPQCUZ5HVP7UV2THVXZPLSULALT3O7WYP5, auditor id 0, mode Bound
+    [operator]   token      CCWVFUQLU3BX3ENLGOYTDLH5MU6D3TWVD45BSVHKARBHQ4ZF5FIHDEJ2
+    [operator]   guardian 1 GDQZQEK7BR57S3O5QRL2SSEAGIN4AW4LFZQ4Y27BPVLY4EKWDFQGT66O
+    [operator]   guardian 2 GCW72GXEVWT3VCRWG4H54TQ5P5AFBOBTPFPXKIGBQL4AA7QHSSHT24LW
+    [operator]   guardian 3 GD3HQTP7QJTDJV7ZHV6Z2VTN2SXS4HNZZNOJSWR4EE6DAITSXNCIEURY
     [operator]   profile    transparency, public trail, min notice 60 s, grace 60 s
     [operator]   role       binds auditor id 0 of the registry to the instance (bind_auditor), when the operator is the registry's manager
     [operator]   writes     <run>/instance.json
     [operator] wasm already installed on testnet
     [operator] profile transparency: public trail
-    [operator] deployed CDDGXVDYNTC35KTL4EIX2WAN7YO4V3PT7YH74QZRWWNKE2RY6PYHYWVU (mode Bound)
-    [operator]   https://stellar.expert/explorer/testnet/tx/90c57a16f55830b9ec73b3060efff9c89d7e363f8b2a66933615ef80bb486801
-    [operator]   https://stellar.expert/explorer/testnet/contract/CDDGXVDYNTC35KTL4EIX2WAN7YO4V3PT7YH74QZRWWNKE2RY6PYHYWVU
-    [operator] registry bind_auditor(0, CDDGXVDYNTC35KTL4EIX2WAN7YO4V3PT7YH74QZRWWNKE2RY6PYHYWVU, GBEABP2IST5LGRVAJFTMHF2TKGN2USR4WBOEGIM2PSFCPHBP3LAM6CET): only this contract can now register or rotate the key of id 0, and only with a proof of possession
-    [operator]   https://stellar.expert/explorer/testnet/tx/4316af2d4df4f1f64419b62bd487cdd4e4bd4c77c0d821e449e2930a70395334
+    [operator] deployed CAZGCHWEPMA6OCZCUJSAEUNOMCYKCBVIUIBOWWRSFFVPTY3YWYDCKCEI (mode Bound)
+    [operator]   https://stellar.expert/explorer/testnet/tx/910998dee11237a91bbcf89d0e89273312a77803d399de340806c75268af1699
+    [operator]   https://stellar.expert/explorer/testnet/contract/CAZGCHWEPMA6OCZCUJSAEUNOMCYKCBVIUIBOWWRSFFVPTY3YWYDCKCEI
+    [operator] registry bind_auditor(0, CAZGCHWEPMA6OCZCUJSAEUNOMCYKCBVIUIBOWWRSFFVPTY3YWYDCKCEI, GBZK3GJVJKP6OMKDMQUKIQ7BEMD2NAQQQGPQVAGX5PDMCQJ3CSHEX3T2): only this contract can now register or rotate the key of id 0, and only with a proof of possession
+    [operator]   https://stellar.expert/explorer/testnet/tx/c6977445b9e63a2eb873093764a8e4afd320712a94f543ed1ed16f85c946306e
     [operator] instance file written: <run>/instance.json
-2026-12-20T14:39:12Z  [operator] npm run operator -- deploy --yes --cards <run>/g1/card.txt --cards <run>/g2/card.txt --cards <run>/g3/card.txt --registry CA6YB7UGJ26JEZYP3ZSPRIJX453Y3UWFVOGKFMX3HSPVEV3LYDXOPOJO --auditor-id 0 --token CAUJKECHSRVNBEQXKDTKP7NTD4LPY7XHJUBED6RJONH63LD565VDXOE3 --mode bound --local-build --out <run>/instance.json --min-notice 60 --grace 60: exit 0 after 9.2 s
-2026-12-20T14:39:12Z    ok: the instance runs the local build of this commit
-2026-12-20T14:39:12Z  [g1] npm run guardian -- next --wait 15m
-2026-12-20T14:39:12Z  [g2] npm run guardian
-2026-12-20T14:39:12Z  [g3] npm run guardian
-    [g2] 
-    [g2] > stellar-warrant@0.0.1 guardian
-    [g2] > tsx packages/guardian/src/main.ts
-    [g2] 
+2026-12-20T16:15:08Z  [operator] npm run operator -- deploy --yes --cards <run>/g1/card.txt --cards <run>/g2/card.txt --cards <run>/g3/card.txt --registry CCXKXQI7ZKZI7QZWD24SNUDPQCUZ5HVP7UV2THVXZPLSULALT3O7WYP5 --auditor-id 0 --token CCWVFUQLU3BX3ENLGOYTDLH5MU6D3TWVD45BSVHKARBHQ4ZF5FIHDEJ2 --mode bound --local-build --out <run>/instance.json --min-notice 60 --grace 60: exit 0 after 10.9 s
+2026-12-20T16:15:08Z    ok: the instance runs the local build of this commit
+2026-12-20T16:15:08Z  [g1] npm run guardian -- next --wait 15m
+2026-12-20T16:15:08Z  [g2] npm run guardian
+2026-12-20T16:15:08Z  [g3] npm run guardian
     [g1] 
     [g1] > stellar-warrant@0.0.1 guardian
     [g1] > tsx packages/guardian/src/main.ts next --wait 15m
     [g1] 
+    [g2] 
+    [g2] > stellar-warrant@0.0.1 guardian
+    [g2] > tsx packages/guardian/src/main.ts
+    [g2] 
     [g3] 
     [g3] > stellar-warrant@0.0.1 guardian
     [g3] > tsx packages/guardian/src/main.ts
     [g3] 
-    [g3] Warrant guardian (testnet)
-    [g3]   home:          <run>/g3
-    [g3]   address:       GC7QBYXUF3KRYIYTT7TUXACXPKRUEIVATVEY43UNRHXD3TTYSNUVNC7U
-    [g3]   instance:      CDDGXVDYNTC35KTL4EIX2WAN7YO4V3PT7YH74QZRWWNKE2RY6PYHYWVU (<run>/instance.json)
-    [g3]                  https://stellar.expert/explorer/testnet/contract/CDDGXVDYNTC35KTL4EIX2WAN7YO4V3PT7YH74QZRWWNKE2RY6PYHYWVU
-    [g3]   you are:       guardian 3 of 3, auditor id 0
-    [g3] 
     [g2] Warrant guardian (testnet)
     [g2]   home:          <run>/g2
-    [g2]   address:       GAN4GIEKLKOZRLLMQERKPHF4YKD4CC4HEHTQNYTSC36GHPUWTOUVGNMO
-    [g2]   instance:      CDDGXVDYNTC35KTL4EIX2WAN7YO4V3PT7YH74QZRWWNKE2RY6PYHYWVU (<run>/instance.json)
-    [g2]                  https://stellar.expert/explorer/testnet/contract/CDDGXVDYNTC35KTL4EIX2WAN7YO4V3PT7YH74QZRWWNKE2RY6PYHYWVU
+    [g2]   address:       GCW72GXEVWT3VCRWG4H54TQ5P5AFBOBTPFPXKIGBQL4AA7QHSSHT24LW
+    [g2]   instance:      CAZGCHWEPMA6OCZCUJSAEUNOMCYKCBVIUIBOWWRSFFVPTY3YWYDCKCEI (<run>/instance.json)
+    [g2]                  https://stellar.expert/explorer/testnet/contract/CAZGCHWEPMA6OCZCUJSAEUNOMCYKCBVIUIBOWWRSFFVPTY3YWYDCKCEI
     [g2]   you are:       guardian 2 of 3, auditor id 0
     [g2] 
-    [g2] DKG round 1 posted: commitments and proof of knowledge.
-    [g2]   https://stellar.expert/explorer/testnet/tx/4790278d8413eee6b1a11f580d5ea3a3519474c68a85811aaa65a42621de66e0
-    [g2] waiting for other guardians (DKG round 1, commitments)
+    [g3] Warrant guardian (testnet)
+    [g3]   home:          <run>/g3
+    [g3]   address:       GD3HQTP7QJTDJV7ZHV6Z2VTN2SXS4HNZZNOJSWR4EE6DAITSXNCIEURY
+    [g3]   instance:      CAZGCHWEPMA6OCZCUJSAEUNOMCYKCBVIUIBOWWRSFFVPTY3YWYDCKCEI (<run>/instance.json)
+    [g3]                  https://stellar.expert/explorer/testnet/contract/CAZGCHWEPMA6OCZCUJSAEUNOMCYKCBVIUIBOWWRSFFVPTY3YWYDCKCEI
+    [g3]   you are:       guardian 3 of 3, auditor id 0
+    [g3] 
     [g1] DKG round 1 posted: commitments and proof of knowledge.
-    [g1]   https://stellar.expert/explorer/testnet/tx/81d49ae1ae23b9c95aa0e910e3f21246baac55e7ca3264d0c941842e7a418361
+    [g1]   https://stellar.expert/explorer/testnet/tx/7e0674ece3859cd4e0373ccb03c314b0d59771e9e0a111c7d4db4b0debcb8823
     [g1] waiting for other guardians (DKG round 1, commitments)
     [g3] DKG round 1 posted: commitments and proof of knowledge.
-    [g3]   https://stellar.expert/explorer/testnet/tx/f845f118184ae76b516e0c5637accbe25434034ce246c58718d4836fd8768517
-    [g1] DKG round 2 posted: sealed shares for the other two guardians.
-    [g1]   https://stellar.expert/explorer/testnet/tx/3f3dae916cfc15edb50b561cbb92c0085b4e3b19c7f777a8981a2f839d4f7163
-    [g1] waiting for other guardians (DKG round 2, sealed shares)
+    [g3]   https://stellar.expert/explorer/testnet/tx/e43857d0cc2cb8115cd8362f6196c0688e608849e0e63b1f1e638165d8874b9f
+    [g3] waiting for other guardians (DKG round 1, commitments)
+    [g2] DKG round 1 posted: commitments and proof of knowledge.
+    [g2]   https://stellar.expert/explorer/testnet/tx/4cc57508d80c9e3bcb899efafa64cd63b47f7d38b8f1232d705108ef4783a214
     [g3] DKG round 2 posted: sealed shares for the other two guardians.
-    [g3]   https://stellar.expert/explorer/testnet/tx/df3c4d779bb6a0a470788c139516011e1d86c0be07ad35877ea53066bb5ba45e
+    [g3]   https://stellar.expert/explorer/testnet/tx/d9cc4b4371a0d9046a8d053f6d677928672c92b7d82af8400e046e45f78066d0
     [g3] waiting for other guardians (DKG round 2, sealed shares)
     [g2] DKG round 2 posted: sealed shares for the other two guardians.
-    [g2]   https://stellar.expert/explorer/testnet/tx/1453b1d4945697e8ee89826331cac1998dbd71e0e411eede7b6f0c74f85548ed
+    [g2]   https://stellar.expert/explorer/testnet/tx/1ba80d9442d2592a1ab83f534ca16e0357a4854ab46cfd98b5a0a5bb142ca68e
+    [g2] waiting for other guardians (DKG round 2, sealed shares)
+    [g1] DKG round 2 posted: sealed shares for the other two guardians.
+    [g1]   https://stellar.expert/explorer/testnet/tx/a7faf23df3f8aa02d834c14be472fbea8066c12f66e0c67a3f615450cf287514
     [g2] Shares received, checked against the commitments, and confirmed.
-    [g2]   https://stellar.expert/explorer/testnet/tx/cb07b2a41b40ac4e7bb6bc49df07e5851eb95373cc769d2fdead67b67479fce8
+    [g2]   https://stellar.expert/explorer/testnet/tx/9e0c8590e24d7df14d846d79fd7eaf9a78f9f15c3bc672e5f0a047d28a995051
     [g2] waiting for other guardians (DKG confirmations)
-    [g3] Shares received, checked against the commitments, and confirmed.
-    [g3]   https://stellar.expert/explorer/testnet/tx/4997e63d19dd335ae99701d0574d939dc839558806173e28b42e58405fb90853
-    [g3] waiting for other guardians (DKG confirmations)
     [g1] Shares received, checked against the commitments, and confirmed.
-    [g1]   https://stellar.expert/explorer/testnet/tx/d2bf5f2c35f859f5cc5879a9722da7143e3a6cace9733ee3fc98159e3579da2d
-    [g1] Proof of possession of the key, round 1 (session 1): nonce commitments posted.
-    [g1]   https://stellar.expert/explorer/testnet/tx/b9fb8e32939570510c936fbad5ce7497b28decb2931c0afab8f658771956155e
-    [g1] waiting for other guardians (proof of possession, round 1)
+    [g1]   https://stellar.expert/explorer/testnet/tx/9ed43e6e64909c06852b685e6aa27d848bb94355c1ff52bf0451efe753df29f1
+    [g1] waiting for other guardians (DKG confirmations)
+    [g3] Shares received, checked against the commitments, and confirmed.
+    [g3]   https://stellar.expert/explorer/testnet/tx/b5ce2916f7f2fb0ec28047fcc796fa9680cc51cfb91607f14ae3bd9c4180cd53
+    [g3] Proof of possession of the key, round 1 (session 1): nonce commitments posted.
+    [g3]   https://stellar.expert/explorer/testnet/tx/15f2befdcedad2991be0cdc992d677e0d80f5cb4b66d5e21879270fc9890dbfe
+    [g3] waiting for other guardians (proof of possession, round 1)
     [g2] Proof of possession of the key, round 1 (session 1): nonce commitments posted.
-    [g2]   https://stellar.expert/explorer/testnet/tx/2c3c3c58548e176cd6a508cbb5fe9184392e43079eb44f17b14e7eaeeadabf58
-    [g3] waiting for other guardians (proof of possession, round 2)
+    [g2]   https://stellar.expert/explorer/testnet/tx/7d5a27e8200ab37020cfde9a389ad994e7ecc1e575b7aa121514d671547f91ea
+    [g1] waiting for other guardians (proof of possession, round 2)
     [g2] Proof of possession of the key, round 2 (session 1): partial response posted; the contract checked it against your public share K_i.
-    [g2]   https://stellar.expert/explorer/testnet/tx/9498f0c8dc55308879a286cf3456f96e1f96b6f1f72542c26fe0c36a787e530b
+    [g2]   https://stellar.expert/explorer/testnet/tx/b0f31da9cbd29cc684b2ee2b7afe55830fdd1adb13a72bab7c67086a775bc9a4
     [g2] waiting for other guardians (proof of possession, round 2)
-    [g3] group key created: 0ecb9e7a...2a197763
-    [g3]   https://stellar.expert/explorer/testnet/tx/99cdd0799bd06001a7c71e09120360e702e9c0e15ea01c178a2580c916a0013e
-    [g1] Proof of possession of the key, round 2 (session 1): partial response posted; the contract checked it against your public share K_i.
-    [g1]   https://stellar.expert/explorer/testnet/tx/99cdd0799bd06001a7c71e09120360e702e9c0e15ea01c178a2580c916a0013e
-    [g1] group key created: 0ecb9e7a...2a197763
-    [g1]   https://stellar.expert/explorer/testnet/tx/99cdd0799bd06001a7c71e09120360e702e9c0e15ea01c178a2580c916a0013e
+    [g3] Proof of possession of the key, round 2 (session 1): partial response posted; the contract checked it against your public share K_i.
+    [g3]   https://stellar.expert/explorer/testnet/tx/882c966ff0c298c0e961305a58b6cefedb637edd682c7701d86d51c73d3534dc
+    [g1] group key created: 14ac8bac...9aafc9e9
+    [g1]   https://stellar.expert/explorer/testnet/tx/882c966ff0c298c0e961305a58b6cefedb637edd682c7701d86d51c73d3534dc
+    [g3] group key created: 14ac8bac...9aafc9e9
+    [g3]   https://stellar.expert/explorer/testnet/tx/882c966ff0c298c0e961305a58b6cefedb637edd682c7701d86d51c73d3534dc
     [g1] nothing to do now. Run the same command when the operator says so.
-2026-12-20T14:40:36Z  [g1] npm run guardian -- next --wait 15m: exit 0 after 84.1 s
-    [g2] group key created: 0ecb9e7a...2a197763
-    [g2]   https://stellar.expert/explorer/testnet/tx/99cdd0799bd06001a7c71e09120360e702e9c0e15ea01c178a2580c916a0013e
+2026-12-20T16:16:27Z  [g1] npm run guardian -- next --wait 15m: exit 0 after 78.8 s
+    [g2] group key created: 14ac8bac...9aafc9e9
+    [g2]   https://stellar.expert/explorer/testnet/tx/882c966ff0c298c0e961305a58b6cefedb637edd682c7701d86d51c73d3534dc
     [g3] nothing to do now. Run the same command when the operator says so.
-2026-12-20T14:40:38Z  [g3] npm run guardian: exit 0 after 86 s
+2026-12-20T16:16:31Z  [g3] npm run guardian: exit 0 after 83.3 s
     [g2] nothing to do now. Run the same command when the operator says so.
-2026-12-20T14:40:44Z  [g2] npm run guardian: exit 0 after 92.2 s
-2026-12-20T14:40:44Z    ok: guardian 1: group key created
-2026-12-20T14:40:44Z    ok: guardian 2: group key created
-2026-12-20T14:40:44Z    ok: guardian 3: group key created
-2026-12-20T14:40:45Z    ok: registry get_key(0) == K
-2026-12-20T14:40:45Z    ok: generation 1 after the key ceremony
-2026-12-20T14:41:28Z    [hana] confidential transfer 66000000 stroops under auditor id 0, before the change: https://stellar.expert/explorer/testnet/tx/337d12452e14b118be83938cf0f7d6978776ea7a939df8a8d91fac80020d3480
-2026-12-20T14:41:28Z  [g1] npm run guardian -- reshare --cards <run>/g1/card.txt --cards <run>/g2/card.txt --cards <run>/g4/card.txt
+2026-12-20T16:16:33Z  [g2] npm run guardian: exit 0 after 85.3 s
+2026-12-20T16:16:33Z    ok: guardian 1: group key created
+2026-12-20T16:16:33Z    ok: guardian 2: group key created
+2026-12-20T16:16:33Z    ok: guardian 3: group key created
+2026-12-20T16:16:33Z    ok: registry get_key(0) == K
+2026-12-20T16:16:34Z    ok: generation 1 after the key ceremony
+2026-12-20T16:17:18Z    [hana] confidential transfer 66000000 stroops under auditor id 0, before the change: https://stellar.expert/explorer/testnet/tx/b0009a39565f43f91d25d08564f202bddcd61396a89838f9bad818eb0dda7d3d
+2026-12-20T16:17:18Z  [g1] npm run guardian -- reshare --cards <run>/g1/card.txt --cards <run>/g2/card.txt --cards <run>/g4/card.txt
     [g1] 
     [g1] > stellar-warrant@0.0.1 guardian
     [g1] > tsx packages/guardian/src/main.ts reshare --cards <run>/g1/card.txt --cards <run>/g2/card.txt --cards <run>/g4/card.txt
     [g1] 
     [g1] redistribution 1 proposed (your approval counts); one more current guardian must approve it.
-    [g1]   https://stellar.expert/explorer/testnet/tx/d2db32be61c4360b709a2fd9506a2c2d211ca1e945cf595fa891434a07a3c11d
+    [g1]   https://stellar.expert/explorer/testnet/tx/c7163ff04cb04384f4daf9175a18dad6dfc24684d11cc3b1cf5d600f3c9d79d2
     [g1] waiting for other guardians (redistribution 1: a second approval)
-2026-12-20T14:41:40Z  [g1] npm run guardian -- reshare --cards <run>/g1/card.txt --cards <run>/g2/card.txt --cards <run>/g4/card.txt: exit 0 after 12.2 s
-2026-12-20T14:41:40Z    ok: guardian 1: redistribution 1 proposed
-2026-12-20T14:41:40Z  [operator] npm run operator -- update-guardians --cards <run>/g4/card.txt
+2026-12-20T16:17:30Z  [g1] npm run guardian -- reshare --cards <run>/g1/card.txt --cards <run>/g2/card.txt --cards <run>/g4/card.txt: exit 0 after 11.3 s
+2026-12-20T16:17:30Z    ok: guardian 1: redistribution 1 proposed
+2026-12-20T16:17:30Z  [operator] npm run operator -- update-guardians --cards <run>/g4/card.txt
     [operator] 
     [operator] > stellar-warrant@0.0.1 operator
     [operator] > tsx packages/cli/src/operator.ts update-guardians --cards <run>/g4/card.txt
     [operator] 
     [operator] instance file written: <run>/instance.json (the new guardians of redistribution 1, phase Voting)
-    [operator]   guardian 1 GBEEKVLUINDCOOEZKROLLMXQHXBJQZ3ZK5H2DQZS3A6UDV4EMOTZDYEM
-    [operator]   guardian 2 GAN4GIEKLKOZRLLMQERKPHF4YKD4CC4HEHTQNYTSC36GHPUWTOUVGNMO
-    [operator]   guardian 3 GBHIRWHI4V4VADW6OP6JBM5P3YXMYLZ52VB6N5QJTV6CRXJMI5KJ2JKZ (Guardian 4 (test))
-2026-12-20T14:41:41Z  [operator] npm run operator -- update-guardians --cards <run>/g4/card.txt: exit 0 after 1.2 s
-2026-12-20T14:41:41Z    ok: the operator writes the new guardians into the instance file
-2026-12-20T14:41:41Z  [g4] npm run guardian -- status
+    [operator]   guardian 1 GDQZQEK7BR57S3O5QRL2SSEAGIN4AW4LFZQ4Y27BPVLY4EKWDFQGT66O
+    [operator]   guardian 2 GCW72GXEVWT3VCRWG4H54TQ5P5AFBOBTPFPXKIGBQL4AA7QHSSHT24LW
+    [operator]   guardian 3 GCEQLXDJ5RM4LQQ4Y7VECIATNPKBMJSM6ODHYI7JCVV6T3VDMFMDKEDN (Guardian 4 (test))
+2026-12-20T16:17:32Z  [operator] npm run operator -- update-guardians --cards <run>/g4/card.txt: exit 0 after 1.9 s
+2026-12-20T16:17:32Z    ok: the operator writes the new guardians into the instance file
+2026-12-20T16:17:32Z  [g4] npm run guardian -- status
     [g4] 
     [g4] > stellar-warrant@0.0.1 guardian
     [g4] > tsx packages/guardian/src/main.ts status
     [g4] 
     [g4] Warrant guardian (testnet)
     [g4]   home:          <run>/g4
-    [g4]   address:       GBHIRWHI4V4VADW6OP6JBM5P3YXMYLZ52VB6N5QJTV6CRXJMI5KJ2JKZ (Guardian 4 (test))
-    [g4]   instance:      CDDGXVDYNTC35KTL4EIX2WAN7YO4V3PT7YH74QZRWWNKE2RY6PYHYWVU (<run>/instance.json)
-    [g4]                  https://stellar.expert/explorer/testnet/contract/CDDGXVDYNTC35KTL4EIX2WAN7YO4V3PT7YH74QZRWWNKE2RY6PYHYWVU
+    [g4]   address:       GCEQLXDJ5RM4LQQ4Y7VECIATNPKBMJSM6ODHYI7JCVV6T3VDMFMDKEDN (Guardian 4 (test))
+    [g4]   instance:      CAZGCHWEPMA6OCZCUJSAEUNOMCYKCBVIUIBOWWRSFFVPTY3YWYDCKCEI (<run>/instance.json)
+    [g4]                  https://stellar.expert/explorer/testnet/contract/CAZGCHWEPMA6OCZCUJSAEUNOMCYKCBVIUIBOWWRSFFVPTY3YWYDCKCEI
     [g4]   you are:       new guardian 3 of 3 (redistribution 1 in progress), auditor id 0
     [g4] Redistribution 1 (phase Voting)
-    [g4]   proposed:      2026-12-20 14:41:36 UTC
-    [g4]   proposed by:   guardian 1, GBEEKVLUINDCOOEZKROLLMXQHXBJQZ3ZK5H2DQZS3A6UDV4EMOTZDYEM
+    [g4]   proposed:      2026-12-20 16:17:26 UTC
+    [g4]   proposed by:   guardian 1, GDQZQEK7BR57S3O5QRL2SSEAGIN4AW4LFZQ4Y27BPVLY4EKWDFQGT66O
     [g4]   approvals:     [1]
-    [g4]   current 1:     GBEEKVLUINDCOOEZKROLLMXQHXBJQZ3ZK5H2DQZS3A6UDV4EMOTZDYEM stays
-    [g4]   current 2:     GAN4GIEKLKOZRLLMQERKPHF4YKD4CC4HEHTQNYTSC36GHPUWTOUVGNMO stays
-    [g4]   current 3:     GC7QBYXUF3KRYIYTT7TUXACXPKRUEIVATVEY43UNRHXD3TTYSNUVNC7U LEAVES
-    [g4]   new 1:         GBEEKVLUINDCOOEZKROLLMXQHXBJQZ3ZK5H2DQZS3A6UDV4EMOTZDYEM (guardian 1 now)
-    [g4]                  x25519:47da7e3a7903fe33de92b9a085610750704f515012bdc8c5765b2a6e5d570448
+    [g4]   current 1:     GDQZQEK7BR57S3O5QRL2SSEAGIN4AW4LFZQ4Y27BPVLY4EKWDFQGT66O stays
+    [g4]   current 2:     GCW72GXEVWT3VCRWG4H54TQ5P5AFBOBTPFPXKIGBQL4AA7QHSSHT24LW stays
+    [g4]   current 3:     GD3HQTP7QJTDJV7ZHV6Z2VTN2SXS4HNZZNOJSWR4EE6DAITSXNCIEURY LEAVES
+    [g4]   new 1:         GDQZQEK7BR57S3O5QRL2SSEAGIN4AW4LFZQ4Y27BPVLY4EKWDFQGT66O (guardian 1 now)
+    [g4]                  x25519:0a6a11513602751af713fc4f9e0f145f347b0f9914cc82df1772924297fff239
     [g4]                  address and key match the instance file
-    [g4]   new 2:         GAN4GIEKLKOZRLLMQERKPHF4YKD4CC4HEHTQNYTSC36GHPUWTOUVGNMO (guardian 2 now)
-    [g4]                  x25519:28c89729c3db195f9a539ed9a344ba1ac21ed6863e770e624d4ca9a6805bf209
+    [g4]   new 2:         GCW72GXEVWT3VCRWG4H54TQ5P5AFBOBTPFPXKIGBQL4AA7QHSSHT24LW (guardian 2 now)
+    [g4]                  x25519:79950ef810ebcd08d38f9a427affc8b06c11eba6609231f5bdaebb767798ae31
     [g4]                  address and key match the instance file
-    [g4]   new 3:         GBHIRWHI4V4VADW6OP6JBM5P3YXMYLZ52VB6N5QJTV6CRXJMI5KJ2JKZ (Guardian 4 (test)) JOINS (your card)
-    [g4]                  x25519:533d6e83808b867d7b804f0c511e4b3e74d093dabac6250d6c4d25c8e17e8c6f
+    [g4]   new 3:         GCEQLXDJ5RM4LQQ4Y7VECIATNPKBMJSM6ODHYI7JCVV6T3VDMFMDKEDN (Guardian 4 (test)) JOINS (your card)
+    [g4]                  x25519:84be8f1b624edcc2ca2113c2ee2d83948e1eb4ab405f963d4ee88ed5ed47162a
     [g4]                  address and key match the instance file
     [g4]   The new guardians, any two of them open everything this key opens: past and future transfers. Approve only if you know each new guardian and checked each key.
     [g4]   The group key does not change: the registry keeps the same key, and earlier transfers stay openable by the new guardians. Each old share is erased by its holder's command.
-2026-12-20T14:41:45Z  [g4] npm run guardian -- status: exit 0 after 3.2 s
-2026-12-20T14:41:45Z    ok: guardian 4's status shows the redistribution: guardian 3 LEAVES, guardian 4 JOINS
-2026-12-20T14:41:45Z  [g2] npm run guardian
+2026-12-20T16:17:35Z  [g4] npm run guardian -- status: exit 0 after 3.9 s
+2026-12-20T16:17:35Z    ok: guardian 4's status shows the redistribution: guardian 3 LEAVES, guardian 4 JOINS
+2026-12-20T16:17:35Z  [g2] npm run guardian
     [g2] 
     [g2] > stellar-warrant@0.0.1 guardian
     [g2] > tsx packages/guardian/src/main.ts
     [g2] 
     [g2] Warrant: guardião (testnet)
     [g2]   pasta:         <run>/g2
-    [g2]   endereço:      GAN4GIEKLKOZRLLMQERKPHF4YKD4CC4HEHTQNYTSC36GHPUWTOUVGNMO
-    [g2]   instância:     CDDGXVDYNTC35KTL4EIX2WAN7YO4V3PT7YH74QZRWWNKE2RY6PYHYWVU (<run>/instance.json)
-    [g2]                  https://stellar.expert/explorer/testnet/contract/CDDGXVDYNTC35KTL4EIX2WAN7YO4V3PT7YH74QZRWWNKE2RY6PYHYWVU
+    [g2]   endereço:      GCW72GXEVWT3VCRWG4H54TQ5P5AFBOBTPFPXKIGBQL4AA7QHSSHT24LW
+    [g2]   instância:     CAZGCHWEPMA6OCZCUJSAEUNOMCYKCBVIUIBOWWRSFFVPTY3YWYDCKCEI (<run>/instance.json)
+    [g2]                  https://stellar.expert/explorer/testnet/contract/CAZGCHWEPMA6OCZCUJSAEUNOMCYKCBVIUIBOWWRSFFVPTY3YWYDCKCEI
     [g2]   você é:        guardião 2 de 3, auditor id 0
     [g2] 
     [g2] 
     [g2] Troca de guardiões 1 (fase Voting)
-    [g2]   proposta em:   2026-12-20 14:41:36 UTC
-    [g2]   proposta por:  guardião 1, GBEEKVLUINDCOOEZKROLLMXQHXBJQZ3ZK5H2DQZS3A6UDV4EMOTZDYEM
+    [g2]   proposta em:   2026-12-20 16:17:26 UTC
+    [g2]   proposta por:  guardião 1, GDQZQEK7BR57S3O5QRL2SSEAGIN4AW4LFZQ4Y27BPVLY4EKWDFQGT66O
     [g2]   aprovações:    [1]
-    [g2]   atual 1:       GBEEKVLUINDCOOEZKROLLMXQHXBJQZ3ZK5H2DQZS3A6UDV4EMOTZDYEM fica
-    [g2]   atual 2:       GAN4GIEKLKOZRLLMQERKPHF4YKD4CC4HEHTQNYTSC36GHPUWTOUVGNMO fica
-    [g2]   atual 3:       GC7QBYXUF3KRYIYTT7TUXACXPKRUEIVATVEY43UNRHXD3TTYSNUVNC7U SAI
-    [g2]   novo 1:        GBEEKVLUINDCOOEZKROLLMXQHXBJQZ3ZK5H2DQZS3A6UDV4EMOTZDYEM (hoje guardião 1)
-    [g2]                  x25519:47da7e3a7903fe33de92b9a085610750704f515012bdc8c5765b2a6e5d570448
+    [g2]   atual 1:       GDQZQEK7BR57S3O5QRL2SSEAGIN4AW4LFZQ4Y27BPVLY4EKWDFQGT66O fica
+    [g2]   atual 2:       GCW72GXEVWT3VCRWG4H54TQ5P5AFBOBTPFPXKIGBQL4AA7QHSSHT24LW fica
+    [g2]   atual 3:       GD3HQTP7QJTDJV7ZHV6Z2VTN2SXS4HNZZNOJSWR4EE6DAITSXNCIEURY SAI
+    [g2]   novo 1:        GDQZQEK7BR57S3O5QRL2SSEAGIN4AW4LFZQ4Y27BPVLY4EKWDFQGT66O (hoje guardião 1)
+    [g2]                  x25519:0a6a11513602751af713fc4f9e0f145f347b0f9914cc82df1772924297fff239
     [g2]                  endereço e chave conferem com o arquivo da instância
-    [g2]   novo 2:        GAN4GIEKLKOZRLLMQERKPHF4YKD4CC4HEHTQNYTSC36GHPUWTOUVGNMO (hoje guardião 2) (o seu cartão)
-    [g2]                  x25519:28c89729c3db195f9a539ed9a344ba1ac21ed6863e770e624d4ca9a6805bf209
+    [g2]   novo 2:        GCW72GXEVWT3VCRWG4H54TQ5P5AFBOBTPFPXKIGBQL4AA7QHSSHT24LW (hoje guardião 2) (o seu cartão)
+    [g2]                  x25519:79950ef810ebcd08d38f9a427affc8b06c11eba6609231f5bdaebb767798ae31
     [g2]                  endereço e chave conferem com o arquivo da instância
-    [g2]   novo 3:        GBHIRWHI4V4VADW6OP6JBM5P3YXMYLZ52VB6N5QJTV6CRXJMI5KJ2JKZ (Guardian 4 (test)) ENTRA
-    [g2]                  x25519:533d6e83808b867d7b804f0c511e4b3e74d093dabac6250d6c4d25c8e17e8c6f
+    [g2]   novo 3:        GCEQLXDJ5RM4LQQ4Y7VECIATNPKBMJSM6ODHYI7JCVV6T3VDMFMDKEDN (Guardian 4 (test)) ENTRA
+    [g2]                  x25519:84be8f1b624edcc2ca2113c2ee2d83948e1eb4ab405f963d4ee88ed5ed47162a
     [g2]                  endereço e chave conferem com o arquivo da instância
     [g2]   Os guardiões novos, dois a dois, abrem tudo o que esta chave abre: as transferências passadas e as futuras. Aprove só se conhece cada guardião novo e conferiu cada chave.
     [g2]   A chave do grupo não muda: o registro continua com a mesma chave, e as transferências antigas continuam abríveis pelos guardiões novos. Cada parte antiga é apagada pelo comando de quem a guarda.
     [g2] 
-2026-12-20T14:41:54Z    [g2] answers "s" to "Aprovar a troca dos guardiões? (s/n)"
+2026-12-20T16:17:46Z    [g2] answers "s" to "Aprovar a troca dos guardiões? (s/n)"
     [g2] Aprovar a troca dos guardiões? (s/n) s
     [g2] 
     [g2] Aprovação da troca de guardiões 1 gravada.
-    [g2]   https://stellar.expert/explorer/testnet/tx/b595f8a7a10275c0c26cd214e8b09663fb1c928a5bf52ccd1acb523a4541082d
+    [g2]   https://stellar.expert/explorer/testnet/tx/80c3c647261cb785f2c986c258b3da7212e740097cc0ef9b3247ce516e4fc1e4
     [g2] Troca de guardiões 1: a sua parte da chave foi redistribuída, cifrada para cada guardião novo (o contrato conferiu que ela é a sua K_i).
-    [g2]   https://stellar.expert/explorer/testnet/tx/081170ba2414e1f6d707b171fb631e62f9702ded57f1193f1d237cc27fd1a6bd
+    [g2]   https://stellar.expert/explorer/testnet/tx/065ad41052d4eafdc8ddd231d3ce3e2421f5b37f106254d8e456fdd111c99c18
     [g2] aguardando os outros guardiões (waiting for other guardians): troca de guardiões 1, parcelas dos guardiões atuais
-2026-12-20T14:42:06Z  [g2] npm run guardian: exit 0 after 21.4 s
-2026-12-20T14:42:06Z    ok: guardian 2: "Aprovar a troca dos guardiões? (s/n)" answered s, the approval and the dealing recorded
-2026-12-20T14:42:06Z  [g1] npm run guardian -- next --wait 10m
-2026-12-20T14:42:06Z  [g4] npm run guardian -- next --wait 10m
-2026-12-20T14:42:06Z  [g2] npm run guardian -- next --wait 10m
+2026-12-20T16:18:04Z  [g2] npm run guardian: exit 0 after 28.2 s
+2026-12-20T16:18:04Z    ok: guardian 2: "Aprovar a troca dos guardiões? (s/n)" answered s, the approval and the dealing recorded
+2026-12-20T16:18:04Z  [g1] npm run guardian -- next --wait 10m
+2026-12-20T16:18:04Z  [g4] npm run guardian -- next --wait 10m
+2026-12-20T16:18:04Z  [g2] npm run guardian -- next --wait 10m
     [g1] 
     [g1] > stellar-warrant@0.0.1 guardian
     [g1] > tsx packages/guardian/src/main.ts next --wait 10m
     [g1] 
-    [g2] 
-    [g2] > stellar-warrant@0.0.1 guardian
-    [g2] > tsx packages/guardian/src/main.ts next --wait 10m
-    [g2] 
     [g4] 
     [g4] > stellar-warrant@0.0.1 guardian
     [g4] > tsx packages/guardian/src/main.ts next --wait 10m
     [g4] 
+    [g2] 
+    [g2] > stellar-warrant@0.0.1 guardian
+    [g2] > tsx packages/guardian/src/main.ts next --wait 10m
+    [g2] 
     [g4] waiting for other guardians (redistribution 1: dealings of the current guardians)
     [g2] aguardando os outros guardiões (waiting for other guardians): troca de guardiões 1, parcelas dos guardiões atuais
     [g1] redistribution 1: your share dealt to the new guardians, sealed to each (the contract checked it is your K_i).
-    [g1]   https://stellar.expert/explorer/testnet/tx/6cce1e75fe958cdcadf4a80443a44030cee0cc75da478501160360d13cd9c7d3
-    [g4] redistribution 1: subshares received and checked against the commitments; your new share computed and confirmed.
-    [g4]   https://stellar.expert/explorer/testnet/tx/fce34694eb9319e73ffee6de32a7dfdf95933f17efc14993adffc8d74afc2523
-    [g4] waiting for other guardians (redistribution 1: confirmations of the new guardians)
-    [g2] Troca de guardiões 1: as parcelas recebidas conferem com os compromissos; a sua parte nova foi calculada e confirmada.
-    [g2]   https://stellar.expert/explorer/testnet/tx/ba22539f354fb31e081c20e7c0a3e181861d31b5f3697169672a4e2bf1d6d70f
-    [g2] aguardando os outros guardiões (waiting for other guardians): troca de guardiões 1, confirmações dos guardiões novos
+    [g1]   https://stellar.expert/explorer/testnet/tx/5301efb7cbb7bf2ef3da586299aafe0346f75d8b68871092be51a46b60d78ab4
     [g1] redistribution 1: subshares received and checked against the commitments; your new share computed and confirmed.
-    [g1]   https://stellar.expert/explorer/testnet/tx/274bc431b83295f49d32e1b6bd542a5566dbcc166354db2ff56a1229ec34cc12
-    [g1] guardians replaced, same key: generation 2; you are guardian 1, and your old share was erased from this computer.
-    [g2] guardiões trocados, mesma chave (guardians replaced, same key): geração 2; você é o guardião 2, e a sua parte antiga foi apagada deste computador.
+    [g1]   https://stellar.expert/explorer/testnet/tx/eb7c27ba31d053ab93d9f1b1b6db6b69d2d5d90f05c6d660de70c901b59c21ca
+    [g1] waiting for other guardians (redistribution 1: confirmations of the new guardians)
+    [g2] Troca de guardiões 1: as parcelas recebidas conferem com os compromissos; a sua parte nova foi calculada e confirmada.
+    [g2]   https://stellar.expert/explorer/testnet/tx/f9d58c73eeb3b1f2784d6a064cae34ea0e715c1602bcbb9fb529354589754567
+    [g2] aguardando os outros guardiões (waiting for other guardians): troca de guardiões 1, confirmações dos guardiões novos
+    [g4] redistribution 1: subshares received and checked against the commitments; your new share computed and confirmed.
+    [g4]   https://stellar.expert/explorer/testnet/tx/9123f7d71dd7a613a21b6e39b27d3e4f163892fa2774a75ed78492a6dc72915e
     [g4] guardians replaced, same key: generation 2; you joined as guardian 3, with your own share of the same key.
-    [g1] nothing to do now. Run the same command when the operator says so.
-2026-12-20T14:42:38Z  [g1] npm run guardian -- next --wait 10m: exit 0 after 32.2 s
-    [g2] Nada pendente agora. Rode o mesmo comando quando o operador avisar.
-2026-12-20T14:42:39Z  [g2] npm run guardian -- next --wait 10m: exit 0 after 33.2 s
     [g4] nothing to do now. Run the same command when the operator says so.
-2026-12-20T14:42:41Z  [g4] npm run guardian -- next --wait 10m: exit 0 after 34.6 s
-2026-12-20T14:42:41Z    ok: guardian 1 deals and confirms
-2026-12-20T14:42:41Z    ok: guardian 4 confirms its share
-2026-12-20T14:42:41Z    ok: guardian 1: guardians replaced, same key
-2026-12-20T14:42:41Z    ok: guardian 4: guardians replaced, same key
-2026-12-20T14:42:41Z    ok: guardian 2: guardiões trocados, mesma chave (guardians replaced, same key)
-2026-12-20T14:42:41Z    ok: generation 2, made by redistribution 1, completed
-2026-12-20T14:42:41Z    ok: the key is the same: group_key() K unchanged
-2026-12-20T14:42:41Z    ok: the registry key is the same: get_key(0) unchanged, still K
-2026-12-20T14:42:41Z    ok: every K_i changed
-2026-12-20T14:42:42Z    ok: the new guardians are 1, 2 and 4
-2026-12-20T14:42:42Z    ok: guardian 3 departed on chain
-2026-12-20T14:42:42Z    ok: the new share files are of generation 2 and match K'_i on chain
-2026-12-20T14:42:42Z    ok: guardian 1's share changed
-2026-12-20T14:42:42Z    ok: the new shares of guardians 1 and 4 put together give the same key k (computed in this test only)
-2026-12-20T14:42:42Z    ok: guardian 3's old share is on its computer before its next run
-2026-12-20T14:42:42Z  [g3] npm run guardian -- next
+2026-12-20T16:18:31Z  [g4] npm run guardian -- next --wait 10m: exit 0 after 27.7 s
+    [g2] guardiões trocados, mesma chave (guardians replaced, same key): geração 2; você é o guardião 2, e a sua parte antiga foi apagada deste computador.
+    [g1] guardians replaced, same key: generation 2; you are guardian 1, and your old share was erased from this computer.
+    [g2] Nada pendente agora. Rode o mesmo comando quando o operador avisar.
+2026-12-20T16:18:35Z  [g2] npm run guardian -- next --wait 10m: exit 0 after 31.3 s
+    [g1] nothing to do now. Run the same command when the operator says so.
+2026-12-20T16:18:36Z  [g1] npm run guardian -- next --wait 10m: exit 0 after 32.8 s
+2026-12-20T16:18:36Z    ok: guardian 1 deals and confirms
+2026-12-20T16:18:36Z    ok: guardian 4 confirms its share
+2026-12-20T16:18:36Z    ok: guardian 1: guardians replaced, same key
+2026-12-20T16:18:36Z    ok: guardian 4: guardians replaced, same key
+2026-12-20T16:18:36Z    ok: guardian 2: guardiões trocados, mesma chave (guardians replaced, same key)
+2026-12-20T16:18:37Z    ok: generation 2, made by redistribution 1, completed
+2026-12-20T16:18:37Z    ok: the key is the same: group_key() K unchanged
+2026-12-20T16:18:37Z    ok: the registry key is the same: get_key(0) unchanged, still K
+2026-12-20T16:18:37Z    ok: every K_i changed
+2026-12-20T16:18:37Z    ok: the new guardians are 1, 2 and 4
+2026-12-20T16:18:38Z    ok: guardian 3 departed on chain
+2026-12-20T16:18:38Z    ok: the new share files are of generation 2 and match K'_i on chain
+2026-12-20T16:18:38Z    ok: guardian 1's share changed
+2026-12-20T16:18:38Z    ok: the new shares of guardians 1 and 4 put together give the same key k (computed in this test only)
+2026-12-20T16:18:38Z    ok: guardian 3's old share is on its computer before its next run
+2026-12-20T16:18:38Z  [g3] npm run guardian -- next
     [g3] 
     [g3] > stellar-warrant@0.0.1 guardian
     [g3] > tsx packages/guardian/src/main.ts next
     [g3] 
-    [g3] your address GC7QBYXUF3KRYIYTT7TUXACXPKRUEIVATVEY43UNRHXD3TTYSNUVNC7U left the guardians of the instance CDDGXVDYNTC35KTL4EIX2WAN7YO4V3PT7YH74QZRWWNKE2RY6PYHYWVU on 2026-12-20T14:42:31Z (the shares were redistributed without it); your old share was erased from this computer
+    [g3] your address GD3HQTP7QJTDJV7ZHV6Z2VTN2SXS4HNZZNOJSWR4EE6DAITSXNCIEURY left the guardians of the instance CAZGCHWEPMA6OCZCUJSAEUNOMCYKCBVIUIBOWWRSFFVPTY3YWYDCKCEI on 2026-12-20T16:18:26Z (the shares were redistributed without it); your old share was erased from this computer
     [g3] The group key stays the same, with the new guardians. No trail of your generation's warrants is left to publish: there is nothing more for you to do on this instance.
-2026-12-20T14:42:48Z  [g3] npm run guardian -- next: exit 3 after 5.9 s
-2026-12-20T14:42:48Z    ok: guardian 3: told it left, its old share erased, no trail left for it to publish (exit 3)
-2026-12-20T14:42:48Z  [authority] npm run authority -- init --label "Example Court, testnet fiction"
+2026-12-20T16:18:41Z  [g3] npm run guardian -- next: exit 3 after 3.8 s
+2026-12-20T16:18:41Z    ok: guardian 3: told it left, its old share erased, no trail left for it to publish (exit 3)
+2026-12-20T16:18:41Z  [authority] npm run authority -- init --label "Example Court, testnet fiction"
     [authority] 
     [authority] > stellar-warrant@0.0.1 authority
     [authority] > tsx packages/cli/src/authority.ts init --label Example Court, testnet fiction
     [authority] 
-    [authority] authority GARPKX6643QQQRQJXKICBDRF77M3SZF3RZHEZN23Z5ECSJRULXOYKTHK (Example Court, testnet fiction), testnet account funded
-    [authority]   Grumpkin key A (public): 26c588eb8fd855156b4cc11dcee96775b8aaeea61b9e40850876a2db6040dc2e0e8e7b654aabd7aed8a626369e926eaae844c455254acc438af134d151ae836a
-    [authority]   X25519 key (public): 340f8dafb6ba8bf94bac17e94e9728c1293f60f2ed00e2fa7b589fe3b9557632
-2026-12-20T14:42:52Z  [authority] npm run authority -- init --label "Example Court, testnet fiction": exit 0 after 4.5 s
-2026-12-20T14:42:52Z  [authority] npm run authority -- register --record
+    [authority] authority GC25ZYBLBNZ5QOSTWAIZTPD7AUJIFSE5CD3YAT2S7NLWSYO4MGGAHSJG (Example Court, testnet fiction), testnet account funded
+    [authority]   Grumpkin key A (public): 2f83e1ef7eacfcbd79973642cda362fed9921424fe2db4bb182b32e754ca4236136a75ad2e36c32f271e583a649cab5ff0b3729113c64f7bc7846d83080b7235
+    [authority]   X25519 key (public): c52eb82df09fa2e5c849f8331859a70cb5e549f2d9b1476848b8eb911564194d
+2026-12-20T16:18:48Z  [authority] npm run authority -- init --label "Example Court, testnet fiction": exit 0 after 6.9 s
+2026-12-20T16:18:48Z  [authority] npm run authority -- register --record
     [authority] 
     [authority] > stellar-warrant@0.0.1 authority
     [authority] > tsx packages/cli/src/authority.ts register --record
     [authority] 
     [authority] propose_authority: proof of possession checked on chain
-    [authority]   https://stellar.expert/explorer/testnet/tx/1db01cae792ff6f74826639a3c4ba710b516efec5965ff1f88ba694c481760b7
+    [authority]   https://stellar.expert/explorer/testnet/tx/5fff4e258d6860ffb6fdc8e034cfebab872a36d195ad535bf1db2910db3446ee
     [authority] label recorded in <run>/instance.json
-2026-12-20T14:42:57Z  [authority] npm run authority -- register --record: exit 0 after 5.1 s
-2026-12-20T14:42:57Z  [authority] npm run authority -- open --tx 337d12452e14b118be83938cf0f7d6978776ea7a939df8a8d91fac80020d3480 --legal-file <run>/legal-1.txt --notice 600s --expires 570s --record
+2026-12-20T16:18:52Z  [authority] npm run authority -- register --record: exit 0 after 3.4 s
+2026-12-20T16:18:52Z  [authority] npm run authority -- open --tx b0009a39565f43f91d25d08564f202bddcd61396a89838f9bad818eb0dda7d3d --legal-file <run>/legal-1.txt --notice 600s --expires 570s --record
     [authority] 
     [authority] > stellar-warrant@0.0.1 authority
-    [authority] > tsx packages/cli/src/authority.ts open --tx 337d12452e14b118be83938cf0f7d6978776ea7a939df8a8d91fac80020d3480 --legal-file <run>/legal-1.txt --notice 600s --expires 570s --record
+    [authority] > tsx packages/cli/src/authority.ts open --tx b0009a39565f43f91d25d08564f202bddcd61396a89838f9bad818eb0dda7d3d --legal-file <run>/legal-1.txt --notice 600s --expires 570s --record
     [authority] 
-    [authority] warrant 1 opened: 1 event(s), scope_hash bddeec7a192fbfc7a61911aed4845312241a7fa79c2eaa6c4bc54e8141ec4244, legal basis commitment a7340f815a1f676bb0f448389cb7c5afcb47e18d50c3ae0aa93511d9009d24e1
-    [authority]   notice at 2026-12-20T14:52:56.000Z, request expires 2026-12-20T14:52:26.000Z
-    [authority]   https://stellar.expert/explorer/testnet/tx/dec94373e68d145bd5ec8cbf75d369fe55e39e9dc937cf01212e1372f66b3727
+    [authority] warrant 1 opened: 1 event(s), scope_hash 0bc546dc5d546bc808a1684b3a43d386e0d92c20924290cbb10adbd7233b8bf6, legal basis commitment 9833ebe62e44a5747d120eaa206972865c33ab7efd8c59f8a2506a7edfd7e8fe
+    [authority]   notice at 2026-12-20T16:28:51.000Z, request expires 2026-12-20T16:28:21.000Z
+    [authority]   https://stellar.expert/explorer/testnet/tx/e6a38117d71b108507eb699c053611ad35704bb2286911d03b33a6436480eaee
     [authority] legal basis sealed to each guardian and filed in <run>/instance.json: its commitment and the sealed copies, not the text (public only at the notice date)
-2026-12-20T14:43:08Z  [authority] npm run authority -- open --tx 337d12452e14b118be83938cf0f7d6978776ea7a939df8a8d91fac80020d3480 --legal-file <run>/legal-1.txt --notice 600s --expires 570s --record: exit 0 after 10.5 s
-2026-12-20T14:43:08Z    ok: warrant 1 is bound to generation 2
-2026-12-20T14:43:08Z  [g1] npm run guardian -- approve 1 --wait 10m
+2026-12-20T16:19:02Z  [authority] npm run authority -- open --tx b0009a39565f43f91d25d08564f202bddcd61396a89838f9bad818eb0dda7d3d --legal-file <run>/legal-1.txt --notice 600s --expires 570s --record: exit 0 after 10.1 s
+2026-12-20T16:19:02Z    ok: warrant 1 is bound to generation 2
+2026-12-20T16:19:02Z  [g1] npm run guardian -- approve 1 --wait 10m
     [g1] 
     [g1] > stellar-warrant@0.0.1 guardian
     [g1] > tsx packages/guardian/src/main.ts approve 1 --wait 10m
     [g1] 
     [g1] Warrant 1 (state Open)
-    [g1]   authority:     Example Court, testnet fiction GARPKX6643QQQRQJXKICBDRF77M3SZF3RZHEZN23Z5ECSJRULXOYKTHK
-    [g1]   legal basis:   sha256 a7340f815a1f676bb0f448389cb7c5afcb47e18d50c3ae0aa93511d9009d24e1
+    [g1]   authority:     Example Court, testnet fiction GC25ZYBLBNZ5QOSTWAIZTPD7AUJIFSE5CD3YAT2S7NLWSYO4MGGAHSJG
+    [g1]   legal basis:   sha256 9833ebe62e44a5747d120eaa206972865c33ab7efd8c59f8a2506a7edfd7e8fe
     [g1]                  "Example Court, testnet fiction: order 2026-12-18/reshare-1"
     [g1]                  (sealed: opened with your key; public only at the notice date)
     [g1]   scope:         1 transfer(s)
-    [g1]   expires:       2026-12-20 14:52:26 UTC (9 min)
-    [g1]   notice date:   2026-12-20 14:52:56 UTC (10 min)
+    [g1]   expires:       2026-12-20 16:28:21 UTC (9 min)
+    [g1]   notice date:   2026-12-20 16:28:51 UTC (10 min)
     [g1]   sunset:        none
     [g1]   votes:         approvals [], rejections []
     [g1]   Automatic checks:
-    [g1]     ok     token CAUJKE...XOE3 on chain: the pinned code of OpenZeppelin's confidential token, wired to this contract's registry CA6YB7...POJO and to a pinned verifier (deployments/confidential-token.json) with the SDK's verification keys, no admin and no account in any role; the instance file's registry and auditor id 0 match the contract's config
-    [g1]     ok     sealed scope opens with your key and matches scope_hash bddeec7a...ec4244
-    [g1]     ok     event 337d12452e14...#0: R_e matches the transfer on chain (ledger 6350806, from GCCMSX... to GB37SJ...)
+    [g1]     ok     token CCWVFU...DEJ2 on chain: the pinned code of OpenZeppelin's confidential token, wired to this contract's registry CCXKXQ...WYP5 and to a pinned verifier (deployments/confidential-token.json) with the SDK's verification keys, no admin and no account in any role; the instance file's registry and auditor id 0 match the contract's config
+    [g1]     ok     sealed scope opens with your key and matches scope_hash 0bc546dc...3b8bf6
+    [g1]     ok     event b0009a39565f...#0: R_e matches the transfer on chain (ledger 6351956, from GCWIKV... to GAH2J2...)
     [g1]     ok     seal: no sunset requested; scope and bundles are sealed to the 3 guardians and the authority
-    [g1]     ok     authority registered with a proof of possession of its key 26c588eb...ae836a, checked on chain; pending: no guardian has endorsed it yet
+    [g1]     ok     authority registered with a proof of possession of its key 2f83e1ef...0b7235, checked on chain; pending: no guardian has endorsed it yet
     [g1]     ok     the name "Example Court, testnet fiction", as the authority itself declared it, matches its hash on chain (this checks the spelling, not who the authority is)
-    [g1]     ok     the text of the legal basis opens with your key and matches its commitment on chain a7340f81...9d24e1; it stays sealed until the notice date
+    [g1]     ok     the text of the legal basis opens with your key and matches its commitment on chain 9833ebe6...d7e8fe; it stays sealed until the notice date
     [g1]     ok     dates: the request is still open and expires before the notice date
     [g1]     ok     your share for key epoch 1 is on this computer
     [g1]     note   the authority is still pending: approving this warrant also endorses it on chain, as your statement that this account is "Example Court, testnet fiction". That name is the one the authority itself declared; nothing here checks who it is: confirm it through a channel of your own
-2026-12-20T14:43:13Z    [g1] answers "y" to "Approve this warrant? Approving also endorses the authority "Example Court, testnet fiction" (GARPKX6643QQQRQJXKICBDRF77M3SZF3RZHEZN23Z5ECSJRULXOYKTHK) on chain: answer y only if you confirmed, through a channel of your own, that this account is that authority's. (y/n)"
-    [g1] Approve this warrant? Approving also endorses the authority "Example Court, testnet fiction" (GARPKX6643QQQRQJXKICBDRF77M3SZF3RZHEZN23Z5ECSJRULXOYKTHK) on chain: answer y only if you confirmed, through a channel of your own, that this account is that authority's. (y/n) y
+2026-12-20T16:19:06Z    [g1] answers "y" to "Approve this warrant? Approving also endorses the authority "Example Court, testnet fiction" (GC25ZYBLBNZ5QOSTWAIZTPD7AUJIFSE5CD3YAT2S7NLWSYO4MGGAHSJG) on chain: answer y only if you confirmed, through a channel of your own, that this account is that authority's. (y/n)"
+    [g1] Approve this warrant? Approving also endorses the authority "Example Court, testnet fiction" (GC25ZYBLBNZ5QOSTWAIZTPD7AUJIFSE5CD3YAT2S7NLWSYO4MGGAHSJG) on chain: answer y only if you confirmed, through a channel of your own, that this account is that authority's. (y/n) y
     [g1] 
-2026-12-20T14:43:20Z  [g4] npm run guardian
+    [g1] Authority of warrant 1 endorsed (its first warrant).
+    [g1]   https://stellar.expert/explorer/testnet/tx/1192af474ea2d1bfc93a919e62350194ce9652df96bf39cbd3c9934569bbccbb
+2026-12-20T16:19:14Z  [g4] npm run guardian
     [g4] 
     [g4] > stellar-warrant@0.0.1 guardian
     [g4] > tsx packages/guardian/src/main.ts
     [g4] 
-    [g1] Authority of warrant 1 endorsed (its first warrant).
-    [g1]   https://stellar.expert/explorer/testnet/tx/5700ad5c4835b709e5228e0b8523c7071a2b5e3608c8174a0ab236c8c1355cfb
     [g4] Warrant guardian (testnet)
     [g4]   home:          <run>/g4
-    [g4]   address:       GBHIRWHI4V4VADW6OP6JBM5P3YXMYLZ52VB6N5QJTV6CRXJMI5KJ2JKZ (Guardian 4 (test))
-    [g4]   instance:      CDDGXVDYNTC35KTL4EIX2WAN7YO4V3PT7YH74QZRWWNKE2RY6PYHYWVU (<run>/instance.json)
-    [g4]                  https://stellar.expert/explorer/testnet/contract/CDDGXVDYNTC35KTL4EIX2WAN7YO4V3PT7YH74QZRWWNKE2RY6PYHYWVU
+    [g4]   address:       GCEQLXDJ5RM4LQQ4Y7VECIATNPKBMJSM6ODHYI7JCVV6T3VDMFMDKEDN (Guardian 4 (test))
+    [g4]   instance:      CAZGCHWEPMA6OCZCUJSAEUNOMCYKCBVIUIBOWWRSFFVPTY3YWYDCKCEI (<run>/instance.json)
+    [g4]                  https://stellar.expert/explorer/testnet/contract/CAZGCHWEPMA6OCZCUJSAEUNOMCYKCBVIUIBOWWRSFFVPTY3YWYDCKCEI
     [g4]   you are:       guardian 3 of 3, auditor id 0
     [g4] 
-    [g4] group key created: 0ecb9e7a...2a197763
-    [g4]   https://stellar.expert/explorer/testnet/tx/99cdd0799bd06001a7c71e09120360e702e9c0e15ea01c178a2580c916a0013e
     [g1] Approval of warrant 1 recorded.
-    [g1]   https://stellar.expert/explorer/testnet/tx/092663887013e67927658e5b1f04678b0f0e5dcffcd08b142a31dc5fb919ef5e
+    [g1]   https://stellar.expert/explorer/testnet/tx/608fcc89fbe7ecf6b501026e69f2955cc278c300dd6cefda9cefad0c3e510b52
     [g1] warrant 1: waiting for other guardians (a second approval) before delivering. Run npm run guardian -- next later to deliver.
+    [g4] group key created: 14ac8bac...9aafc9e9
+    [g4]   https://stellar.expert/explorer/testnet/tx/882c966ff0c298c0e961305a58b6cefedb637edd682c7701d86d51c73d3534dc
     [g4] 
     [g4] Warrant 1 (state Open)
-    [g4]   authority:     Example Court, testnet fiction GARPKX6643QQQRQJXKICBDRF77M3SZF3RZHEZN23Z5ECSJRULXOYKTHK
-    [g4]   legal basis:   sha256 a7340f815a1f676bb0f448389cb7c5afcb47e18d50c3ae0aa93511d9009d24e1
+    [g4]   authority:     Example Court, testnet fiction GC25ZYBLBNZ5QOSTWAIZTPD7AUJIFSE5CD3YAT2S7NLWSYO4MGGAHSJG
+    [g4]   legal basis:   sha256 9833ebe62e44a5747d120eaa206972865c33ab7efd8c59f8a2506a7edfd7e8fe
     [g4]                  "Example Court, testnet fiction: order 2026-12-18/reshare-1"
     [g4]                  (sealed: opened with your key; public only at the notice date)
     [g4]   scope:         1 transfer(s)
-    [g4]   expires:       2026-12-20 14:52:26 UTC (9 min)
-    [g4]   notice date:   2026-12-20 14:52:56 UTC (10 min)
+    [g4]   expires:       2026-12-20 16:28:21 UTC (9 min)
+    [g4]   notice date:   2026-12-20 16:28:51 UTC (10 min)
     [g4]   sunset:        none
     [g4]   votes:         approvals [1], rejections []
     [g4]   Automatic checks:
-    [g4]     ok     token CAUJKE...XOE3 on chain: the pinned code of OpenZeppelin's confidential token, wired to this contract's registry CA6YB7...POJO and to a pinned verifier (deployments/confidential-token.json) with the SDK's verification keys, no admin and no account in any role; the instance file's registry and auditor id 0 match the contract's config
-    [g4]     ok     sealed scope opens with your key and matches scope_hash bddeec7a...ec4244
-    [g4]     ok     event 337d12452e14...#0: R_e matches the transfer on chain (ledger 6350806, from GCCMSX... to GB37SJ...)
+    [g4]     ok     token CCWVFU...DEJ2 on chain: the pinned code of OpenZeppelin's confidential token, wired to this contract's registry CCXKXQ...WYP5 and to a pinned verifier (deployments/confidential-token.json) with the SDK's verification keys, no admin and no account in any role; the instance file's registry and auditor id 0 match the contract's config
+    [g4]     ok     sealed scope opens with your key and matches scope_hash 0bc546dc...3b8bf6
+    [g4]     ok     event b0009a39565f...#0: R_e matches the transfer on chain (ledger 6351956, from GCWIKV... to GAH2J2...)
     [g4]     ok     seal: no sunset requested; scope and bundles are sealed to the 3 guardians and the authority
-    [g4]     ok     authority registered with a proof of possession of its key 26c588eb...ae836a, checked on chain; pending, endorsed on chain so far by guardian 1 (two endorsements make it active)
+    [g4]     ok     authority registered with a proof of possession of its key 2f83e1ef...0b7235, checked on chain; pending, endorsed on chain so far by guardian 1 (two endorsements make it active)
     [g4]     ok     the name "Example Court, testnet fiction", as the authority itself declared it, matches its hash on chain (this checks the spelling, not who the authority is)
-    [g4]     ok     the text of the legal basis opens with your key and matches its commitment on chain a7340f81...9d24e1; it stays sealed until the notice date
+    [g4]     ok     the text of the legal basis opens with your key and matches its commitment on chain 9833ebe6...d7e8fe; it stays sealed until the notice date
     [g4]     ok     dates: the request is still open and expires before the notice date
     [g4]     ok     your share for key epoch 1 is on this computer
     [g4]     note   the authority is still pending: approving this warrant also endorses it on chain, as your statement that this account is "Example Court, testnet fiction". That name is the one the authority itself declared; nothing here checks who it is: confirm it through a channel of your own
     [g4] 
-2026-12-20T14:43:33Z    [g4] answers "y" to "Approve this warrant? Approving also endorses the authority "Example Court, testnet fiction" (GARPKX6643QQQRQJXKICBDRF77M3SZF3RZHEZN23Z5ECSJRULXOYKTHK) on chain: answer y only if you confirmed, through a channel of your own, that this account is that authority's. (y/n)"
-    [g4] Approve this warrant? Approving also endorses the authority "Example Court, testnet fiction" (GARPKX6643QQQRQJXKICBDRF77M3SZF3RZHEZN23Z5ECSJRULXOYKTHK) on chain: answer y only if you confirmed, through a channel of your own, that this account is that authority's. (y/n) y
+2026-12-20T16:19:28Z    [g4] answers "y" to "Approve this warrant? Approving also endorses the authority "Example Court, testnet fiction" (GC25ZYBLBNZ5QOSTWAIZTPD7AUJIFSE5CD3YAT2S7NLWSYO4MGGAHSJG) on chain: answer y only if you confirmed, through a channel of your own, that this account is that authority's. (y/n)"
+    [g4] Approve this warrant? Approving also endorses the authority "Example Court, testnet fiction" (GC25ZYBLBNZ5QOSTWAIZTPD7AUJIFSE5CD3YAT2S7NLWSYO4MGGAHSJG) on chain: answer y only if you confirmed, through a channel of your own, that this account is that authority's. (y/n) y
     [g4] 
     [g4] Authority of warrant 1 endorsed (its first warrant).
-    [g4]   https://stellar.expert/explorer/testnet/tx/9a7edad86ee44fac6367ce54a7178db16d013664cffea362314e78aa2a236ebd
+    [g4]   https://stellar.expert/explorer/testnet/tx/415aea8c86829c766ffbb67564c2b6c4e36cd07141e6db6b9acd3bd36e76067f
     [g4] Approval of warrant 1 recorded.
-    [g4]   https://stellar.expert/explorer/testnet/tx/bfb91b395b61bbb178e61b258be75302a7bcd053323f06313b5e315a43e4d348
-    [g4] delivery recorded: warrant 1
-    [g4]   https://stellar.expert/explorer/testnet/tx/c500daac478486ee58c756705bf10fbdff1c5da0ff9ce6a7cebfe6af3c3d0eeb
-2026-12-20T14:43:55Z  [g4] npm run guardian: exit 0 after 35.1 s
+    [g4]   https://stellar.expert/explorer/testnet/tx/ea41c12b54111e94cf36c56c7de95883eaa9b0def61404b41932bddda7185cc4
     [g1] delivery recorded: warrant 1
-    [g1]   https://stellar.expert/explorer/testnet/tx/81133718288a34e30810c87309ceb1b2075ccce0ce267254718894a94d764724
-2026-12-20T14:43:57Z  [g1] npm run guardian -- approve 1 --wait 10m: exit 0 after 48.5 s
-2026-12-20T14:43:57Z    ok: delivery recorded, guardians 1 and 4
-2026-12-20T14:43:57Z    ok: warrant 1 approved and delivered by guardians 1 and 3 (guardian 4 is guardian 3 of generation 2)
-2026-12-20T14:43:57Z  [authority] npm run authority -- result 1
+    [g1]   https://stellar.expert/explorer/testnet/tx/69479355e447ec631febc5a6e9e8e1550ec62efdf7640feb6d2cf85d54f3aae1
+2026-12-20T16:19:47Z  [g1] npm run guardian -- approve 1 --wait 10m: exit 0 after 45.1 s
+    [g4] delivery recorded: warrant 1
+    [g4]   https://stellar.expert/explorer/testnet/tx/4a08824d91cd4daf06c2c0ec2f039c34378d53bb68e4cd3db94eb4c31c55d234
+2026-12-20T16:19:54Z  [g4] npm run guardian: exit 0 after 40.3 s
+2026-12-20T16:19:54Z    ok: delivery recorded, guardians 1 and 4
+2026-12-20T16:19:54Z    ok: warrant 1 approved and delivered by guardians 1 and 3 (guardian 4 is guardian 3 of generation 2)
+2026-12-20T16:19:54Z  [authority] npm run authority -- result 1
     [authority] 
     [authority] > stellar-warrant@0.0.1 authority
     [authority] > tsx packages/cli/src/authority.ts result 1
     [authority] 
-    [authority] guardian 3: 1 item(s), proofs valid
     [authority] guardian 1: 1 item(s), proofs valid
-    [authority] OPENED transfer 337d12452e14b118be83938cf0f7d6978776ea7a939df8a8d91fac80020d3480 event 0: amount 66000000 stroops (6.6 XLM), guardians 1 and 3
+    [authority] guardian 3: 1 item(s), proofs valid
+    [authority] OPENED transfer b0009a39565f43f91d25d08564f202bddcd61396a89838f9bad818eb0dda7d3d event 0: amount 66000000 stroops (6.6 XLM), guardians 1 and 3
     [authority]   C_transfer check OK, channels agree true
-    [authority]   https://stellar.expert/explorer/testnet/tx/337d12452e14b118be83938cf0f7d6978776ea7a939df8a8d91fac80020d3480
-    [authority] result saved to <run>/authority/results/CDDGXVDYNTC35KTL4EIX2WAN7YO4V3PT7YH74QZRWWNKE2RY6PYHYWVU-1.json (mode 600)
-2026-12-20T14:44:00Z  [authority] npm run authority -- result 1: exit 0 after 3 s
-2026-12-20T14:44:00Z    ok: the authority opens warrant 1: amount and C_transfer check OK
-2026-12-20T14:44:01Z    ok: opened from the deliveries of guardians 1 and 4, the transfer from before reads exactly as the SDK's auditTransfer with the whole key
-2026-12-20T14:44:01Z  [verifier] npm run verify -- --instance <run>/instance.json
+    [authority]   https://stellar.expert/explorer/testnet/tx/b0009a39565f43f91d25d08564f202bddcd61396a89838f9bad818eb0dda7d3d
+    [authority] result saved to <run>/authority/results/CAZGCHWEPMA6OCZCUJSAEUNOMCYKCBVIUIBOWWRSFFVPTY3YWYDCKCEI-1.json (mode 600)
+2026-12-20T16:19:57Z  [authority] npm run authority -- result 1: exit 0 after 2.7 s
+2026-12-20T16:19:57Z    ok: the authority opens warrant 1: amount and C_transfer check OK
+2026-12-20T16:19:59Z    ok: opened from the deliveries of guardians 1 and 4, the transfer from before reads exactly as the SDK's auditTransfer with the whole key
+2026-12-20T16:19:59Z  [verifier] npm run verify -- --instance <run>/instance.json
     [verifier] 
     [verifier] > stellar-warrant@0.0.1 verify
     [verifier] > tsx packages/tools/src/verify.ts --instance <run>/instance.json
     [verifier] 
     [verifier] Warrant verifier (read-only: testnet RPC, signs nothing)
-    [verifier] instance CDDGXVDYNTC35KTL4EIX2WAN7YO4V3PT7YH74QZRWWNKE2RY6PYHYWVU (<run>/instance.json), ledger 6350837 at 2026-12-20T14:44:01.000Z
-    [verifier]   https://stellar.expert/explorer/testnet/contract/CDDGXVDYNTC35KTL4EIX2WAN7YO4V3PT7YH74QZRWWNKE2RY6PYHYWVU
+    [verifier] instance CAZGCHWEPMA6OCZCUJSAEUNOMCYKCBVIUIBOWWRSFFVPTY3YWYDCKCEI (<run>/instance.json), ledger 6351988 at 2026-12-20T16:19:56.000Z
+    [verifier]   https://stellar.expert/explorer/testnet/contract/CAZGCHWEPMA6OCZCUJSAEUNOMCYKCBVIUIBOWWRSFFVPTY3YWYDCKCEI
     [verifier] 
     [verifier] Setup: guardians, key creation, registry
-    [verifier]   ok   3 distinct guardians: 1 GBEEKVLU...TZDYEM, 2 GAN4GIEK...UVGNMO, 3 GBHIRWHI...KJ2JKZ (Guardian 4 (test))
-    [verifier]   ok   token CAUJKECH...VDXOE3: the pinned code of OpenZeppelin's confidential token, wired to this contract's registry CA6YB7UG...XOPOJO and to a pinned verifier (deployments/confidential-token.json) with the SDK's verification keys, no admin and no account in any role
+    [verifier]   ok   3 distinct guardians: 1 GDQZQEK7...QGT66O, 2 GCW72GXE...HT24LW, 3 GCEQLXDJ...MDKEDN (Guardian 4 (test))
+    [verifier]   ok   token CCWVFUQL...IHDEJ2: the pinned code of OpenZeppelin's confidential token, wired to this contract's registry CCXKXQI7...O7WYP5 and to a pinned verifier (deployments/confidential-token.json) with the SDK's verification keys, no admin and no account in any role
     [verifier]   ok   the instance runs wasm a5717a36...d5a880, a pinned build of deployments/warrant-wasm.json (warrant-dec20, built from commit 892ad3b of this repository)
-    [verifier]   ok   DKG epoch 1 confirmed by guardians [2,3,1]
+    [verifier]   ok   DKG epoch 1 confirmed by guardians [2,1,3]
     [verifier]   ok   dealer 1: proof of knowledge of a_10 verifies here (the contract also checked it in post_dkg)
     [verifier]   ok   dealer 2: proof of knowledge of a_20 verifies here (the contract also checked it in post_dkg)
     [verifier]   ok   dealer 3: proof of knowledge of a_30 verifies here (the contract also checked it in post_dkg)
-    [verifier]   ok   group key K = A_10 + A_20 + A_30 = 0ecb9e7a...197763, equal to the contract's group_key()
+    [verifier]   ok   group key K = A_10 + A_20 + A_30 = 14ac8bac...afc9e9, equal to the contract's group_key()
     [verifier]   ok   K_1 recomputed from the commitments equals the contract's
     [verifier]   ok   K_2 recomputed from the commitments equals the contract's
     [verifier]   ok   K_3 recomputed from the commitments equals the contract's
-    [verifier]   info generation 2: redistribution 1 approved by guardians [1,2], dealt by [1,2], confirmed by all three new guardians: GC7QBYXU...UVNC7U left, GBHIRWHI...KJ2JKZ joined
+    [verifier]   info generation 2: redistribution 1 approved by guardians [1,2], dealt by [1,2], confirmed by all three new guardians: GD3HQTP7...CIEURY left, GCEQLXDJ...MDKEDN joined
     [verifier]   ok   generation 2: dealer 1 dealt b0 = K_1 of generation 1: it redistributed its own share, not a value of its choosing
     [verifier]   ok   generation 2: dealer 2 dealt b0 = K_2 of generation 1: it redistributed its own share, not a value of its choosing
     [verifier]   ok   generation 2: K'_1 = K + 1·sum(lambda_j b1_j) recomputed from the dealings equals the contract's
     [verifier]   ok   generation 2: K'_2 = K + 2·sum(lambda_j b1_j) recomputed from the dealings equals the contract's
     [verifier]   ok   generation 2: K'_3 = K + 3·sum(lambda_j b1_j) recomputed from the dealings equals the contract's
     [verifier]   ok   group_key() reports the K_i of generation 2, the current one
-    [verifier]   ok   guardians replaced, same key: 1 redistribution(s) kept K = 0ecb9e7a...197763, and the registry was not written again
+    [verifier]   ok   guardians replaced, same key: 1 redistribution(s) kept K = 14ac8bac...afc9e9, and the registry was not written again
     [verifier]   ok   registry get_key(0) == K: every new transfer under auditor id 0 is encrypted to the quorum; registry and auditor id read from the contract's config()
     [verifier]   info Nobody ever held the whole key: not provable from outside. The protocol never needs the key, but public data cannot show it was never assembled.
     [verifier] 
     [verifier] Warrant 1
-    [verifier]   info warrant 1: authority Example Court, testnet fiction, legal basis commitment a7340f81...9d24e1, opened 2026-12-20T14:43:06Z, expires 2026-12-20T14:52:26Z, notice 2026-12-20T14:52:56Z
-    [verifier]   ok   authority registered with a proof of possession of its key 26c588eb...ae836a (checked on chain at registration), state Active
-    [verifier]   info legal basis: sealed until the notice date 2026-12-20T14:52:56Z; only its salted commitment a7340f81...9d24e1 is public, with one sealed copy for each of guardians 1, 2, 3
+    [verifier]   info warrant 1: authority Example Court, testnet fiction, legal basis commitment 9833ebe6...d7e8fe, opened 2026-12-20T16:19:01Z, expires 2026-12-20T16:28:21Z, notice 2026-12-20T16:28:51Z
+    [verifier]   ok   authority registered with a proof of possession of its key 2f83e1ef...0b7235 (checked on chain at registration), state Active
+    [verifier]   info legal basis: sealed until the notice date 2026-12-20T16:28:51Z; only its salted commitment 9833ebe6...d7e8fe is public, with one sealed copy for each of guardians 1, 2, 3
     [verifier]   ok   state Delivered, recomputed from the record and the ledger clock
     [verifier]   ok   votes: approvals [1,3], rejections [], decision Approved (2 of 3 needed)
-    [verifier]   ok   guardian 3 delivered (it approved; before expiry): commitment 03d779d2...c6ff70, envelope 2866 bytes
-    [verifier]   ok   guardian 1 delivered (it approved; before expiry): commitment 5f72524f...2a23f4, envelope 2866 bytes
-    [verifier]   info scope and bundles sealed until the notice date 2026-12-20T14:52:56Z
+    [verifier]   ok   guardian 1 delivered (it approved; before expiry): commitment ba627f58...7665ce, envelope 2866 bytes
+    [verifier]   ok   guardian 3 delivered (it approved; before expiry): commitment d849583b...a43ec8, envelope 2866 bytes
+    [verifier]   info scope and bundles sealed until the notice date 2026-12-20T16:28:51Z
     [verifier] 
-    [verifier] 24 facts checked: 24 ok, 0 warnings (misbehaviour or lateness the contract recorded), 0 failed
-2026-12-20T14:44:13Z  [verifier] npm run verify -- --instance <run>/instance.json: exit 0 after 11.3 s
-2026-12-20T14:44:13Z    ok: npm run verify: dealers 1 and 2 dealt b0 = K_j of generation 1
-2026-12-20T14:44:13Z    ok: npm run verify: K'_1, K'_2, K'_3 recomputed from the dealings
-2026-12-20T14:44:13Z    ok: npm run verify: guardians replaced, same key
-2026-12-20T14:44:13Z    ok: npm run verify: 0 failed
-2026-12-20T14:44:13Z    phrase seen: guardian card
-2026-12-20T14:44:13Z    phrase seen: redistribution 1 proposed
-2026-12-20T14:44:13Z    phrase seen: Troca de guardiões 1 (fase Voting)
-2026-12-20T14:44:13Z    phrase seen: Aprovar a troca dos guardiões? (s/n)
-2026-12-20T14:44:13Z    phrase seen: guardiões trocados, mesma chave
-2026-12-20T14:44:13Z    phrase seen: guardians replaced, same key
-2026-12-20T14:44:13Z    phrase seen: your share dealt to the new guardians
-2026-12-20T14:44:13Z    phrase seen: your new share computed and confirmed
-2026-12-20T14:44:13Z    phrase seen: your old share was erased from this computer
-2026-12-20T14:44:13Z    phrase seen: delivery recorded
-2026-12-20T14:44:13Z    phrase seen: stellar.expert/explorer/testnet/tx/
-2026-12-20T14:44:13Z    ok: no output shows a secret key (63 secrets checked: Stellar, X25519, Grumpkin, old and new shares, k)
-2026-12-20T14:44:18Z  all checks passed
+    [verifier] 24 facts checked: 24 ok, 0 warnings (misbehaviour or lateness the contract recorded, or a superseded build), 0 failed
+2026-12-20T16:20:11Z  [verifier] npm run verify -- --instance <run>/instance.json: exit 0 after 12.1 s
+2026-12-20T16:20:11Z    ok: npm run verify: dealers 1 and 2 dealt b0 = K_j of generation 1
+2026-12-20T16:20:11Z    ok: npm run verify: K'_1, K'_2, K'_3 recomputed from the dealings
+2026-12-20T16:20:11Z    ok: npm run verify: guardians replaced, same key
+2026-12-20T16:20:11Z    ok: npm run verify: 0 failed
+2026-12-20T16:20:11Z    phrase seen: guardian card
+2026-12-20T16:20:11Z    phrase seen: redistribution 1 proposed
+2026-12-20T16:20:11Z    phrase seen: Troca de guardiões 1 (fase Voting)
+2026-12-20T16:20:11Z    phrase seen: Aprovar a troca dos guardiões? (s/n)
+2026-12-20T16:20:11Z    phrase seen: guardiões trocados, mesma chave
+2026-12-20T16:20:11Z    phrase seen: guardians replaced, same key
+2026-12-20T16:20:11Z    phrase seen: your share dealt to the new guardians
+2026-12-20T16:20:11Z    phrase seen: your new share computed and confirmed
+2026-12-20T16:20:11Z    phrase seen: your old share was erased from this computer
+2026-12-20T16:20:11Z    phrase seen: delivery recorded
+2026-12-20T16:20:11Z    phrase seen: stellar.expert/explorer/testnet/tx/
+2026-12-20T16:20:11Z    ok: no output shows a secret key (65 secrets checked: Stellar, X25519, Grumpkin, old and new shares, k)
+2026-12-20T16:20:16Z  all checks passed
