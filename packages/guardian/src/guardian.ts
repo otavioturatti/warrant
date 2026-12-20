@@ -1633,10 +1633,12 @@ async function reshareWaitOrTimeout(ctx: GuardianContext, r: ReshareState, step:
 export async function reshareStep(ctx: GuardianContext): Promise<ReshareOutcome> {
   const { chain, home } = ctx;
   const contract = chain.contractId;
+  // The redistribution in progress is read before the generation: one that completes in between (each read is an
+  // RPC call of its own, at its own ledger) shows as the next generation below, and its share is adopted in this run.
+  const r = await chain.activeReshare();
   const adopted = await adoptGeneration(ctx);
   const cur = await chain.generation();
   if (adopted !== null) return { kind: "done", id: (await chain.generationInfo(cur))!.reshare!, generation: cur, left: false };
-  const r = await chain.activeReshare();
   if (!r) {
     // A cancelled redistribution leaves no new share on this computer, and no consent to deal.
     await sweepPendingShares(chain, home);

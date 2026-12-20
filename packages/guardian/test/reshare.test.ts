@@ -454,6 +454,37 @@ test("offline: a guardian that left still publishes the trail of its generation'
   await assert.rejects(guardianContext({ home: homes[2]!, identity: ids[2]!, instance, chain, transfers }), (err: unknown) => err instanceof DepartedError);
 });
 
+test("offline: a redistribution that completes between two reads of a joining guardian's run: its share is adopted in that same run (testnet, Dec 20)", async () => {
+  const { homes, ids, chain, transfers, ctxs } = await setup();
+  const contract = chain.contractId;
+  const cards = [ids[0]!, ids[1]!, ids[3]!].map((id) => ({ address: id.address, x25519: id.box.publicKey }));
+  await proposeReshare(ctxs[0]!, cards, () => {});
+  const updated = instanceFor(chain, [ids[0]!, ids[1]!, ids[3]!]);
+  const g4 = await guardianContext({ home: homes[3]!, identity: ids[3]!, instance: updated, chain, transfers });
+  const g2 = await guardianContext({ home: homes[1]!, identity: ids[1]!, instance: updated, chain, transfers });
+  await approveReshare(g2, 1, () => {});
+  await runNext(g2, { waitSeconds: 0, emit: () => {} });
+  await runNext(ctxs[0]!, { waitSeconds: 0, emit: () => {} });
+  await runNext(g4, { waitSeconds: 0, emit: () => {} });
+  assert.equal(await chain.generation(), 1);
+  // Guardian 2 confirms last while guardian 4's run is between its reads of the chain: each read is an RPC call of
+  // its own, at its own ledger. On the testnet guardian 4 then ended its run without its new share.
+  const real = chain.activeReshare.bind(chain);
+  chain.activeReshare = async () => {
+    chain.activeReshare = real;
+    await runNext(g2, { waitSeconds: 0, emit: () => {} });
+    return real();
+  };
+  const w4 = collect();
+  await runNext(g4, { waitSeconds: 0, emit: w4.emit });
+  chain.activeReshare = real;
+  assert.equal(await chain.generation(), 2);
+  const s = loadShare(homes[3]!, contract);
+  assert.ok(s !== null && s.generation === 2 && s.index === 3, "guardian 4 holds its share of generation 2");
+  assert.ok(w4.events.some((e) => e.kind === "reshare-done" && e.generation === 2 && !e.left), JSON.stringify(w4.events));
+  assert.ok(!existsSync(join(homes[3]!, "instances", contract, "reshare1.json")), "the pending file is gone");
+});
+
 test("offline: a crash before a confirmation lands, or after the new share is adopted, leaves nothing behind", async () => {
   const { homes, ids, chain, transfers, instance, ctxs } = await setup();
   const contract = chain.contractId;
