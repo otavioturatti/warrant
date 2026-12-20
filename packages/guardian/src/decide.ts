@@ -107,18 +107,19 @@ export const approvalCode = (ctx: GuardianContext, rv: Review): string => codeSe
 /**
  * The digest of the screen of the pending extension of the review's warrant
  * (null: none pending): the whole request (its new notice date, the
- * commitment of its order, when it was asked), the order's text as the
- * screen shows it, and the current notice date. The commitment binds the
- * order's text and its 32-byte salt, so a request swapped for one with
- * another salt, even with the same text and date, has another digest
- * (verification of 20/12, the crypto addendum: the authority itself can
- * swap its pending request, with no lying RPC).
+ * commitment of its order, when it was asked) and the current notice date.
+ * The commitment binds the order's text and its 32-byte salt, so a request
+ * swapped for one with another salt, even with the same text and date, has
+ * another digest (verification of 20/12, the crypto addendum: the authority
+ * itself can swap its pending request, with no lying RPC). The text the
+ * screen shows enters only through that commitment (it is checked against
+ * it): a hash of the text alone, without the salt, would let whoever reads
+ * shown-codes.json test guesses of it (round 2, R2-2).
  */
 export function extensionDigest(ctx: GuardianContext, rv: Review): string | null {
   const x = rv.extension;
   if (!x) return null;
-  const text = x.orderText === null ? field("no text") : concat(field("text"), sha256(utf8(x.orderText)));
-  return digest(field("extend"), ctx.instanceBytes, be32(rv.id), field(String(x.newNoticeAt)), fromHex(x.orderHash), field(String(x.requestedAt)), text, field(String(rv.warrant.noticeAt)));
+  return digest(field("extend"), ctx.instanceBytes, be32(rv.id), field(String(x.newNoticeAt)), fromHex(x.orderHash), field(String(x.requestedAt)), field(String(rv.warrant.noticeAt)));
 }
 
 /** The code of a vote for the pending extension of the review's warrant (null: none pending). */
