@@ -177,7 +177,8 @@ for some m in {1, 2, 3}: every j in QUAL with j ≠ m has a ShareRevealed compla
 
 If it holds, no key is made: the phase becomes `Failed`, `dkg_failed` is
 emitted and the next epoch starts from round 1, as with fewer than two
-dealers. `answer_complaint` and `resolve_complaint` never make the key. One
+dealers (tested in `src/test/exposure.rs`; no epoch has been refused by it on
+testnet). `answer_complaint` and `resolve_complaint` never make the key. One
 answered complaint, or several by one complainer that stays a dealer and is
 not complained against, never triggers it: the complainer's own `f_i(i)` is
 never revealed. In the usual argument for Joint-Feldman a revealed share
@@ -433,9 +434,13 @@ Then, item by item, **without ever refusing the bundle for its content**:
 
 Both are stored and suspend the guardian, who can no longer vote, endorse,
 extend or deliver. A bundle is not refused for its size either, up to
-`MAX_BUNDLE_ITEMS` (53, what a 16 KB envelope carries): one with more items
-than any scope is checked item by item, so a guardian cannot make its own
-bundle unpublishable by committing to a ninth item outside the scope. `WrongPoint` catches the realistic disguise: a guardian
+`MAX_BUNDLE_ITEMS` (53 items of 308 bytes, what a 16 KB envelope carries
+uncompressed): one with more items than any scope is checked item by item,
+so a guardian cannot make its own bundle unpublishable by committing to a
+ninth item outside the scope. Above 53 items it can: the envelope is opaque
+to the contract, 54 items with 53 repeated fit in about 1.2 KB compressed,
+and such a bundle is never published, so its violation is never recorded
+(verification of Dec 20, N3). `WrongPoint` catches the realistic disguise: a guardian
 labels an item as an event in scope but computes it on the point of another
 event, so the authority would open something the warrant does not name. On
 testnet, guardian 2 does exactly that in `npm run demo` and is suspended by
@@ -512,17 +517,26 @@ the current notice date. Each applied extension is stored with its order hash.
 `npm run demo -- --full` runs this on testnet.
 
 **LATE.** If the profile has a public trail and `notice_at + grace` passes with
-no reveal, the warrant's status is `LATE`, and anyone can record that with
-`flag_late`, which names the guardians whose bundles are unpublished.
+no reveal, the warrant's status is `LATE` until the scope is revealed, and
+anyone can record that with `flag_late`, which names the guardians whose
+delivered bundles are unpublished and the approvers that never delivered; the
+record stays after the reveal, and `npm run verify` reports it.
 
 **No sunset.** There is no sunset date and no time lock in this version: the
 contract has no sunset policy, `open_warrant` takes no sunset date, and
 nothing opens by itself. Publication at the notice date depends on one honest
 guardian or the authority; `LATE` makes silence visible. The guardian command
-publishes only when both the ledger time its RPC reports and its computer's
-clock have passed `notice_at`: the revealing transaction carries the scope in
-clear, and an RPC that reported a later time would read it early, even though
-the contract refuses it (verification of Dec 20). A guardian publishes
+publishes only a warrant approved on its computer, and only when both the
+ledger time its RPC reports and its computer's clock have passed the latest
+notice date that computer knows of (the one its approval screen showed, an
+extension voted there, or the network's when later): the revealing
+transaction carries the scope in clear, and an RPC that reported a later
+time, an earlier notice date or a rejected warrant as approved would read it
+early, even though the contract refuses it (verification of Dec 20, R2). The
+date voted for in an extension is recorded on that computer before the vote
+is sent and kept if the vote fails or the extension is never applied; that
+computer then publishes only from that date, while the commands of the other
+guardians that delivered publish its bundle from the date they know. A guardian publishes
 its own bundle first, and a bundle of another guardian that does not open for
 it, or does not match its commitment, is reported and skipped, so one
 unreadable envelope does not stop the rest of the trail.
@@ -637,8 +651,9 @@ Like RFC 9591, the transcript has no session number: each
 session has fresh commitments, and `K` differs from one instance or epoch to
 the next.
 
-**What follows RFC 9591 and what does not.** The signing protocol is FROST as
-RFC 9591 specifies it, with this contract as the Coordinator: commitment
+**What follows RFC 9591 and what does not.** The signing protocol follows FROST
+as RFC 9591 specifies it in these parts, with this contract as the
+Coordinator: commitment
 list (section 4.3), binding factors (section 4.4), group commitment
 (section 4.5), signature shares (section 5.2), aggregation (section 5.3) and
 the check of each share with identifiable abort (section 5.4). The
@@ -704,11 +719,17 @@ on testnet the same call declared 282.9M, 71% of the 400M limit
 A session nobody finishes within an hour can be restarted by anyone (`pop_restart`); when one signer responded and the
 other did not, the silent signer is blamed (`pop_silent`) and sits out the
 next session, so a guardian that commits and never answers cannot hold every
-session (run on testnet, see below). Silence keeps a guardian out of one
+session (the blame ran on testnet on an earlier build, which kept the silent
+signer out for the rest of the epoch, below; the one-session rule is tested
+in `src/test/review.rs` and `pop.test.ts`). Silence keeps a guardian out of one
 session only: it proves nothing (an outage looks the same), and the second
 signer chooses when the set closes, so a saboteur could otherwise time its
 commitment after an honest guardian left, get it blamed, then stay silent
 itself and leave one guardian able to commit, for good (audit of Dec 18, C1).
+A saboteur can still delay the proof, never forge it: it closes the set after
+a lone honest commitment and answers, then stays away from the next session
+(verification of Dec 20, N4); a guardian run that waits (`next --wait`) stays
+while its commitment stands alone, which ends the cycle.
 No session keeps out so many guardians that fewer than two may commit: the
 silence is dropped first, and when two wrong partials are on record (an
 honest guardian at fault, outside the threat model) nobody is kept out. Shared vectors, checked by both test suites:
@@ -779,9 +800,10 @@ copies the token's events, and the signed envelope of each transfer, into a
 file with its SHA-256 and the hash of its previous version; the guardian's
 `review` and `npm run verify -- --archive <file>` use it for what the RPC no
 longer has, and check every archived transfer against its signed transaction:
-the transaction calls the token, is signed by the sender of the transfer, and
-is older than the oldest ledger the RPC keeps (a transfer the RPC should still
-know is never taken from the file).
+the transaction calls the token, is signed by the sender of the transfer, is
+older than the oldest ledger the RPC keeps (a transfer the RPC should still
+know is never taken from the file), and the testnet's Horizon confirms that it
+succeeded, at the ledger and with the envelope the file gives.
 
 ## 11. Why the group key cannot be the witness of D-auditor or clawback
 
@@ -838,7 +860,9 @@ arkworks), pass the contract's verifiers and fail when altered. Run: `cargo test
   here. First, a guardian answers only for an `X` that is the `R_e` of a real
   transfer named in an approved warrant, checked against the chain by
   `review`, at most 8 per warrant. Second, every such `R_e` comes from a
-  transfer that the token's verifier accepted, and the transfer circuit takes
+  transfer that the token's verifier accepted (one the review checks by
+  address against `deployments/confidential-token.json`: verification of Dec
+  20, V1), and the transfer circuit takes
   `r_e` as a private input and proves `R_e = r_e·H`; so its sender knows `r_e`
   and can already compute the answer, `k_i·R_e = r_e·K_i`, from the public
   `K_i`. An answer gives the sender nothing it could not compute alone, and a
@@ -847,10 +871,12 @@ arkworks), pass the contract's verifiers and fail when altered. Run: `cargo test
   of the transfer proof and the correctness of the on-chain verifier, not a
   proof: every point has a logarithm, so plain soundness would not be enough.
   It holds on the RPC path. For a transfer read from the archive, the guardian
-  checks the sender's signature and the signed `r_e_point` but neither the
-  transaction's result nor its proof, so there the bound rests on whoever
-  wrote the archive; the sealed-records example has no proof of knowledge of
-  `r` either. Even then, these attacks need chained queries, one approved
+  checks the sender's signature and the signed `r_e_point`, and the testnet's
+  Horizon must confirm that the transaction succeeded, at the ledger and with
+  the envelope the archive gives, so the token's verifier accepted its proof;
+  there the bound also rests on Horizon. In the sealed-records example each
+  record carries a Schnorr proof of knowledge of its `r` instead. Even without
+  that bound, these attacks need chained queries, one approved
   warrant per step: with `d` chained steps, `d` dividing `q - 1`, the discrete
   log costs about `sqrt(q/d)`, `2^121.8` with 1,000 warrants (`d = 983`)
   against `2^126.6` for rho.
@@ -1053,8 +1079,9 @@ the constructor (nothing ties a card's X25519 key to the owner of its
 address: a proposal can name a guardian's address with another key, and
 whoever holds that key opens the subshares sealed to it; the guardian
 command refuses such a card, below); no approved warrant still waits for a delivery before its
-expiry from an approver not suspended (`WarrantsPending`), checked at the
-proposal and again at the second approval; two deliveries serve a warrant,
+expiry from an approver not suspended: `WarrantsPending` at the proposal; at
+the second approval the vote is not counted and the proposal records `held`
+(below); two deliveries serve a warrant,
 whoever made them. The contract reads for this only
 the warrants two guardians approved: a persistent list written when a warrant
 reaches two approvals and emptied by its deliveries, where an expired entry
@@ -1075,15 +1102,15 @@ for `RESHARE_COOLDOWN` (7 days; `ReshareCooldown`), so one guardian cannot
 keep a proposal open to stop the other two from proposing. Not when another
 guardian's approval was held by an approved warrant with a delivery due: such
 an approval is not counted (`vote_reshare` returns `false`), but the proposal
-records it (`held`, event `reshare_held`), so a guardian that approves a
+records it (`held`, event `reshare_held`; tested, not run on testnet), so a guardian that approves a
 warrant after the proposal and never delivers does not put an honest
 proposer in cooldown. The exemption rests on that record, never on whether a
 warrant holds at the cancellation: the caller of `reshare_timeout` chooses
 that moment, so judging it there gave the cooldown back to an honest
 proposer whose held warrant expired or was delivered first, and spared a
 malicious proposer that approved a warrant itself and cancelled its own lone
-proposal while its delivery was due (verification of Dec 20, N2). Every vote is an event (`reshare_vote`), also one that
-does not reach two counted approvals because the proposer was suspended since. Each dealer deals once,
+proposal while its delivery was due (verification of Dec 20, N2). Every vote is an event: `reshare_vote`, also one that
+does not reach two counted approvals because the proposer was suspended since, or `reshare_held` for an approval a warrant held. Each dealer deals once,
 with valid points, `b0 == K_j` and one box of at most 256 bytes for each new
 guardian; only the three new guardians confirm, each once, over a set of at
 least two dealers that dealt, every confirmation names the set the first one
@@ -1113,9 +1140,10 @@ fixed (`BadDealerSet`) and proves possession of its share. At completion:
 
 **What the guardian command deals to (audit of Dec 18).** The command reads
 the redistribution through an RPC it does not authenticate, so it never deals
-on what the RPC says alone. Proposing, approving, or agreeing to deal
-(`npm run guardian -- reshare <id>` in the dealing phase) first records on
-that computer the cards the person saw (`consent-reshare<id>.json`); the
+on what the RPC says alone. Approving, or agreeing to deal
+(`npm run guardian -- reshare <id>` in the dealing phase), first records on
+that computer the cards the person saw (`consent-reshare<id>.json`), and
+proposing records them right after the proposal is sent; the
 command deals only in a redistribution with such a record whose cards on
 chain are exactly those (address and key, in order), and stops with an error
 when they differ. A guardian that did not approve does not deal unless it
@@ -1159,7 +1187,10 @@ tells it that the new guardians wait for its dealing, and
   redistribution, for good. The guardian command erases the old share when
   the generation advances, and a departed guardian's own command erases its
   share on its next run with the instance file that confirms the departure
-  (the network's word alone erases nothing: verification of Dec 20, R3);
+  (the network's word alone erases nothing: verification of Dec 20, R3; the
+  file is the one `update-guardians` writes during the redistribution: run
+  again after it completes, the command drops `previousGuardians`, and the
+  share stays until that file is published again);
   that is erasure by software, which nobody can check (CHURP requires the
   same: "members of the old committee C delete their old full shares"), and
   a best effort even on an
@@ -1263,16 +1294,26 @@ tells it that the new guardians wait for its dealing, and
 - **An approver that does not deliver, or delivers a bundle that opens
   nothing, no longer holds a warrant.** Two approvals fix who must deliver
   only until someone else steps in: a guardian that has not voted may join an
-  approved warrant until its expiry, also after two deliveries, and two
-  deliveries serve it, so the guardian that votes first and never delivers, or
+  approved warrant until its expiry, also after two deliveries (tested, not
+  run on testnet), and two deliveries serve it, so the guardian that votes first and never delivers, or
   delivers junk, neither vetoes the opening nor holds the redistribution that
   would remove it (audit of Dec 18, C2; verification of Dec 20, N1). It still
   delays the opening until the third guardian joins and delivers (only the
   authority can tell that a partial is useless, and the guardians learn it
   from the authority), and a junk bundle is never published, so it is never
-  recorded as a violation: `warrant_late` lists it as unpublished. If the
-  third guardian refused the warrant, the warrant waits for its approver or
-  its `expires_at`, as before.
+  recorded as a violation and the warrant stays `Revealed`, never
+  `Published`: `npm run verify` reports it as not published, and
+  `warrant_late` lists it only if nobody revealed the scope by
+  `notice_at + grace`. If the third guardian refused the warrant, the warrant
+  waits for its approver or its `expires_at`, as before. The order matters:
+  the third guardian cannot join while a redistribution is in its dealing
+  phase (`ReshareActive`), nor after it, in a later generation
+  (`EarlierGeneration`). So two guardians that approve removing the one who
+  delivered junk before the third joins that warrant lose it, and the
+  authority must open it again in the new generation, with new approvals and
+  dates; it is a delay, and nothing opens. Serve the warrants the authority
+  reported first, then vote to remove the guardian it reported (verification
+  of Dec 20, round 2).
 - **What the old guardians knew stays known.** A guardian that left saw every
   warrant of its generations; a redistribution changes who can act from now
   on, not the past.

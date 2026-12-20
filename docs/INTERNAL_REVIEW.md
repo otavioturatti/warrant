@@ -57,7 +57,7 @@ failed): the extra fact is the check that the instance runs a pinned build.
 | C1 | High | A sealed scope copied into another account's warrant was opened for that account | Fixed |
 | A1 | High | The event archive accepted a transfer that never entered a ledger | Fixed |
 | A2 | High | One silent guardian blocked the proof of possession, and the DKG, forever | Fixed |
-| C8 | High | Shares revealed in answer to complaints could leave the key to one guardian, and the contract still made it | Fixed (not pinned yet) |
+| C8 | High | Shares revealed in answer to complaints could leave the key to one guardian, and the contract still made it | Fixed (pinned from `warrant-dec18` on) |
 | C2 | Medium | A share of zero was valid on chain and refused by the guardian, which blocked the DKG | Fixed |
 | C3 | Medium | A guardian that disappears in the middle of the DKG blocked the key forever | Fixed |
 | A3 | Medium | The earlier vote of a guardian suspended later still decided a pending warrant | Fixed |
@@ -200,8 +200,10 @@ cited in [EVIDENCE.md](EVIDENCE.md), the ones with complaints being in
 sections 3, 12 and 13, found none affected. Liveness cost: one malicious
 guardian can force a failed epoch each time, visibly on chain; in the case of
 two guardians that complained against each other, the chain shows the pair
-but not which of the two lied. The contract change is not pinned yet: the
-deployed builds predate it.
+but not which of the two lied. The change is in the pinned builds from
+`warrant-dec18` on; the instances deployed before them, the reference
+instance of Dec 18 among them, predate it, and none had a complaint that
+could set it off.
 
 **Commits** `6fb4799` (the tests, failing), `c219cea`, `d518c8f`, `aaf9f5a`.
 **Tests** `contracts/warrant/src/test/exposure.rs`

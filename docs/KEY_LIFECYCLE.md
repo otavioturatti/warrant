@@ -5,18 +5,23 @@ guardian, refreshing the shares, backing up a share, losing one or two
 shares, a suspended guardian, and the registry admin's choice between
 renouncing and keeping the power to recover. For each event: what runs today,
 with the real commands, what the code cannot do and why, and what a later
-version could do. Testnet only; in every recorded run the guardians were
-accounts on one machine.
+version could do. Testnet only; the guardians were accounts on one machine
+in every recorded run except the key ceremony of the reference instance
+(three people, each on their own computer: [EVIDENCE.md](EVIDENCE.md),
+section 15), which opened no warrant.
 
 ## What an instance fixes for life
 
 - **One key per instance.** The DKG epoch (`npm run operator -- status`
-  prints `dkg epoch <n>`) starts at 1 and moves on only when an epoch fails
-  with fewer than two qualified dealers; the same three guardians then start
-  again with fresh polynomials (contract tests in
-  [src/test/dkg.rs](../contracts/warrant/src/test/dkg.rs) and
-  [src/test/review.rs](../contracts/warrant/src/test/review.rs); not run on
-  testnet with the current build). Once a key is confirmed, nothing opens
+  prints `dkg epoch <n>`) starts at 1 and moves on only when an epoch fails:
+  fewer than two qualified dealers are left, or the shares revealed in answer
+  to complaints would let one guardian compute `k` alone (`dkg_failed`); the
+  same three guardians then start again with fresh polynomials (contract
+  tests in [src/test/dkg.rs](../contracts/warrant/src/test/dkg.rs),
+  [src/test/review.rs](../contracts/warrant/src/test/review.rs) and
+  [src/test/exposure.rs](../contracts/warrant/src/test/exposure.rs); on
+  testnet an epoch started again only on the `warrant-phase2` build, under an
+  earlier rule). Once a key is confirmed, nothing opens
   another epoch, and the contract never calls `rotate_key` again
   (`finalize_key` refuses a key already in the registry).
 - **Three guardians and a threshold of two.** `__constructor` in
@@ -80,7 +85,15 @@ new set opens every transfer made before.
    it left only when the file no longer lists it, lists it with its key in
    `previousGuardians`, and lists exactly the network's guardians; with the
    old file it refuses, says why and erases nothing (verification of Dec 20,
-   R3). If the redistribution is cancelled, the
+   R3). Only a file that `update-guardians` wrote while the redistribution
+   was in progress carries `previousGuardians`: run with none in progress,
+   the command writes the current guardians and drops the field. So run it in
+   the dealing phase, publish that file, and do not run it again after the
+   redistribution completes until the guardian that left has run its command
+   once. A file without the field leaves the old share on that guardian's
+   computer and its commands refuse: nothing is opened or lost, and
+   publishing again the file written during the redistribution (it is in
+   git's history) lets it finish. If the redistribution is cancelled, the
    commands keep working and say so, and the operator runs `update-guardians`
    again, which writes the current guardians back.
 4. A second current guardian runs `npm run guardian`, which shows who
@@ -94,8 +107,11 @@ new set opens every transfer made before.
    changes). Check each new key against the card its holder sent you. A card
    in red is refused unless the guardian of that address confirmed its new
    key by another channel and the command gets `--allow-key-change`. The
-   cards shown are recorded on this computer, and its share is dealt to
-   exactly those cards right away. From this approval until the
+   cards shown are recorded on this computer, and its share is dealt only to
+   exactly those cards, in the dealing phase that follows the second
+   approval; the approval names those cards on chain (`cards_hash`), and the
+   contract refuses it for any other cards (`CardsMismatch`). From this
+   approval until the
    redistribution ends, no warrant opens and nobody votes on a warrant
    (extensions and endorsements go on); a warrant left undecided when it
    completes is not decided by the new set, and the authority opens it
@@ -122,7 +138,9 @@ new set opens every transfer made before.
    whole window, and only a staying guardian without a share leaves itself
    out (its confirmation then comes first). So a guardian being removed cannot
    stall its removal with a bad subshare while both guardians that stay hold
-   their shares and deal within the window; when one of them lost its share,
+   their shares and deal within the window, and the first new guardian to
+   confirm runs this command (the first confirmation fixes the dealers); when
+   one of them lost its share,
    the leaving share is needed and can stall it (`docs/PROTOCOL.md`, section
    15, "Limits"). Each
    new guardian, with its identity and the instance file, runs
@@ -181,8 +199,8 @@ clear text.
 
 **Evidence.** On Dec 18, 2026 (UTC), three guardian processes made a key in
 `Bound` mode on the testnet (instance
-`CBDJIMI5VROWOYCUO4O3LXUXC53TD5ADGGWRULPT7D3FCAHZWI2UZVP7`, the local build of
-the redistribution branch, not pinned yet), a real confidential transfer went
+`CBDJIMI5VROWOYCUO4O3LXUXC53TD5ADGGWRULPT7D3FCAHZWI2UZVP7`, on the build
+pinned since as `warrant-reshare`), a real confidential transfer went
 under it, guardian 3 was replaced by a guardian 4 with guardians 1 and 2
 dealing, and the third confirmation, with guardian 4's proof that it holds
 its share,
