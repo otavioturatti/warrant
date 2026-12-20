@@ -22,7 +22,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { Address, Contract, xdr } from "@stellar/stellar-sdk";
+import { Address, Contract, StrKey, xdr } from "@stellar/stellar-sdk";
 import { CIRCUIT_TYPE } from "@warrant/confidential-token-sdk";
 
 import { executableOf, wasmOf, type Executable, type RawEntries } from "./executable.js";
@@ -58,7 +58,8 @@ export async function readContractInstance(server: RawEntries, contractId: strin
   const e = (await server._getLedgerEntries(new Contract(contractId).getFootprint())).entries?.[0];
   if (!e) return { executable: { kind: "not-live" }, storage: new Map() };
   const raw = Uint8Array.from(atob(e.xdr), (c) => c.charCodeAt(0));
-  const executable = executableOf(raw);
+  // The entry must be the one asked for: an answer with another contract's instance is not this contract (N2, as F14).
+  const executable = executableOf(raw, StrKey.decodeContract(contractId));
   const storage = new Map<string, xdr.ScVal>();
   if (executable.kind === "wasm") {
     const inst = xdr.LedgerEntryData.fromXDR(Buffer.from(raw)).contractData().val().instance();

@@ -3217,7 +3217,7 @@
     const at = (o) => o + 4 <= entry.length ? v.getInt32(o) : null;
     if (at(0) !== 6 || at(4) !== 0 || at(8) !== 1 || at(44) !== 20 || at(52) !== 19) return { kind: "unknown", detail: "the ledger entry is not a contract instance entry" };
     if (at(48) !== 1) return { kind: "unknown", detail: "the instance entry is not persistent" };
-    if (contractId && (contractId.length !== 32 || entry.subarray(12, 44).some((b, i) => b !== contractId[i]))) return { kind: "unknown", detail: "the ledger entry returned is the instance of another contract" };
+    if (contractId.length !== 32 || entry.subarray(12, 44).some((b, i) => b !== contractId[i])) return { kind: "unknown", detail: "the ledger entry returned is the instance of another contract" };
     const type = at(56);
     switch (type) {
       case 0:
