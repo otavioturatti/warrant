@@ -165,6 +165,9 @@ export function render(lang: Lang, ev: GuardianEvent, contact: string | null = n
         unreadable: pt ? "a transação não é lida pelo SDK deste comando, num formato mais novo" : "the transaction does not parse with this command's SDK, in a newer format",
         source: pt ? `a conta do guardião ${ev.dealer} é a origem, mas a transação não foi assinada pela chave dela` : `guardian ${ev.dealer}'s account is the source, but its own key did not sign the transaction`,
         entry: pt ? `uma entrada de autorização do endereço do guardião ${ev.dealer} para essa mesma chamada não confere com a chave do endereço, ou expirou` : `an authorization entry of guardian ${ev.dealer}'s address for that very call does not verify with the address's own key, or expired`,
+        other: pt
+          ? `a transação por trás do evento da rodada não é uma chamada que este comando consiga verificar como do guardião ${ev.dealer}: uma chamada por dentro de um contrato, outra época, outro signatário`
+          : `the transaction behind its round event is not a call this command can verify as guardian ${ev.dealer}'s own: a call through a contract, another epoch, another signer`,
       }[ev.why];
       return pt
         ? `A rodada do guardião ${ev.dealer} está na rede, mas este computador não consegue verificar que foi assinada pela chave do próprio guardião ${ev.dealer}; se a chave da época ${ev.epoch} for criada sem este computador, não a use: refaça a instância sem o guardião ${ev.dealer}. A parte que ele enviou a você não confere, e a rodada dele vem autorizada de um jeito que este comando não verifica (${why}): ou ele a autorizou com outro signatário da conta dele, ou a RPC não está dizendo a verdade. Este computador não confirma a chave e não registra reclamação, porque uma reclamação faria o guardião ${ev.dealer} revelar em claro um ponto do seu polinômio. Avise o operador da instância.`

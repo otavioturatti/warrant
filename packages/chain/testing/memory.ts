@@ -13,7 +13,7 @@
 
 import { randomBytes } from "node:crypto";
 
-import { Account, Address, Contract, Keypair, Operation, SorobanDataBuilder, StrKey, TransactionBuilder, hash, xdr } from "@stellar/stellar-sdk";
+import { Account, Address, Contract, Keypair, MuxedAccount, Operation, SorobanDataBuilder, StrKey, TransactionBuilder, hash, xdr } from "@stellar/stellar-sdk";
 import {
   AUTHORITY_POP_DOMAIN,
   H,
@@ -151,13 +151,18 @@ export function signedInvocation(
   contractId: string,
   method: string,
   args: xdr.ScVal[],
-  o: { passphrase?: string; source?: string; auth?: AuthOptions; footprint?: xdr.LedgerKey[] } = {},
+  o: { passphrase?: string; source?: string; muxedId?: string; via?: string; auth?: AuthOptions; footprint?: xdr.LedgerKey[] } = {},
 ): string {
   const passphrase = o.passphrase ?? TESTNET.passphrase;
-  const op = o.auth
-    ? Operation.invokeContractFunction({ contract: contractId, function: method, args, auth: [authEntry(contractId, method, args, passphrase, o.auth)] })
-    : new Contract(contractId).call(method, ...args);
-  const b = new TransactionBuilder(new Account(o.source ?? signer.publicKey(), "1"), { fee: "100", networkPassphrase: passphrase }).addOperation(op).setTimeout(0);
+  // `via`: the call made from inside another contract (its `relay`), the entry rooted at this contract's call.
+  const op = o.via
+    ? Operation.invokeContractFunction({ contract: o.via, function: "relay", args: [xdr.ScVal.scvSymbol(method), xdr.ScVal.scvVec(args)], auth: o.auth ? [authEntry(contractId, method, args, passphrase, o.auth)] : [] })
+    : o.auth
+      ? Operation.invokeContractFunction({ contract: contractId, function: method, args, auth: [authEntry(contractId, method, args, passphrase, o.auth)] })
+      : new Contract(contractId).call(method, ...args);
+  // `muxedId`: the source written as a muxed account (M..., SEP-23) of the same key.
+  const account = new Account(o.source ?? signer.publicKey(), "1");
+  const b = new TransactionBuilder(o.muxedId ? (new MuxedAccount(account, o.muxedId) as unknown as Account) : account, { fee: "100", networkPassphrase: passphrase }).addOperation(op).setTimeout(0);
   if (o.footprint) b.setSorobanData(new SorobanDataBuilder().setReadOnly(o.footprint).build());
   const tx = b.build();
   tx.sign(signer);

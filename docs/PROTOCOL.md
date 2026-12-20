@@ -208,7 +208,8 @@ it is one call to `complain` on this contract with this epoch, the accuser's
 address in the instance file and this dealer, and that this address
 authorized it for this network either way the contract's `require_auth`
 takes: as the source that signed the transaction (its hash covers the
-passphrase), or in an authorization entry with its address credentials whose
+passphrase; a source written as a muxed `M...` account counts as its base
+account), or in an authorization entry with its address credentials whose
 root invocation is that very call, not expired at the transaction's ledger,
 signed by the address's own key over the Soroban authorization preimage
 (network id, nonce, expiration, invocation; with the address too for CAP-71's
@@ -244,10 +245,12 @@ and a dealer reveals only to a guardian that signed a complaint: a lying RPC
 with one malicious guardian gets the point that guardian already holds. What
 remains is liveness: an RPC that hides the signed transactions keeps a real
 complaint from being answered or filed, and it serves them only within its
-window (about 7 days). A malicious guardian that authorizes with another signer
-it added to its account, or in a format newer than the pinned SDK reads, is
-taken as not having signed (the account's signers are state the RPC reports):
-its complaints go unanswered; against its bad round the cheated guardian
+window (about 7 days). A malicious guardian that authorizes in any form this client
+cannot verify (another signer it added to its account, a call through a
+contract, a format newer than the pinned SDK reads) is taken as not having
+signed (the account's signers are state the RPC reports): its complaints go
+unanswered, so one against each honest dealer fails the epoch, and it can do so
+again every epoch until it is taken out of the instance; against its bad round the cheated guardian
 neither complains nor confirms, and says once, in red, naming that guardian,
 that its round is on the network but cannot be verified as signed by its own
 key and that a key made without this computer must not be used: redeploy the

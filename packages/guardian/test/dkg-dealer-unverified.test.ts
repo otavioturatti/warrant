@@ -58,6 +58,8 @@ test("a dealer whose bad box comes with a round authorized in a form the command
     ["entry", "another signer of M's account in an authorization entry", (t, _e, method, args) => signedInvocation(Keypair.random(), t.contractId, method, args, { auth: { by: m(), signer: Keypair.random(), kind: "address_v2" } })],
     ["source", "M's account as the source, the transaction signed by another signer", (t, _e, method, args) => signedInvocation(Keypair.random(), t.contractId, method, args, { source: m().publicKey() })],
     ["unreadable", "an envelope this SDK does not read", () => "AAAA"],
+    // Round 4, T1 b: M calls the Warrant from inside a contract of its own; its entry, signed with its own key, is rooted at the Warrant's call.
+    ["other", "M's own entry, the call made through a contract of M's", (t, _e, method, args) => signedInvocation(Keypair.random(), t.contractId, method, args, { via: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC", auth: { by: m() } })],
   ];
   let mk: Keypair;
   const m = () => mk;

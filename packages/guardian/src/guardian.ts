@@ -664,8 +664,9 @@ async function signedRoundsFail(ctx: GuardianContext, epoch: number, j: number):
   const r1 = dealer && t1 !== null ? signedDkgRound1(t1.envelope, { ...q, ledger: t1.ledger }) : null;
   const r2 = dealer && t2 !== null ? signedDkgRound2(t2.envelope, { ...q, ledger: t2.ledger }) : null;
   if (r1 === null || r2 === null) {
-    const unverified = (t: SignedTx | null, method: string) => (dealer && t !== null ? unverifiedDealerCall(t.envelope, { ...q, ledger: t.ledger }, method) : null);
-    return unverified(t1, "post_dkg") ?? unverified(t2, "post_dkg_shares") ?? "none";
+    // Any transaction behind j's round event that is not j's round as signed here (round 4, T1 b: a call through a contract, say).
+    const unverified = (t: SignedTx | null, r: unknown, method: string) => (dealer && t !== null && r === null ? unverifiedDealerCall(t.envelope, { ...q, ledger: t.ledger }, method) : null);
+    return unverified(t1, r1, "post_dkg") ?? unverified(t2, r2, "post_dkg_shares") ?? "none";
   }
   let verifies = false;
   try {
