@@ -39,6 +39,7 @@ import {
   notPlainWasm,
   readTokenWiring,
   tokenProblem,
+  tokenProblemText,
   wasmOf,
   ContractError,
   DKG_ANSWER_WINDOW,
@@ -357,7 +358,8 @@ const shortId = (c: string) => `${c.slice(0, 6)}...${c.slice(-4)}`;
  * Whether the instance file's registry, auditor id and token are the ones on
  * chain: the registry and auditor id of the contract's own config, and a token
  * that runs the pinned code of OpenZeppelin's confidential token, wired to that
- * registry and to a verifier with the SDK's verification keys (chain/token.ts).
+ * registry and to a verifier pinned by address, with the SDK's verification
+ * keys and no admin or role (chain/token-rules.ts).
  * The review reads transfers from this token, so a file that names another
  * contract would make any R_e look like a transfer on chain.
  */
@@ -383,38 +385,14 @@ async function instanceBinding(inst: DeployedInstance, cfg: Config, src: { read:
     return fail(`the token ${t} could not be read on the network (${errorMessage(err)}): nothing confirms that its transfers are real; run the command again later`, `não deu para ler o token ${t} na rede (${errorMessage(err)}): nada confirma que as transferências dele são reais; rode o comando de novo mais tarde`);
   }
   if (problem) {
-    switch (problem.kind) {
-      case "token-code": {
-        const what = problem.found.kind === "wasm" ? `wasm ${problem.found.sha256}` : notPlainWasm(problem.found);
-        return fail(
-          `the instance file's token ${t} runs ${what}, not the pinned code of OpenZeppelin's confidential token (wasm/SHA256SUMS): its "transfers" prove nothing`,
-          `o token ${t} do arquivo da instância roda ${what}, não o código fixado do token confidencial da OpenZeppelin (wasm/SHA256SUMS): as "transferências" dele não provam nada`,
-        );
-      }
-      case "token-registry":
-        return fail(
-          `the token ${t} is wired to the registry ${problem.found ?? "(none)"}, not to this contract's registry ${cfg.registry}: this key does not audit it`,
-          `o token ${t} está ligado ao registro ${problem.found ?? "(nenhum)"}, não ao registro deste contrato, ${cfg.registry}: esta chave não o audita`,
-        );
-      case "verifier-code":
-        return fail(
-          `the verifier of the token ${t} (${problem.verifier ?? "none"}) does not run the pinned verifier code of OpenZeppelin (wasm/SHA256SUMS): its proofs prove nothing`,
-          `o verificador do token ${t} (${problem.verifier ?? "nenhum"}) não roda o código fixado do verificador da OpenZeppelin (wasm/SHA256SUMS): as provas dele não provam nada`,
-        );
-      case "verifier-admin":
-        return fail(`the verifier ${problem.verifier} of the token ${t} still has an admin, who can change its verification keys`, `o verificador ${problem.verifier} do token ${t} ainda tem um administrador, que pode trocar as chaves de verificação`);
-      case "verifier-keys":
-        return fail(
-          `the verifier ${problem.verifier} of the token ${t} does not hold the SDK's verification keys (circuits ${problem.circuits.join(", ")}): its proofs prove nothing`,
-          `o verificador ${problem.verifier} do token ${t} não guarda as chaves de verificação do SDK (circuitos ${problem.circuits.join(", ")}): as provas dele não provam nada`,
-        );
-    }
+    const m = tokenProblemText(problem, t, cfg.registry);
+    return fail(m.en, m.pt);
   }
   return {
     id: "token",
     ok: true,
-    en: `token ${shortId(t)} on chain: the pinned code of OpenZeppelin's confidential token, wired to this contract's registry ${shortId(cfg.registry)} and to a verifier with the SDK's verification keys; the instance file's registry and auditor id ${cfg.auditorId} match the contract's config`,
-    pt: `token ${shortId(t)} na rede: o código fixado do token confidencial da OpenZeppelin, ligado ao registro deste contrato, ${shortId(cfg.registry)}, e a um verificador com as chaves de verificação do SDK; o registro e o auditor id ${cfg.auditorId} do arquivo da instância conferem com a configuração do contrato`,
+    en: `token ${shortId(t)} on chain: the pinned code of OpenZeppelin's confidential token, wired to this contract's registry ${shortId(cfg.registry)} and to a pinned verifier (deployments/confidential-token.json) with the SDK's verification keys, no admin and no account in any role; the instance file's registry and auditor id ${cfg.auditorId} match the contract's config`,
+    pt: `token ${shortId(t)} na rede: o código fixado do token confidencial da OpenZeppelin, ligado ao registro deste contrato, ${shortId(cfg.registry)}, e a um verificador fixado (deployments/confidential-token.json) com as chaves de verificação do SDK, sem administrador e sem conta em nenhum papel; o registro e o auditor id ${cfg.auditorId} do arquivo da instância conferem com a configuração do contrato`,
   };
 }
 

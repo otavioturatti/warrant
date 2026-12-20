@@ -63,6 +63,30 @@ What Warrant defends against and what it does not. The cryptography is in
 - The OpenZeppelin verifier is correct: the auditor ciphertexts in a transfer
   are well formed, so a threshold opening yields the true amount, and the
   transfer proof binds `R_e = r_e·H` to an `r_e` the sender knows.
+- The history recorded for the pinned verifiers is the chain's. A verifier is
+  read only as it is now: one that runs the pinned code and holds the SDK's
+  keys today could have held other keys when the transfers were made, or keep
+  a manager who can swap them. So the token check accepts only the verifiers
+  of `deployments/confidential-token.json` (four on testnet: the shared one,
+  `CAEYQ5...HZXS`, and the three of the pop runs), each with the record of its
+  whole life, read from the testnet RPC on Dec 20, 2026 (ledgers 6221390 to
+  6342299): deployed from the pinned code by one account with that account as
+  admin and manager (the constructor's arguments, read from the deployment
+  transaction), the five keys of the SDK bundle registered once each, then the
+  manager role and the admin renounced; eight events in all, none updating a
+  key. From the renunciation on, the pinned code lets no one change a key (no
+  upgrade function, `update_verification_key` only for a manager, no admin to
+  grant that role, and a key registered once cannot be registered again);
+  before it, no key other than the SDK's was ever registered, and a circuit
+  with no key yet refuses every proof. The check also reads, on every run,
+  that the verifier has no admin and no account in any role. What is trusted
+  is that one reading: that the RPC listed every event of those contracts, and
+  that OpenZeppelin v0.8.0's verifier emits an event for every key it writes
+  and keeps `ExistingRoles` as its code reads. The RPC keeps about seven days,
+  so the record is checked from now on against the archive or an explorer
+  (stellar.expert), not the RPC. A token wired to any other verifier,
+  including a new one from `deployVerifier` (the doctor, or the demo when the
+  shared verifier is down), is refused until its record is added.
 - The SDK is a correct reference. Openings are compared with the
   `auditTransfer` of `brozorec/stellar-confidential-token-sdk`, a personal
   repository marked not audited, and the OpenZeppelin circuits it carries.
@@ -86,7 +110,7 @@ What Warrant defends against and what it does not. The cryptography is in
 | A guardian suspended while a warrant is pending | Only votes and endorsements of guardians not suspended count, so the two guardians left still decide | Built, tested | |
 | One guardian opens an event alone | One partial is not `k·R_e`; combination needs two valid partials | Built, tested | |
 | An opening for one event is reused on another | Each event's `R_e = r_e·H` comes from the sender's wallet, which draws a fresh `r_e` per operation (the SDK does); delivery proofs are bound to the event, the warrant and the guardian | Built, tested | A fresh `r_e` is the sender's wallet's responsibility: Warrant does not check that two events carry different `R_e` (neither the contract nor `review` compares them). A wallet that reused `r_e` would make the opening of one of its events open the other |
-| The authority puts a false `R_e` in the scope, or cites a transfer that never entered a ledger | Each guardian's `review` checks every `R_e` against the transfer event of the token. The token is not taken from the instance file alone: the guardian reads on chain that it runs the pinned code of OpenZeppelin's confidential token (`wasm/SHA256SUMS`), that it is wired to the registry of the Warrant contract's own `config()`, and that its verifier runs the pinned verifier code, has no admin and holds the SDK's verification keys; the file's registry and auditor id must match that config. A transfer is read from the RPC or, only when it is older than the RPC keeps, from the archive, where the entry must be a `confidential_transfer` to the token, signed by the sender, whose event carries the `r_e_point`, the recipient and the ciphertexts the sender signed, and which the testnet's Horizon confirms as successful, at the same ledger, with the same envelope; the review says which source it used | Built, run on testnet (the RPC path); token and archive checks tested offline, and the token check read against the reference instance's token | The contract itself cannot read the token. The archive path trusts the SDF's Horizon as the RPC path trusts the SDF's RPC; if Horizon forgets a transaction, the transfer is refused, never accepted |
+| The authority puts a false `R_e` in the scope, or cites a transfer that never entered a ledger | Each guardian's `review` checks every `R_e` against the transfer event of the token. The token is not taken from the instance file alone: the guardian reads on chain that it runs the pinned code of OpenZeppelin's confidential token (`wasm/SHA256SUMS`), that it is wired to the registry of the Warrant contract's own `config()`, and that its verifier is one pinned by address with the record of its whole history (`deployments/confidential-token.json`), runs the pinned verifier code, has no admin and no account in any role, and holds the SDK's verification keys; the file's registry and auditor id must match that config. A transfer is read from the RPC or, only when it is older than the RPC keeps, from the archive, where the entry must be a `confidential_transfer` to the token, signed by the sender, whose event carries the `r_e_point`, the recipient and the ciphertexts the sender signed, and which the testnet's Horizon confirms as successful, at the same ledger, with the same envelope; the review says which source it used | Built, run on testnet (the RPC path); token and archive checks tested offline, and the token check read against the reference instance's token | The contract itself cannot read the token. What the token's verifier held in the past rests on the recorded history of the pinned verifiers (the assumption above). The archive path trusts the SDF's Horizon as the RPC path trusts the SDF's RPC; if Horizon forgets a transaction, the transfer is refused, never accepted |
 | A guardian delivers an item outside the scope, or labels another event's point as an event in scope | Committed bundle; at publication the contract records `OutOfScope` or `WrongPoint` and suspends the guardian | Built, run on testnet (both kinds) | Recorded at publication, not prevented at delivery. This deters misuse of the official delivery channel only: a guardian that sends its partial through a side channel instead is undetectable (section "Collusion") |
 | A guardian delivers a wrong partial with an invalid proof | The authority's `verifyDelivery` fails before combining; after publication anyone sends `challenge_item` and the contract records `BadProof` and suspends the guardian | Built, run on testnet | Not checked at delivery, on purpose (it would reveal the event before the notice date) |
 | Guardians and authority sit on the trail | `LATE` after `notice_at + grace`, recorded by anyone with `flag_late`, naming the unpublished guardians; any one guardian can publish every bundle it can open | Built, run on testnet | Section "LATE" below |
