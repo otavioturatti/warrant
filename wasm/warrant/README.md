@@ -20,8 +20,8 @@ proof of possession ([docs/PROTOCOL.md](../../docs/PROTOCOL.md), section 9)
 and `lib.rs` split into modules.
 `warrant-a165917f.wasm` is the build pinned as `warrant-phase4`
 (sha256 `a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e`,
-89194 bytes, commit `ed0f3bf4`), the one of the recorded demo in
-fixtures/demo: the phase 3 build with the fixes of the internal review
+89194 bytes, commit `ed0f3bf4`), the one of the demo recorded on Dec 16
+(`contracts/warrant/evidence/testnet-demo-live-dec16.json`): the phase 3 build with the fixes of the internal review
 ([docs/INTERNAL_REVIEW.md](../../docs/INTERNAL_REVIEW.md)). To deploy it
 instead, pass `--wasm wasm/warrant/warrant-a165917f.wasm` to
 `npm run operator -- deploy`; its guardians sign with its 128-bit binding
