@@ -269,3 +269,69 @@ fn redistribution_fits_the_transaction_limit_in_wasm() {
         }
     }
 }
+
+/// The calls the verification of Dec 20 changed, in wasm: an approval that joins a warrant after two deliveries,
+/// a second redistribution approval held by a warrant (it records `held`), the cancellation of that proposal, and
+/// the largest bundle a publication accepts: 53 items with real proofs, all outside an 8-event scope, the most
+/// violations and events one call can record (the network limits contract events to 16,384 bytes a transaction).
+#[test]
+#[ignore = "needs target/wasm32v1-none/release/warrant.wasm (stellar contract build)"]
+fn joining_held_approvals_and_the_largest_bundle_fit_the_limits_in_wasm() {
+    use soroban_sdk::testutils::Address as _;
+    let k = Kit::ready_with(KitOptions { wasm: Some(wasm()), ..KitOptions::default() });
+    k.e.cost_estimate().disable_resource_limits();
+    let e = &k.e;
+    let mut c = Costs { k: &k, rows: StdVec::new() };
+    // A warrant served by guardian 2 (a commitment that opens nothing) and guardian 1; guardian 3 joins it.
+    let w = k.open(&[1], DAY, HOUR);
+    c.run("approve (first vote)", || k.c.approve(&w, &k.g[1]));
+    c.run("approve (second vote: the decision)", || k.c.approve(&w, &k.g[0]));
+    k.c.deliver(&w, &k.g[1], &BytesN::from_array(e, &[0xee; 32]), &envelope(e, 10));
+    k.deliver(w, 1, &real_items(&k, w, 1, &[1]));
+    c.run("approve (joining after two deliveries)", || k.c.approve(&w, &k.g[2]));
+    // A proposal whose second approval a warrant holds, then its cancellation.
+    let g4 = soroban_sdk::Address::generate(e);
+    let cards = Vec::from_array(
+        e,
+        [
+            GuardianCard { address: k.g[0].clone(), x25519: BytesN::from_array(e, &[1; 32]) },
+            GuardianCard { address: k.g[1].clone(), x25519: BytesN::from_array(e, &[2; 32]) },
+            GuardianCard { address: g4, x25519: BytesN::from_array(e, &[40; 32]) },
+        ],
+    );
+    let id = c.run("propose_reshare", || k.c.propose_reshare(&k.g[0], &cards));
+    let held = k.open(&[2], 3 * DAY, 2 * DAY);
+    k.c.approve(&held, &k.g[1]);
+    k.c.approve(&held, &k.g[2]);
+    let h = k.cards_hash(id);
+    let counted = c.run("vote_reshare (held by a warrant: records held)", || k.c.vote_reshare(&k.g[1], &id, &h));
+    assert!(!counted);
+    k.advance(DKG_STEP_WINDOW + 1);
+    c.run("reshare_timeout (held: no cooldown)", || k.c.reshare_timeout(&id));
+    for (name, cpu) in c.rows.iter() {
+        println!("{name}: {cpu} instructions");
+        assert!(*cpu <= TARGET, "{name} costs {cpu}, above the {TARGET} target");
+    }
+    // The largest bundle publication accepts.
+    let all = [1u8, 2, 3, 4, 5, 6, 7, 8];
+    let big = k.open(&all, 4 * DAY, 3 * DAY);
+    k.c.approve(&big, &k.g[0]);
+    k.c.approve(&big, &k.g[1]);
+    let events: StdVec<u8> = (0..MAX_BUNDLE_ITEMS as u8).map(|n| 100 + n).collect();
+    let items = real_items(&k, big, 2, &events);
+    k.deliver(big, 2, &items);
+    k.advance(4 * DAY);
+    k.reveal(big, &all);
+    k.c.publish_delivery(&big, &2, &items);
+    let r = k.e.cost_estimate().resources();
+    println!(
+        "publish_delivery ({} items outside an 8-event scope): {} instructions, {} bytes written, {} bytes of events (limit 16384, margin {})",
+        MAX_BUNDLE_ITEMS,
+        r.instructions,
+        r.write_bytes,
+        r.contract_events_size_bytes,
+        16_384 - r.contract_events_size_bytes as i64
+    );
+    assert_eq!(k.c.violations(&big).len(), MAX_BUNDLE_ITEMS);
+    assert!(r.contract_events_size_bytes <= 16_384);
+}
