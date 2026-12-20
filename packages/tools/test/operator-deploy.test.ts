@@ -4,11 +4,14 @@
  * deployed contract is not replaced without --force, an unpinned wasm gets no
  * registry role without asking for it, and the operator sees a summary of
  * what the deploy does before confirming it. planDeploy reads only local
- * files; nothing here calls the network.
+ * files; nothing here calls the network. It reads them in a repository root
+ * of the test's own, with this repository's pins and pinned copies: a local
+ * build in contracts/warrant/target (an old one, or one of a change not
+ * pinned yet) does not change what these tests see.
  */
 
 import assert from "node:assert/strict";
-import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -24,8 +27,20 @@ import { REPO_ROOT } from "../src/infra.js";
 const REGISTRY = "CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU";
 const TOKEN = "CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO";
 
-function setup(): { dir: string; cards: string[]; deployed: string } {
+interface Setup {
+  dir: string;
+  /** The root planDeploy reads: deployments/warrant-wasm.json and wasm/warrant/ of this repository, and no contracts/warrant/target. */
+  root: string;
+  cards: string[];
+  deployed: string;
+}
+
+function setup(): Setup {
   const dir = mkdtempSync(join(tmpdir(), "warrant-deploy-plan-"));
+  const root = join(dir, "repo");
+  mkdirSync(join(root, "deployments"), { recursive: true });
+  copyFileSync(join(REPO_ROOT, "deployments", "warrant-wasm.json"), join(root, "deployments", "warrant-wasm.json"));
+  cpSync(join(REPO_ROOT, "wasm", "warrant"), join(root, "wasm", "warrant"), { recursive: true });
   const cards = ["Ana", "Bia", "Caio"].map((label, i) => {
     const f = join(dir, `card-${i + 1}.txt`);
     writeFileSync(f, `${formatCard({ address: Keypair.random().publicKey(), x25519: x25519Keypair().publicKey, label })}\n`);
@@ -34,19 +49,19 @@ function setup(): { dir: string; cards: string[]; deployed: string } {
   // An instance file that names a deployed contract, as reference/testnet.json does.
   const deployed = join(dir, "testnet.json");
   copyFileSync(join(REPO_ROOT, "reference", "testnet.json"), deployed);
-  return { dir, cards, deployed };
+  return { dir, root, cards, deployed };
 }
 
 const argv = (cards: string[], ...more: string[]) => ["deploy", ...cards.flatMap((c) => ["--cards", c]), "--registry", REGISTRY, "--auditor-id", "7", "--token", TOKEN, ...more];
-const plan = (args: string[], env: Record<string, string> = {}) => planDeploy(parseCommandLine(args, ["local-build", "force", "yes", "grant-unpinned"]), { root: REPO_ROOT, env });
+const plan = (s: Setup, args: string[], env: Record<string, string> = {}) => planDeploy(parseCommandLine(args, ["local-build", "force", "yes", "grant-unpinned"]), { root: s.root, env });
 
 test("operator deploy refuses to replace an instance file that names a deployed contract, unless --out names another file or --force is given", () => {
   const s = setup();
   try {
-    assert.throws(() => plan(argv(s.cards), { WARRANT_INSTANCE: s.deployed }), /already names the deployed instance CAX5XZXM.*--out <file>.*--force/s);
+    assert.throws(() => plan(s, argv(s.cards), { WARRANT_INSTANCE: s.deployed }), /already names the deployed instance CAX5XZXM.*--out <file>.*--force/s);
     const other = join(s.dir, "new.json");
-    assert.equal(plan(argv(s.cards, "--out", other), { WARRANT_INSTANCE: s.deployed }).out, other);
-    const forced = plan(argv(s.cards, "--force"), { WARRANT_INSTANCE: s.deployed });
+    assert.equal(plan(s, argv(s.cards, "--out", other), { WARRANT_INSTANCE: s.deployed }).out, other);
+    const forced = plan(s, argv(s.cards, "--force"), { WARRANT_INSTANCE: s.deployed });
     assert.equal(forced.out, s.deployed);
     assert.equal(forced.replaces, "CAX5XZXMSXRMJ4DKCVSDPFUQ246WFS2UZKYGKOWTOBGVAYSZGMUHMX7Y");
     assert.match(deploySummary(forced).join("\n"), /REPLACES the instance file of CAX5XZXM/);
@@ -59,16 +74,16 @@ test("operator deploy refuses unknown options, extra arguments and an auditor id
   const s = setup();
   const out = ["--out", join(s.dir, "new.json")];
   try {
-    assert.throws(() => plan(argv(s.cards, "--outt", "x", ...out)), /unknown option --outt/);
-    assert.throws(() => plan([...argv(s.cards, ...out), "stray"]), /unexpected argument stray/);
+    assert.throws(() => plan(s, argv(s.cards, "--outt", "x", ...out)), /unknown option --outt/);
+    assert.throws(() => plan(s, [...argv(s.cards, ...out), "stray"]), /unexpected argument stray/);
     for (const bad of ["", " 7", "-1", "7.5", "0x10", "4294967296"]) {
       const args = argv(s.cards, ...out);
       args[args.indexOf("--auditor-id") + 1] = bad;
-      assert.throws(() => plan(args), /--auditor-id needs a whole number from 0 to 4294967295/, JSON.stringify(bad));
+      assert.throws(() => plan(s, args), /--auditor-id needs a whole number from 0 to 4294967295/, JSON.stringify(bad));
     }
-    assert.equal(plan(argv(s.cards, ...out)).auditorId, 7);
-    assert.equal(plan(argv(s.cards, "--profile", "br_judicial", ...out)).profile.publicTrail, false);
-    assert.throws(() => plan(argv(s.cards, "--profile", "secret", ...out)), /unknown profile secret/);
+    assert.equal(plan(s, argv(s.cards, ...out)).auditorId, 7);
+    assert.equal(plan(s, argv(s.cards, "--profile", "br_judicial", ...out)).profile.publicTrail, false);
+    assert.throws(() => plan(s, argv(s.cards, "--profile", "secret", ...out)), /unknown profile secret/);
   } finally {
     rmSync(s.dir, { recursive: true, force: true });
   }
@@ -80,13 +95,13 @@ test("operator deploy of a wasm that is not pinned gets no registry role unless 
   const wasm = join(s.dir, "other.wasm");
   writeFileSync(wasm, Buffer.from("\0asm\x01\0\0\0not a pinned build", "binary"));
   try {
-    const p = plan(argv(s.cards, "--wasm", wasm, ...out));
+    const p = plan(s, argv(s.cards, "--wasm", wasm, ...out));
     assert.equal(p.pinned, null);
     assert.equal(p.registryRole, false);
     assert.match(deploySummary(p).join("\n"), /NOT a pinned build.*no registry role/s);
-    const asked = plan(argv(s.cards, "--wasm", wasm, "--grant-unpinned", ...out));
+    const asked = plan(s, argv(s.cards, "--wasm", wasm, "--grant-unpinned", ...out));
     assert.equal(asked.registryRole, true);
-    const pinned = plan(argv(s.cards, ...out));
+    const pinned = plan(s, argv(s.cards, ...out));
     assert.notEqual(pinned.pinned, null);
     assert.equal(pinned.registryRole, true);
     const text = deploySummary(pinned).join("\n");
