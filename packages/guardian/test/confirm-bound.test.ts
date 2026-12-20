@@ -21,7 +21,7 @@ import { pointFromBytes, toHex, x25519Keypair } from "@warrant/core";
 
 import { MemoryTransfers, MemoryWarrant, syntheticTransfer } from "../../chain/testing/memory.js";
 import { createAuthority, openWarrant, registerAuthority, requestExtension, scopeFromTransfers } from "../../cli/src/authority-core.js";
-import { approveAndDeliver, dkgStep, guardianContext, proposeReshare, reviewReshare, reviewWarrant, type GuardianContext } from "../src/guardian.js";
+import { approveAndDeliver, approveExtension, dkgStep, guardianContext, proposeReshare, reviewReshare, reviewWarrant, type GuardianContext } from "../src/guardian.js";
 import { initIdentity } from "../src/identity.js";
 
 const made: string[] = [];
@@ -188,6 +188,55 @@ test("extend --confirm: another extension on screen with the same code does noth
     assert.deepEqual(await decideExtension(ctx, id, "en", blind().io, code), { act: false, exitCode: 2 });
   });
   assert.deepEqual(await s.chain.extensionVotes(id), [], "not voted");
+});
+
+test("extend: the authority swaps its request for one with another salt and the same code; neither --confirm nor a vote after the screen reach it (verification 20/12, crypto addendum)", async () => {
+  const s = await setup();
+  const { decideExtension } = await import("../src/decide.js");
+  const id = await s.open("order 1");
+  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
+  await approveAndDeliver(s.ctxs[1]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
+  // The authority's own requests, on the real chain: the same text and date each time, a new salt each time.
+  const ask = async () => {
+    const r = await requestExtension(s.chain, s.auth, id, { noticeIn: 3600, orderText: "order 1, extended" });
+    s.instance.sealedDocuments[toHex(r.orderHash)] = r.orderDocument;
+    return r;
+  };
+  const a = await ask();
+  await sameCodeForAll(async () => {
+    const first = blind();
+    assert.deepEqual(await decideExtension(s.ctxs[2]!, id, "en", first.io), { act: false, exitCode: 2 });
+    const code = codeIn(first.text(), "extend", id);
+    const b = await ask();
+    assert.notEqual(toHex(b.orderHash), toHex(a.orderHash), "another salt, another commitment");
+    assert.equal(b.newNoticeAt, a.newNoticeAt, "the same date");
+    assert.deepEqual(await decideExtension(s.ctxs[2]!, id, "en", blind().io, code), { act: false, exitCode: 2 }, "the code of A does not vote B");
+  });
+  // A swap after the decision, before the vote: the vote carries what was shown, and the command stops.
+  await ask();
+  const shown = blind();
+  await decideExtension(s.ctxs[2]!, id, "en", shown.io);
+  const d = await decideExtension(s.ctxs[2]!, id, "en", blind().io, codeIn(shown.text(), "extend", id));
+  assert.equal(d.act, true);
+  await ask();
+  await assert.rejects(approveExtension(s.ctxs[2]!, id, () => {}, d.act ? d.seen : undefined), /changed after it was shown: nothing was voted/);
+  assert.deepEqual(await s.chain.extensionVotes(id), [], "not voted");
+});
+
+test("extend: the code covers the whole request, also when it was asked (verification 20/12, crypto addendum)", async () => {
+  const s = await setup();
+  const { decideExtension } = await import("../src/decide.js");
+  const id = await s.open("order 1");
+  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
+  await approveAndDeliver(s.ctxs[1]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
+  const req = await requestExtension(s.chain, s.auth, id, { noticeIn: 3600, orderText: "order 1, extended" });
+  s.instance.sealedDocuments[toHex(req.orderHash)] = req.orderDocument;
+  const { chain, lie } = lyingChain(s.chain, { extensionRequest: (x: { requestedAt: number }) => ({ ...x, requestedAt: x.requestedAt + 1 }) });
+  const ctx = { ...s.ctxs[2]!, chain } as GuardianContext;
+  const first = blind();
+  await decideExtension(ctx, id, "en", first.io);
+  lie.on = true;
+  assert.deepEqual(await decideExtension(ctx, id, "en", blind().io, codeIn(first.text(), "extend", id)), { act: false, exitCode: 2 });
 });
 
 test("reshare <id> --confirm: other cards on screen with the code the person read are neither approved nor recorded (verification 20/12, N2)", async () => {

@@ -416,7 +416,7 @@ async function cmdExtend(id: number, confirm: string | undefined, lang: Lang): P
     process.exitCode = d.exitCode;
     return;
   }
-  await approveExtension(s.ctx, id, emitter(lang));
+  await approveExtension(s.ctx, id, emitter(lang), d.seen);
 }
 
 async function cmdReshare(cmd: ({ cards: string[] } | { id: number; confirm?: string }) & { allowKeyChange?: boolean }, lang: Lang): Promise<void> {
@@ -526,7 +526,8 @@ async function interactive(lang: Lang): Promise<void> {
       say(red(t(`Alguma conferência da prorrogação FALHOU. Não aprove; mande esta tela para ${operator(lang)}.`, `Some check of the extension FAILED. Do not approve; send this output to ${operator(lang)}.`)));
       continue;
     }
-    if (await askYesNo(render(lang, { kind: "ask-extend", id }), lang)) await approveExtension(s.ctx, id, emit);
+    const seen = { newNoticeAt: rv.extension.newNoticeAt, orderHash: rv.extension.orderHash };
+    if (await askYesNo(render(lang, { kind: "ask-extend", id }), lang)) await approveExtension(s.ctx, id, emit, seen);
     else say(t("Nada foi feito. Rode o mesmo comando quando decidir.", "Nothing was done. Run the same command when you decide."));
   }
   const after = await warrantWork(s.ctx);

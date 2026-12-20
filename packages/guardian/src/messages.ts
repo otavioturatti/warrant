@@ -308,6 +308,7 @@ const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
   [/^refusing to approve the extension of warrant (\d+): (\d+) check\(s\) failed \(see review \d+\)$/, (m) => `não aprovo a prorrogação da ordem ${m[1]}: ${checksFailed(m[2]!)} (veja npm run guardian -- review ${m[1]})`],
   [/^you already voted for this extension of warrant (\d+); a vote from another guardian applies it$/, (m) => `você já votou nesta prorrogação da ordem ${m[1]}; o voto de outro guardião a aplica`],
   [/^warrant (\d+) has no extension request from its authority$/, (m) => `a ordem ${m[1]} não tem pedido de prorrogação da autoridade`],
+  [/^the extension request of warrant (\d+) changed after it was shown: nothing was voted\. Run review \d+ again$/, (m) => `o pedido de prorrogação da ordem ${m[1]} mudou depois de mostrado: nada foi votado. Rode npm run guardian -- review ${m[1]} de novo`],
   [/^warrant (\d+) does not exist in (\S+) \(there are (\d+)\)$/, (m) => `a ordem ${m[1]} não existe em ${m[2]} (existem ${m[3]})`],
   [/^you already rejected warrant (\d+)$/, (m) => `você já recusou a ordem ${m[1]}`],
   [/^warrant (\d+) was rejected by two guardians$/, (m) => `a ordem ${m[1]} foi recusada por dois guardiões`],

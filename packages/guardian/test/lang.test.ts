@@ -74,6 +74,7 @@ test("errors: a Portuguese run shows the guardian's errors in Portuguese; an unk
     ["refusing to approve the extension of warrant 3: 1 check(s) failed (see review 3)", /^não aprovo a prorrogação da ordem 3: 1 checagem falhou/],
     ["you already voted for this extension of warrant 3; a vote from another guardian applies it", /^você já votou nesta prorrogação da ordem 3/],
     ["warrant 3 has no extension request from its authority", /^a ordem 3 não tem pedido de prorrogação/],
+    ["the extension request of warrant 3 changed after it was shown: nothing was voted. Run review 3 again", /^o pedido de prorrogação da ordem 3 mudou depois de mostrado: nada foi votado\. Rode npm run guardian -- review 3 de novo$/],
     ["warrant 9 does not exist in CABC (there are 2)", /^a ordem 9 não existe em CABC \(existem 2\)$/],
     ["you already rejected warrant 3", /^você já recusou a ordem 3$/],
     ["warrant 3 was rejected by two guardians", /^a ordem 3 foi recusada por dois guardiões$/],

@@ -8,8 +8,9 @@
  * `--confirm <code>` carries the code that this screen shows (`review <id>`
  * shows it for a warrant, `status` for a redistribution). The code is bound
  * to what was shown (instance, warrant, scope and legal basis commitments,
- * authority, dates, whether approving also endorses; for an extension its
- * new date and order; for a redistribution everything its screen shows), so
+ * authority, dates, whether approving also endorses; for an extension the
+ * whole request, its order's salt included through the commitment; for a
+ * redistribution everything its screen shows), so
  * `approve 8` typed instead of `approve 7`, or a code read before the warrant
  * changed, does nothing.
  *
@@ -30,7 +31,7 @@ import { sha256 } from "@noble/hashes/sha2";
 import type { ReshareState } from "@warrant/chain";
 import { be32, concat, fromHex, toHex } from "@warrant/core";
 
-import { approveReshare, consentReshare, keyChangeRefusal, reviewReshare, reviewWarrant, type GuardianContext, type Review } from "./guardian.js";
+import { approveReshare, consentReshare, keyChangeRefusal, reviewReshare, reviewWarrant, type ExtensionSeen, type GuardianContext, type Review } from "./guardian.js";
 import { render, type GuardianEvent, type Lang } from "./messages.js";
 import type { ArchiveTransferLookup } from "./archive.js";
 import { readSecretJson, writeSecretJson } from "./home.js";
@@ -59,10 +60,21 @@ export function approvalDigest(ctx: GuardianContext, rv: Review): string {
 /** The code of an approval, as the review shows it. */
 export const approvalCode = (ctx: GuardianContext, rv: Review): string => codeSeam.short(approvalDigest(ctx, rv));
 
-/** The digest of the screen of the pending extension of the review's warrant (null: none pending). */
+/**
+ * The digest of the screen of the pending extension of the review's warrant
+ * (null: none pending): the whole request (its new notice date, the
+ * commitment of its order, when it was asked), the order's text as the
+ * screen shows it, and the current notice date. The commitment binds the
+ * order's text and its 32-byte salt, so a request swapped for one with
+ * another salt, even with the same text and date, has another digest
+ * (verification of 20/12, the crypto addendum: the authority itself can
+ * swap its pending request, with no lying RPC).
+ */
 export function extensionDigest(ctx: GuardianContext, rv: Review): string | null {
   const x = rv.extension;
-  return x ? digest(field("extend"), ctx.instanceBytes, be32(rv.id), field(String(x.newNoticeAt)), fromHex(x.orderHash)) : null;
+  if (!x) return null;
+  const text = x.orderText === null ? field("no text") : concat(field("text"), sha256(utf8(x.orderText)));
+  return digest(field("extend"), ctx.instanceBytes, be32(rv.id), field(String(x.newNoticeAt)), fromHex(x.orderHash), field(String(x.requestedAt)), text, field(String(rv.warrant.noticeAt)));
 }
 
 /** The code of a vote for the pending extension of the review's warrant (null: none pending). */
@@ -121,8 +133,12 @@ export const terminalAsker = (lang: Lang, operator?: string): Asker => ({ tty: B
 
 const operatorOf = (io: Asker, lang: Lang): string => io.operator ?? (lang === "pt" ? "o operador" : "the operator");
 
-/** What a command does after its screen: act (with or without endorsing the authority), or stop with this exit code. */
-export type Decision = { act: true; endorse: boolean } | { act: false; exitCode: number };
+/**
+ * What a command does after its screen: act (with or without endorsing the
+ * authority; for an extension, on the request the screen showed), or stop
+ * with this exit code.
+ */
+export type Decision = { act: true; endorse: boolean; seen?: ExtensionSeen } | { act: false; exitCode: number };
 
 const normalize = (s: string) => s.trim().toLowerCase();
 
@@ -304,7 +320,7 @@ export async function decideApproval(ctx: GuardianContext, id: number, lang: Lan
   return answer === true ? { act: true, endorse: rv.endorses } : { act: false, exitCode: answer as number };
 }
 
-/** `extend <id>`: the review with the extension the authority asks for, then the guardian's yes. */
+/** `extend <id>`: the review with the extension the authority asks for, then the guardian's yes, for that request. */
 export async function decideExtension(ctx: GuardianContext, id: number, lang: Lang, io: Asker, given?: string): Promise<Decision> {
   const pt = lang === "pt";
   const rv = await reviewWarrant(ctx, id);
@@ -318,7 +334,8 @@ export async function decideExtension(ctx: GuardianContext, id: number, lang: La
   }
   const again = async () => extensionDigest(ctx, await reviewWarrant(ctx, id));
   const answer = await confirm({ ctx, shown: { command: "extend", id, digest: extensionDigest(ctx, rv)! }, given, question: render(lang, { kind: "ask-extend", id }), lang, io, again });
-  return answer === true ? { act: true, endorse: false } : { act: false, exitCode: answer as number };
+  // The vote carries the request this screen showed: one swapped in after it is not voted (approveExtension).
+  return answer === true ? { act: true, endorse: false, seen: { newNoticeAt: x.newNoticeAt, orderHash: x.orderHash } } : { act: false, exitCode: answer as number };
 }
 
 /** status: how to approve the redistribution by command, while this current guardian has not; the code is recorded with its screen. */
