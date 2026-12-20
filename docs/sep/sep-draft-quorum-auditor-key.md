@@ -2098,10 +2098,10 @@ R of the proof of possession
   TypeScript (`packages/core`, `packages/guardian`, `packages/cli`,
   `packages/tools`).
 - A testnet instance of that build, in `Bound` mode on a registry of the
-  #983 fix: `CD6CRFCHYCZ7RZQJD5GC3PI454XG372UR3RYSSWCCTAFNTFCXM2JRRBK` (three
+  #983 fix: `CAKE7VMJXFQOQJYHXGU4ICI7NWP6HHRTBYXSYO2XGW22BTQNZD6EZVK5` (three
   guardian processes make the key and its threshold proof of possession; the
   response that completes the proof and writes `K` to the registry is
-  [c39bebcb...](https://stellar.expert/explorer/testnet/tx/c39bebcb6b9cb04dbd3f3cbfe9748a6dc26a54dabbb8f151889d7bb2273a668f)).
+  [284d1f12...](https://stellar.expert/explorer/testnet/tx/284d1f12db45aaeb94fd2922b55526b66c8afa0bd39ee64b26f3a5bb5413befc)).
   Earlier builds of the same repository ran on testnet the proof of
   possession with a blamed guardian, a key ceremony through a published
   trail, a redistribution of the shares, and the `V080` mode on a token,
