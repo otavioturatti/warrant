@@ -137,7 +137,9 @@ import {
   eraseDkgPolynomials,
   erasePendingShares,
   listConsents,
+  loadApproval,
   loadConsent,
+  saveApproval,
   saveConsent,
   eraseUnmatchedShares,
   listPendingShares,
@@ -1284,6 +1286,7 @@ export async function approveAndDeliver(ctx: GuardianContext, id: number, o: App
   if (failed.length > 0) {
     throw new Error(`refusing to approve warrant ${id}: ${failed.length} automatic check(s) failed (see review ${id}). The recommendation is to reject it.`);
   }
+  recordWarrantApproval(ctx, id, rv);
   const w = rv.warrant;
   if (w.rejections.includes(ctx.index)) throw new Error(`you already rejected warrant ${id}`);
   if (w.decision === "Rejected") throw new Error(`warrant ${id} was rejected by two guardians`);
@@ -1322,13 +1325,36 @@ export async function approveAndDeliver(ctx: GuardianContext, id: number, o: App
   }
 }
 
-/** Encrypted partials for every event of the scope, sealed for the authority and the guardians, committed on chain. */
+/**
+ * What the person approves on this computer, written once the review passes and before any vote: the scope, the
+ * authority and the keys the review read, the epoch and the generation. deliverWarrant delivers only to such a
+ * record (verification of Dec 20): the network's word that this guardian approved is not enough.
+ */
+function recordWarrantApproval(ctx: GuardianContext, id: number, rv: Review): void {
+  const auth = rv.authority.record;
+  if (!auth) throw new Error(`the authority of warrant ${id} is not registered`);
+  const w = rv.warrant;
+  saveApproval(ctx.home, ctx.chain.contractId, { warrant: id, scopeHash: w.scopeHash, authority: w.authority, key: auth.key, x25519: auth.x25519, epoch: w.epoch, generation: w.generation });
+}
+
+/**
+ * Encrypted partials for every event of the scope, sealed for the authority and the guardians, committed on chain.
+ * Only for a warrant approved on this computer (its approval record), to the authority keys of that review and to
+ * the instance file's guardian keys: what the RPC alone says never releases a partial.
+ */
 export async function deliverWarrant(ctx: GuardianContext, id: number, emit: (e: GuardianEvent) => void): Promise<TxResult | null> {
   const w = await getWarrant(ctx, id);
   if (w.decision !== "Approved") throw new Error(`warrant ${id} is not approved (decision ${w.decision})`);
   if (!w.approvals.includes(ctx.index)) throw new Error(`you did not approve warrant ${id}; only approvers deliver`);
   if (w.delivered.includes(ctx.index)) return null;
   if (ctx.tokenCheck && !ctx.tokenCheck.ok) throw new Error(`refusing to deliver warrant ${id}: ${ctx.tokenCheck.en}`);
+  const mine = loadApproval(ctx.home, ctx.chain.contractId, id);
+  if (!mine) {
+    throw new Error(`this computer has no record that you approved warrant ${id} here, so it delivers nothing on the network's word alone: run npm run guardian -- approve ${id}, which shows the review again and delivers`);
+  }
+  if (!same(mine.scopeHash, w.scopeHash) || mine.authority !== w.authority || mine.epoch !== w.epoch || mine.generation !== w.generation) {
+    throw new Error(`refusing to deliver warrant ${id}: the network shows it with another scope, authority, epoch or generation than the one you approved on this computer. Do not act on this instance and tell the operator`);
+  }
   const share = loadShare(ctx.home, ctx.chain.contractId);
   if (!share || share.epoch !== w.epoch) throw new Error(`this computer has no share for key epoch ${w.epoch}`);
   if ((share.generation ?? 1) !== w.generation) throw new Error(`warrant ${id} was opened by the guardians of generation ${w.generation}; the share on this computer is of generation ${share.generation ?? 1}`);
@@ -1336,7 +1362,10 @@ export async function deliverWarrant(ctx: GuardianContext, id: number, emit: (e:
   if (!scope) throw new Error(`the sealed scope of warrant ${id} does not open or does not match scope_hash`);
   const auth = await ctx.chain.authority(w.authority);
   if (!auth) throw new Error(`the authority of warrant ${id} is not registered`);
-  const A = pointFromBytes(auth.key);
+  if (!same(auth.key, mine.key) || !same(auth.x25519, mine.x25519)) {
+    throw new Error(`refusing to deliver warrant ${id}: the network shows authority ${w.authority} with keys that are not the ones of your review on this computer. Do not act on this instance and tell the operator`);
+  }
+  const A = pointFromBytes(mine.key);
   const Ki = mul(share.share, H);
   const items: DeliveryItem[] = [];
   for (const it of scope.items) {
@@ -1347,7 +1376,8 @@ export async function deliverWarrant(ctx: GuardianContext, id: number, emit: (e:
     if (!verifyDelivery(d, Ki, t.transfer.rE, A, dctx)) throw new Error("internal error: a delivery proof did not verify");
     items.push({ event: it.event, rE: it.rE, u: pointToBytes(d.U), v: pointToBytes(d.V), proof: deliveryProofToBytes(d.proof) });
   }
-  const envelope = sealEnvelope([auth.x25519, ...ctx.guardians.map((g) => g.x25519)], encodeBundle(items), bundleInfo(ctx, id, ctx.index));
+  const keys = fileGuardianKeys(ctx);
+  const envelope = sealEnvelope([mine.x25519, ...ctx.guardians.map((g) => keys.get(g.index)!)], encodeBundle(items), bundleInfo(ctx, id, ctx.index));
   const tx = await ctx.chain.deliver(signer(ctx), id, bundleHash(id, ctx.index, items), envelope);
   emit({ kind: "delivered", id, link: link(tx) });
   return tx;

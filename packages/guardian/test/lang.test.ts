@@ -82,6 +82,9 @@ test("errors: a Portuguese run shows the guardian's errors in Portuguese; an unk
     ["you did not approve warrant 3; only approvers deliver", /^você não aprovou a ordem 3/],
     ["this computer has no share for key epoch 2", /^este computador não tem a parte da chave da época 2$/],
     ["the sealed scope of warrant 3 does not open or does not match scope_hash", /^o escopo selado da ordem 3 não abre/],
+    ["this computer has no record that you approved warrant 3 here, so it delivers nothing on the network's word alone: run npm run guardian -- approve 3, which shows the review again and delivers", /^este computador não tem registro de que você aprovou a ordem 3 aqui/],
+    ["refusing to deliver warrant 3: the network shows it with another scope, authority, epoch or generation than the one you approved on this computer. Do not act on this instance and tell the operator", /^entrega da ordem 3 recusada: a rede a mostra com escopo/],
+    ["refusing to deliver warrant 3: the network shows authority GABC with keys that are not the ones of your review on this computer. Do not act on this instance and tell the operator", /^entrega da ordem 3 recusada: a rede mostra a autoridade GABC com chaves/],
     ["the authority of warrant 3 is not registered", /^a autoridade da ordem 3 não está registrada$/],
     ["refusing to deliver: the R_e of event ab12...#0 in the scope is not the one on chain", /^entrega recusada: o R_e do evento ab12\.\.\.#0/],
     [

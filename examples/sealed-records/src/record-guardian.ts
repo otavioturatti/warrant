@@ -30,7 +30,7 @@ import {
   type ScopeItem,
 } from "@warrant/core";
 
-import { reviewWarrant, type GuardianContext } from "../../../packages/guardian/src/guardian.js";
+import { fileGuardianKeys, reviewWarrant, type GuardianContext } from "../../../packages/guardian/src/guardian.js";
 import { loadShare } from "../../../packages/guardian/src/secrets.js";
 import { checkRecordItem, type RegisterView } from "./anchor.js";
 
@@ -128,6 +128,8 @@ export async function deliverRecordWarrant(ctx: GuardianContext, id: number, vie
     return { event: it.event, rE: it.rE, u: pointToBytes(d.U), v: pointToBytes(d.V), proof: deliveryProofToBytes(d.proof) };
   });
   const info = concat(utf8("WARRANT_BUNDLE_ENVELOPE_V1"), ctx.instanceBytes, be32(id), be32(ctx.index));
-  const envelope = sealEnvelope([auth.x25519, ...ctx.guardians.map((g) => g.x25519)], encodeBundle(items), info);
+  // To the instance file's guardian keys, as the guardian command does: not to keys the RPC alone shows.
+  const keys = fileGuardianKeys(ctx);
+  const envelope = sealEnvelope([auth.x25519, ...ctx.guardians.map((g) => keys.get(g.index)!)], encodeBundle(items), info);
   return ctx.chain.deliver(ctx.identity.keypair, id, bundleHash(id, ctx.index, items), envelope);
 }

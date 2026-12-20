@@ -319,6 +319,18 @@ const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
   [/^the authority of warrant (\d+) is not registered$/, (m) => `a autoridade da ordem ${m[1]} não está registrada`],
   [/^refusing to deliver: the R_e of event (\S+) in the scope is not the one on chain$/, (m) => `entrega recusada: o R_e do evento ${m[1]} no escopo não é o da rede`],
   [
+    /^this computer has no record that you approved warrant (\d+) here, so it delivers nothing on the network's word alone: run npm run guardian -- approve \d+, which shows the review again and delivers$/,
+    (m) => `este computador não tem registro de que você aprovou a ordem ${m[1]} aqui, e não entrega nada só porque a rede diz: rode npm run guardian -- approve ${m[1]}, que mostra a revisão de novo e entrega`,
+  ],
+  [
+    /^refusing to deliver warrant (\d+): the network shows it with another scope, authority, epoch or generation than the one you approved on this computer\. Do not act on this instance and tell the operator$/,
+    (m) => `entrega da ordem ${m[1]} recusada: a rede a mostra com escopo, autoridade, época ou geração diferentes dos que você aprovou neste computador. Não aja nesta instância e avise o operador`,
+  ],
+  [
+    /^refusing to deliver warrant (\d+): the network shows authority (\S+) with keys that are not the ones of your review on this computer\. Do not act on this instance and tell the operator$/,
+    (m) => `entrega da ordem ${m[1]} recusada: a rede mostra a autoridade ${m[2]} com chaves que não são as da sua revisão neste computador. Não aja nesta instância e avise o operador`,
+  ],
+  [
     /^the group key was created, but this computer has no share for it(?: \(the one kept as (.+) does not match K_i\))?\. To get a new share, .+ Tell the operator of the instance; 2 of 3 guardians still work\.$/,
     (m) => `a chave do grupo foi criada, mas este computador não tem a parte dela${m[1] ? ` (a guardada como ${m[1]} não confere com K_i)` : ""}. ${RECOVERY_PT} Avise o operador da instância; 2 de 3 guardiões ainda funcionam.`,
   ],

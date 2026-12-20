@@ -32,6 +32,13 @@
  *                       a redistribution with such a record and exactly these
  *                       cards, never on what the RPC alone says; deleted once
  *                       the redistribution is over
+ *   approval-warrant<id>.json
+ *                       not a secret: what the person approved on this
+ *                       computer once the review of warrant <id> passed (scope
+ *                       hash, authority and its keys, epoch, generation). The
+ *                       partials are delivered only for a warrant with such a
+ *                       record and to these keys, never on what the RPC alone
+ *                       says; kept with the warrant's trail
  *
  * Nothing here adds or interpolates shares of different guardians.
  */
@@ -281,6 +288,54 @@ export function listConsents(home: string, contract: string): number[] {
     .map((f) => /^consent-reshare(\d+)\.json$/.exec(f))
     .filter((m): m is RegExpExecArray => m !== null)
     .map((m) => Number(m[1]));
+}
+
+interface ApprovalFile {
+  contract: string;
+  warrant: number;
+  scopeHash: string;
+  authority: string;
+  /** The authority's Grumpkin key A and its X25519 key, as the review read them. */
+  key: string;
+  x25519: string;
+  epoch: number;
+  generation: number;
+  at: string;
+}
+
+/** What the person approved on this computer: a delivery goes only to a warrant with such a record, and to these keys. */
+export interface WarrantApproval {
+  warrant: number;
+  scopeHash: Uint8Array;
+  authority: string;
+  key: Uint8Array;
+  x25519: Uint8Array;
+  epoch: number;
+  generation: number;
+}
+
+const approvalPath = (home: string, contract: string, id: number) => join(dir(home, contract), `approval-warrant${id}.json`);
+
+/** Records, once the review passes and before any vote, the warrant this computer approves (verification of Dec 20). */
+export function saveApproval(home: string, contract: string, a: WarrantApproval): void {
+  writeSecretJson(approvalPath(home, contract, a.warrant), {
+    contract,
+    warrant: a.warrant,
+    scopeHash: toHex(a.scopeHash),
+    authority: a.authority,
+    key: toHex(a.key),
+    x25519: toHex(a.x25519),
+    epoch: a.epoch,
+    generation: a.generation,
+    at: new Date().toISOString(),
+  } satisfies ApprovalFile);
+}
+
+export function loadApproval(home: string, contract: string, id: number): WarrantApproval | null {
+  const f = readSecretJson<ApprovalFile>(approvalPath(home, contract, id));
+  return f && f.contract === contract && f.warrant === id
+    ? { warrant: f.warrant, scopeHash: fromHex(f.scopeHash), authority: f.authority, key: fromHex(f.key), x25519: fromHex(f.x25519), epoch: f.epoch, generation: f.generation }
+    : null;
 }
 
 interface PopNoncesFile {
