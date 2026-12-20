@@ -7,6 +7,7 @@ import { join } from "node:path";
 
 import { orderTextOption, parseCommandLine } from "../../cli/src/args.js";
 import { parseArgs } from "../src/args.js";
+import { confirmLine } from "../src/decide.js";
 import { parseDuration } from "../src/duration.js";
 import { onceEach, render, type GuardianEvent } from "../src/messages.js";
 import { parseYesNo } from "../src/ui.js";
@@ -132,6 +133,17 @@ test("messages: the exact phrases the guides promise, in English and in Portugue
       assert.ok(render(lang, ev).includes(link), `${lang} ${ev.kind} shows the link`);
     }
   }
+});
+
+test("messages: the line the assistant guide says to run without a terminal is the same command in English and in Portuguese, with --confirm and the code (audit G7)", () => {
+  for (const command of ["approve", "extend", "reshare"] as const) {
+    for (const lang of ["en", "pt"] as const) {
+      const line = confirmLine(command, 7, "ab12cd34", lang);
+      assert.ok(line.includes(`npm run guardian -- ${command} 7 --confirm ab12cd34 `), `${lang} ${command}: ${line}`);
+    }
+  }
+  assert.match(confirmLine("approve", 7, "ab12cd34", "en"), /^To approve this warrant after reading this screen, run: npm run guardian -- approve 7 --confirm ab12cd34 /);
+  assert.match(confirmLine("approve", 7, "ab12cd34", "pt"), /^Para aprovar esta ordem depois de ler esta tela, rode: npm run guardian -- approve 7 --confirm ab12cd34 /);
 });
 
 test("messages: no dash characters in any rendered message", () => {

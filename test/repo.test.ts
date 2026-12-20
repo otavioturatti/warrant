@@ -316,7 +316,11 @@ test("ci_runs_every_check", () => {
   assert.match(coverage, /--test-coverage-lines=\d+/);
 });
 
-/** The guides already sent to the guardians (guardioes/*.md, *.txt) use exactly these commands. */
+/**
+ * The guides sent to the guardians (guardioes/*.md, *.txt) use exactly these commands. The assistant guide also
+ * says that without a terminal approve, extend and reshare act only with `--confirm <code>`, and to run the line
+ * the command prints (packages/guardian/test/cli.test.ts checks that line).
+ */
 const GUIDE_REPO = "https://github.com/otavioturatti/warrant.git";
 const GUIDE_COMMANDS = [
   `git clone ${GUIDE_REPO}`,
@@ -333,6 +337,7 @@ const GUIDE_COMMANDS = [
   "npm run guardian -- reject <warrantId>",
   "npm run guardian -- next",
   "npm run guardian -- --help",
+  "--confirm <code>",
   "npm.cmd",
 ];
 
