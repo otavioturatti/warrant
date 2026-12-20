@@ -1098,11 +1098,20 @@ is not on chain, and the screen is what the person checks it against.
 The first new guardian to confirm fixes `D`, and every other one must then
 check out against all of `D`. The command builds `D` from the dealers that
 stay in the new set when two of them check out for it, and takes a dealer
-that leaves only when the staying ones cannot deal (none of them still to
-deal, or half the window, 12 hours, without them since the last step): a
+that leaves only when no staying guardian is left to deal: one that has not
+dealt is awaited for the whole window, however late (each step opens a new
+one), and only a staying guardian that knows it has no share leaves itself
+out, so that its own confirmation fixes `D` with the dealer that leaves. A
 guardian being removed that deals good subshares to two new guardians and a
-bad one to the third cannot get into `D` through an honest first
-confirmation and stall its own removal.
+bad one to the third therefore gets into `D` through an honest first
+confirmation only when a staying guardian has no share. An earlier version
+took the leaving dealer after half the window, 12 hours, without the staying
+ones; the verification of Dec 20 (N2) showed that this let the guardian being
+removed in whenever a staying guardian was late, or had not approved because
+the one being removed cast the second approval first. In that last case the
+staying guardian that did not approve is needed: `npm run guardian -- next`
+tells it that the new guardians wait for its dealing, and
+`npm run guardian` asks it to agree and deal (as `reshare <id>` does).
 
 **Limits.**
 
@@ -1183,8 +1192,14 @@ confirmation and stall its own removal.
   from confirming until the timeout; no accomplice is needed, an honest first
   confirmer does it (audit of Dec 18, P3). The guardian command builds `D`
   from the dealers that stay (above), so a guardian being removed cannot do
-  it; a malicious guardian that stays, as in a refresh or the replacement of
-  another guardian, still can. This is denial of service only; the proof of
+  it while both guardians that stay hold their shares and deal within the
+  window, and the first new guardian to confirm runs this command. It still
+  can when a guardian that stays lost its share (`k` is then in the two other
+  shares, the leaving one's among them, and nothing completes without it),
+  or when a client without this rule confirms first. A staying guardian that
+  does not deal within the window gets the redistribution cancelled, without
+  the leaving dealer. A malicious guardian that stays, as in a refresh or the
+  replacement of another guardian, still can stall each attempt. This is denial of service only; the proof of
   possession needs a fixed `D`. The contract was not changed: letting a new
   guardian object to a dealer and fix `D` again would not help when the
   malicious guardian stays, since in a refresh it is also a new guardian and

@@ -101,14 +101,21 @@ new set opens every transfer made before.
 5. The proposer deals on its next `npm run guardian -- next` (the contract
    checks that each dealer redistributes its own share); a guardian deals only
    in a redistribution it proposed or approved on that computer, to the cards
-   it saw. The current guardian that did not approve does not deal: if one of
-   the two approvers cannot deal (it lost its share), that guardian runs
-   `npm run guardian -- reshare <id>`, which shows the same screen, asks as
-   in step 4 (or takes that screen's `--confirm` code), records its agreement
-   and deals. When two dealers that stay in the new set check
-   out, the first new guardian to confirm leaves a dealer that is leaving out
-   of the dealer set, so a guardian being removed cannot stall its removal
-   with a bad subshare. Each
+   it saw. The current guardian that did not approve does not deal unless it
+   agrees: it runs `npm run guardian -- reshare <id>`, which shows the same
+   screen, asks as in step 4 (or takes that screen's `--confirm` code),
+   records its agreement and deals. It is needed when it stays and one of the
+   two approvals is from the guardian being removed: `npm run guardian -- next`
+   then says the new guardians wait for its dealing, and `npm run guardian`
+   asks it to agree and deal. It is also needed when an approver cannot deal
+   (it lost its share). The new guardians take a dealer that leaves only when
+   no staying guardian is left to deal: they wait for a staying one for the
+   whole window, and only a staying guardian without a share leaves itself
+   out (its confirmation then comes first). So a guardian being removed cannot
+   stall its removal with a bad subshare while both guardians that stay hold
+   their shares and deal within the window; when one of them lost its share,
+   the leaving share is needed and can stall it (`docs/PROTOCOL.md`, section
+   15, "Limits"). Each
    new guardian, with its identity and the instance file, runs
    `npm run guardian -- next`: it checks its subshares, computes its share
    and confirms with a proof that it holds that share, which the contract

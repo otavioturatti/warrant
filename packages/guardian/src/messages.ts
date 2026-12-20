@@ -51,8 +51,13 @@ export type GuardianEvent =
   | { kind: "reshare-done"; generation: number; left: boolean; index: number; joined?: boolean }
   /** A current guardian without a share matching K_i: it does not deal; `joining`: it is one of the new guardians and gets a new share. */
   | { kind: "reshare-no-share"; id: number; joining: boolean }
-  /** A current guardian with a usable share that did not agree to this redistribution on this computer: it does not deal. */
-  | { kind: "reshare-not-dealt"; id: number }
+  /**
+   * A current guardian with a usable share that did not agree to this redistribution on this computer: it does not deal.
+   * `needed`: it stays and the new guardians wait for its dealing (one approval is from a guardian being removed).
+   */
+  | { kind: "reshare-not-dealt"; id: number; needed?: boolean }
+  /** npm run guardian: agree to redistribution `id` in its dealing phase and deal now (the new guardians wait for it). */
+  | { kind: "ask-reshare-deal"; id: number }
   /** This guardian's address is new guardian `index` of redistribution `id` with an x25519 key that is not its own. */
   | { kind: "reshare-wrong-key"; id: number; index: number }
   /** `reshare <id>` in the dealing phase: the person agreed to deal with the cards shown. */
@@ -253,15 +258,21 @@ export function render(lang: Lang, ev: GuardianEvent, contact: string | null = n
     case "reshare-no-share":
       if (ev.joining)
         return pt
-          ? `Troca de guardiões ${ev.id}: este computador não tem uma parte que confira com a sua K_i, então não redistribui nada; os outros dois guardiões redistribuem, e você recebe uma parte nova como guardião novo.`
-          : `redistribution ${ev.id}: this computer has no share matching your K_i, so it deals nothing; the other two guardians deal, and you receive a new share as a new guardian.`;
+          ? `Troca de guardiões ${ev.id}: este computador não tem uma parte que confira com a sua K_i, então não redistribui nada; os outros dois guardiões redistribuem, e você recebe uma parte nova como guardião novo. Rode npm run guardian -- next de novo depois que eles redistribuírem: se um deles sai, os outros guardiões novos esperam a sua confirmação, que vem primeiro.`
+          : `redistribution ${ev.id}: this computer has no share matching your K_i, so it deals nothing; the other two guardians deal, and you receive a new share as a new guardian. Run npm run guardian -- next again once they dealt: if one of them leaves, the other new guardians wait for your confirmation, which comes first.`;
       return pt
         ? `Troca de guardiões ${ev.id}: este computador não tem uma parte que confira com a sua K_i, então não redistribui nada; os outros dois guardiões redistribuem (2 de 3 ainda funcionam). Avise o operador da instância.`
         : `redistribution ${ev.id}: this computer has no share matching your K_i, so it deals nothing; the other two guardians deal (2 of 3 still work). Tell the operator of the instance.`;
     case "reshare-not-dealt":
+      if (ev.needed)
+        return pt
+          ? `Troca de guardiões ${ev.id}: os guardiões novos esperam a sua parte, e ela não foi redistribuída, porque você não aprovou esta troca neste computador (uma das aprovações é de um guardião que ela remove). Sem a sua parte a troca não termina e é cancelada depois de um dia sem progresso. Se você concorda com ela, rode npm run guardian (ou npm run guardian -- reshare ${ev.id}), confira os cartões novos e concorde em redistribuir agora.`
+          : `redistribution ${ev.id}: the new guardians wait for your dealing, and it is not dealt, because you did not approve this redistribution on this computer (one of its approvals is from a guardian it removes). Without your dealing it does not complete, and it is cancelled after a day without progress. If you agree with it, run npm run guardian (or npm run guardian -- reshare ${ev.id}), check the new cards, and agree to deal now.`;
       return pt
-        ? `Troca de guardiões ${ev.id}: você não aprovou esta troca neste computador, então a sua parte não é redistribuída. Se os outros dois guardiões não conseguirem redistribuir, npm run guardian -- reshare ${ev.id} mostra os cartões novos e redistribui a sua parte depois que você conferir.`
-        : `redistribution ${ev.id}: you did not approve it on this computer, so your share is not dealt. If the other two guardians cannot deal, npm run guardian -- reshare ${ev.id} shows the new cards and deals your share once you checked them.`;
+        ? `Troca de guardiões ${ev.id}: você não aprovou esta troca neste computador, então a sua parte não é redistribuída; outros dois guardiões redistribuem sem ela. Se um deles não redistribuir, npm run guardian -- reshare ${ev.id} mostra os cartões novos e redistribui a sua parte depois que você conferir.`
+        : `redistribution ${ev.id}: you did not approve it on this computer, so your share is not dealt; two other guardians deal without it. If one of them does not deal, npm run guardian -- reshare ${ev.id} shows the new cards and deals your share once you checked them.`;
+    case "ask-reshare-deal":
+      return pt ? "Concordar com esta troca e redistribuir a sua parte agora? (s/n)" : "Agree with this redistribution and deal your share now? (y/n)";
     case "reshare-wrong-key":
       return pt
         ? `Troca de guardiões ${ev.id}: o seu endereço aparece como guardião novo ${ev.index} com uma chave x25519 que NÃO é a sua; quem tem essa chave abriria as parcelas mandadas para você. Não aprove esta troca e avise os outros guardiões e o operador.`

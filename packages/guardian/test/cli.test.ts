@@ -179,6 +179,8 @@ test("messages: in Portuguese the English phrases the assistant guide quotes sta
 test("messages: the interactive questions exist in English too", () => {
   assert.equal(render("en", { kind: "ask-approve", id: 1 }), "Approve this warrant? (y/n)");
   assert.equal(render("en", { kind: "ask-extend", id: 1 }), "Approve this extension? (y/n)");
+  assert.equal(render("en", { kind: "ask-reshare-deal", id: 1 }), "Agree with this redistribution and deal your share now? (y/n)");
+  assert.equal(render("pt", { kind: "ask-reshare-deal", id: 1 }), "Concordar com esta troca e redistribuir a sua parte agora? (s/n)");
 });
 
 test("messages: nobody's name; the operator's contact comes from the instance file", () => {

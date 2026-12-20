@@ -1732,6 +1732,8 @@ export async function reshareStep(ctx: GuardianContext): Promise<ReshareOutcome>
   // do, and as a new guardian it still confirms below.
   const share = current && !r.dealt.includes(me) ? await currentShare(ctx) : null;
   const agreed = share !== null ? consentState(ctx, r) : "no";
+  // A current guardian that has not dealt and has no share matching its K_i: it never deals in this redistribution.
+  const lost = current && !r.dealt.includes(me) && share === null;
   if (agreed === "other-cards") throw new Error(`refusing to deal in redistribution ${r.id}: the new guardians' cards on chain are not the ones approved on this computer. Do not approve it again; tell the other guardians and the operator.`);
   if (share !== null && agreed === "yes") {
     const d = dealReshare(me, share);
@@ -1766,16 +1768,19 @@ export async function reshareStep(ctx: GuardianContext): Promise<ReshareOutcome>
       // This confirmation fixes D, and every new guardian must then check out against all of D. A guardian that
       // leaves could deal good subshares to some new guardians and a bad one to another, get into D here and stall
       // its own removal, alone. So D is the dealers that stay in the new set when two of them check out; a dealer
-      // that leaves comes in only when the staying ones cannot deal (none of them still to deal, or half the
-      // window passed without them: one that lost its share never deals).
+      // that leaves comes in only when no staying guardian is left to deal. A staying guardian that has not dealt
+      // is awaited for the whole window (each step opens a new one), however late: a fallback after some hours
+      // let the guardian being removed into D whenever a staying one was late, or had not approved because the
+      // one being removed approved first (verification of Dec 20, N2). Only this guardian, when it knows it has no
+      // share (lost), leaves itself out: its own confirmation then fixes D with the dealer that leaves.
       const stays = (j: number) => r.newGuardians.some((c) => c.address === ctx.guardians[j - 1]?.address);
       const staying = dealings.filter((d) => stays(d.dealer));
       if (staying.length >= 2) {
         for (const d of dealings) if (!stays(d.dealer)) received.delete(d.dealer);
         dealings = staying;
       } else {
-        const awaited = [1, 2, 3].filter((j) => stays(j) && !r.dealt.includes(j) && ctx.guardians[j - 1] && !ctx.guardians[j - 1]!.suspended);
-        if (awaited.length > 0 && (await chain.now()) <= r.updatedAt + Math.floor(RESHARE_WINDOW / 2)) return reshareWaitOrTimeout(ctx, r, "deal");
+        const awaited = [1, 2, 3].filter((j) => stays(j) && !r.dealt.includes(j) && ctx.guardians[j - 1] && !ctx.guardians[j - 1]!.suspended && !(j === me && lost));
+        if (awaited.length > 0) return reshareWaitOrTimeout(ctx, r, "deal");
       }
     }
     if (dealings.length < 2) return reshareWaitOrTimeout(ctx, r, "deal");
@@ -1809,7 +1814,7 @@ export async function runReshare(ctx: GuardianContext, o: RunOptions): Promise<"
   if (a && k >= 0 && !same(a.newGuardians[k]!.x25519, ctx.identity.box.publicKey)) o.emit({ kind: "reshare-wrong-key", id: a.id, index: k + 1 });
   if (a && a.phase === "Dealing" && !a.dealt.includes(ctx.index) && !ctx.guardians[ctx.index - 1]!.suspended) {
     if ((await currentShare(ctx)) === null) o.emit({ kind: "reshare-no-share", id: a.id, joining: k >= 0 });
-    else if (consentState(ctx, a) === "no") o.emit({ kind: "reshare-not-dealt", id: a.id });
+    else if (consentState(ctx, a) === "no") o.emit({ kind: "reshare-not-dealt", id: a.id, needed: reshareWaitsForMe(ctx, a) });
   }
   for (;;) {
     const r = await reshareStep(ctx);
@@ -1925,6 +1930,29 @@ function consentState(ctx: GuardianContext, r: ReshareState): ReshareReview["con
   if (!c) return "no";
   const sameCards = c.generation === r.generation && c.cards.length === r.newGuardians.length && c.cards.every((x, k) => x.address === r.newGuardians[k]!.address && same(x.x25519, r.newGuardians[k]!.x25519));
   return sameCards ? "yes" : "other-cards";
+}
+
+/**
+ * The new guardians wait for this guardian's dealing in redistribution `r` (verification of Dec 20, N2): it stays,
+ * and fewer than two other staying guardians can deal, so the dealer that leaves is never taken while this one has
+ * not dealt. That happens when one of the approvals is from a guardian the redistribution removes: this guardian then
+ * did not approve, and nothing is dealt for it unless the person agrees.
+ */
+export function reshareWaitsForMe(ctx: GuardianContext, r: ReshareState): boolean {
+  const stays = (address: string) => r.newGuardians.some((c) => c.address === address);
+  const me = ctx.guardians[ctx.index - 1];
+  if (!me || !stays(me.address)) return false;
+  return ctx.guardians.filter((g) => g.index !== ctx.index && !g.suspended && stays(g.address)).length < 2;
+}
+
+/**
+ * A redistribution in its dealing phase that waits for this guardian's share, which it holds, and that this
+ * computer has not agreed to: `npm run guardian` asks the person to agree and deal now.
+ */
+export async function reshareAwaitsConsent(ctx: GuardianContext, r: ReshareState): Promise<boolean> {
+  const me = ctx.guardians[ctx.index - 1];
+  if (r.phase !== "Dealing" || !me || me.suspended || r.dealt.includes(ctx.index) || !reshareWaitsForMe(ctx, r)) return false;
+  return consentState(ctx, r) === "no" && (await currentShare(ctx)) !== null;
 }
 
 /** Who proposed and approved redistribution `r`, who stays and leaves, and each new card with its x25519 key, checked against the chain and the instance file. */
