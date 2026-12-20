@@ -172,7 +172,7 @@ const emitter = (lang: Lang) => (e: GuardianEvent) => {
   const text = terminalText(render(lang, e, readContact()));
   const head = text.split("\n")[0]!;
   const rest = text.slice(head.length);
-  const strong = ["dkg-done", "delivered", "trail-published"].includes(e.kind) ? green(head) : e.kind === "needs-decision" ? yellow(head) : head;
+  const strong = ["dkg-done", "delivered", "trail-published"].includes(e.kind) ? green(head) : e.kind === "needs-decision" ? yellow(head) : e.kind === "dkg-dealer-unverified" ? red(head) : head;
   say(`${strong}${rest}`);
 };
 

@@ -45,6 +45,7 @@ import {
   type TtlInput,
 } from "./scval.js";
 import { invokeContract, ledgerTime, rpcServer, simulateRead, submitOp, type SentTx } from "./tx.js";
+import "./xdr-cap71.js";
 import type {
   Authority,
   Config,
@@ -64,6 +65,7 @@ import type {
   ReshareDealingRecord,
   ReshareState,
   RevealedScope,
+  SignedTx,
   TxResult,
   Violation,
   Warrant,
@@ -220,7 +222,7 @@ export class WarrantClient implements WarrantApi {
    * 120 ledgers more, and never before the RPC's oldest ledger or the deployment. Any failure is null: the guardian
    * then does not answer, and says so.
    */
-  async complaintTx(epoch: number, by: number, against: number, filedAt: number): Promise<string | null> {
+  async complaintTx(epoch: number, by: number, against: number, filedAt: number): Promise<SignedTx | null> {
     const back = Math.ceil(Math.max(0, (await this.now().catch(() => filedAt)) - filedAt) / 4) + 120;
     return this.eventEnvelope([xdr.ScVal.scvSymbol("dkg_complaint"), u32Val(epoch)], back, (v) => {
       const o = v as { by?: unknown; against?: unknown } | null;
@@ -233,7 +235,7 @@ export class WarrantClient implements WarrantApi {
    * symbol, the epoch, the dealer), searched over the RPC's whole window from the deployment on. Null when none is
    * found or on any failure: the guardian then files no complaint against that dealer, and says so.
    */
-  async dkgRoundTx(round: 1 | 2, epoch: number, dealer: number): Promise<string | null> {
+  async dkgRoundTx(round: 1 | 2, epoch: number, dealer: number): Promise<SignedTx | null> {
     return this.eventEnvelope([xdr.ScVal.scvSymbol(`dkg_round${round}`), u32Val(epoch), u32Val(dealer)], null, () => true);
   }
 
@@ -247,7 +249,7 @@ export class WarrantClient implements WarrantApi {
    * and returns a cursor where it stopped: the search follows it up to the latest ledger, 40 requests at most.
    * Nothing in the envelope counts before its signature is checked (signed.ts).
    */
-  private async eventEnvelope(topics: xdr.ScVal[], back: number | null, match: (value: unknown) => boolean): Promise<string | null> {
+  private async eventEnvelope(topics: xdr.ScVal[], back: number | null, match: (value: unknown) => boolean): Promise<SignedTx | null> {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const found = await this.eventEnvelopeOnce(topics, back, match);
       if (found !== undefined) return found;
@@ -255,8 +257,8 @@ export class WarrantClient implements WarrantApi {
     return null;
   }
 
-  /** One search of eventEnvelope: the envelope, null when there is none, undefined on a failure. */
-  private async eventEnvelopeOnce(topics: xdr.ScVal[], back: number | null, match: (value: unknown) => boolean): Promise<string | null | undefined> {
+  /** One search of eventEnvelope: the transaction, null when there is none, undefined on a failure. */
+  private async eventEnvelopeOnce(topics: xdr.ScVal[], back: number | null, match: (value: unknown) => boolean): Promise<SignedTx | null | undefined> {
     const server = rpcServer();
     try {
       const [latest, health] = await Promise.all([server.getLatestLedger(), server.getHealth()]);
@@ -270,7 +272,7 @@ export class WarrantClient implements WarrantApi {
         for (const e of res.events) {
           if (!match(scValToNative(e.value))) continue;
           const tx = await server.getTransaction(e.txHash);
-          if (tx.status === rpc.Api.GetTransactionStatus.SUCCESS) return tx.envelopeXdr.toXDR("base64");
+          if (tx.status === rpc.Api.GetTransactionStatus.SUCCESS) return { envelope: tx.envelopeXdr.toXDR("base64"), ledger: tx.ledger };
         }
         if (!res.cursor || res.cursor === cursor || ledgerOf(res.cursor) >= res.latestLedger) return null;
         cursor = res.cursor;

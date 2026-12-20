@@ -206,11 +206,21 @@ authenticate, and the answer goes out in a transaction that a lying RPC could
 keep to itself; two revealed points of one line give `a_j0`. So the command
 answers only a complaint the accuser signed: it reads the transaction behind
 the `dkg_complaint` event (`getEvents`, then `getTransaction`) and checks that
-its source is the accuser's address in the instance file, that this address
-signed it for this network (the transaction hash covers the passphrase), and
-that it is one call to `complain` on this contract with this epoch, that
-address and this dealer. An RPC can make up a complaint and its event, not a
-guardian's signature. The command also reveals at most one point of its
+it is one call to `complain` on this contract with this epoch, the accuser's
+address in the instance file and this dealer, and that this address
+authorized it for this network either way the contract's `require_auth`
+takes: as the source that signed the transaction (its hash covers the
+passphrase), or in an authorization entry with its address credentials whose
+root invocation is that very call, not expired at the transaction's ledger,
+signed by the address's own key over the Soroban authorization preimage
+(network id, nonce, expiration, invocation; with the address too for CAP-71's
+`ADDRESS_V2` and `ADDRESS_WITH_DELEGATES`, which the command teaches the
+pinned SDK). An RPC can make up a complaint and its event, not a guardian's
+signature. Before the authorization entries counted (verification of Dec 20,
+round 3, S2 and S3), a malicious guardian that sent its calls through another
+account went unseen as having signed them: its complaints against both honest
+dealers went unanswered and failed the epoch, and its bad round to an honest
+guardian went without a complaint. The command also reveals at most one point of its
 polynomial per epoch, writes down whom it revealed to (`dkg-epoch<e>.json`)
 before the answer goes out, never answers a complaint whose complainer is
 itself or not one of 1, 2, 3, and only sends that same answer again (a send
@@ -236,7 +246,18 @@ and a dealer reveals only to a guardian that signed a complaint: a lying RPC
 with one malicious guardian gets the point that guardian already holds. What
 remains is liveness: an RPC that hides the signed transactions keeps a real
 complaint from being answered or filed, and it serves them only within its
-window (about 7 days).
+window (about 7 days). A malicious guardian that authorizes with another signer
+it added to its account, or in a format newer than the pinned SDK reads, is
+taken as not having signed (the account's signers are state the RPC reports):
+its complaints go unanswered; against its bad round the cheated guardian
+neither complains nor confirms, and says once, in red, naming that guardian,
+that its round is on the network but cannot be verified as signed by its own
+key and that a key made without this computer must not be used: redeploy the
+instance without that guardian (`dkg-dealer-unverified`). The contract can
+still make the key with the other two after a day, with no share for the
+cheated guardian, whose "no share" error then names that guardian too; the
+warning is what stands between that key and its use. A lying RPC can raise the same warning
+against an honest dealer: availability, not confidentiality.
 
 **Deadline, `dkg_timeout` (implemented and run on testnet: set up on Dec 16,
 called by guardian 1's command on Dec 17, [EVIDENCE.md](EVIDENCE.md), section 13).** A

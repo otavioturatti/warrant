@@ -9,8 +9,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { Account, Address, Contract, Keypair, Networks, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
+import { Account, Address, Contract, Keypair, Networks, Transaction, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
 
+import { signedInvocation, type AuthOptions } from "../testing/memory.js";
 import { TESTNET, bytesVal, isSignedComplaint, signedCall, signedDkgRound1, signedDkgRound2, structVal, u32Val, vecVal } from "../src/index.js";
 
 const CONTRACT = "CAJVPJ4SHX3MADQVHJ7F4WFWNUKDC6V3BUYVPPH2EXA3QBF4UC5BMCHP";
@@ -35,7 +36,7 @@ function complaint(kp: Keypair, o: Build = {}) {
   return tx;
 }
 
-const query = (kp: Keypair) => ({ passphrase: TESTNET.passphrase, contract: CONTRACT, method: "complain", signer: kp.publicKey() });
+const query = (kp: Keypair) => ({ passphrase: TESTNET.passphrase, contract: CONTRACT, method: "complain", signer: kp.publicKey(), ledger: 1 });
 
 test("signedCall gives the arguments of a call its signer signed, also inside a fee bump", () => {
   const kp = Keypair.random();
@@ -77,7 +78,7 @@ test("signedCall refuses an operation whose source is another account", () => {
 test("isSignedComplaint holds only for the accuser's own complain(epoch, accuser, against) on this contract", () => {
   const kp = Keypair.random();
   const other = Keypair.random();
-  const o = { passphrase: TESTNET.passphrase, contract: CONTRACT, epoch: 1, accuser: kp.publicKey(), against: 3 };
+  const o = { passphrase: TESTNET.passphrase, contract: CONTRACT, epoch: 1, accuser: kp.publicKey(), against: 3, ledger: 1 };
   const signed = (args: xdr.ScVal[], method = "complain") => {
     const tx = new TransactionBuilder(new Account(kp.publicKey(), "1"), { fee: "100", networkPassphrase: TESTNET.passphrase }).addOperation(new Contract(CONTRACT).call(method, ...args)).setTimeout(0).build();
     tx.sign(kp);
@@ -100,7 +101,7 @@ test("isSignedComplaint holds only for the accuser's own complain(epoch, accuser
 test("signedDkgRound1 and signedDkgRound2 read a round only as its dealer signed it, for this epoch", () => {
   const kp = Keypair.random();
   const other = Keypair.random();
-  const q = { passphrase: TESTNET.passphrase, contract: CONTRACT, epoch: 2, dealer: kp.publicKey() };
+  const q = { passphrase: TESTNET.passphrase, contract: CONTRACT, epoch: 2, dealer: kp.publicKey(), ledger: 1 };
   const sign = (method: string, args: xdr.ScVal[], by = kp) => {
     const tx = new TransactionBuilder(new Account(by.publicKey(), "1"), { fee: "100", networkPassphrase: TESTNET.passphrase }).addOperation(new Contract(CONTRACT).call(method, ...args)).setTimeout(0).build();
     tx.sign(by);
@@ -126,3 +127,30 @@ test("signedDkgRound1 and signedDkgRound2 read a round only as its dealer signed
   ];
   for (const [what, got] of none) assert.equal(got, null, what);
 });
+
+for (const kind of ["address", "address_v2", "address_with_delegates"] as const)
+  test(`signedCall takes a call the signer authorized in an entry with its ${kind} credentials, in a transaction another account sent (verification of Dec 20, round 3, S2 and S3)`, () => {
+    const kp = Keypair.random();
+    const relayer = Keypair.random();
+    const args = [u32Val(1), new Address(kp.publicKey()).toScVal(), u32Val(3)];
+    const env = (auth: AuthOptions) => signedInvocation(relayer, CONTRACT, "complain", args, { auth: { kind, ...auth } });
+    const q = { ...query(kp), ledger: 50 };
+    const ok = env({ by: kp, expiration: 50 });
+    assert.deepEqual(signedCall(ok, q).map((a) => a.toXDR("base64")), args.map((a) => a.toXDR("base64")));
+    const sponsor = Keypair.random();
+    const bump = TransactionBuilder.buildFeeBumpTransaction(sponsor, "200", TransactionBuilder.fromXDR(ok, TESTNET.passphrase) as Transaction, TESTNET.passphrase);
+    bump.sign(sponsor);
+    assert.equal(signedCall(bump.toEnvelope().toXDR("base64"), q).length, 3, "also inside a fee bump");
+    assert.equal(isSignedComplaint(ok, { passphrase: TESTNET.passphrase, contract: CONTRACT, epoch: 1, accuser: kp.publicKey(), against: 3, ledger: 50 }), true);
+    const no: [string, string][] = [
+      ["signed by another key", env({ by: kp, signer: Keypair.random() })],
+      ["signed for another network", env({ by: kp, passphrase: Networks.PUBLIC })],
+      ["authorizing a call to another contract", env({ by: kp, contract: OTHER })],
+      ["authorizing other arguments", env({ by: kp, args: [u32Val(1), new Address(kp.publicKey()).toScVal(), u32Val(2)] })],
+      ["expired before the ledger of the transaction", env({ by: kp, expiration: 49 })],
+      ["the entry of another address", env({ by: Keypair.random() })],
+      ["signed over the payload of the other kind of credentials", env({ by: kp, preimage: kind === "address" ? "with_address" : "address" })],
+      ["no entry", signedInvocation(relayer, CONTRACT, "complain", args)],
+    ];
+    for (const [what, e] of no) assert.throws(() => signedCall(e, q), /the transaction's source is G[A-Z2-7]{55}, not G[A-Z2-7]{55}, and no authorization entry of it verifies/, what);
+  });

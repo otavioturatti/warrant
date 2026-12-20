@@ -69,7 +69,7 @@ function lying(chain: MemoryWarrant, keys: Keypair[], me: number, bys: number[],
           return by === undefined ? s : { ...s, complaints: [{ by, against: me, filedAt: t.clock, outcome: "Open", share: null }] };
         };
       if (p === "complaintTx")
-        return async (e: number, by: number, against: number) => signedInvocation(keys[by - 1]!, t.contractId, "complain", [u32Val(e), addrVal(keys[by - 1]!.publicKey()), u32Val(against)]);
+        return async (e: number, by: number, against: number) => ({ envelope: signedInvocation(keys[by - 1]!, t.contractId, "complain", [u32Val(e), addrVal(keys[by - 1]!.publicKey()), u32Val(against)]), ledger: 1 });
       if (p === "answerComplaint")
         return async (_k: unknown, _e: number, by: number, share: Uint8Array) => {
           const m = revealed.get(me) ?? new Map<number, bigint>();

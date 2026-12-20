@@ -6,9 +6,21 @@
  * network passphrase, the source, the contract, the method and the arguments,
  * and only the holder of the source's key signs it. The guardian answers a DKG
  * complaint only when the accuser signed the call that filed it.
+ *
+ * The contract's require_auth is met either way a Soroban call is authorized,
+ * and both count here (verification of Dec 20, round 3, S2 and S3: a guardian
+ * that sent its calls through another account was never taken as having
+ * signed them): the source of the operation signing the transaction, or an
+ * authorization entry with the guardian's address credentials whose root
+ * invocation is this very call, signed over the HashIdPreimage of a Soroban
+ * authorization (network id, nonce, expiration ledger, invocation; with the
+ * address too for the ADDRESS_V2 and ADDRESS_WITH_DELEGATES credentials of
+ * CAP-71, which xdr-cap71.ts teaches the SDK).
  */
 
-import { Address, FeeBumpTransaction, Keypair, StrKey, Transaction, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
+import { Address, FeeBumpTransaction, Keypair, StrKey, Transaction, TransactionBuilder, hash, xdr } from "@stellar/stellar-sdk";
+
+import { ADDRESS_V2, ADDRESS_WITH_DELEGATES, withAddressPreimage, type AddressCredentialsWithDelegates } from "./xdr-cap71.js";
 
 export interface SignedCallQuery {
   /** The network the signature must be for (TESTNET.passphrase). */
@@ -17,17 +29,21 @@ export interface SignedCallQuery {
   contract: string;
   /** The method the call must be. */
   method: string;
-  /** The account (G...) that must be the source of the transaction and have signed it. */
+  /** The account (G...) that must have authorized the call: as the source that signed it, or in an authorization entry. */
   signer: string;
+  /** The ledger the transaction entered, as the RPC reports it: an authorization entry must not expire before it. */
+  ledger: number;
 }
 
 /**
  * The arguments of the one contract call in `envelope` (base64 XDR), when the
- * transaction's source is `signer`, `signer` signed it for `passphrase`, and
- * the call is `method` on `contract`. A fee bump counts by its inner
+ * call is `method` on `contract` and `signer` authorized it for `passphrase`:
+ * as the source of the operation (the transaction's, unless the operation names
+ * one), with its signature on the transaction, or in an authorization entry
+ * with its address credentials (authorizedBy). A fee bump counts by its inner
  * transaction: the sponsor signs only the fee. Throws, saying what differs,
  * otherwise. It says nothing about whether the transaction entered a ledger:
- * only that the signer signed this call.
+ * only that the signer authorized this call.
  */
 export function signedCall(envelope: string, q: SignedCallQuery): xdr.ScVal[] {
   let tx: Transaction | FeeBumpTransaction;
@@ -37,21 +53,76 @@ export function signedCall(envelope: string, q: SignedCallQuery): xdr.ScVal[] {
     throw new Error("not a transaction envelope");
   }
   const inner = tx instanceof FeeBumpTransaction ? tx.innerTransaction : tx;
-  if (inner.source !== q.signer) throw new Error(`the transaction's source is ${inner.source}, not ${q.signer}`);
   if (!StrKey.isValidEd25519PublicKey(q.signer)) throw new Error(`${q.signer} is not an account that signs`);
-  const kp = Keypair.fromPublicKey(q.signer);
-  const hash = inner.hash();
-  if (!inner.signatures.some((s) => s.hint().equals(kp.signatureHint()) && kp.verify(hash, s.signature()))) throw new Error(`${q.signer} did not sign the transaction for this network`);
   if (inner.operations.length !== 1) throw new Error(`the transaction has ${inner.operations.length} operations, not one operation`);
   const op = inner.operations[0]!;
-  if (op.source !== undefined && op.source !== q.signer) throw new Error(`the operation's source is ${op.source}, not ${q.signer}`);
   if (op.type !== "invokeHostFunction" || op.func.switch() !== xdr.HostFunctionType.hostFunctionTypeInvokeContract()) throw new Error("the operation is not a contract call");
   const call = op.func.invokeContract();
   const called = Address.fromScAddress(call.contractAddress()).toString();
   if (called !== q.contract) throw new Error(`the transaction calls another contract (${called}), not ${q.contract}`);
   const method = call.functionName().toString();
   if (method !== q.method) throw new Error(`the transaction calls ${method}, not ${q.method}`);
-  return call.args();
+  const kp = Keypair.fromPublicKey(q.signer);
+  const source = op.source ?? inner.source;
+  const hashed = inner.hash();
+  const bySource = source === q.signer && inner.signatures.some((s) => s.hint().equals(kp.signatureHint()) && kp.verify(hashed, s.signature()));
+  if (bySource || authorizedBy(op.auth ?? [], call, kp, q)) return call.args();
+  if (source === q.signer) throw new Error(`${q.signer} did not sign the transaction for this network, and no authorization entry of it verifies`);
+  throw new Error(`the ${op.source !== undefined ? "operation's" : "transaction's"} source is ${source}, not ${q.signer}, and no authorization entry of it verifies`);
+}
+
+/**
+ * Whether one of `entries` authorizes `call` for `kp`'s account: address credentials (ADDRESS, ADDRESS_V2 or
+ * ADDRESS_WITH_DELEGATES) naming that account, a root invocation that is this very call (same contract, function
+ * and arguments, compared as XDR), an expiration ledger not before the transaction's, and an ed25519 signature by
+ * the account's own key, in the {public_key, signature} vec that stellar-base's authorizeEntry writes, over the
+ * hash of the HashIdPreimage for this network: ENVELOPE_TYPE_SOROBAN_AUTHORIZATION for ADDRESS,
+ * ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS for the other two (whose delegates do not count here: the
+ * account's own signature does). A signature by another signer of the account (multisig) is not taken: which keys
+ * sign for an account is account state the RPC reports.
+ */
+function authorizedBy(entries: xdr.SorobanAuthorizationEntry[], call: xdr.InvokeContractArgs, kp: Keypair, q: SignedCallQuery): boolean {
+  const networkId = hash(Buffer.from(q.passphrase));
+  const wanted = call.toXDR("base64");
+  return entries.some((entry) => {
+    const cred = entry.credentials();
+    const type: number = cred.switch().value; // the SDK's types know 0 and 1; xdr-cap71.ts adds 2 and 3
+    const root = entry.rootInvocation();
+    let a: xdr.SorobanAddressCredentials;
+    let preimage: () => Buffer;
+    if (type === xdr.SorobanCredentialsType.sorobanCredentialsAddress().value) {
+      a = cred.address();
+      const v1 = a;
+      preimage = () =>
+        xdr.HashIdPreimage.envelopeTypeSorobanAuthorization(
+          new xdr.HashIdPreimageSorobanAuthorization({ networkId, nonce: v1.nonce(), signatureExpirationLedger: v1.signatureExpirationLedger(), invocation: root }),
+        ).toXDR();
+    } else if (type === ADDRESS_V2 || type === ADDRESS_WITH_DELEGATES) {
+      const c = cred as unknown as { addressV2(): xdr.SorobanAddressCredentials; addressWithDelegates(): AddressCredentialsWithDelegates };
+      a = type === ADDRESS_V2 ? c.addressV2() : c.addressWithDelegates().addressCredentials();
+      const v2 = a;
+      preimage = () => withAddressPreimage(networkId, v2, root);
+    } else return false;
+    let who: string;
+    try {
+      who = Address.fromScAddress(a.address()).toString();
+    } catch {
+      return false;
+    }
+    if (who !== q.signer) return false;
+    const fn = root.function();
+    if (fn.switch() !== xdr.SorobanAuthorizedFunctionType.sorobanAuthorizedFunctionTypeContractFn() || fn.contractFn().toXDR("base64") !== wanted) return false;
+    if (a.signatureExpirationLedger() < q.ledger) return false;
+    const payload = hash(preimage());
+    const sigs = a.signature().switch() === xdr.ScValType.scvVec() ? (a.signature().vec() ?? []) : [];
+    return sigs.some((sv) => {
+      if (sv.switch() !== xdr.ScValType.scvMap()) return false;
+      const field = (k: string) => (sv.map() ?? []).find((e) => e.key().switch() === xdr.ScValType.scvSymbol() && e.key().sym().toString() === k)?.val();
+      const pk = bytesArg(field("public_key"));
+      const sig = bytesArg(field("signature"));
+      return pk !== null && sig !== null && Buffer.from(pk).equals(kp.rawPublicKey()) && kp.verify(payload, Buffer.from(sig));
+    });
+  });
 }
 
 /** Arguments of a given type, or null. */
@@ -70,10 +141,10 @@ const addressArg = (v: xdr.ScVal | undefined): string | null => {
  * `passphrase` (signedCall, then the three arguments with their types). The guardian answers a DKG complaint
  * only then: answering reveals f_against(by) in clear.
  */
-export function isSignedComplaint(envelope: string, o: { passphrase: string; contract: string; epoch: number; accuser: string; against: number }): boolean {
+export function isSignedComplaint(envelope: string, o: { passphrase: string; contract: string; epoch: number; accuser: string; against: number; ledger: number }): boolean {
   let args: xdr.ScVal[];
   try {
-    args = signedCall(envelope, { passphrase: o.passphrase, contract: o.contract, method: "complain", signer: o.accuser });
+    args = signedCall(envelope, { passphrase: o.passphrase, contract: o.contract, method: "complain", signer: o.accuser, ledger: o.ledger });
   } catch {
     return false;
   }
@@ -86,13 +157,15 @@ export interface SignedRoundQuery {
   contract: string;
   epoch: number;
   dealer: string;
+  /** The ledger the transaction entered (an authorization entry must not expire before it). */
+  ledger: number;
 }
 
 /** The arguments of `method` as `q.dealer` signed it, when the first two are this epoch and the dealer's address; else null. */
 function dealerCall(envelope: string, q: SignedRoundQuery, method: string): xdr.ScVal[] | null {
   let args: xdr.ScVal[];
   try {
-    args = signedCall(envelope, { passphrase: q.passphrase, contract: q.contract, method, signer: q.dealer });
+    args = signedCall(envelope, { passphrase: q.passphrase, contract: q.contract, method, signer: q.dealer, ledger: q.ledger });
   } catch {
     return null;
   }
@@ -128,4 +201,58 @@ export function signedDkgRound2(envelope: string, q: SignedRoundQuery): { to: nu
     out.push({ to, ciphertext });
   }
   return out;
+}
+
+/**
+ * Why a dealer's round cannot be verified (verification of Dec 20, round 3d): `unreadable`, the envelope does not
+ * parse with this command's SDK (a newer format); `source`, the dealer's account is the source but did not sign the
+ * transaction with its own key; `entry`, an authorization entry of the dealer's address for this very call does not
+ * verify with the address's own key, or expired. Each is a dealer that authorized its round in a way this command
+ * cannot check (another signer of its account, a format newer than the SDK), or an RPC that is not telling the truth.
+ */
+export type UnverifiedRound = "unreadable" | "source" | "entry";
+
+/**
+ * Whether `envelope` is `q.dealer`'s own call to `method` in this epoch on this contract, claiming the dealer's
+ * authority in a form signedCall does not take (UnverifiedRound); null when it is another call, makes no such
+ * claim, or signedCall takes it. An envelope that does not parse at all is `unreadable`.
+ */
+export function unverifiedDealerCall(envelope: string, q: SignedRoundQuery, method: string): UnverifiedRound | null {
+  let tx: Transaction | FeeBumpTransaction;
+  try {
+    tx = TransactionBuilder.fromXDR(envelope, q.passphrase);
+  } catch {
+    return "unreadable";
+  }
+  const inner = tx instanceof FeeBumpTransaction ? tx.innerTransaction : tx;
+  if (inner.operations.length !== 1) return null;
+  const op = inner.operations[0]!;
+  if (op.type !== "invokeHostFunction" || op.func.switch() !== xdr.HostFunctionType.hostFunctionTypeInvokeContract()) return null;
+  const call = op.func.invokeContract();
+  if (Address.fromScAddress(call.contractAddress()).toString() !== q.contract || call.functionName().toString() !== method) return null;
+  if (u32Arg(call.args()[0]) !== q.epoch || addressArg(call.args()[1]) !== q.dealer) return null;
+  try {
+    signedCall(envelope, { passphrase: q.passphrase, contract: q.contract, method, signer: q.dealer, ledger: q.ledger });
+    return null;
+  } catch {
+    // not taken: does it claim the dealer's authority?
+  }
+  if ((op.source ?? inner.source) === q.dealer) return "source";
+  const wanted = call.toXDR("base64");
+  for (const entry of op.auth ?? []) {
+    const cred = entry.credentials();
+    const type: number = cred.switch().value;
+    const c = cred as unknown as { address(): xdr.SorobanAddressCredentials; addressV2(): xdr.SorobanAddressCredentials; addressWithDelegates(): AddressCredentialsWithDelegates };
+    const a = type === 1 ? c.address() : type === ADDRESS_V2 ? c.addressV2() : type === ADDRESS_WITH_DELEGATES ? c.addressWithDelegates().addressCredentials() : null;
+    if (a === null) continue;
+    let who: string;
+    try {
+      who = Address.fromScAddress(a.address()).toString();
+    } catch {
+      continue;
+    }
+    const fn = entry.rootInvocation().function();
+    if (who === q.dealer && fn.switch() === xdr.SorobanAuthorizedFunctionType.sorobanAuthorizedFunctionTypeContractFn() && fn.contractFn().toXDR("base64") === wanted) return "entry";
+  }
+  return null;
 }

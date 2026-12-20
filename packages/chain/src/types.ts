@@ -299,6 +299,12 @@ export interface OpenWarrantArgs {
 }
 
 /** Reads and writes of one Warrant instance. Reads that the contract answers with "not found" return null. */
+/** A transaction as the RPC returns it: its envelope (base64 XDR) and the ledger it entered. */
+export interface SignedTx {
+  envelope: string;
+  ledger: number;
+}
+
 export interface WarrantApi {
   readonly contractId: string;
   /** Close time of the latest ledger: the clock the contract uses. */
@@ -335,17 +341,17 @@ export interface WarrantApi {
   /** The accused reveals f_me(by); the contract checks it against the Feldman commitments: a mismatch disqualifies the dealer. */
   answerComplaint(signer: Keypair, epoch: number, by: number, share: Uint8Array): Promise<TxResult>;
   /**
-   * The signed envelope (base64 XDR) of the transaction that, as the RPC reports, filed complaint `by` against
-   * `against` in `epoch` (at `filedAt`, the ledger's clock); null when it shows none. Nothing in it counts before
-   * isSignedComplaint checks the accuser's signature: the RPC can make up the event and the envelope, not the signature.
+   * The transaction that, as the RPC reports, filed complaint `by` against `against` in `epoch` (at `filedAt`, the
+   * ledger's clock); null when it shows none. Nothing in it counts before isSignedComplaint checks the accuser's
+   * signature: the RPC can make up the event and the envelope, not the signature.
    */
-  complaintTx(epoch: number, by: number, against: number, filedAt: number): Promise<string | null>;
+  complaintTx(epoch: number, by: number, against: number, filedAt: number): Promise<SignedTx | null>;
   /**
-   * The signed envelope (base64 XDR) of the transaction that, as the RPC reports, posted `dealer`'s round 1
-   * (`post_dkg`) or round 2 (`post_dkg_shares`) in `epoch`; null when it shows none. Nothing in it counts before
-   * signedDkgRound1 or signedDkgRound2 checks the dealer's signature.
+   * The transaction that, as the RPC reports, posted `dealer`'s round 1 (`post_dkg`) or round 2 (`post_dkg_shares`)
+   * in `epoch`; null when it shows none. Nothing in it counts before signedDkgRound1 or signedDkgRound2 checks the
+   * dealer's signature.
    */
-  dkgRoundTx(round: 1 | 2, epoch: number, dealer: number): Promise<string | null>;
+  dkgRoundTx(round: 1 | 2, epoch: number, dealer: number): Promise<SignedTx | null>;
   /** Anyone, after the answer window: an unanswered complaint disqualifies the accused dealer. */
   resolveComplaint(signer: Keypair, epoch: number, by: number, against: number): Promise<TxResult>;
   /** Anyone, once the DKG stood still for DKG_STEP_WINDOW: disqualifies the guardians that did not take their step (or makes the key with two confirmations). */

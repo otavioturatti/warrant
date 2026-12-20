@@ -13,7 +13,7 @@
 
 import { randomBytes } from "node:crypto";
 
-import { Account, Contract, Keypair, StrKey, TransactionBuilder, type xdr } from "@stellar/stellar-sdk";
+import { Account, Address, Contract, Keypair, Operation, SorobanDataBuilder, StrKey, TransactionBuilder, hash, xdr } from "@stellar/stellar-sdk";
 import {
   AUTHORITY_POP_DOMAIN,
   H,
@@ -63,6 +63,7 @@ import { DOMAIN, commit, frMod, poseidonWithDomain, spongeSqueeze2, spongeSqueez
 import { ContractError } from "../src/errors.js";
 import type { Executable } from "../src/executable.js";
 import { TESTNET } from "../src/network.js";
+import { cap71, withAddressPreimage } from "../src/xdr-cap71.js";
 import { addrVal, bytesVal, structVal, u32Val, vecVal } from "../src/scval.js";
 import { DKG_ANSWER_WINDOW, DKG_STEP_WINDOW, POP_SESSION_TIMEOUT, RESHARE_COOLDOWN } from "../src/types.js";
 import type {
@@ -88,6 +89,7 @@ import type {
   ReshareDealingRecord,
   ReshareState,
   RevealedScope,
+  SignedTx,
   TransferLookup,
   TxResult,
   Violation,
@@ -144,13 +146,74 @@ interface WarrantRec extends Warrant {
  * and signed by `signer` for the testnet (or `passphrase`): what the RPC returns for a real call, and what a
  * lying one can make with a key it holds.
  */
-export function signedInvocation(signer: Keypair, contractId: string, method: string, args: xdr.ScVal[], o: { passphrase?: string; source?: string } = {}): string {
-  const tx = new TransactionBuilder(new Account(o.source ?? signer.publicKey(), "1"), { fee: "100", networkPassphrase: o.passphrase ?? TESTNET.passphrase })
-    .addOperation(new Contract(contractId).call(method, ...args))
-    .setTimeout(0)
-    .build();
+export function signedInvocation(
+  signer: Keypair,
+  contractId: string,
+  method: string,
+  args: xdr.ScVal[],
+  o: { passphrase?: string; source?: string; auth?: AuthOptions; footprint?: xdr.LedgerKey[] } = {},
+): string {
+  const passphrase = o.passphrase ?? TESTNET.passphrase;
+  const op = o.auth
+    ? Operation.invokeContractFunction({ contract: contractId, function: method, args, auth: [authEntry(contractId, method, args, passphrase, o.auth)] })
+    : new Contract(contractId).call(method, ...args);
+  const b = new TransactionBuilder(new Account(o.source ?? signer.publicKey(), "1"), { fee: "100", networkPassphrase: passphrase }).addOperation(op).setTimeout(0);
+  if (o.footprint) b.setSorobanData(new SorobanDataBuilder().setReadOnly(o.footprint).build());
+  const tx = b.build();
   tx.sign(signer);
   return tx.toEnvelope().toXDR("base64");
+}
+
+/**
+ * An authorization entry with address credentials, as a guardian that sends its call through another account
+ * signs it (stellar-base's authorizeEntry: an ed25519 signature over the HashIdPreimage of a Soroban
+ * authorization, in a vec of {public_key, signature}), as ADDRESS credentials or as CAP-71's ADDRESS_V2 or
+ * ADDRESS_WITH_DELEGATES (`kind`). The other fields forge one: `signer` signs for `by`, another network, another
+ * contract or other arguments in the invocation, an `expiration` before the ledger, the `preimage` of the other kind.
+ */
+export interface AuthOptions {
+  by: Keypair;
+  kind?: "address" | "address_v2" | "address_with_delegates";
+  preimage?: "address" | "with_address";
+  signer?: Keypair;
+  expiration?: number;
+  passphrase?: string;
+  contract?: string;
+  args?: xdr.ScVal[];
+}
+
+function authEntry(contractId: string, method: string, args: xdr.ScVal[], passphrase: string, a: AuthOptions): xdr.SorobanAuthorizationEntry {
+  const invocation = new xdr.SorobanAuthorizedInvocation({
+    function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(
+      new xdr.InvokeContractArgs({ contractAddress: Address.fromString(a.contract ?? contractId).toScAddress(), functionName: method, args: a.args ?? args }),
+    ),
+    subInvocations: [],
+  });
+  const nonce = xdr.Int64.fromString(BigInt.asIntN(64, BigInt(`0x${randomBytes(8).toString("hex")}`)).toString());
+  const expiration = a.expiration ?? 1_000_000;
+  const kind = a.kind ?? "address";
+  const networkId = hash(Buffer.from(a.passphrase ?? passphrase));
+  const address = Address.fromString(a.by.publicKey()).toScAddress();
+  const unsigned = new xdr.SorobanAddressCredentials({ address, nonce, signatureExpirationLedger: expiration, signature: xdr.ScVal.scvVoid() });
+  const preimage =
+    (a.preimage ?? (kind === "address" ? "address" : "with_address")) === "address"
+      ? xdr.HashIdPreimage.envelopeTypeSorobanAuthorization(new xdr.HashIdPreimageSorobanAuthorization({ networkId, nonce, signatureExpirationLedger: expiration, invocation })).toXDR()
+      : withAddressPreimage(networkId, unsigned, invocation);
+  const signer = a.signer ?? a.by;
+  const sig = xdr.ScVal.scvMap([
+    new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("public_key"), val: xdr.ScVal.scvBytes(signer.rawPublicKey()) }),
+    new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("signature"), val: xdr.ScVal.scvBytes(signer.sign(hash(preimage))) }),
+  ]);
+  const signed = new xdr.SorobanAddressCredentials({ address, nonce, signatureExpirationLedger: expiration, signature: xdr.ScVal.scvVec([sig]) });
+  const { WithDelegates } = cap71();
+  const C = xdr.SorobanCredentials as unknown as Record<string, (v: unknown) => xdr.SorobanCredentials>;
+  const credentials =
+    kind === "address"
+      ? xdr.SorobanCredentials.sorobanCredentialsAddress(signed)
+      : kind === "address_v2"
+        ? C["sorobanCredentialsAddressV2"]!(signed)
+        : C["sorobanCredentialsAddressWithDelegates"]!(new WithDelegates({ addressCredentials: signed, delegates: [] }));
+  return new xdr.SorobanAuthorizationEntry({ credentials, rootInvocation: invocation });
 }
 
 export class MemoryWarrant implements WarrantApi {
@@ -166,7 +229,7 @@ export class MemoryWarrant implements WarrantApi {
   private gk: GroupKey | null = null;
   private keyTx: string | null = null;
   /** The signed envelope of each complaint filed here, by "epoch:by:against". */
-  private readonly complaintTxs = new Map<string, string>();
+  private readonly complaintTxs = new Map<string, SignedTx>();
   /** The key that posted each dealing, by "epoch:dealer" (dkgRoundTx). */
   private readonly dealers = new Map<string, Keypair>();
   private readonly authorities = new Map<string, Authority>();
@@ -425,15 +488,17 @@ export class MemoryWarrant implements WarrantApi {
    * this contract holds it now. A test that changes a stored dealing plays a dealer that posted that (a lying RPC
    * is a proxy over this contract instead).
    */
-  async dkgRoundTx(round: 1 | 2, epoch: number, dealer: number): Promise<string | null> {
+  async dkgRoundTx(round: 1 | 2, epoch: number, dealer: number): Promise<SignedTx | null> {
     const rec = this.dkg.get(epoch);
     const d = rec?.dealings.get(dealer);
     const k = this.dealers.get(`${epoch}:${dealer}`);
     if (!rec || !d || !k || (round === 2 && !rec.shared.has(dealer))) return null;
     const who = addrVal(k.publicKey());
-    return round === 1
-      ? signedInvocation(k, this.contractId, "post_dkg", [u32Val(epoch), who, bytesVal(d.a0), bytesVal(d.a1), bytesVal(d.pok)])
-      : signedInvocation(k, this.contractId, "post_dkg_shares", [u32Val(epoch), who, vecVal(d.shares.map((s) => structVal({ to: u32Val(s.to), ciphertext: bytesVal(s.ciphertext) })))]);
+    const envelope =
+      round === 1
+        ? signedInvocation(k, this.contractId, "post_dkg", [u32Val(epoch), who, bytesVal(d.a0), bytesVal(d.a1), bytesVal(d.pok)])
+        : signedInvocation(k, this.contractId, "post_dkg_shares", [u32Val(epoch), who, vecVal(d.shares.map((s) => structVal({ to: u32Val(s.to), ciphertext: bytesVal(s.ciphertext) })))]);
+    return { envelope, ledger: this.txs.length };
   }
 
   async postDkgShares(signer: Keypair, epoch: number, shares: EncryptedShare[]): Promise<TxResult> {
@@ -635,11 +700,12 @@ export class MemoryWarrant implements WarrantApi {
     if (d.complaints.some((c) => c.by === i && c.against === against)) fail(45, m);
     d.complaints.push({ by: i, against, filedAt: this.clock, outcome: "Open", share: null });
     d.updatedAt = this.clock;
-    this.complaintTxs.set(`${epoch}:${i}:${against}`, signedInvocation(signer, this.contractId, m, [u32Val(epoch), addrVal(signer.publicKey()), u32Val(against)]));
-    return this.tx(m, signer.publicKey());
+    const sent = this.tx(m, signer.publicKey());
+    this.complaintTxs.set(`${epoch}:${i}:${against}`, { envelope: signedInvocation(signer, this.contractId, m, [u32Val(epoch), addrVal(signer.publicKey()), u32Val(against)]), ledger: sent.ledger });
+    return sent;
   }
 
-  async complaintTx(epoch: number, by: number, against: number): Promise<string | null> {
+  async complaintTx(epoch: number, by: number, against: number): Promise<SignedTx | null> {
     return this.complaintTxs.get(`${epoch}:${by}:${against}`) ?? null;
   }
 

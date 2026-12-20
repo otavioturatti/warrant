@@ -67,7 +67,11 @@ function lying(chain: MemoryWarrant, me: number, dealer: number, shown: Shown, f
           const d = await t.dealing(e, j);
           return d && j === dealer ? shown(structuredClone(d)) : d;
         };
-      if (p === "dkgRoundTx" && rounds) return async (round: 1 | 2, e: number, j: number) => rounds(round, e, j);
+      if (p === "dkgRoundTx" && rounds)
+        return async (round: 1 | 2, e: number, j: number) => {
+          const env = rounds(round, e, j);
+          return env === null ? null : { envelope: env, ledger: 1 };
+        };
       if (p === "complain")
         return async (k: Keypair, e: number, against: number) => {
           filed.push(me * 10 + against);
