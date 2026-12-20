@@ -82,11 +82,14 @@ export function endorsementNote(rv: Review, lang: Lang): string {
 export function printArchive(archive: ArchiveTransferLookup | null, lang: Lang, say: Say = sayLine): void {
   if (!archive) return;
   const f = archive.file;
+  // The archive is not trusted; parseArchive checks its fields, and its line is neutralized anyway (verification of 20/12, V4).
   say(
     dim(
-      lang === "pt"
-        ? `  transferências mais antigas que a janela da RPC (7 dias): lidas do arquivo de eventos sha256 ${f.sha256.slice(0, 16)}... (ledgers ${f.fromLedger} a ${f.toLedger}), cada uma conferida contra a transação assinada e confirmada pela Horizon da testnet (sem confirmação, a transferência não é usada)`
-        : `  transfers older than the RPC window (7 days): read from the event archive sha256 ${f.sha256.slice(0, 16)}... (ledgers ${f.fromLedger} to ${f.toLedger}), each checked against its signed transaction and confirmed by the testnet's Horizon (without that, the transfer is not used)`,
+      terminalText(
+        lang === "pt"
+          ? `  transferências mais antigas que a janela da RPC (7 dias): lidas do arquivo de eventos sha256 ${f.sha256.slice(0, 16)}... (ledgers ${f.fromLedger} a ${f.toLedger}), cada uma conferida contra a transação assinada e confirmada pela Horizon da testnet (sem confirmação, a transferência não é usada)`
+          : `  transfers older than the RPC window (7 days): read from the event archive sha256 ${f.sha256.slice(0, 16)}... (ledgers ${f.fromLedger} to ${f.toLedger}), each checked against its signed transaction and confirmed by the testnet's Horizon (without that, the transfer is not used)`,
+      ),
     ),
   );
 }
