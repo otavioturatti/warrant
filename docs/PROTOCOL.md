@@ -1217,10 +1217,10 @@ tells it that the new guardians wait for its dealing, and
   redistribution, for good. The guardian command erases the old share when
   the generation advances, and a departed guardian's own command erases its
   share on its next run with the instance file that confirms the departure
-  (the network's word alone erases nothing: verification of Dec 20, R3; the
-  file is the one `update-guardians` writes during the redistribution: run
-  again after it completes, the command drops `previousGuardians`, and the
-  share stays until that file is published again);
+  (the network's word alone erases nothing: verification of Dec 20, R3 and
+  R3b; the file is one `update-guardians` wrote during or after the
+  redistribution, which keeps `previousGuardians` until the file of the next
+  redistribution replaces them);
   that is erasure by software, which nobody can check (CHURP requires the
   same: "members of the old committee C delete their old full shares"), and
   a best effort even on an
