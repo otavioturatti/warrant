@@ -63,7 +63,13 @@ What Warrant defends against and what it does not. The cryptography is in
   approved on that computer, to the authority keys that review read; it
   reveals at most one point of its DKG polynomial per epoch, never for a
   complaint by itself; a proof-of-possession nonce pair answers one
-  challenge, written down before the answer goes out; and it publishes a
+  challenge, written down before the answer goes out; it erases its share
+  for a departure only when the instance file says so too (it no longer
+  lists the guardian, lists it with that computer's key in
+  `previousGuardians`, and lists exactly the network's guardians), since a
+  lying RPC that showed a departure used to erase the share, and with one
+  endpoint for the three guardians `k` with the three shares (verification of
+  Dec 20, R3); and it publishes a
   warrant's scope and bundles only when both the ledger time the RPC reports
   and this computer's clock have passed the notice date (an RPC that reported
   a later time used to receive the revealing transaction early: the contract

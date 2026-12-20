@@ -267,6 +267,23 @@ export interface ContextInput {
   token?: { read: ContractReader; pins: TokenPins };
 }
 
+/**
+ * Why the instance file does not confirm that this guardian left (null when it does): the file no longer lists the
+ * address, lists it with this computer's key among previousGuardians (the guardians before the redistribution, as
+ * update-guardians writes them), and the network's guardians are exactly the file's, in order and with their keys.
+ */
+function departureUnconfirmed(instance: DeployedInstance, network: { address: string; x25519: Uint8Array }[], identity: Identity): string | null {
+  const file = `the instance file ${instance.source}`;
+  const still = instance.guardians.find((g) => g.address === identity.address);
+  if (still) return `${file} still lists you as guardian ${still.index}`;
+  if (!(instance.previousGuardians ?? []).some((g) => g.address === identity.address && same(x25519FromText(g.x25519), identity.box.publicKey))) {
+    return `${file} does not list you, with this computer's key, in previousGuardians (the guardians before the redistribution that removed you)`;
+  }
+  const differs = network.length !== instance.guardians.length || network.some((g, k) => instance.guardians[k]!.address !== g.address || !same(x25519FromText(instance.guardians[k]!.x25519), g.x25519));
+  if (differs) return `the network's guardians are not the ones the instance file lists`;
+  return null;
+}
+
 /** Finds this guardian in the instance and cross-checks the instance file against the chain (and, with `pinnedWasm`, the contract's code against the pins). */
 export async function guardianContext(i: ContextInput): Promise<GuardianContext> {
   const contract = i.chain.contractId;
@@ -289,7 +306,16 @@ export async function guardianContext(i: ContextInput): Promise<GuardianContext>
     else {
       const at = await i.chain.departedAt(address);
       if (at !== null) {
-        // The redistribution that removed it has completed on chain: a share kept aside goes too.
+        // Erasing is for good: the RPC's word is not enough (verification of Dec 20, R3). With one endpoint for
+        // everyone, a list without this address and a departure time, shown to each guardian in turn, would erase
+        // the three shares and k with them. The instance file from git must say so too; in doubt, nothing is erased.
+        const why = departureUnconfirmed(i.instance, guardians, i.identity);
+        if (why) {
+          throw new Error(
+            `the network says your address ${address} left the guardians of the instance ${contract}, but ${why}: nothing was erased. Run git pull and the command again; if the file still does not confirm it, do not act on this instance and tell the operator`,
+          );
+        }
+        // The redistribution that removed it has completed on chain, and the file says so: a share kept aside goes too.
         const share = eraseShare(i.home, contract);
         const erased = eraseUnmatchedShares(i.home, contract) > 0 || share;
         erasePendingShares(i.home, contract);

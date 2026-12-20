@@ -375,6 +375,16 @@ const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
   [/^the contract (\S+) runs wasm (\S+), which is not a pinned build of deployments\/warrant-wasm\.json: run git pull; if it is still not pinned, do not act on this instance and tell the operator$/, (m) => `o contrato ${m[1]} roda o wasm ${m[2]}, que não é um build fixado em deployments/warrant-wasm.json: rode git pull; se continuar fora da lista, não aja nesta instância e avise o operador`],
   [/^the DKG is confirmed but the contract has no group key$/, () => "a cerimônia de chave terminou, mas o contrato não tem chave do grupo"],
   [
+    /^the network says your address (\S+) left the guardians of the instance (\S+), but (.+): nothing was erased\. Run git pull and the command again; if the file still does not confirm it, do not act on this instance and tell the operator$/,
+    (m) => {
+      const why = m[3]!
+        .replace(/^the instance file (.+) still lists you as guardian (\d+)$/, "o arquivo da instância $1 ainda lista você como guardião $2")
+        .replace(/^the instance file (.+) does not list you, with this computer's key, in previousGuardians \(the guardians before the redistribution that removed you\)$/, "o arquivo da instância $1 não lista você, com a chave deste computador, em previousGuardians (os guardiões de antes da troca que tirou você)")
+        .replace(/^the network's guardians are not the ones the instance file lists$/, "os guardiões da rede não são os que o arquivo da instância lista");
+      return `a rede diz que o seu endereço ${m[1]} saiu dos guardiões da instância ${m[2]}, mas ${why}: nada foi apagado. Rode git pull e o comando de novo; se o arquivo continuar sem confirmar, não aja nesta instância e avise o operador`;
+    },
+  ],
+  [
     /^your address (\S+) left the guardians of the instance (\S+) on (\S+) \(the shares were redistributed without it\)(; your old share was erased from this computer)?$/,
     (m) => `o seu endereço ${m[1]} saiu dos guardiões da instância ${m[2]} em ${m[3]} (as partes foram redistribuídas sem ele)${m[4] ? "; a sua parte antiga foi apagada deste computador" : ""}`,
   ],

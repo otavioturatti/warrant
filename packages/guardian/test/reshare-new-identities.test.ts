@@ -109,9 +109,14 @@ test("P4: a refresh to new identities leaves the new shares out of reach of the 
 
   // Each old folder: its command says it left and erased the old share, and, with no trail left to publish, that there
   // is nothing more to do (exit code 3): the guide then has the person destroy that folder, identity.json included.
+  // With the file it had, nothing is erased: the network's word alone does not erase a share (verification of Dec 20,
+  // R3). After git pull (the file of generation 2, the old guardians in previousGuardians) it does.
+  const pulled = (i: number, allowDeparted = false) => guardianContext({ home: homes[i]!, identity: ids[i]!, instance: updated, chain, transfers, allowDeparted });
   for (const i of [0, 1, 2]) {
-    await assert.rejects(ctx(i), (e: unknown) => e instanceof DepartedError);
+    await assert.rejects(ctx(i), /still lists you as guardian \d: nothing was erased/);
+    assert.ok(loadShare(homes[i]!, contract));
+    await assert.rejects(pulled(i), (e: unknown) => e instanceof DepartedError);
     assert.equal(loadShare(homes[i]!, contract), null);
-    assert.equal(await runNext(await ctx(i, true), { waitSeconds: 0, emit: () => {} }), "nothing-left");
+    assert.equal(await runNext(await pulled(i, true), { waitSeconds: 0, emit: () => {} }), "nothing-left");
   }
 });
