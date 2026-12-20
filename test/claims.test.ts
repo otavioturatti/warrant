@@ -288,3 +288,12 @@ test("the threat model describes sponsored transfers in the archive as packages/
   assert.doesNotMatch(tm, /(still )?refuses a fee-bump transaction|sponsored transfer older than the RPC's window cannot be read/i);
   assert.match(tm, /A sponsored transfer\.\*\* [^*]*archive[^*]*inner transaction/);
 });
+
+// Verification of Dec 20, N11 (a): the README said verify "warns on the older builds", but the gate skeleton and the cost bench fail.
+test("the README says what verify does with each kind of pinned build, as checks.ts does", () => {
+  const pins = (JSON.parse(read("deployments/warrant-wasm.json")) as { pins: { name: string; role?: string }[] }).pins;
+  assert.ok(pins.some((p) => p.role === "gate") && pins.some((p) => p.role === "bench"), "the pins have a gate skeleton and a cost bench");
+  const readme = flat("README.md");
+  assert.doesNotMatch(readme, /and warns on the older builds;/);
+  assert.match(readme, /warns on older instance builds, fails the gate skeleton and cost bench/);
+});
