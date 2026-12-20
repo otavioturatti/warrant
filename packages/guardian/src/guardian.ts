@@ -293,6 +293,12 @@ function departureUnconfirmed(instance: DeployedInstance, network: { address: st
   return null;
 }
 
+/** Refusing to erase on the network's word alone that `address` left: `why` is departureUnconfirmed's reason. */
+const unconfirmedDeparture = (address: string, contract: string, why: string) =>
+  new Error(
+    `the network says your address ${address} left the guardians of the instance ${contract}, but ${why}: nothing was erased. Run git pull and the command again; if the file still does not confirm it, do not act on this instance and tell the operator`,
+  );
+
 /** Finds this guardian in the instance and cross-checks the instance file against the chain (and, with `pinnedWasm`, the contract's code against the pins). */
 export async function guardianContext(i: ContextInput): Promise<GuardianContext> {
   const contract = i.chain.contractId;
@@ -319,11 +325,7 @@ export async function guardianContext(i: ContextInput): Promise<GuardianContext>
         // everyone, a list without this address and a departure time, shown to each guardian in turn, would erase
         // the three shares and k with them. The instance file from git must say so too; in doubt, nothing is erased.
         const why = departureUnconfirmed(i.instance, guardians, i.identity);
-        if (why) {
-          throw new Error(
-            `the network says your address ${address} left the guardians of the instance ${contract}, but ${why}: nothing was erased. Run git pull and the command again; if the file still does not confirm it, do not act on this instance and tell the operator`,
-          );
-        }
+        if (why) throw unconfirmedDeparture(address, contract, why);
         // The redistribution that removed it has completed on chain, and the file says so: a share kept aside goes too.
         const share = eraseShare(i.home, contract);
         const erased = eraseUnmatchedShares(i.home, contract) > 0 || share;
@@ -1937,7 +1939,12 @@ export async function reshareStep(ctx: GuardianContext): Promise<ReshareOutcome>
     await sweepPendingShares(chain, home);
     await sweepConsents(chain, home);
     // A redistribution this guardian confirmed may have ended while it was away: completed without it (it left), or cancelled.
-    if (cur > 1 && ctx.index > 0 && !(await chain.guardians()).some((g) => g.address === ctx.identity.address)) {
+    const guardians = await chain.guardians();
+    if (cur > 1 && ctx.index > 0 && !guardians.some((g) => g.address === ctx.identity.address)) {
+      // As in guardianContext (R3), and here too (R3b): the network's word erases nothing unless the instance file
+      // confirms the departure. A run whose context was built on honest answers reads the network again here.
+      const why = departureUnconfirmed(ctx.instance, guardians, ctx.identity);
+      if (why) throw unconfirmedDeparture(ctx.identity.address, contract, why);
       eraseShare(home, contract);
       eraseUnmatchedShares(home, contract);
       eraseDkgPolynomials(home, contract);

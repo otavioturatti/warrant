@@ -19,9 +19,9 @@ import { parseInstance, type DeployedInstance } from "@warrant/chain";
 import { toHex } from "@warrant/core";
 
 import { MemoryTransfers, MemoryWarrant } from "../../chain/testing/memory.js";
-import { dkgStep, guardianContext, type GuardianContext } from "../src/guardian.js";
+import { dkgStep, guardianContext, runNext, type GuardianContext } from "../src/guardian.js";
 import { initIdentity, type Identity } from "../src/identity.js";
-import { errorText } from "../src/messages.js";
+import { errorText, type GuardianEvent } from "../src/messages.js";
 import { loadShare } from "../src/secrets.js";
 
 const card = (address: string, x25519: Uint8Array, i: number) => ({ index: i + 1, address, x25519: `x25519:${toHex(x25519)}`, label: `g${i + 1}` });
@@ -104,5 +104,55 @@ test("R3: the RPC's word that a guardian left erases nothing unless the instance
     }
   }
   // The three shares are all still there: k is not lost, and the real contract never changed.
+  for (const [i, id] of ids.entries()) assert.ok((await guardianContext({ home: homes[i]!, identity: id, instance, chain, transfers })).index === i + 1);
+});
+
+// R3b (Dec 20): the same word, given only after the context was built (an honest RPC then, a lying one after), reached
+// reshareStep's "left" branch, which erased the share with no look at the instance file.
+test("R3b: a run whose RPC says, after the context, that the guardian left erases nothing unless the instance file confirms it", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "warrant-departure-anchor-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const homes = [1, 2, 3].map((i) => join(root, `g${i}`));
+  const ids = (await Promise.all(homes.map((h, i) => initIdentity(h, { label: `g${i + 1}`, fund: async () => "funded" })))).map((r) => r.identity);
+  const chain = new MemoryWarrant(ids.map((id) => ({ address: id.address, x25519: id.box.publicKey })));
+  const transfers = new MemoryTransfers();
+  const instance = instanceFor(chain, ids.map((id) => ({ address: id.address, x25519: id.box.publicKey })));
+  const ctxs: GuardianContext[] = [];
+  for (const [i, id] of ids.entries()) ctxs.push(await guardianContext({ home: homes[i]!, identity: id, instance, chain, transfers }));
+  for (let r = 0; r < 6; r += 1) for (const c of ctxs) await dkgStep(c);
+  assert.ok(await chain.groupKey());
+
+  for (const g of [0, 1, 2]) {
+    const me = ids[g]!;
+    const kept = files(homes[g]!, chain.contractId);
+    // The context is built on honest answers; from then on the RPC says generation 2 started without this address.
+    const ctx = await guardianContext({ home: homes[g]!, identity: me, instance, chain, transfers });
+    assert.equal(ctx.index, g + 1);
+    const stranger = Keypair.random().publicKey();
+    const base = lyingAbout(chain, me.address, stranger);
+    ctx.chain = new Proxy(base, {
+      get(target, prop, recv) {
+        if (prop === "generation") return async () => 2;
+        if (prop === "generationInfo") return async (n: number) => (n === 2 ? { reshare: 1, guardians: [], verification: [], departedAt: 0 } : chain.generationInfo(n));
+        if (prop === "activeReshare") return async () => null;
+        const v = Reflect.get(target, prop, recv);
+        return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(target) : v;
+      },
+    }) as MemoryWarrant;
+    const events: GuardianEvent[] = [];
+    await runNext(ctx, { waitSeconds: 0, emit: (e) => events.push(e) });
+    // Said once in the run (runNext reports a redistribution that cannot go on and goes on with the warrants).
+    const said = events.filter((e) => e.kind === "reshare-error").map((e) => (e as { message: string }).message);
+    assert.equal(said.length, 1, JSON.stringify(events));
+    const m = said[0]!;
+    assert.match(m, /the network says your address .* left the guardians/);
+    assert.match(m, /the instance file .* still lists you as guardian/);
+    assert.match(m, /nothing was erased/);
+    assert.doesNotMatch(errorText("pt", m), /texto técnico em inglês/);
+    assert.ok(!events.some((e) => e.kind === "reshare-done"), JSON.stringify(events));
+    assert.deepEqual(files(homes[g]!, chain.contractId), kept, `guardian ${g + 1}: nothing erased`);
+    assert.ok(loadShare(homes[g]!, chain.contractId), `guardian ${g + 1}: the share is still there`);
+    assert.equal(ctx.index, g + 1, `guardian ${g + 1}: still a guardian on this computer`);
+  }
   for (const [i, id] of ids.entries()) assert.ok((await guardianContext({ home: homes[i]!, identity: id, instance, chain, transfers })).index === i + 1);
 });

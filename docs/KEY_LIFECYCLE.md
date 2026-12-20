@@ -80,7 +80,8 @@ new set opens every transfer made before.
    it left only when the file no longer lists it, lists it with its key in
    `previousGuardians`, and lists exactly the network's guardians; with the
    old file it refuses, says why and erases nothing (verification of Dec 20,
-   R3). If the redistribution is cancelled, the
+   R3), also in a run already under way when the redistribution completes
+   (R3b). If the redistribution is cancelled, the
    commands keep working and say so, and the operator runs `update-guardians`
    again, which writes the current guardians back.
 4. A second current guardian runs `npm run guardian`, which shows who
