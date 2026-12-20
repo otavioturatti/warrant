@@ -25,7 +25,7 @@ import { pointFromBytes, toHex } from "@warrant/core";
 
 import { MemoryTransfers, MemoryWarrant, syntheticTransfer } from "../../chain/testing/memory.js";
 import { createAuthority, openWarrant, registerAuthority, scopeFromTransfers } from "../../cli/src/authority-core.js";
-import { approveAndDeliver, dkgStep, guardianContext, reviewWarrant, type GuardianContext } from "../src/guardian.js";
+import { approveAndDeliver, deliverWarrant, dkgStep, guardianContext, rejectWarrant, reviewWarrant, type GuardianContext } from "../src/guardian.js";
 import { initIdentity } from "../src/identity.js";
 import { loadApproval } from "../src/secrets.js";
 
@@ -233,4 +233,53 @@ test("the code of an approval covers where the partials go: the authority's keys
   other({ ...rv, authority: { ...rv.authority, record: { ...a, x25519: flip(a.x25519) } } });
   other({ ...rv, warrant: { ...rv.warrant, epoch: rv.warrant.epoch + 1 } });
   other({ ...rv, warrant: { ...rv.warrant, generation: rv.warrant.generation + 1 } });
+});
+
+// ---------------------------------------------------------------- round 2, R1: "the network says you voted"
+
+test("the network's word that this guardian voted, with no record here, is never delivered on its own (verification 20/12, round 2, R1)", async () => {
+  const s = await setup();
+  for (const c of s.ctxs.slice(0, 2)) await s.chain.approve(c.identity.keypair, s.w1.id); // the votes, with no screen on guardian 1's computer
+  // A call that passes no screen (a script on the library) does not turn the network's word into a record.
+  await assert.rejects(
+    approveAndDeliver(s.ctxs[0]!, s.w1.id, quiet),
+    /^Error: this computer has no record of a screen on which you approved warrant 1, and the network says you already voted: nothing is delivered on the network's word/,
+  );
+  // And the refusal of next says what approve does now, and when to answer yes.
+  await assert.rejects(deliverWarrant(s.ctxs[0]!, s.w1.id, () => {}), /which shows the review again and asks: answer yes only if you approved this warrant yourself$/);
+  assert.equal(loadApproval(s.homes[0]!, s.chain.contractId, s.w1.id), null, "no record");
+  assert.deepEqual((await s.chain.status(s.w1.id)).delivered, [], "nothing delivered");
+});
+
+test("a guardian that rejected a warrant gets no approval record for it (verification 20/12, round 2, R1)", async () => {
+  const s = await setup();
+  await rejectWarrant(s.ctxs[0]!, s.w1.id, () => {});
+  await assert.rejects(approveAndDeliver(s.ctxs[0]!, s.w1.id, quiet), /you already rejected warrant 1/);
+  assert.equal(loadApproval(s.homes[0]!, s.chain.contractId, s.w1.id), null, "no record for a rejected warrant");
+});
+
+test("approve <id> of a warrant the RPC shows as approved by a guardian that rejected it: the screen says to answer yes only for an approval of one's own, and nothing goes out without the answer (verification 20/12, round 2, R1)", async () => {
+  const s = await setup();
+  const { decideApproval } = await import("../src/decide.js");
+  await rejectWarrant(s.ctxs[0]!, s.w1.id, () => {}); // on the real chain, guardian 1 rejected
+  await approveAndDeliver(s.ctxs[1]!, s.w1.id, quiet);
+  const lying = new Proxy(s.chain, {
+    get(target, prop, receiver) {
+      if (prop === "warrant") return async (id: number) => ({ ...(await target.warrant(id))!, decision: "Approved", approvals: [1, 2], rejections: [] });
+      const v = Reflect.get(target, prop, receiver) as unknown;
+      return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(target) : v;
+    },
+  }) as MemoryWarrant;
+  const ctx = { ...s.ctxs[0]!, chain: lying } as GuardianContext;
+  const first = blind();
+  assert.deepEqual(await decideApproval(ctx, s.w1.id, "en", first.io), { act: false, exitCode: 2 }, "nothing without the code");
+  assert.match(first.text(), /Answer yes only if you approved it yourself .*: answer no and tell the operator\./);
+  const lines: string[] = [];
+  const asked: string[] = [];
+  const no = { tty: true, say: (l = "") => void lines.push(l), ask: async (q: string) => (asked.push(q), false) };
+  assert.deepEqual(await decideApproval(ctx, s.w1.id, "pt", no), { act: false, exitCode: 0 });
+  assert.equal(asked.length, 1, "asked");
+  assert.match(lines.join("\n"), /Responda sim só se você mesmo a aprovou/);
+  assert.equal(loadApproval(s.homes[0]!, s.chain.contractId, s.w1.id), null, "no record");
+  assert.deepEqual((await s.chain.status(s.w1.id)).delivered, [], "nothing delivered (on the real chain the warrant is still pending)");
 });

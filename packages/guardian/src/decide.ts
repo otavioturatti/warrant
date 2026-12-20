@@ -365,8 +365,8 @@ export async function decideApproval(ctx: GuardianContext, id: number, lang: Lan
     io.say(
       yellow(
         lang === "pt"
-          ? "  Você já aprovou esta ordem na rede, mas este computador não tem registro da tela em que a aprovou: entregar a sua parcial daqui também é uma decisão."
-          : "  You already approved this warrant on chain, but this computer has no record of the screen you approved it on: delivering your partial from here is a decision too.",
+          ? `  A rede diz que você já aprovou esta ordem, mas este computador não tem registro da tela em que a aprovou: entregar a sua parcial daqui também é uma decisão. Responda sim só se você mesmo a aprovou (em outro computador, ou com uma versão anterior); se não, a rede não está dizendo a verdade: responda não e avise ${operatorOf(io, lang)}.`
+          : `  The network says you already approved this warrant, but this computer has no record of the screen you approved it on: delivering your partial from here is a decision too. Answer yes only if you approved it yourself (on another computer, or with an earlier version); if you did not, the network is not telling the truth: answer no and tell ${operatorOf(io, lang)}.`,
       ),
     );
   } else if (rv.warrant.decision === "Approved") {

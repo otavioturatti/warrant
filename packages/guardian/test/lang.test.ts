@@ -88,7 +88,14 @@ test("errors: a Portuguese run shows the guardian's errors in Portuguese; an unk
     ["you did not approve warrant 3; only approvers deliver", /^você não aprovou a ordem 3/],
     ["this computer has no share for key epoch 2", /^este computador não tem a parte da chave da época 2$/],
     ["the sealed scope of warrant 3 does not open or does not match scope_hash", /^o escopo selado da ordem 3 não abre/],
-    ["this computer has no record that you approved warrant 3 here, so it delivers nothing on the network's word alone: run npm run guardian -- approve 3, which shows the review again and delivers", /^este computador não tem registro de que você aprovou a ordem 3 aqui/],
+    [
+      "this computer has no record that you approved warrant 3 here, so it delivers nothing on the network's word alone: run npm run guardian -- approve 3, which shows the review again and asks: answer yes only if you approved this warrant yourself",
+      /^este computador não tem registro de que você aprovou a ordem 3 aqui, .*pergunta; responda sim só se você mesmo aprovou esta ordem$/,
+    ],
+    [
+      "this computer has no record of a screen on which you approved warrant 3, and the network says you already voted: nothing is delivered on the network's word. Run npm run guardian -- approve 3: it shows the review and asks; answer yes only if you approved this warrant yourself",
+      /^este computador não tem registro de uma tela em que você aprovou a ordem 3, e a rede diz que você já votou/,
+    ],
     ["refusing to deliver warrant 3: the network shows it with another scope, authority, epoch or generation than the one you approved on this computer. Do not act on this instance and tell the operator", /^entrega da ordem 3 recusada: a rede a mostra com escopo/],
     ["refusing to deliver warrant 3: the network shows authority GABC with keys that are not the ones of your review on this computer. Do not act on this instance and tell the operator", /^entrega da ordem 3 recusada: a rede mostra a autoridade GABC com chaves/],
     ["the network says the notice date of warrant 3 has passed, but this computer's clock says it is 86400 s away: nothing was published. If this computer's clock is right, the RPC is not telling the truth; tell the operator", /^a rede diz que a data de aviso da ordem 3 já passou, mas o relógio deste computador diz que faltam 86400 s/],

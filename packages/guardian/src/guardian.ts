@@ -1332,13 +1332,22 @@ export async function approveAndDeliver(ctx: GuardianContext, id: number, o: App
     throw new Error(`refusing to approve warrant ${id}: ${failed.length} automatic check(s) failed (see review ${id}). The recommendation is to reject it.`);
   }
   if (o.approval && !o.approval.matches(rv)) throw new Error(`warrant ${id} changed after it was shown: nothing was written. Run review ${id} again`);
-  // The record comes from the screen the person said yes to. A caller that shows none (the tests, the offline demo)
-  // gets it from this reading, and only when there is none yet: a later reading never replaces it.
-  if (o.approval) recordWarrantApproval(ctx, id, o.approval.review);
-  else if (!mine) recordWarrantApproval(ctx, id, rv);
   const w = rv.warrant;
   if (w.rejections.includes(ctx.index)) throw new Error(`you already rejected warrant ${id}`);
   if (w.decision === "Rejected") throw new Error(`warrant ${id} was rejected by two guardians`);
+  // The record comes from the screen the person said yes to, and a later reading never replaces it. The network's
+  // word that this guardian already voted never becomes one (verification of Dec 20, round 2, R1): the command
+  // shows the review and asks (decide.ts). A caller that shows no screen and votes in this call (the tests, the
+  // offline demo) gets the record from this reading.
+  if (o.approval) recordWarrantApproval(ctx, id, o.approval.review);
+  else if (!mine) {
+    if (w.approvals.includes(ctx.index)) {
+      throw new Error(
+        `this computer has no record of a screen on which you approved warrant ${id}, and the network says you already voted: nothing is delivered on the network's word. Run npm run guardian -- approve ${id}: it shows the review and asks; answer yes only if you approved this warrant yourself`,
+      );
+    }
+    recordWarrantApproval(ctx, id, rv);
+  }
   if (!w.approvals.includes(ctx.index)) {
     // An approved warrant that two guardians have not delivered yet takes a third approver (the contract allows it), so an approver that never delivers cannot hold it.
     if (w.decision === "Approved" && w.delivered.length >= 2) throw new Error(`warrant ${id} is already approved and delivered by two other guardians; there is nothing for you to deliver`);
@@ -1413,7 +1422,7 @@ export async function deliverWarrant(ctx: GuardianContext, id: number, emit: (e:
   if (ctx.tokenCheck && !ctx.tokenCheck.ok) throw new Error(`refusing to deliver warrant ${id}: ${ctx.tokenCheck.en}`);
   const mine = loadApproval(ctx.home, ctx.chain.contractId, id);
   if (!mine) {
-    throw new Error(`this computer has no record that you approved warrant ${id} here, so it delivers nothing on the network's word alone: run npm run guardian -- approve ${id}, which shows the review again and delivers`);
+    throw new Error(`this computer has no record that you approved warrant ${id} here, so it delivers nothing on the network's word alone: run npm run guardian -- approve ${id}, which shows the review again and asks: answer yes only if you approved this warrant yourself`);
   }
   if (!same(mine.scopeHash, w.scopeHash) || mine.authority !== w.authority || mine.epoch !== w.epoch || mine.generation !== w.generation) {
     throw new Error(`refusing to deliver warrant ${id}: the network shows it with another scope, authority, epoch or generation than the one you approved on this computer. Do not act on this instance and tell the operator`);

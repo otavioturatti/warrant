@@ -336,8 +336,12 @@ const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
   [/^the authority of warrant (\d+) is not registered$/, (m) => `a autoridade da ordem ${m[1]} não está registrada`],
   [/^refusing to deliver: the R_e of event (\S+) in the scope is not the one on chain$/, (m) => `entrega recusada: o R_e do evento ${m[1]} no escopo não é o da rede`],
   [
-    /^this computer has no record that you approved warrant (\d+) here, so it delivers nothing on the network's word alone: run npm run guardian -- approve \d+, which shows the review again and delivers$/,
-    (m) => `este computador não tem registro de que você aprovou a ordem ${m[1]} aqui, e não entrega nada só porque a rede diz: rode npm run guardian -- approve ${m[1]}, que mostra a revisão de novo e entrega`,
+    /^this computer has no record that you approved warrant (\d+) here, so it delivers nothing on the network's word alone: run npm run guardian -- approve \d+, which shows the review again and asks: answer yes only if you approved this warrant yourself$/,
+    (m) => `este computador não tem registro de que você aprovou a ordem ${m[1]} aqui, e não entrega nada só porque a rede diz: rode npm run guardian -- approve ${m[1]}, que mostra a revisão de novo e pergunta; responda sim só se você mesmo aprovou esta ordem`,
+  ],
+  [
+    /^this computer has no record of a screen on which you approved warrant (\d+), and the network says you already voted: nothing is delivered on the network's word\. Run npm run guardian -- approve \d+: it shows the review and asks; answer yes only if you approved this warrant yourself$/,
+    (m) => `este computador não tem registro de uma tela em que você aprovou a ordem ${m[1]}, e a rede diz que você já votou: nada é entregue só porque a rede diz. Rode npm run guardian -- approve ${m[1]}: ele mostra a revisão e pergunta; responda sim só se você mesmo aprovou esta ordem`,
   ],
   [
     /^refusing to deliver warrant (\d+): the network shows it with another scope, authority, epoch or generation than the one you approved on this computer\. Do not act on this instance and tell the operator$/,
