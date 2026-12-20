@@ -80,6 +80,15 @@ test("arguments: modes, instance, watch interval; unknown options are refused", 
   assert.throws(() => parseVerifyArgs(["--nope"]), /unknown option/);
 });
 
+// Verification of Dec 20, N9: offline, the verdict said ACCEPTED with nothing but the header to say it was a file's word.
+test("--snapshot with --evidence: the verdict says it was reached against a recorded file, not the chain", async () => {
+  const out: string[] = [];
+  const code = await runVerify(parseVerifyArgs(["--snapshot", join(REPO_ROOT, "fixtures/demo/snapshot.json"), "--evidence", join(REPO_ROOT, "fixtures/demo/evidence.json")]), deps(null, out));
+  const text = out.join("\n");
+  assert.equal(code, 0, text);
+  assert.match(text, /verdict: \S*ACCEPTED\S* \(against the recorded snapshot [^)]*snapshot\.json, not the chain: worth what that file is worth\)/, text);
+});
+
 test("a recorded snapshot is verified offline: setup and every warrant, exit 0 with warnings for misbehaviour", async () => {
   const sc = await publishedScenario();
   const dir = tmp();

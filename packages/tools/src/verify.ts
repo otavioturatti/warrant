@@ -223,7 +223,8 @@ function referenceContract(root: string): string | null {
  * them failed and none was left unchecked: an opening is worth what the
  * instance it stands on is worth (its code, its key, its registry).
  */
-function evidenceSection(s: Snapshot, e: Evidence, path: string, out: Sink, instance: CheckLine[], reference: string | null, token: TokenPins): { lines: CheckLine[]; code: number } {
+/** `recorded`: the snapshot file the verdict was reached against, when it was not the chain (--snapshot). */
+function evidenceSection(s: Snapshot, e: Evidence, path: string, out: Sink, instance: CheckLine[], reference: string | null, token: TokenPins, recorded?: string): { lines: CheckLine[]; code: number } {
   sectionHead(out, `Evidence ${path}`);
   out(`  instance ${s.contract}${reference === s.contract ? " (the reference instance of reference/testnet.json)" : ""}`);
   if (reference !== null && reference !== s.contract) out(yellow(`  this is not the reference instance named in reference/testnet.json (${reference}): make sure it is the instance the court relied on`));
@@ -242,6 +243,8 @@ function evidenceSection(s: Snapshot, e: Evidence, path: string, out: Sink, inst
   if (verdict === "PENDING" && skipped > 0) why.push(`${skipped} fact(s) about the instance could not be checked (the SKIP lines above)`);
   if (verdict === "PENDING" && skippedHere > 0) why.push(`${skippedHere} fact(s) of the evidence could not be checked (the SKIP lines above)`);
   if (verdict === "PENDING" && r.sealed) why.push("consistent so far; the scope is still sealed, run again after the notice date");
+  // Offline, every fact is the file's word: the verdict says so, not only the header (verification of Dec 20, N9).
+  if (recorded !== undefined) why.push(`against the recorded snapshot ${recorded}, not the chain: worth what that file is worth`);
   const colour = verdict === "ACCEPTED" ? green : verdict === "PENDING" ? yellow : red;
   out(`  verdict: ${colour(verdict)}${why.length ? ` (${why.join("; ")})` : ""}`);
   // PENDING is not a success: a script that runs verify --evidence must not take it for ACCEPTED (verification of Dec 20, N14).
@@ -346,7 +349,7 @@ export async function runVerify(a: VerifyArgs, d: VerifyDeps): Promise<number> {
   const lines = verifySnapshot(s, a, out, pinnedBuilds(d.root), token, ev?.warrant);
   let code = 0;
   if (ev && a.evidence) {
-    const e = evidenceSection(s, ev, a.evidence, out, [...lines], referenceContract(d.root), token);
+    const e = evidenceSection(s, ev, a.evidence, out, [...lines], referenceContract(d.root), token, a.snapshot);
     lines.push(...e.lines);
     code = e.code;
   }
