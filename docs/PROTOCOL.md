@@ -1014,7 +1014,10 @@ erased only then. Measured in the wasm
 confirmation costs 130M instructions with `D = {1, 2}`, 129M with `{2, 3}`,
 132M with `{1, 2, 3}` and 194M with `{1, 3}` (the scalar multiplication by
 `(q + 1)/2`); the second and the third 124M to 130M each (the proof); a
-proposal 1.6M, an approval 1.2M, a dealing 1.6M, all below the 400M limit.
+proposal 1.6M, an approval 1.4M (1.5M when a warrant holds it and the
+contract records `held`), a dealing 1.6M, a cancellation 1.2M, all below
+the 400M limit. A warrant approval costs 1.4M to 1.6M, a joining one
+included (`joining_held_approvals_and_the_largest_bundle_fit_the_limits_in_wasm`).
 
 **What the contract checks.** The proposer and the approver are current,
 non-suspended guardians (the proposer's approval counts at the second vote
