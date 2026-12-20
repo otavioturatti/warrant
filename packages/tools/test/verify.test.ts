@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { copyFileSync, mkdirSync, mkdtempSync as mkdtempSyncFs, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 
 import { Keypair } from "@stellar/stellar-sdk";
@@ -32,11 +32,17 @@ after(() => {
 
 const tmp = () => mkdtempSync(join(tmpdir(), "warrant-verify-"));
 
-/** A folder with the repository's pinned builds and nothing else (no demo instance, no reference file): verify compares the code with them. */
+/**
+ * A folder with the repository's pins and nothing else (no demo instance, no reference file): verify compares the
+ * code with the pinned builds, and the named token with the token's pins (wasm/SHA256SUMS, the SDK's verification
+ * keys, the pinned verifiers).
+ */
 function pinnedRoot(): string {
   const d = tmp();
-  mkdirSync(join(d, "deployments"));
-  copyFileSync(join(REPO_ROOT, "deployments/warrant-wasm.json"), join(d, "deployments/warrant-wasm.json"));
+  for (const f of ["deployments/warrant-wasm.json", "deployments/confidential-token.json", "wasm/SHA256SUMS", ...["register", "withdraw", "transfer", "spender_transfer", "set_spender"].map((c) => `vendor/confidential-sdk/circuits/vks/${c}.vk.bin`)]) {
+    mkdirSync(dirname(join(d, f)), { recursive: true });
+    copyFileSync(join(REPO_ROOT, f), join(d, f));
+  }
   return d;
 }
 

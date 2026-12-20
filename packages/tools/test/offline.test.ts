@@ -108,8 +108,9 @@ test("docs/report/index.html is the report of the committed recording", { skip: 
   const { renderReport } = await import("../src/report.js");
   const { parseSnapshot } = await import("../src/snapshot.js");
   const { pinnedBuilds } = await import("../src/facts.js");
+  const { tokenPins } = await import("@warrant/chain");
   const s = parseSnapshot(readFileSync(join(REPO_ROOT, "fixtures/demo/snapshot.json"), "utf8"));
-  assert.equal(readFileSync(join(REPO_ROOT, "docs/report/index.html"), "utf8"), renderReport(s, pinnedBuilds()));
+  assert.equal(readFileSync(join(REPO_ROOT, "docs/report/index.html"), "utf8"), renderReport(s, pinnedBuilds(), tokenPins(REPO_ROOT)));
 });
 
 test("the committed recording in fixtures/demo replays and checks clean", { skip: !existsSync(join(REPO_ROOT, "fixtures/demo/run.json")) }, async () => {

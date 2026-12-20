@@ -43,6 +43,7 @@ import {
   parseInstance,
   saveInstance,
   submitClassic,
+  tokenPins,
   u32Val,
   waitForTx,
   withPublishedDocuments,
@@ -752,9 +753,9 @@ async function stepVerify(d: Demo): Promise<void> {
   for (const l of lines.filter((x) => x.verdict === "warn" || x.verdict === "fail" || x.verdict === "unchecked")) d.say(checkLine(l));
   d.say(`  npm run verify recomputed ${t.ok + t.warn + t.fail} facts from public chain data: ${green(`${t.ok} ok`)}, ${t.warn ? yellow(`${t.warn} warnings`) : "0 warnings"} (misbehaviour, correctly recorded), ${t.fail ? red(`${t.fail} FAIL`) : "0 FAIL"}`);
   const evPath = join(d.dir, `evidence-warrant-${d.s.warrantId}.json`);
-  const ev = evidenceChecks(snap, JSON.parse(readFileSync(evPath, "utf8")));
+  const ev = evidenceChecks(snap, JSON.parse(readFileSync(evPath, "utf8")), tokenPins(REPO_ROOT));
   d.say(`  the court's evidence package checked against the chain: ${ev.verdict === "ACCEPTED" ? green(ev.verdict) : red(ev.verdict)}`);
-  const html = renderReport(snap, pinnedBuilds());
+  const html = renderReport(snap, pinnedBuilds(), tokenPins(REPO_ROOT));
   writeFileSync(join(d.dir, "warrant-report.html"), html);
   d.say(`  audit report written: ${rel(join(d.dir, "warrant-report.html"))} (one file, opens offline)`);
   d.say(`  contract on stellar.expert: ${explorerContract(d.s.contract!)}`);

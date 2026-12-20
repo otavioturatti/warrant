@@ -340,6 +340,18 @@ What a dishonest or broken RPC can no longer turn into an `ok` (audit of Dec
   checked too: a failure gives REJECTED, a SKIP at most PENDING. Without
   `--token` (or `--instance`) the transfer behind an `R_e` is read from
   whatever contract its transaction called, so that check is a SKIP.
+- **The token.** A token named by `--token` or by the instance file is not
+  taken as the confidential token (verification of Dec 20, N1): `npm run
+  verify` and the page read what it runs and is wired to and judge it with
+  the rules of the guardians' review (`packages/chain/src/token-rules.ts`):
+  the pinned code of OpenZeppelin's confidential token, wired to the
+  contract's own registry and to a verifier pinned by address, with no admin,
+  no account in any role and the SDK's keys. A token that is not fails the
+  setup, the scope's `R_e` and the opening of an evidence package (REJECTED).
+  A token that could not be read, a snapshot taken before that reading
+  existed, or a run outside a checkout with no pins is a SKIP (the page
+  carries the pins it was built with). The reading goes through the same RPC
+  as everything else.
 - **The instance file.** The registry and the auditor id come from the
   contract's `config()`; a file that names another registry, id, guardian
   address or X25519 key fails, and a guardian's label is shown only on the

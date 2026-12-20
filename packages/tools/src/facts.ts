@@ -5,7 +5,7 @@
  * checkout of the repository, and every warrant.
  */
 
-import { warrantPins } from "@warrant/chain";
+import { tokenPins, warrantPins, type TokenPins } from "@warrant/chain";
 
 import { setupChecks, warrantChecks, type CheckLine, type Pinned, type PinnedBuild } from "./checks.js";
 import { REPO_ROOT } from "./infra.js";
@@ -16,6 +16,7 @@ export function pinnedBuilds(root: string = REPO_ROOT): PinnedBuild[] {
   return warrantPins(root).map((p) => ({ sha256: p.sha256, name: p.name, commit: p.commit, ...(p.role ? { role: p.role } : {}), ...(p.supersededBy ? { supersededBy: p.supersededBy } : {}), ...(p.lacks ? { lacks: p.lacks } : {}) }));
 }
 
-export function factLines(s: Snapshot, pinned: readonly Pinned[] | undefined): CheckLine[] {
-  return [...setupChecks(s, pinned), ...s.warrants.flatMap((w) => warrantChecks(s, w.id))];
+/** `token`: the pins the instance's token is judged with (those of this checkout by default; chain/token.ts). */
+export function factLines(s: Snapshot, pinned: readonly Pinned[] | undefined, token: TokenPins | undefined = tokenPins(REPO_ROOT)): CheckLine[] {
+  return [...setupChecks(s, pinned, token), ...s.warrants.flatMap((w) => warrantChecks(s, w.id, token))];
 }

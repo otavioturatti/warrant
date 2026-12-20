@@ -56,7 +56,8 @@ test("the browser's path, a live read merged with the archive and rechecked, cou
   const { record, conflicts } = mergeRecord(archive.records[rec.contract]!, live);
   assert.deepEqual(conflicts, []);
   const r = recheck(record.snapshot!, pins);
-  assert.deepEqual([r.ok, r.warn, r.fail], [27, 2, 0], r.lines.filter((l) => l.verdict !== "ok").map((l) => l.text).join("\n"));
+  // 28 with the token's check (verification of Dec 20, N1): the page reads the token's wiring as npm run verify does.
+  assert.deepEqual([r.ok, r.warn, r.fail], [28, 2, 0], r.lines.filter((l) => l.verdict !== "ok").map((l) => l.text).join("\n"));
 });
 
 test("an instance in Bound mode reads its binding in the #983 registry and its proof of possession", async () => {

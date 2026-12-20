@@ -10,6 +10,8 @@ import {
   WarrantClient,
   errorMessage,
   rawRpc,
+  readContractInstance,
+  readTokenWiring,
   registryKey,
   rpcServer,
   simulateRead,
@@ -19,7 +21,9 @@ import {
   type DeliveryItem,
   type DeployedInstance,
   type EventRef,
+  type RawEntries,
   type RawRpc,
+  type TokenWiring,
   type TransferLookup,
 } from "@warrant/chain";
 import { pointHex, toHex, transferEventToJson } from "@warrant/core";
@@ -93,6 +97,8 @@ export function lookupWithArchive(rpcLookup: TransferLookup, archive: ArchiveTra
 export interface LivePorts {
   server: Pick<rpc.Server, "getEvents" | "getTransaction" | "getLatestLedger">;
   raw: RawRpc;
+  /** Ledger entries as raw bytes (the token's and its verifier's instances, chain/token.ts). */
+  entries: RawEntries;
 }
 
 export class LiveReader implements InstanceReader {
@@ -107,7 +113,7 @@ export class LiveReader implements InstanceReader {
     ports: Partial<LivePorts> = {},
   ) {
     this.chain = new WarrantClient(info.contract, info.deployedLedger);
-    this.ports = { server: ports.server ?? rpcServer(), raw: ports.raw ?? rawRpc };
+    this.ports = { server: ports.server ?? rpcServer(), raw: ports.raw ?? rawRpc, entries: ports.entries ?? (rpcServer() as unknown as RawEntries) };
   }
 
   /** The token's transfer lookup; without a token id, the contract the transfer transaction called. */
@@ -194,6 +200,11 @@ export class LiveReader implements InstanceReader {
       this.unreadable.set(`${toHex(ref.txHash)}#${ref.eventIndex}`, errorMessage(err));
       return null;
     }
+  }
+
+  /** What the named token runs and is wired to, read from the ledger entries (judged by the checks, chain/token-rules.ts). */
+  tokenWiring(token: string): Promise<TokenWiring> {
+    return readTokenWiring((id) => readContractInstance(this.ports.entries, id), token);
   }
 
   async events(fromLedger: number | undefined): Promise<{ events: EventJson[]; gaps: string[] }> {

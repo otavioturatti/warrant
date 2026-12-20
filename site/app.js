@@ -3252,6 +3252,66 @@
     }
   }
 
+  // packages/chain/src/token-rules.ts
+  function tokenProblem(w, registry, pins) {
+    const tw = wasmOf(w.token);
+    if (tw === null || !pins.tokenWasm.includes(tw)) return { kind: "token-code", found: w.token };
+    if (w.auditor !== registry) return { kind: "token-registry", found: w.auditor };
+    const vw = w.verifierExecutable ? wasmOf(w.verifierExecutable) : null;
+    if (w.verifier === null || vw === null || !pins.verifierWasm.includes(vw)) return { kind: "verifier-code", verifier: w.verifier, found: w.verifierExecutable };
+    if (!pins.verifiers.includes(w.verifier)) return { kind: "verifier-unpinned", verifier: w.verifier };
+    if (w.verifierHasAdmin) return { kind: "verifier-admin", verifier: w.verifier };
+    if (!Array.isArray(w.verifierRoles) || w.verifierRoles.length > 0) return { kind: "verifier-roles", verifier: w.verifier, roles: Array.isArray(w.verifierRoles) ? w.verifierRoles : null };
+    const wanted = Object.keys(pins.verificationKeys);
+    const bad = wanted.filter((c) => w.verificationKeys[c] !== pins.verificationKeys[c]);
+    if (wanted.length === 0 || bad.length > 0) return { kind: "verifier-keys", verifier: w.verifier, circuits: wanted.length === 0 ? ["(no pinned key)"] : bad };
+    return null;
+  }
+  function tokenProblemText(problem, t, registry) {
+    switch (problem.kind) {
+      case "token-code": {
+        const what = problem.found.kind === "wasm" ? `wasm ${problem.found.sha256}` : notPlainWasm(problem.found);
+        return {
+          en: `the instance file's token ${t} runs ${what}, not the pinned code of OpenZeppelin's confidential token (wasm/SHA256SUMS): its "transfers" prove nothing`,
+          pt: `o token ${t} do arquivo da instância roda ${what}, não o código fixado do token confidencial da OpenZeppelin (wasm/SHA256SUMS): as "transferências" dele não provam nada`
+        };
+      }
+      case "token-registry":
+        return {
+          en: `the token ${t} is wired to the registry ${problem.found ?? "(none)"}, not to this contract's registry ${registry}: this key does not audit it`,
+          pt: `o token ${t} está ligado ao registro ${problem.found ?? "(nenhum)"}, não ao registro deste contrato, ${registry}: esta chave não o audita`
+        };
+      case "verifier-code":
+        return {
+          en: `the verifier of the token ${t} (${problem.verifier ?? "none"}) does not run the pinned verifier code of OpenZeppelin (wasm/SHA256SUMS): its proofs prove nothing`,
+          pt: `o verificador do token ${t} (${problem.verifier ?? "nenhum"}) não roda o código fixado do verificador da OpenZeppelin (wasm/SHA256SUMS): as provas dele não provam nada`
+        };
+      case "verifier-unpinned":
+        return {
+          en: `the verifier ${problem.verifier} of the token ${t} is not one this repository pins (deployments/confidential-token.json): it is read only as it is today, so nothing shows which keys it held when the transfers were made`,
+          pt: `o verificador ${problem.verifier} do token ${t} não é um dos fixados neste repositório (deployments/confidential-token.json): ele só é lido como está hoje, então nada mostra que chaves ele tinha quando as transferências foram feitas`
+        };
+      case "verifier-admin":
+        return {
+          en: `the verifier ${problem.verifier} of the token ${t} still has an admin, who can change its verification keys`,
+          pt: `o verificador ${problem.verifier} do token ${t} ainda tem um administrador, que pode trocar as chaves de verificação`
+        };
+      case "verifier-roles":
+        return problem.roles === null ? {
+          en: `the list of roles of the verifier ${problem.verifier} of the token ${t} could not be read: nothing shows that no account can change its verification keys`,
+          pt: `não deu para ler a lista de papéis do verificador ${problem.verifier} do token ${t}: nada mostra que nenhuma conta pode trocar as chaves de verificação`
+        } : {
+          en: `the verifier ${problem.verifier} of the token ${t} holds accounts in the roles ${problem.roles.join(", ")}, which can change its verification keys`,
+          pt: `o verificador ${problem.verifier} do token ${t} tem contas nos papéis ${problem.roles.join(", ")}, que podem trocar as chaves de verificação`
+        };
+      case "verifier-keys":
+        return {
+          en: `the verifier ${problem.verifier} of the token ${t} does not hold the SDK's verification keys (circuits ${problem.circuits.join(", ")}): its proofs prove nothing`,
+          pt: `o verificador ${problem.verifier} do token ${t} não guarda as chaves de verificação do SDK (circuitos ${problem.circuits.join(", ")}): as provas dele não provam nada`
+        };
+    }
+  }
+
   // packages/tools/src/collect.ts
   var namedKeyHex = (text) => typeof text === "string" ? text.trim().replace(/^x25519:/, "").toLowerCase() : "";
   function namedGuardians(gs) {
@@ -3302,6 +3362,14 @@
     }
     const gk = await chain.groupKey();
     const registryKey = await reader.registryKey(config.registry, config.auditorId);
+    let tokenRead = {};
+    if (info2.token && reader.tokenWiring) {
+      try {
+        tokenRead = { tokenWiring: await reader.tokenWiring(info2.token) };
+      } catch (err) {
+        tokenRead = { tokenWiringError: err instanceof Error ? err.message : String(err) };
+      }
+    }
     const reshareFields = await collectGenerations(chain, (i, address) => labelOf(info2, i, address));
     const { events, gaps: eventGaps } = await reader.events(info2.deployedLedger);
     gaps.push(...eventGaps);
@@ -3389,6 +3457,7 @@
       registryFrom: "config",
       ...named ? { named } : {},
       token: info2.token,
+      ...tokenRead,
       profile: config.profile,
       guardians: guardians2,
       epoch,
@@ -4182,14 +4251,30 @@
     }
   }
   var u32 = (v) => ({ t: "u32", v });
+  var sym = (s) => ({ t: "symbol", v: ascii.encode(s) });
   var addr = (a) => ({ t: "address", v: a });
   function contractInstanceKey(contract) {
+    return contractDataKey(contract, { t: "instanceKey" });
+  }
+  function contractDataKey(contract, key) {
     const w = new XdrWriter();
     w.i32(6);
     writeAddress(w, contract);
-    writeScVal(w, { t: "instanceKey" });
+    writeScVal(w, key);
     w.i32(1);
     return toBase64(w.bytes());
+  }
+  function decodeContractData(base64) {
+    const r = new XdrReader(fromBase64(base64));
+    const type = r.i32();
+    if (type !== 6) throw new Error(`ledger entry type ${type} is not CONTRACT_DATA`);
+    const ext = r.i32();
+    if (ext !== 0) throw new Error(`unsupported contract data extension ${ext}`);
+    const contract = readAddress(r);
+    const key = readScVal(r);
+    const durability = r.i32();
+    const val = readScVal(r);
+    return { contract, key, durability, val };
   }
   var NULL_ACCOUNT = encodeStrKey(VERSION.G, new Uint8Array(32));
   function invokeEnvelope(contract, fn, args) {
@@ -4470,7 +4555,63 @@
     async txs() {
       return [];
     }
+    /** The named token's wiring, read as chain/token.ts reads it (judged by the checks with the pins built into the page). */
+    tokenWiring(token) {
+      return readTokenWiring(this.rpc, token);
+    }
   };
+  var ascii2 = new TextDecoder();
+  function keyName(k) {
+    const one = (v) => v.t === "symbol" || v.t === "string" ? ascii2.decode(v.v) : v.t === "u32" ? String(v.v) : `<${v.t}>`;
+    return k.t === "vec" ? (k.v ?? []).map(one).join(":") : one(k);
+  }
+  async function contractRead(rpc, contract) {
+    const res = await rpc("getLedgerEntries", { keys: [contractInstanceKey(contract)] });
+    const e = res.entries?.[0];
+    if (!e) return { executable: { kind: "not-live" }, storage: /* @__PURE__ */ new Map(), roles: null };
+    const executable = executableOf(fromBase64(e.xdr), decodeStrKey(contract).payload);
+    const storage = /* @__PURE__ */ new Map();
+    if (executable.kind !== "wasm") return { executable, storage, roles: null };
+    const d2 = decodeContractData(e.xdr);
+    if (d2.val.t === "instance") for (const kv of d2.val.storage ?? []) storage.set(keyName(kv.key), kv.val);
+    return { executable, storage, roles: await rolesOf(rpc, contract) };
+  }
+  async function rolesOf(rpc, contract) {
+    const key = { t: "vec", v: [sym("ExistingRoles")] };
+    const res = await rpc("getLedgerEntries", { keys: [contractDataKey(contract, key)] });
+    const e = res.entries?.[0];
+    if (!e) return null;
+    try {
+      const d2 = decodeContractData(e.xdr);
+      const same = d2.contract === contract && d2.durability === 1 && keyName(d2.key) === "ExistingRoles" && d2.key.t === "vec";
+      if (!same || d2.val.t !== "vec") return null;
+      const roles = (d2.val.v ?? []).map((r) => r.t === "symbol" ? ascii2.decode(r.v) : null);
+      return roles.every((r) => r !== null) ? roles : null;
+    } catch {
+      return null;
+    }
+  }
+  async function readTokenWiring(rpc, token) {
+    const t = await contractRead(rpc, token);
+    const addressOf = (v2) => v2?.t === "address" ? v2.v : null;
+    const auditor = addressOf(t.storage.get("Auditor"));
+    const verifier = addressOf(t.storage.get("Verifier"));
+    const v = verifier ? await contractRead(rpc, verifier) : null;
+    const verificationKeys = {};
+    for (const [k, val] of v?.storage ?? []) {
+      const m = /^VerificationKey:(\d+)$/.exec(k);
+      if (m && val.t === "bytes") verificationKeys[m[1]] = toHex2(sha256(val.v));
+    }
+    return {
+      token: t.executable,
+      auditor,
+      verifier,
+      verifierExecutable: v ? v.executable : null,
+      verifierHasAdmin: v ? v.storage.has("Admin") : false,
+      verifierRoles: v ? v.roles : null,
+      verificationKeys
+    };
+  }
   var numOr = (v) => typeof v === "number" ? v : typeof v === "bigint" ? Number(v) : null;
   var strOr = (v) => typeof v === "string" ? v : null;
   var hexOr = (v) => v instanceof Uint8Array ? toHex2(v) : null;
@@ -4605,6 +4746,554 @@
     );
     return { records, scan };
   }
+
+  // deployments/confidential-token.json
+  var confidential_token_default = {
+    what: "The confidential token a Warrant instance names must run OpenZeppelin's code and be wired to one of these verifiers (packages/chain/src/token.ts, the guardian's review and npm run verify). A verifier is read only as it is today, so its address is pinned here with its whole history: who deployed it and with what arguments, the five verification keys it registered (the SDK bundle's, vendor/confidential-sdk/circuits/vks), and the renunciation of the manager role and of the admin, after which the pinned verifier code lets no one change a key. Add a verifier only with the same record, read from the network while its deployment is in the RPC's window (about seven days); packages/chain/test/token.test.ts checks every record.",
+    read: {
+      at: "2026-12-20T03:05:00Z",
+      rpc: "https://soroban-testnet.stellar.org",
+      ledgers: [
+        6221390,
+        6342299
+      ],
+      how: "getEvents of each address over the RPC's whole window (from 50 ledgers after its oldest), getTransaction of the deployment and of each key registration (the key bytes are the call's second argument)"
+    },
+    code: {
+      what: "Copies, for the transparency page (which reads no file): the SHA-256 of the token's and of the verifier's code (wasm/SHA256SUMS) and of the five verification keys of the SDK bundle (vendor/confidential-sdk/circuits/vks). site/test checks that they equal those files.",
+      tokenWasm: "c8464491d0a9e1d3f0b26ec2d1a7d1fa8aae4601cacad8b732c935711a136cd3",
+      verifierWasm: "f6ca9bcf48d84f421bb487f0b521e3b091c608a1077662423ec951eff239f628",
+      verificationKeys: {
+        "0": "f994f89b761fac6905926971ab43a60928e39449dbabe934c32d3e13540c3f51",
+        "1": "9af904154ad8a92861cb2064e499d777ef571a3144636f549263fe8f5a28af74",
+        "2": "cd77164631a37072d9ef85413b63f12dbaf7720a7c9069afc07277b02932b963",
+        "3": "c979e925ba265e207dd0de919dc29577e270bf7f75340a487e0d1b6396394ddc",
+        "4": "8e5fc7db817e6ba1a536f9b1f98bc75e64ce14e35f636d7f05ca22ed7a8fd656"
+      }
+    },
+    verifiers: [
+      {
+        network: "testnet",
+        address: "CAEYQ5TWWCWHX74KDVMBLUVQY3ZHT7SYXKYVGXWKUQ6VI2FDDAS5HZXS",
+        use: "the shared testnet verifier: the gate stack (gate/logs/1-deploy-stack.log, gate/deployments/testnet.json) and every token of the guides, the demo and the reference instance",
+        deployedBy: "GC7NPP34FI2URIZEIIBSIAC4C3FTKDE32VFWM2ZBJTQLSYNUEBDGR7Q5",
+        deploy: {
+          tx: "49cdefe86d421568e41ea503f672132f231f791c38aabf8526f427875db6ec92",
+          ledger: 6266433,
+          wasm: "f6ca9bcf48d84f421bb487f0b521e3b091c608a1077662423ec951eff239f628",
+          args: {
+            admin: "GC7NPP34FI2URIZEIIBSIAC4C3FTKDE32VFWM2ZBJTQLSYNUEBDGR7Q5",
+            manager: "GC7NPP34FI2URIZEIIBSIAC4C3FTKDE32VFWM2ZBJTQLSYNUEBDGR7Q5"
+          }
+        },
+        keys: [
+          {
+            circuit: 0,
+            name: "register",
+            tx: "0c55fde311529d9872af56c9db1c45f9a6134d745ae6b37346d175813b20fb55",
+            ledger: 6266434,
+            sha256: "f994f89b761fac6905926971ab43a60928e39449dbabe934c32d3e13540c3f51"
+          },
+          {
+            circuit: 1,
+            name: "withdraw",
+            tx: "d33a1f9bf746cc5c2a379d7753790d6282e90f112ca030887619e3e707b47730",
+            ledger: 6266435,
+            sha256: "9af904154ad8a92861cb2064e499d777ef571a3144636f549263fe8f5a28af74"
+          },
+          {
+            circuit: 2,
+            name: "transfer",
+            tx: "c68e391d0994a5d369978ba4adb256fed86a43bf702e6c4e5259b7b499adf777",
+            ledger: 6266436,
+            sha256: "cd77164631a37072d9ef85413b63f12dbaf7720a7c9069afc07277b02932b963"
+          },
+          {
+            circuit: 3,
+            name: "spender_transfer",
+            tx: "5ede307ee8fc060e7cbf45f3fcdf21e9bbe6b5e329b66cfbdd295942556b918d",
+            ledger: 6266437,
+            sha256: "c979e925ba265e207dd0de919dc29577e270bf7f75340a487e0d1b6396394ddc"
+          },
+          {
+            circuit: 4,
+            name: "set_spender",
+            tx: "7e424be5a7639384be48e52009cb448ba2b3bcff12ebbb4ce3b3928571b4df46",
+            ledger: 6266438,
+            sha256: "8e5fc7db817e6ba1a536f9b1f98bc75e64ce14e35f636d7f05ca22ed7a8fd656"
+          }
+        ],
+        renounced: {
+          manager: {
+            tx: "af3f940e68e7f0bff94d2c72920670f9ebc282b178ef01c9f5c414f45e7bdadf",
+            ledger: 6266439
+          },
+          admin: {
+            tx: "c996dcdacc2475782af6b7aa142d4b1da4d8c54af3e770bf9efbf07835d0ba25",
+            ledger: 6266440
+          }
+        },
+        events: [
+          {
+            ledger: 6266433,
+            tx: "49cdefe86d421568e41ea503f672132f231f791c38aabf8526f427875db6ec92",
+            name: "role_granted",
+            topics: [
+              "manager",
+              "GC7NPP34FI2URIZEIIBSIAC4C3FTKDE32VFWM2ZBJTQLSYNUEBDGR7Q5"
+            ]
+          },
+          {
+            ledger: 6266434,
+            tx: "0c55fde311529d9872af56c9db1c45f9a6134d745ae6b37346d175813b20fb55",
+            name: "verification_key_registered",
+            topics: [
+              "0"
+            ]
+          },
+          {
+            ledger: 6266435,
+            tx: "d33a1f9bf746cc5c2a379d7753790d6282e90f112ca030887619e3e707b47730",
+            name: "verification_key_registered",
+            topics: [
+              "1"
+            ]
+          },
+          {
+            ledger: 6266436,
+            tx: "c68e391d0994a5d369978ba4adb256fed86a43bf702e6c4e5259b7b499adf777",
+            name: "verification_key_registered",
+            topics: [
+              "2"
+            ]
+          },
+          {
+            ledger: 6266437,
+            tx: "5ede307ee8fc060e7cbf45f3fcdf21e9bbe6b5e329b66cfbdd295942556b918d",
+            name: "verification_key_registered",
+            topics: [
+              "3"
+            ]
+          },
+          {
+            ledger: 6266438,
+            tx: "7e424be5a7639384be48e52009cb448ba2b3bcff12ebbb4ce3b3928571b4df46",
+            name: "verification_key_registered",
+            topics: [
+              "4"
+            ]
+          },
+          {
+            ledger: 6266439,
+            tx: "af3f940e68e7f0bff94d2c72920670f9ebc282b178ef01c9f5c414f45e7bdadf",
+            name: "role_revoked",
+            topics: [
+              "manager",
+              "GC7NPP34FI2URIZEIIBSIAC4C3FTKDE32VFWM2ZBJTQLSYNUEBDGR7Q5"
+            ]
+          },
+          {
+            ledger: 6266440,
+            tx: "c996dcdacc2475782af6b7aa142d4b1da4d8c54af3e770bf9efbf07835d0ba25",
+            name: "admin_renounced",
+            topics: [
+              "GC7NPP34FI2URIZEIIBSIAC4C3FTKDE32VFWM2ZBJTQLSYNUEBDGR7Q5"
+            ]
+          }
+        ]
+      },
+      {
+        network: "testnet",
+        address: "CARPYMPYEJSOVQHLQZKXEEUFDOXTGXPF2IGNR4Q626FPXKEFDUAFONJR",
+        use: "the verifier of the pop run's own stack (contracts/warrant/evidence/testnet-pop.log, token CAUGUB5UEGBJD3AZTLT6F6VEN5E6FQC2LVRR7BDQKJO2YM4ZV4RIFHPG)",
+        deployedBy: "GAOLQ5PHBWMVQALLP4BFF56O35UCCKL5IKXENT6LODMC2DPPV4GKCBPR",
+        deploy: {
+          tx: "eb65ba57342752285ce2599cdbb4cffc7118c178bb3bc2d4e9843b60192a82ac",
+          ledger: 6276327,
+          wasm: "f6ca9bcf48d84f421bb487f0b521e3b091c608a1077662423ec951eff239f628",
+          args: {
+            admin: "GAOLQ5PHBWMVQALLP4BFF56O35UCCKL5IKXENT6LODMC2DPPV4GKCBPR",
+            manager: "GAOLQ5PHBWMVQALLP4BFF56O35UCCKL5IKXENT6LODMC2DPPV4GKCBPR"
+          }
+        },
+        keys: [
+          {
+            circuit: 0,
+            name: "register",
+            tx: "230cb76e581c012e08d3d1cd3beb163552bc63fea74197a31d1d0ca0b6c90bd0",
+            ledger: 6276328,
+            sha256: "f994f89b761fac6905926971ab43a60928e39449dbabe934c32d3e13540c3f51"
+          },
+          {
+            circuit: 1,
+            name: "withdraw",
+            tx: "ca483aa58262df03e7670bd7bf1cdd2dc08e020a475bb87c00d8909c870fc2cb",
+            ledger: 6276329,
+            sha256: "9af904154ad8a92861cb2064e499d777ef571a3144636f549263fe8f5a28af74"
+          },
+          {
+            circuit: 2,
+            name: "transfer",
+            tx: "b271e7ce6c44e20d7195815fef30b965f81c5d58a0d45259e3ebd2508af426df",
+            ledger: 6276330,
+            sha256: "cd77164631a37072d9ef85413b63f12dbaf7720a7c9069afc07277b02932b963"
+          },
+          {
+            circuit: 3,
+            name: "spender_transfer",
+            tx: "ba82d75d2cd58e8bf2652a1b3fe53b2889d42e6a2063e13ebff24f29e8bf0766",
+            ledger: 6276331,
+            sha256: "c979e925ba265e207dd0de919dc29577e270bf7f75340a487e0d1b6396394ddc"
+          },
+          {
+            circuit: 4,
+            name: "set_spender",
+            tx: "5cbd9645787c39fccf5dbbe4ce45a3c3f07f595752228709ca08b46c1cf169cb",
+            ledger: 6276332,
+            sha256: "8e5fc7db817e6ba1a536f9b1f98bc75e64ce14e35f636d7f05ca22ed7a8fd656"
+          }
+        ],
+        renounced: {
+          manager: {
+            tx: "e315fac71566af7ee6e6ec01a7bed0bb6366fd3ad8a2c9ce7804d6cccf8dbb21",
+            ledger: 6276333
+          },
+          admin: {
+            tx: "c6ca505917d5ee204057ab6cf40d3e7a14bf5c1694944d38bb43578cac9185eb",
+            ledger: 6276334
+          }
+        },
+        events: [
+          {
+            ledger: 6276327,
+            tx: "eb65ba57342752285ce2599cdbb4cffc7118c178bb3bc2d4e9843b60192a82ac",
+            name: "role_granted",
+            topics: [
+              "manager",
+              "GAOLQ5PHBWMVQALLP4BFF56O35UCCKL5IKXENT6LODMC2DPPV4GKCBPR"
+            ]
+          },
+          {
+            ledger: 6276328,
+            tx: "230cb76e581c012e08d3d1cd3beb163552bc63fea74197a31d1d0ca0b6c90bd0",
+            name: "verification_key_registered",
+            topics: [
+              "0"
+            ]
+          },
+          {
+            ledger: 6276329,
+            tx: "ca483aa58262df03e7670bd7bf1cdd2dc08e020a475bb87c00d8909c870fc2cb",
+            name: "verification_key_registered",
+            topics: [
+              "1"
+            ]
+          },
+          {
+            ledger: 6276330,
+            tx: "b271e7ce6c44e20d7195815fef30b965f81c5d58a0d45259e3ebd2508af426df",
+            name: "verification_key_registered",
+            topics: [
+              "2"
+            ]
+          },
+          {
+            ledger: 6276331,
+            tx: "ba82d75d2cd58e8bf2652a1b3fe53b2889d42e6a2063e13ebff24f29e8bf0766",
+            name: "verification_key_registered",
+            topics: [
+              "3"
+            ]
+          },
+          {
+            ledger: 6276332,
+            tx: "5cbd9645787c39fccf5dbbe4ce45a3c3f07f595752228709ca08b46c1cf169cb",
+            name: "verification_key_registered",
+            topics: [
+              "4"
+            ]
+          },
+          {
+            ledger: 6276333,
+            tx: "e315fac71566af7ee6e6ec01a7bed0bb6366fd3ad8a2c9ce7804d6cccf8dbb21",
+            name: "role_revoked",
+            topics: [
+              "manager",
+              "GAOLQ5PHBWMVQALLP4BFF56O35UCCKL5IKXENT6LODMC2DPPV4GKCBPR"
+            ]
+          },
+          {
+            ledger: 6276334,
+            tx: "c6ca505917d5ee204057ab6cf40d3e7a14bf5c1694944d38bb43578cac9185eb",
+            name: "admin_renounced",
+            topics: [
+              "GAOLQ5PHBWMVQALLP4BFF56O35UCCKL5IKXENT6LODMC2DPPV4GKCBPR"
+            ]
+          }
+        ]
+      },
+      {
+        network: "testnet",
+        address: "CDAAY7YX2W5FAYFEBLJ27BH5VSYH3OEYNCYYXP5G7FST4AKJE4PDCZ6R",
+        use: "the verifier of the pop-rfc9591 run's own stack (contracts/warrant/evidence/testnet-pop-rfc9591.log, token CASQE3K3UGDO7Z3PERLGIFSECVGPZQYJQI6F7W57PC6QY4BFZKENOBGD)",
+        deployedBy: "GA5QVPEK2622NKRSOSWQY5BJCBUNK64VOJ24ZQHRU2XIX62J6RURFE5G",
+        deploy: {
+          tx: "cb6dbf590fae9a7ceac3463200313ec66d3e99a987105bb811ee0c260bc18bf2",
+          ledger: 6286360,
+          wasm: "f6ca9bcf48d84f421bb487f0b521e3b091c608a1077662423ec951eff239f628",
+          args: {
+            admin: "GA5QVPEK2622NKRSOSWQY5BJCBUNK64VOJ24ZQHRU2XIX62J6RURFE5G",
+            manager: "GA5QVPEK2622NKRSOSWQY5BJCBUNK64VOJ24ZQHRU2XIX62J6RURFE5G"
+          }
+        },
+        keys: [
+          {
+            circuit: 0,
+            name: "register",
+            tx: "af32a6ce755026e3fe0390dcdc703bb41bfb00d08695c9b6fe8686d1918df3d3",
+            ledger: 6286361,
+            sha256: "f994f89b761fac6905926971ab43a60928e39449dbabe934c32d3e13540c3f51"
+          },
+          {
+            circuit: 1,
+            name: "withdraw",
+            tx: "41b6e97a41363d8d3f3538aaad0489cfc076ac23bac1c7fa74df05c6f750827b",
+            ledger: 6286362,
+            sha256: "9af904154ad8a92861cb2064e499d777ef571a3144636f549263fe8f5a28af74"
+          },
+          {
+            circuit: 2,
+            name: "transfer",
+            tx: "db3352834a8f11779d453f8cbb2b6a26bf1f03f36ef5191aee90a42ae4719577",
+            ledger: 6286363,
+            sha256: "cd77164631a37072d9ef85413b63f12dbaf7720a7c9069afc07277b02932b963"
+          },
+          {
+            circuit: 3,
+            name: "spender_transfer",
+            tx: "d830fa2ded111b35c3c48f0458d4b3c4e839477cc54a6241966ea880949ccb67",
+            ledger: 6286364,
+            sha256: "c979e925ba265e207dd0de919dc29577e270bf7f75340a487e0d1b6396394ddc"
+          },
+          {
+            circuit: 4,
+            name: "set_spender",
+            tx: "d6e94995c962f3653291f37ba84d31a3996902bd83da057f617e07f765feff1d",
+            ledger: 6286365,
+            sha256: "8e5fc7db817e6ba1a536f9b1f98bc75e64ce14e35f636d7f05ca22ed7a8fd656"
+          }
+        ],
+        renounced: {
+          manager: {
+            tx: "b6e17eff30bde3f2ad8cac72fc1b5e0247e769d8c6c34e7d79479ea816b915ec",
+            ledger: 6286366
+          },
+          admin: {
+            tx: "1da1122cc36f610fc5afb103ec37f2056cebf013a9c280828e377b051c4a2277",
+            ledger: 6286367
+          }
+        },
+        events: [
+          {
+            ledger: 6286360,
+            tx: "cb6dbf590fae9a7ceac3463200313ec66d3e99a987105bb811ee0c260bc18bf2",
+            name: "role_granted",
+            topics: [
+              "manager",
+              "GA5QVPEK2622NKRSOSWQY5BJCBUNK64VOJ24ZQHRU2XIX62J6RURFE5G"
+            ]
+          },
+          {
+            ledger: 6286361,
+            tx: "af32a6ce755026e3fe0390dcdc703bb41bfb00d08695c9b6fe8686d1918df3d3",
+            name: "verification_key_registered",
+            topics: [
+              "0"
+            ]
+          },
+          {
+            ledger: 6286362,
+            tx: "41b6e97a41363d8d3f3538aaad0489cfc076ac23bac1c7fa74df05c6f750827b",
+            name: "verification_key_registered",
+            topics: [
+              "1"
+            ]
+          },
+          {
+            ledger: 6286363,
+            tx: "db3352834a8f11779d453f8cbb2b6a26bf1f03f36ef5191aee90a42ae4719577",
+            name: "verification_key_registered",
+            topics: [
+              "2"
+            ]
+          },
+          {
+            ledger: 6286364,
+            tx: "d830fa2ded111b35c3c48f0458d4b3c4e839477cc54a6241966ea880949ccb67",
+            name: "verification_key_registered",
+            topics: [
+              "3"
+            ]
+          },
+          {
+            ledger: 6286365,
+            tx: "d6e94995c962f3653291f37ba84d31a3996902bd83da057f617e07f765feff1d",
+            name: "verification_key_registered",
+            topics: [
+              "4"
+            ]
+          },
+          {
+            ledger: 6286366,
+            tx: "b6e17eff30bde3f2ad8cac72fc1b5e0247e769d8c6c34e7d79479ea816b915ec",
+            name: "role_revoked",
+            topics: [
+              "manager",
+              "GA5QVPEK2622NKRSOSWQY5BJCBUNK64VOJ24ZQHRU2XIX62J6RURFE5G"
+            ]
+          },
+          {
+            ledger: 6286367,
+            tx: "1da1122cc36f610fc5afb103ec37f2056cebf013a9c280828e377b051c4a2277",
+            name: "admin_renounced",
+            topics: [
+              "GA5QVPEK2622NKRSOSWQY5BJCBUNK64VOJ24ZQHRU2XIX62J6RURFE5G"
+            ]
+          }
+        ]
+      },
+      {
+        network: "testnet",
+        address: "CBZZ65BU3LNMPJUDBGM3UUAZLALKXHXVGDMYBTEHKNKRPJIA43TKFEL4",
+        use: "the verifier of the pop-phase3 run's own stack (contracts/warrant/evidence/testnet-pop-phase3.log, token CDEG5MAMCSJINOKACGLWFX3S2VKKMWIUIYSQI7ZPVVPSLOJ4KL7A4UTC)",
+        deployedBy: "GASWCNAVBC42ZTQ6KIHD7KAPFG3MUI6VMSYAMTLZTMK5XUUSECZG7PLB",
+        deploy: {
+          tx: "36fe423378811d32214ce0e5235ce39b62ff9fbac421da262633908af484fbf8",
+          ledger: 6274561,
+          wasm: "f6ca9bcf48d84f421bb487f0b521e3b091c608a1077662423ec951eff239f628",
+          args: {
+            admin: "GASWCNAVBC42ZTQ6KIHD7KAPFG3MUI6VMSYAMTLZTMK5XUUSECZG7PLB",
+            manager: "GASWCNAVBC42ZTQ6KIHD7KAPFG3MUI6VMSYAMTLZTMK5XUUSECZG7PLB"
+          }
+        },
+        keys: [
+          {
+            circuit: 0,
+            name: "register",
+            tx: "15986f6a366f95ba1a7278966bb2832e5893e160296f1ca637b5b815d3d1be1a",
+            ledger: 6274562,
+            sha256: "f994f89b761fac6905926971ab43a60928e39449dbabe934c32d3e13540c3f51"
+          },
+          {
+            circuit: 1,
+            name: "withdraw",
+            tx: "c2c1c2396ab3c2a6c2abed90021431d0a36c5600ff8c4a925420c0e15d5a2a4b",
+            ledger: 6274563,
+            sha256: "9af904154ad8a92861cb2064e499d777ef571a3144636f549263fe8f5a28af74"
+          },
+          {
+            circuit: 2,
+            name: "transfer",
+            tx: "7050467e39846a482a414cb8e43166877442512105983221f434dbceedf80e8f",
+            ledger: 6274564,
+            sha256: "cd77164631a37072d9ef85413b63f12dbaf7720a7c9069afc07277b02932b963"
+          },
+          {
+            circuit: 3,
+            name: "spender_transfer",
+            tx: "b39326117ee6b32a2d6b3961b4d70d5490887e890758e194b12598eeebfb7aba",
+            ledger: 6274565,
+            sha256: "c979e925ba265e207dd0de919dc29577e270bf7f75340a487e0d1b6396394ddc"
+          },
+          {
+            circuit: 4,
+            name: "set_spender",
+            tx: "da7c340bd9a494172b30f87e9e2ac7e85407736caa5fee11cb4290d4fcd4b19a",
+            ledger: 6274566,
+            sha256: "8e5fc7db817e6ba1a536f9b1f98bc75e64ce14e35f636d7f05ca22ed7a8fd656"
+          }
+        ],
+        renounced: {
+          manager: {
+            tx: "e4e6cf9f7ca2d7faa7703fa95c8b6b599ad93f60412837e96f308a24afe8a9a6",
+            ledger: 6274567
+          },
+          admin: {
+            tx: "c97eecc4c3e9b052ebf0c0e18b43317f2b7ff8d4f110583de0b3459d35e18820",
+            ledger: 6274568
+          }
+        },
+        events: [
+          {
+            ledger: 6274561,
+            tx: "36fe423378811d32214ce0e5235ce39b62ff9fbac421da262633908af484fbf8",
+            name: "role_granted",
+            topics: [
+              "manager",
+              "GASWCNAVBC42ZTQ6KIHD7KAPFG3MUI6VMSYAMTLZTMK5XUUSECZG7PLB"
+            ]
+          },
+          {
+            ledger: 6274562,
+            tx: "15986f6a366f95ba1a7278966bb2832e5893e160296f1ca637b5b815d3d1be1a",
+            name: "verification_key_registered",
+            topics: [
+              "0"
+            ]
+          },
+          {
+            ledger: 6274563,
+            tx: "c2c1c2396ab3c2a6c2abed90021431d0a36c5600ff8c4a925420c0e15d5a2a4b",
+            name: "verification_key_registered",
+            topics: [
+              "1"
+            ]
+          },
+          {
+            ledger: 6274564,
+            tx: "7050467e39846a482a414cb8e43166877442512105983221f434dbceedf80e8f",
+            name: "verification_key_registered",
+            topics: [
+              "2"
+            ]
+          },
+          {
+            ledger: 6274565,
+            tx: "b39326117ee6b32a2d6b3961b4d70d5490887e890758e194b12598eeebfb7aba",
+            name: "verification_key_registered",
+            topics: [
+              "3"
+            ]
+          },
+          {
+            ledger: 6274566,
+            tx: "da7c340bd9a494172b30f87e9e2ac7e85407736caa5fee11cb4290d4fcd4b19a",
+            name: "verification_key_registered",
+            topics: [
+              "4"
+            ]
+          },
+          {
+            ledger: 6274567,
+            tx: "e4e6cf9f7ca2d7faa7703fa95c8b6b599ad93f60412837e96f308a24afe8a9a6",
+            name: "role_revoked",
+            topics: [
+              "manager",
+              "GASWCNAVBC42ZTQ6KIHD7KAPFG3MUI6VMSYAMTLZTMK5XUUSECZG7PLB"
+            ]
+          },
+          {
+            ledger: 6274568,
+            tx: "c97eecc4c3e9b052ebf0c0e18b43317f2b7ff8d4f110583de0b3459d35e18820",
+            name: "admin_renounced",
+            topics: [
+              "GASWCNAVBC42ZTQ6KIHD7KAPFG3MUI6VMSYAMTLZTMK5XUUSECZG7PLB"
+            ]
+          }
+        ]
+      }
+    ]
+  };
 
   // deployments/warrant-wasm.json
   var warrant_wasm_default = {
@@ -4905,7 +5594,23 @@
     if (file) return warn(`the instance runs wasm ${short(w)}${file}, a pinned build of deployments/warrant-wasm.json${which}: no ledger entry was read, so the code it runs now is not checked`);
     return ok(`the instance runs wasm ${short(w)}, a pinned build of deployments/warrant-wasm.json${which}`);
   }
-  function setupChecks(s, pinned) {
+  function tokenVerdict(s, pins) {
+    if (!s.token) return null;
+    const t = short(s.token);
+    if (s.tokenWiringError !== void 0) return { verdict: "unchecked", text: `the token ${t} could not be read on the network (${s.tokenWiringError}), so that it is the instance's confidential token is NOT checked` };
+    if (!s.tokenWiring) return { verdict: "unchecked", text: `this snapshot has no reading of the token ${t} (taken before Dec 20, 2026, or by a reader that does not read it), so that it is the instance's confidential token is NOT checked` };
+    if (!pins || pins.tokenWasm.length === 0 || pins.verifierWasm.length === 0 || Object.keys(pins.verificationKeys).length === 0 || pins.verifiers.length === 0)
+      return { verdict: "unchecked", text: `the token ${t} was compared with no pin (wasm/SHA256SUMS, the SDK's verification keys and deployments/confidential-token.json are not here: run from a checkout of the repository)` };
+    const problem = tokenProblem(s.tokenWiring, s.registry, pins);
+    if (problem) return { verdict: "fail", text: tokenProblemText(problem, s.token, s.registry).en };
+    const at = s.tokenWiringLedger !== void 0 ? ` (read at ledger ${s.tokenWiringLedger}; none of it can change)` : "";
+    return {
+      verdict: "ok",
+      text: `token ${t}: the pinned code of OpenZeppelin's confidential token, wired to this contract's registry ${short(s.registry)} and to a pinned verifier (deployments/confidential-token.json) with the SDK's verification keys, no admin and no account in any role${at}`
+    };
+  }
+  var lineOf = (v, tx2) => ({ verdict: v.verdict, text: v.text, ...tx2 ? { tx: tx2 } : {} });
+  function setupChecks(s, pinned, token) {
     const out = [];
     const addrs = new Set(s.guardians.map((g) => g.address));
     out.push(
@@ -4923,6 +5628,8 @@
       else if (g.address !== n2.address) out.push(fail(`the instance file names guardian ${n2.index} as ${short(n2.address)}, but the chain's guardian ${n2.index} is ${short(g.address)}: the file does not describe this instance (no label is shown for it)`));
       else if (g.x25519 !== n2.x25519) out.push(fail(`the instance file names guardian ${n2.index} with X25519 key ${short(n2.x25519)}, but the chain has ${short(g.x25519)} for ${short(g.address)} (no label is shown for it)`));
     }
+    const tv = tokenVerdict(s, token);
+    if (tv) out.push(lineOf(tv));
     if (s.named?.registry !== void 0 && (s.named.registry !== s.registry || s.named.auditorId !== s.auditorId)) {
       out.push(
         fail(
@@ -5032,7 +5739,7 @@
     const why = what === "legal basis" ? `warrant ${a.warrant} was approved and its notice date passed` : "the extension was applied and the notice date passed";
     return sealed ? warn(`${what}: ${why}, but the authority has not published the text (npm run authority -- publish ${a.warrant} --record); only its commitment ${short(commitment)} is public`) : warn(`${what}: ${why}, but the instance file has neither a sealed copy nor the published text (only its commitment ${short(commitment)} is public); the authority files and publishes it with npm run authority -- publish ${a.warrant} --record`);
   }
-  function warrantChecks(s, id) {
+  function warrantChecks(s, id, token) {
     const wj = s.warrants.find((x) => x.id === id);
     if (!wj) return [fail(`warrant ${id} does not exist in ${short(s.contract)} (there are ${s.warrants.length})`)];
     const w = wj.warrant;
@@ -5099,7 +5806,10 @@
         out.push(
           unchecked(`${eventName(s, it.event)}: the scope's R_e is the R_e of that transaction's event, but no token was named (--contract without --token), so that it is a transfer of the instance's confidential token is NOT checked: run with --token C... or --instance <file>`)
         );
-      else out.push(ok(`${eventName(s, it.event)}: the scope's R_e is the transfer's R_e on chain`));
+      else {
+        const tv = tokenVerdict(s, token);
+        out.push(tv.verdict === "ok" ? ok(`${eventName(s, it.event)}: the scope's R_e is the transfer's R_e on chain`) : lineOf({ verdict: tv.verdict, text: `${eventName(s, it.event)}: the scope's R_e is the R_e of that event, but ${tv.text}` }));
+      }
     }
     const A = auth ? pointFromBytes(unhex(auth.key)) : null;
     const recomputed = [];
@@ -5168,9 +5878,15 @@
 
   // site/src/recheck.ts
   var PAGE_PINS = warrant_wasm_default.pins.filter((p) => p.crate === "contracts/warrant").map((p) => ({ sha256: p.sha256, name: p.name, commit: p.commit, ...p.role ? { role: p.role } : {}, ...p.supersededBy ? { supersededBy: p.supersededBy } : {}, ...p.lacks ? { lacks: p.lacks } : {} }));
+  var PAGE_TOKEN_PINS = {
+    tokenWasm: [confidential_token_default.code.tokenWasm],
+    verifierWasm: [confidential_token_default.code.verifierWasm],
+    verificationKeys: { ...confidential_token_default.code.verificationKeys },
+    verifiers: confidential_token_default.verifiers.filter((v) => v.network === "testnet").map((v) => v.address)
+  };
   function recheck(s, pinned) {
     const t0 = Date.now();
-    const lines = [...setupChecks(s, pinned && pinned.length > 0 ? pinned : PAGE_PINS), ...s.warrants.flatMap((w) => warrantChecks(s, w.id))];
+    const lines = [...setupChecks(s, pinned && pinned.length > 0 ? pinned : PAGE_PINS, PAGE_TOKEN_PINS), ...s.warrants.flatMap((w) => warrantChecks(s, w.id, PAGE_TOKEN_PINS))];
     const count = (v) => lines.filter((l) => l.verdict === v).length;
     return { lines, ok: count("ok"), warn: count("warn"), fail: count("fail"), unchecked: count("unchecked"), info: count("info"), ms: Date.now() - t0 };
   }

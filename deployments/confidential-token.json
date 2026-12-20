@@ -9,6 +9,18 @@
     ],
     "how": "getEvents of each address over the RPC's whole window (from 50 ledgers after its oldest), getTransaction of the deployment and of each key registration (the key bytes are the call's second argument)"
   },
+  "code": {
+    "what": "Copies, for the transparency page (which reads no file): the SHA-256 of the token's and of the verifier's code (wasm/SHA256SUMS) and of the five verification keys of the SDK bundle (vendor/confidential-sdk/circuits/vks). site/test checks that they equal those files.",
+    "tokenWasm": "c8464491d0a9e1d3f0b26ec2d1a7d1fa8aae4601cacad8b732c935711a136cd3",
+    "verifierWasm": "f6ca9bcf48d84f421bb487f0b521e3b091c608a1077662423ec951eff239f628",
+    "verificationKeys": {
+      "0": "f994f89b761fac6905926971ab43a60928e39449dbabe934c32d3e13540c3f51",
+      "1": "9af904154ad8a92861cb2064e499d777ef571a3144636f549263fe8f5a28af74",
+      "2": "cd77164631a37072d9ef85413b63f12dbaf7720a7c9069afc07277b02932b963",
+      "3": "c979e925ba265e207dd0de919dc29577e270bf7f75340a487e0d1b6396394ddc",
+      "4": "8e5fc7db817e6ba1a536f9b1f98bc75e64ce14e35f636d7f05ca22ed7a8fd656"
+    }
+  },
   "verifiers": [
     {
       "network": "testnet",
