@@ -1153,7 +1153,12 @@ for good. A session's `blamed` lists the guardians in `faulted` and a signer
 silent in the session before, but MUST leave at least `THRESHOLD` guardians
 who may commit: the silence is dropped first, and when the faults alone would
 leave fewer (two wrong partials, outside the threat model) nobody is kept out;
-`faulted` stays on record either way.
+`faulted` stays on record either way. These rules let a saboteur delay the
+proof, never forge it: it can close the set after a lone honest commitment
+and answer (the honest signer, gone, is blamed), then stay away from the
+next session (the other honest signer commits alone, nobody is blamed), and
+repeat. A guardian client SHOULD stay until the set closes and answer, which
+ends the cycle; so do two honest guardians that commit in the same session.
 
 #### `propose_authority`
 
@@ -2155,8 +2160,10 @@ R of the proof of possession
   on the moment of the cancellation. A redistribution vote names the cards
   it approves (`cards_hash`, under `WARRANT_RESHARE_CARDS_V1`; error
   `CardsMismatch`, 76). A bundle of more than `MAX_BUNDLE_ITEMS` items stays
-  unpublishable, a limit stated in `publish_delivery`. For
-  guardian clients: deal only in a redistribution its operator proposed,
+  unpublishable, a limit stated in `publish_delivery`, and a saboteur can
+  delay the proof of possession, a limit stated in `pop_restart`. For
+  guardian clients: stay in a proof-of-possession session until its signer
+  set closes, and answer; deal only in a redistribution its operator proposed,
   approved or agreed to, to exactly the cards it saw, and refuse a card that
   gives a current guardian's address another X25519 key; never answer a
   complaint of one's own and reveal at most one point per epoch; record each
