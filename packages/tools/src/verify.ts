@@ -16,7 +16,9 @@
  * the contract recorded is a warning, not a failure), 1 when something does not
  * check, 2 on bad usage or an unreadable instance file, 3 when nothing failed
  * but some fact could not be checked (a SKIP line says which and what to run):
- * the run is incomplete, never a success.
+ * the run is incomplete, never a success. With --evidence: 0 only for
+ * ACCEPTED, 1 for REJECTED, 3 for PENDING (a fact not checkable yet, such as
+ * a scope still sealed).
  */
 
 import { existsSync, readFileSync } from "node:fs";
@@ -242,7 +244,8 @@ function evidenceSection(s: Snapshot, e: Evidence, path: string, out: Sink, inst
   if (verdict === "PENDING" && r.sealed) why.push("consistent so far; the scope is still sealed, run again after the notice date");
   const colour = verdict === "ACCEPTED" ? green : verdict === "PENDING" ? yellow : red;
   out(`  verdict: ${colour(verdict)}${why.length ? ` (${why.join("; ")})` : ""}`);
-  return { lines: r.lines, code: verdict === "REJECTED" ? 1 : 0 };
+  // PENDING is not a success: a script that runs verify --evidence must not take it for ACCEPTED (verification of Dec 20, N14).
+  return { lines: r.lines, code: verdict === "REJECTED" ? 1 : verdict === "PENDING" ? INCOMPLETE : 0 };
 }
 
 /** The exit code of several results: a failure (1) first, then an incomplete run (3), then bad usage (2). */

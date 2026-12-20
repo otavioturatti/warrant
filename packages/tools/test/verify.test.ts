@@ -327,7 +327,8 @@ test("--contract without --token: a scope R_e read from whatever contract the tr
 });
 
 // Audit of Dec 18, F4: live, before the notice date the scope is sealed, so the collector never read the evidence's transfer.
-test("--evidence before the notice date: the evidence's transfer is read, the verdict is PENDING (exit 0), not REJECTED", async () => {
+// Verification of Dec 20, N14: that PENDING exited with 0, as ACCEPTED does, so `verify --evidence ... && accept` could not tell them apart.
+test("--evidence before the notice date: the evidence's transfer is read, the verdict is PENDING, exit 3 (incomplete), not REJECTED and not 0", async () => {
   const sc = await scenario();
   await approveWith(sc, null);
   const ev = await evidence(sc);
@@ -338,7 +339,7 @@ test("--evidence before the notice date: the evidence's transfer is read, the ve
   const text = out.join("\n");
   assert.match(text, /ok +amount \d+ and r_transfer open C_transfer/, text);
   assert.match(text, /verdict: PENDING/, text);
-  assert.equal(code, 0, text);
+  assert.equal(code, 3, text);
 });
 
 test("--evidence whose transfer cannot be read (older than the RPC window, no --archive): not checked, PENDING and exit 3, never ACCEPTED", async () => {

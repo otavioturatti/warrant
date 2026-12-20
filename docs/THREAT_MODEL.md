@@ -337,7 +337,8 @@ What a dishonest or broken RPC can no longer turn into an `ok` (audit of Dec
   redistributions with no event to date them) is a SKIP line, never an `ok`:
   `npm run verify` then exits with 3, and the page says "Not fully checked"
   instead of "Rechecked here". With `--evidence` the setup and the warrant are
-  checked too: a failure gives REJECTED, a SKIP at most PENDING. Without
+  checked too: a failure gives REJECTED, a SKIP at most PENDING, and PENDING
+  (a SKIP, or a scope still sealed) exits with 3, never 0. Without
   `--token` (or `--instance`) the transfer behind an `R_e` is read from
   whatever contract its transaction called, so that check is a SKIP.
 - **The token.** A token named by `--token` or by the instance file is not
