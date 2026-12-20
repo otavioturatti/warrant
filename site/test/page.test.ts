@@ -65,7 +65,8 @@ test("opened from disk with no network, the archive alone fills the page and the
   for (const c of cases.slice(1)) assert.match(c.textContent, /Demonstration\. Three guardian accounts on one computer/);
 
   const counts = Object.fromEntries(page.entries.filter((e) => e.recheck).map((e) => [e.contract.slice(0, 8), [e.recheck!.ok, e.recheck!.warn, e.recheck!.fail]]));
-  assert.deepEqual(counts, { CAX5XZXM: [11, 0, 0], CBIVJ4Q4: [27, 2, 0], CAX2FGFY: [24, 0, 0], CDHOTIGS: [28, 0, 0], CBTVBT2P: [35, 0, 0], CBFDC27W: [11, 0, 0], CAUKTL2V: [11, 0, 0] });
+  // Each of these instances runs warrant-phase4 or warrant-rfc9591, which warrant-dec18 superseded: the pinned-build check warns.
+  assert.deepEqual(counts, { CAX5XZXM: [10, 1, 0], CBIVJ4Q4: [26, 3, 0], CAX2FGFY: [23, 1, 0], CDHOTIGS: [27, 1, 0], CBTVBT2P: [34, 1, 0], CBFDC27W: [10, 1, 0], CAUKTL2V: [10, 1, 0] });
   // The sealed-orders run: published legal bases checked against their commitments, and one still sealed.
   assert.match(text, /published at the notice date; with its salt it opens the commitment made at opening/);
   assert.match(text, /sealed: the text is encrypted to each guardian until the notice date; only this salted commitment is public/);

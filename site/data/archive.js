@@ -3,12 +3,12 @@ window.WARRANT_ARCHIVE = {
  "kind": "warrant-transparency-archive",
  "version": 1,
  "network": "testnet",
- "takenAt": "2026-12-20T01:14:06.000Z",
- "ledger": 6341118,
+ "takenAt": "2026-12-20T03:30:36.000Z",
+ "ledger": 6342755,
  "rpc": "https://soroban-testnet.stellar.org",
  "rpcWindow": {
-  "oldestLedger": 6220159,
-  "latestLedger": 6341118
+  "oldestLedger": 6221796,
+  "latestLedger": 6342755
  },
  "reference": {
   "file": {
@@ -48,9 +48,9 @@ window.WARRANT_ARCHIVE = {
   "record": {
    "contract": "CAX5XZXMSXRMJ4DKCVSDPFUQ246WFS2UZKYGKOWTOBGVAYSZGMUHMX7Y",
    "readAt": {
-    "ledger": 6341118,
-    "ledgerTime": 1797729246,
-    "iso": "2026-12-20T01:14:06.000Z"
+    "ledger": 6342756,
+    "ledgerTime": 1797737436,
+    "iso": "2026-12-20T03:30:36.000Z"
    },
    "wasmSha256": "088fd0054f916a82dfc1528abd29fbfae8daa8d65dc0b5fea411791745c4e208",
    "liveUntilLedger": 6839843,
@@ -60,9 +60,9 @@ window.WARRANT_ARCHIVE = {
    "snapshot": {
     "version": 1,
     "network": "testnet",
-    "takenAt": "2026-12-20T01:14:06.000Z",
-    "ledger": 6341118,
-    "ledgerTime": 1797729246,
+    "takenAt": "2026-12-20T03:30:36.000Z",
+    "ledger": 6342756,
+    "ledgerTime": 1797737436,
     "contract": "CAX5XZXMSXRMJ4DKCVSDPFUQ246WFS2UZKYGKOWTOBGVAYSZGMUHMX7Y",
     "deployedLedger": 6321443,
     "wasmSha256": "088fd0054f916a82dfc1528abd29fbfae8daa8d65dc0b5fea411791745c4e208",
@@ -359,9 +359,9 @@ window.WARRANT_ARCHIVE = {
   "CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW": {
    "contract": "CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW",
    "readAt": {
-    "ledger": 6341118,
-    "ledgerTime": 1797729246,
-    "iso": "2026-12-20T01:14:06.000Z"
+    "ledger": 6342756,
+    "ledgerTime": 1797737436,
+    "iso": "2026-12-20T03:30:36.000Z"
    },
    "wasmSha256": "a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e",
    "liveUntilLedger": 6794809,
@@ -371,9 +371,9 @@ window.WARRANT_ARCHIVE = {
    "snapshot": {
     "version": 1,
     "network": "testnet",
-    "takenAt": "2026-12-20T01:14:06.000Z",
-    "ledger": 6341118,
-    "ledgerTime": 1797729246,
+    "takenAt": "2026-12-20T03:30:36.000Z",
+    "ledger": 6342756,
+    "ledgerTime": 1797737436,
     "contract": "CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW",
     "wasmSha256": "a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e",
     "registry": "CD6FB75G5XYMLBIYHLBLJFZ6WL44TBQG5GKMACCVYWGMK63QX2A7VE67",
@@ -1118,9 +1118,9 @@ window.WARRANT_ARCHIVE = {
   "CAX2FGFYRCEFF7M3OW6QZA3UMWXVTHPDMHXKURM6SQXKXMZ2EOFXIBMT": {
    "contract": "CAX2FGFYRCEFF7M3OW6QZA3UMWXVTHPDMHXKURM6SQXKXMZ2EOFXIBMT",
    "readAt": {
-    "ledger": 6341119,
-    "ledgerTime": 1797729251,
-    "iso": "2026-12-20T01:14:11.000Z"
+    "ledger": 6342756,
+    "ledgerTime": 1797737436,
+    "iso": "2026-12-20T03:30:36.000Z"
    },
    "wasmSha256": "a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e",
    "liveUntilLedger": 7313141,
@@ -1131,9 +1131,9 @@ window.WARRANT_ARCHIVE = {
    "snapshot": {
     "version": 1,
     "network": "testnet",
-    "takenAt": "2026-12-20T01:14:11.000Z",
-    "ledger": 6341119,
-    "ledgerTime": 1797729251,
+    "takenAt": "2026-12-20T03:30:36.000Z",
+    "ledger": 6342756,
+    "ledgerTime": 1797737436,
     "contract": "CAX2FGFYRCEFF7M3OW6QZA3UMWXVTHPDMHXKURM6SQXKXMZ2EOFXIBMT",
     "wasmSha256": "a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e",
     "registry": "CCJTDHO3VZ6MXF7L3DZCOCDX7GABC73BGSZBB3MARMPWJSNP6B7VSWSV",
@@ -1902,9 +1902,9 @@ window.WARRANT_ARCHIVE = {
   "CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF": {
    "contract": "CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF",
    "readAt": {
-    "ledger": 6341119,
-    "ledgerTime": 1797729251,
-    "iso": "2026-12-20T01:14:11.000Z"
+    "ledger": 6342757,
+    "ledgerTime": 1797737441,
+    "iso": "2026-12-20T03:30:41.000Z"
    },
    "wasmSha256": "088fd0054f916a82dfc1528abd29fbfae8daa8d65dc0b5fea411791745c4e208",
    "liveUntilLedger": 6805052,
@@ -1915,9 +1915,9 @@ window.WARRANT_ARCHIVE = {
    "snapshot": {
     "version": 1,
     "network": "testnet",
-    "takenAt": "2026-12-20T01:14:11.000Z",
-    "ledger": 6341119,
-    "ledgerTime": 1797729251,
+    "takenAt": "2026-12-20T03:30:41.000Z",
+    "ledger": 6342757,
+    "ledgerTime": 1797737441,
     "contract": "CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF",
     "wasmSha256": "088fd0054f916a82dfc1528abd29fbfae8daa8d65dc0b5fea411791745c4e208",
     "registry": "CAEXJGNJV2MW7XXTWA5J5VSDBD6ZJBBM7LYICWF6FIGHFR3G7Q5WZFLU",
@@ -2732,9 +2732,9 @@ window.WARRANT_ARCHIVE = {
   "CBTVBT2POW5IV336XCRMRYRUPDJI5MJKUZ6FO45AKUJ4YEJCOI65GOC2": {
    "contract": "CBTVBT2POW5IV336XCRMRYRUPDJI5MJKUZ6FO45AKUJ4YEJCOI65GOC2",
    "readAt": {
-    "ledger": 6341120,
-    "ledgerTime": 1797729256,
-    "iso": "2026-12-20T01:14:16.000Z"
+    "ledger": 6342757,
+    "ledgerTime": 1797737441,
+    "iso": "2026-12-20T03:30:41.000Z"
    },
    "wasmSha256": "088fd0054f916a82dfc1528abd29fbfae8daa8d65dc0b5fea411791745c4e208",
    "liveUntilLedger": 7143271,
@@ -2745,9 +2745,9 @@ window.WARRANT_ARCHIVE = {
    "snapshot": {
     "version": 1,
     "network": "testnet",
-    "takenAt": "2026-12-20T01:14:16.000Z",
-    "ledger": 6341120,
-    "ledgerTime": 1797729256,
+    "takenAt": "2026-12-20T03:30:41.000Z",
+    "ledger": 6342757,
+    "ledgerTime": 1797737441,
     "contract": "CBTVBT2POW5IV336XCRMRYRUPDJI5MJKUZ6FO45AKUJ4YEJCOI65GOC2",
     "wasmSha256": "088fd0054f916a82dfc1528abd29fbfae8daa8d65dc0b5fea411791745c4e208",
     "sealedOrders": true,
@@ -3699,9 +3699,9 @@ window.WARRANT_ARCHIVE = {
   "CBFDC27WDCVCTC62QDWIEKT4CNKBZ7YF6VGW2LWWLS3GPYPQVWJXVACW": {
    "contract": "CBFDC27WDCVCTC62QDWIEKT4CNKBZ7YF6VGW2LWWLS3GPYPQVWJXVACW",
    "readAt": {
-    "ledger": 6341121,
-    "ledgerTime": 1797729261,
-    "iso": "2026-12-20T01:14:21.000Z"
+    "ledger": 6342758,
+    "ledgerTime": 1797737446,
+    "iso": "2026-12-20T03:30:46.000Z"
    },
    "wasmSha256": "a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e",
    "liveUntilLedger": 6800661,
@@ -3712,9 +3712,9 @@ window.WARRANT_ARCHIVE = {
    "snapshot": {
     "version": 1,
     "network": "testnet",
-    "takenAt": "2026-12-20T01:14:21.000Z",
-    "ledger": 6341121,
-    "ledgerTime": 1797729261,
+    "takenAt": "2026-12-20T03:30:46.000Z",
+    "ledger": 6342758,
+    "ledgerTime": 1797737446,
     "contract": "CBFDC27WDCVCTC62QDWIEKT4CNKBZ7YF6VGW2LWWLS3GPYPQVWJXVACW",
     "wasmSha256": "a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e",
     "registry": "CBEYYBGEW3FBYXG6OJJXQ3WMTOBSNVUNDDJU3REJF3LNXIUEEHFXTM56",
@@ -4087,9 +4087,9 @@ window.WARRANT_ARCHIVE = {
   "CAUKTL2VEDPLQUAEFMOFKVTV54PRS2MGT2ZGYSODKMS53EVHFE5NUZ3I": {
    "contract": "CAUKTL2VEDPLQUAEFMOFKVTV54PRS2MGT2ZGYSODKMS53EVHFE5NUZ3I",
    "readAt": {
-    "ledger": 6341121,
-    "ledgerTime": 1797729261,
-    "iso": "2026-12-20T01:14:21.000Z"
+    "ledger": 6342759,
+    "ledgerTime": 1797737451,
+    "iso": "2026-12-20T03:30:51.000Z"
    },
    "wasmSha256": "a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e",
    "liveUntilLedger": 6800730,
@@ -4100,9 +4100,9 @@ window.WARRANT_ARCHIVE = {
    "snapshot": {
     "version": 1,
     "network": "testnet",
-    "takenAt": "2026-12-20T01:14:21.000Z",
-    "ledger": 6341121,
-    "ledgerTime": 1797729261,
+    "takenAt": "2026-12-20T03:30:51.000Z",
+    "ledger": 6342759,
+    "ledgerTime": 1797737451,
     "contract": "CAUKTL2VEDPLQUAEFMOFKVTV54PRS2MGT2ZGYSODKMS53EVHFE5NUZ3I",
     "wasmSha256": "a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e",
     "registry": "CBPRDZUPSNQBTU2BOPNGENQPF4HBTZFFQL5YNAHF3WGDRMYRFTBDPWXE",
@@ -4563,9 +4563,9 @@ window.WARRANT_ARCHIVE = {
   "CCZYXO4H2QNSSOHCOZ3PMCNP7HUJ7QAJMSE5PNGSZSFZGNJVCAINVVJC": {
    "contract": "CCZYXO4H2QNSSOHCOZ3PMCNP7HUJ7QAJMSE5PNGSZSFZGNJVCAINVVJC",
    "readAt": {
-    "ledger": 6341121,
-    "ledgerTime": 1797729261,
-    "iso": "2026-12-20T01:14:21.000Z"
+    "ledger": 6342759,
+    "ledgerTime": 1797737451,
+    "iso": "2026-12-20T03:30:51.000Z"
    },
    "wasmSha256": "cde12b2eacc37868ae4a33d21f728cc993bb83625f572735e1415f41efe62623",
    "liveUntilLedger": 6790380,
@@ -5460,9 +5460,9 @@ window.WARRANT_ARCHIVE = {
   "CA5DGMUEXROFKU52SPAPXDVHXDPEBXM6EJW27MWNCZGIHNLB6P5WNFFN": {
    "contract": "CA5DGMUEXROFKU52SPAPXDVHXDPEBXM6EJW27MWNCZGIHNLB6P5WNFFN",
    "readAt": {
-    "ledger": 6341122,
-    "ledgerTime": 1797729266,
-    "iso": "2026-12-20T01:14:26.000Z"
+    "ledger": 6342759,
+    "ledgerTime": 1797737451,
+    "iso": "2026-12-20T03:30:51.000Z"
    },
    "wasmSha256": "7b53113901c88d7514cd7c92a3801deb8e81164e1bbe68bc0f277072d95eabc2",
    "liveUntilLedger": 6787714,
@@ -6318,9 +6318,9 @@ window.WARRANT_ARCHIVE = {
   "CAN3VAOH5HXDZZVJRDNJLRWC3G6THOFPAULBQTFYJYUKEGF75KP36TLF": {
    "contract": "CAN3VAOH5HXDZZVJRDNJLRWC3G6THOFPAULBQTFYJYUKEGF75KP36TLF",
    "readAt": {
-    "ledger": 6341122,
-    "ledgerTime": 1797729266,
-    "iso": "2026-12-20T01:14:26.000Z"
+    "ledger": 6342759,
+    "ledgerTime": 1797737451,
+    "iso": "2026-12-20T03:30:51.000Z"
    },
    "wasmSha256": "7b53113901c88d7514cd7c92a3801deb8e81164e1bbe68bc0f277072d95eabc2",
    "liveUntilLedger": 6787102,
@@ -6986,12 +6986,30 @@ window.WARRANT_ARCHIVE = {
    "name": "warrant-phase4",
    "sha256": "a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e",
    "commit": "ed0f3bf43973ee8f8f0c4b3182c54bbb88d7887f",
-   "role": "instance"
+   "role": "instance",
+   "supersededBy": "warrant-dec18",
+   "lacks": "the fixes of the reviews of Dec 17 and Dec 18 in the contract: a key that one guardian could compute alone from the shares revealed in answer to complaints is refused (dkg_failed, review of Dec 17); silence in the proof of possession keeps a signer out of the next session only, and a wrong partial stays on record in PopState.faulted (audit of Dec 18, C1); a guardian that has not voted joins an approved warrant until two guardians delivered, two deliveries serve a warrant, and warrant_late names the approvers that never delivered (C2); dkg_timeout disqualifies every silent guardian at once (C3); publish_delivery takes a bundle up to MAX_BUNDLE_ITEMS and checks it item by item (C5); and the redistribution of the shares with the same key, with an event for every redistribution vote (reshare_vote), and no RESHARE_COOLDOWN for a proposal that a pending warrant held"
   },
   {
    "name": "warrant-rfc9591",
    "sha256": "088fd0054f916a82dfc1528abd29fbfae8daa8d65dc0b5fea411791745c4e208",
    "commit": "9bf33ffe1c6a897959fa6ee918e4abb05924e71d",
+   "role": "instance",
+   "supersededBy": "warrant-dec18",
+   "lacks": "the fixes of the reviews of Dec 17 and Dec 18 in the contract: a key that one guardian could compute alone from the shares revealed in answer to complaints is refused (dkg_failed, review of Dec 17); silence in the proof of possession keeps a signer out of the next session only, and a wrong partial stays on record in PopState.faulted (audit of Dec 18, C1); a guardian that has not voted joins an approved warrant until two guardians delivered, two deliveries serve a warrant, and warrant_late names the approvers that never delivered (C2); dkg_timeout disqualifies every silent guardian at once (C3); publish_delivery takes a bundle up to MAX_BUNDLE_ITEMS and checks it item by item (C5); and the redistribution of the shares with the same key, with an event for every redistribution vote (reshare_vote), and no RESHARE_COOLDOWN for a proposal that a pending warrant held"
+  },
+  {
+   "name": "warrant-reshare",
+   "sha256": "36a86125cd2ed18c6ccacd84df038fdeac3d9ebc290f606a1e725be09f7a477a",
+   "commit": "ae406d7eb38a10093ed171889aafffe9d22a7959",
+   "role": "instance",
+   "supersededBy": "warrant-dec18",
+   "lacks": "the fixes of the reviews of Dec 17 and Dec 18 in the contract: a key that one guardian could compute alone from the shares revealed in answer to complaints is refused (dkg_failed, review of Dec 17); silence in the proof of possession keeps a signer out of the next session only, and a wrong partial stays on record in PopState.faulted (audit of Dec 18, C1); a guardian that has not voted joins an approved warrant until two guardians delivered, two deliveries serve a warrant, and warrant_late names the approvers that never delivered (C2); dkg_timeout disqualifies every silent guardian at once (C3); publish_delivery takes a bundle up to MAX_BUNDLE_ITEMS and checks it item by item (C5); and, in the redistribution, an event for every redistribution vote (reshare_vote), and no RESHARE_COOLDOWN for a proposal that a pending warrant held"
+  },
+  {
+   "name": "warrant-dec18",
+   "sha256": "01ec874a029f5d400e4187913d916d55e6c813a35456357c7445141bdd44abe4",
+   "commit": "fd93135e4311e846aecca17b6d95d5a77ef8c035",
    "role": "instance"
   }
  ]

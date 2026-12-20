@@ -56,7 +56,8 @@ test("the browser's path, a live read merged with the archive and rechecked, cou
   const { record, conflicts } = mergeRecord(archive.records[rec.contract]!, live);
   assert.deepEqual(conflicts, []);
   const r = recheck(record.snapshot!, pins);
-  assert.deepEqual([r.ok, r.warn, r.fail], [27, 2, 0], r.lines.filter((l) => l.verdict !== "ok").map((l) => l.text).join("\n"));
+  // Two warnings the demo plants (guardian 2 suspended, its violation) and the build, warrant-phase4, superseded by warrant-dec18.
+  assert.deepEqual([r.ok, r.warn, r.fail], [26, 3, 0], r.lines.filter((l) => l.verdict !== "ok").map((l) => l.text).join("\n"));
 });
 
 test("an instance in Bound mode reads its binding in the #983 registry and its proof of possession", async () => {

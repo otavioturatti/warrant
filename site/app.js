@@ -4710,7 +4710,9 @@
         network: "testnet",
         contracts: ["CAX2FGFYRCEFF7M3OW6QZA3UMWXVTHPDMHXKURM6SQXKXMZ2EOFXIBMT", "CC7GFYBO5X7FABCQX3SANOZJLTLEV23VCH7O3ZADV4QGXHI65XXXZJ63", "CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW"],
         popBinding: "v1",
-        note: "The phase 3 build with the fixes of the internal review (docs/INTERNAL_REVIEW.md): dkg_timeout, blame of a silent signer in pop_restart, votes of suspended guardians not counted, low-order X25519 keys refused, ShareRevealed. Rebuilt from git archive of this commit with the same hash. The first contract is the npm run demo:pop instance (bound to the #983 registry CCJTDHO3VZ6MXF7L3DZCOCDX7GABC73BGSZBB3MARMPWJSNP6B7VSWSV), the second a V080 instance deployed only to measure the deploy cost (both in contracts/warrant/evidence/testnet-pop.json), the third the npm run demo -- --full run recorded in fixtures/demo (28 facts: 26 ok and the 2 expected warnings, ACCEPTED). Until warrant-rfc9591, npm run demo, npm run doctor and npm run operator -- deploy deployed this build from wasm/warrant/; npm run operator -- deploy --wasm wasm/warrant/warrant-a165917f.wasm still does."
+        note: "The phase 3 build with the fixes of the internal review (docs/INTERNAL_REVIEW.md): dkg_timeout, blame of a silent signer in pop_restart, votes of suspended guardians not counted, low-order X25519 keys refused, ShareRevealed. Rebuilt from git archive of this commit with the same hash. The first contract is the npm run demo:pop instance (bound to the #983 registry CCJTDHO3VZ6MXF7L3DZCOCDX7GABC73BGSZBB3MARMPWJSNP6B7VSWSV), the second a V080 instance deployed only to measure the deploy cost (both in contracts/warrant/evidence/testnet-pop.json), the third the npm run demo -- --full run recorded in fixtures/demo (28 facts: 26 ok and the 2 expected warnings, ACCEPTED). Until warrant-rfc9591, npm run demo, npm run doctor and npm run operator -- deploy deployed this build from wasm/warrant/; npm run operator -- deploy --wasm wasm/warrant/warrant-a165917f.wasm still does.",
+        supersededBy: "warrant-dec18",
+        lacks: "the fixes of the reviews of Dec 17 and Dec 18 in the contract: a key that one guardian could compute alone from the shares revealed in answer to complaints is refused (dkg_failed, review of Dec 17); silence in the proof of possession keeps a signer out of the next session only, and a wrong partial stays on record in PopState.faulted (audit of Dec 18, C1); a guardian that has not voted joins an approved warrant until two guardians delivered, two deliveries serve a warrant, and warrant_late names the approvers that never delivered (C2); dkg_timeout disqualifies every silent guardian at once (C3); publish_delivery takes a bundle up to MAX_BUNDLE_ITEMS and checks it item by item (C5); and the redistribution of the shares with the same key, with an event for every redistribution vote (reshare_vote), and no RESHARE_COOLDOWN for a proposal that a pending warrant held"
       },
       {
         name: "warrant-rfc9591",
@@ -4724,7 +4726,39 @@
         network: "testnet",
         contracts: ["CANLSU7QNENSVI3XRHEHPQOCLBGB4FWZXYX2WMZ2XOTRQHDZ2QLXZMPQ", "CA272R7J33WYUKMEDFUHY4ZQK36XF7ZSM3X7CJIXFX7EZPNKR3KSJMOI", "CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF"],
         popBinding: "rfc9591",
-        note: "The warrant-phase4 build with the binding factors of RFC 9591 (section 4.4) in the threshold proof of possession, full size instead of 128 bits, and lib.rs split into modules (dkg, pop, warrants, trail) with no other change of behavior. The first contract is the npm run demo:pop instance (contracts/warrant/evidence/testnet-pop-rfc9591.json), the second the three guardian processes of packages/guardian/test/e2e/pop.e2e.ts (testnet-pop-guardians-rfc9591.json), the third the commands of both guardian guides in Portuguese, from init to the published trail (testnet-guide-cycle-rfc9591.json). npm run demo, npm run doctor and npm run operator -- deploy deploy this build from wasm/warrant/."
+        note: "The warrant-phase4 build with the binding factors of RFC 9591 (section 4.4) in the threshold proof of possession, full size instead of 128 bits, and lib.rs split into modules (dkg, pop, warrants, trail) with no other change of behavior. The first contract is the npm run demo:pop instance (contracts/warrant/evidence/testnet-pop-rfc9591.json), the second the three guardian processes of packages/guardian/test/e2e/pop.e2e.ts (testnet-pop-guardians-rfc9591.json), the third the commands of both guardian guides in Portuguese, from init to the published trail (testnet-guide-cycle-rfc9591.json). Until warrant-dec18, npm run demo, npm run doctor and npm run operator -- deploy deployed this build from wasm/warrant/.",
+        supersededBy: "warrant-dec18",
+        lacks: "the fixes of the reviews of Dec 17 and Dec 18 in the contract: a key that one guardian could compute alone from the shares revealed in answer to complaints is refused (dkg_failed, review of Dec 17); silence in the proof of possession keeps a signer out of the next session only, and a wrong partial stays on record in PopState.faulted (audit of Dec 18, C1); a guardian that has not voted joins an approved warrant until two guardians delivered, two deliveries serve a warrant, and warrant_late names the approvers that never delivered (C2); dkg_timeout disqualifies every silent guardian at once (C3); publish_delivery takes a bundle up to MAX_BUNDLE_ITEMS and checks it item by item (C5); and the redistribution of the shares with the same key, with an event for every redistribution vote (reshare_vote), and no RESHARE_COOLDOWN for a proposal that a pending warrant held"
+      },
+      {
+        name: "warrant-reshare",
+        role: "instance",
+        supersededBy: "warrant-dec18",
+        lacks: "the fixes of the reviews of Dec 17 and Dec 18 in the contract: a key that one guardian could compute alone from the shares revealed in answer to complaints is refused (dkg_failed, review of Dec 17); silence in the proof of possession keeps a signer out of the next session only, and a wrong partial stays on record in PopState.faulted (audit of Dec 18, C1); a guardian that has not voted joins an approved warrant until two guardians delivered, two deliveries serve a warrant, and warrant_late names the approvers that never delivered (C2); dkg_timeout disqualifies every silent guardian at once (C3); publish_delivery takes a bundle up to MAX_BUNDLE_ITEMS and checks it item by item (C5); and, in the redistribution, an event for every redistribution vote (reshare_vote), and no RESHARE_COOLDOWN for a proposal that a pending warrant held",
+        commit: "ae406d7eb38a10093ed171889aafffe9d22a7959",
+        crate: "contracts/warrant",
+        artifact: "target/wasm32v1-none/release/warrant.wasm",
+        sha256: "36a86125cd2ed18c6ccacd84df038fdeac3d9ebc290f606a1e725be09f7a477a",
+        bytes: 114573,
+        stellarCli: "30.0.1",
+        network: "testnet",
+        contracts: ["CBDJIMI5VROWOYCUO4O3LXUXC53TD5ADGGWRULPT7D3FCAHZWI2UZVP7"],
+        popBinding: "rfc9591",
+        note: "The first build with the redistribution of the shares (branch f10-reshare): the local build that packages/guardian/test/e2e/reshare.ts deployed on Dec 18 for contracts/warrant/evidence/testnet-reshare.json, not pinned then (the evidence says so). Rebuilt on Dec 20 from git archive of this commit with rustc 1.100.1 and stellar-cli 30.0.1: the same hash, and the same as the wasm the contract runs on testnet (stellar contract fetch)."
+      },
+      {
+        name: "warrant-dec18",
+        role: "instance",
+        commit: "fd93135e4311e846aecca17b6d95d5a77ef8c035",
+        crate: "contracts/warrant",
+        artifact: "target/wasm32v1-none/release/warrant.wasm",
+        sha256: "01ec874a029f5d400e4187913d916d55e6c813a35456357c7445141bdd44abe4",
+        bytes: 117890,
+        stellarCli: "30.0.1",
+        network: "testnet",
+        contracts: ["CDQMVWYQCDACMVXZO2RMDCGYVEZAJCLQA5L7ASRFA22AWN2KW2JNU7YW", "CBXHHPQKYB63DKMTTORBULL4TCRIYJPGMGG7UOK6RBN23UGNPR4R3HZH", "CCWK5AW5DHHPDXH2F34D5V4GA7IWIOJX2OPYSTAVTZBG6JTSBV4EVXTK", "CBCOLN72LMN356VRRTLCJ6GOTVJKFYEJWU4UXC7GURJT76TENNXRDGCW", "CBWYT4Q5KBRLVVYYIQKRBMKGXMIG4CTKAM6OQSG3GXPWMNLKOEKRKMV4", "CDXGF776ZPWNQEXSA2WJSO5DCGFZSAI6C7QVTDWT2NBVMHWWVKA6UOOH"],
+        popBinding: "rfc9591",
+        note: "The contract of warrant-rfc9591 with the redistribution of the shares with the same key and the fixes of the reviews of Dec 17 and Dec 18: a key that one guardian could compute alone from the shares revealed in answer to complaints is refused (dkg_failed, review of Dec 17); silence in the proof of possession keeps a signer out of the next session only, and a wrong partial stays on record in PopState.faulted (audit of Dec 18, C1); a guardian that has not voted joins an approved warrant until two guardians delivered, two deliveries serve a warrant, and warrant_late names the approvers that never delivered (C2); dkg_timeout disqualifies every silent guardian at once (C3); publish_delivery takes a bundle up to MAX_BUNDLE_ITEMS and checks it item by item (C5); and an event for every redistribution vote (reshare_vote), and no RESHARE_COOLDOWN for a proposal that a pending warrant held. Built twice from git archive of this commit, in two folders, with rustc 1.100.1 (wasm32v1-none) and stellar-cli 30.0.1: the same hash both times. The first contract is the three guardian processes of packages/guardian/test/e2e/pop.e2e.ts (contracts/warrant/evidence/testnet-pop-guardians-dec18.json); the second the live npm run demo -- --fresh --full (fixtures/demo); the third the redistribution of packages/guardian/test/e2e/reshare.ts (contracts/warrant/evidence/testnet-reshare-dec18.json); the fourth the complaint of npm run dkg-failures -- complaint (contracts/warrant/evidence/testnet-dkg-complaint-dec18.json); the fifth and sixth instances T and R of npm run dkg-failures -- setup (contracts/warrant/evidence/testnet-dkg-deadlines-setup-dec18.json), whose finish runs once both one-day windows closed. npm run demo, npm run doctor and npm run operator -- deploy deploy this build from wasm/warrant/."
       },
       {
         name: "grumpkin-bench",
