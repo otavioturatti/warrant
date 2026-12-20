@@ -9,7 +9,24 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { chmodSync, closeSync, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
+import {
+  chmodSync,
+  closeSync,
+  constants as fsConstants,
+  existsSync,
+  fstatSync,
+  fsyncSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
 import { constants, homedir, hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -48,17 +65,49 @@ export function writeFileAtomic(path: string, text: string, wipeOld = false): vo
   }
   closeSync(fd);
   if (POSIX) chmodSync(tmp, 0o600);
-  const old = wipeOld && POSIX && existsSync(path) ? openSync(path, "r+") : null;
+  const old = wipeOld && POSIX ? openOwnFile(path) : null;
   try {
     renameSync(tmp, path);
-    if (old !== null) {
-      const size = fstatSync(old).size;
-      if (size > 0) writeSync(old, Buffer.alloc(size), 0, size, 0);
-      fsyncSync(old);
-    }
+    if (old !== null) zeroFile(old);
   } finally {
     if (old !== null) closeSync(old);
   }
+}
+
+/**
+ * Opens a file of the folder for writing only when the name is its only one:
+ * not a symbolic link, and not a name that shares its bytes with another (a
+ * hard link). Someone who can write to the folder can plant either, and
+ * zeroing through it would destroy a file outside the folder (verification of
+ * 20/12, round 2, R2). Null when it is not such a file, or not there.
+ */
+function openOwnFile(path: string): number | null {
+  let seen;
+  try {
+    seen = lstatSync(path);
+  } catch {
+    return null;
+  }
+  if (!seen.isFile() || seen.nlink !== 1) return null;
+  let fd: number;
+  try {
+    // O_NOFOLLOW where the system has it (Linux, macOS): a link put there after the lstat is not opened either.
+    fd = openSync(path, fsConstants.O_RDWR | (fsConstants.O_NOFOLLOW ?? 0));
+  } catch (err) {
+    // Gone, or turned into a link meanwhile; any other failure (no permission, say) is reported as before.
+    if (["ENOENT", "ELOOP", "EMLINK"].includes((err as NodeJS.ErrnoException).code ?? "")) return null;
+    throw err;
+  }
+  const now = fstatSync(fd);
+  if (now.isFile() && now.nlink === 1 && now.ino === seen.ino && now.dev === seen.dev) return fd;
+  closeSync(fd);
+  return null;
+}
+
+function zeroFile(fd: number): void {
+  const size = fstatSync(fd).size;
+  if (size > 0) writeSync(fd, Buffer.alloc(size), 0, size, 0);
+  fsyncSync(fd);
 }
 
 /** Writes a secret JSON file, sealed by the folder's vault (as it is with WARRANT_KEYSTORE=off). */
@@ -114,17 +163,18 @@ export function removeFile(path: string): void {
 /**
  * Removes a secret file after overwriting its bytes with zeros (a best
  * effort, as in writeFileAtomic: an SSD, a copy-on-write file system, a
- * snapshot or a backup may still hold them).
+ * snapshot or a backup may still hold them). A symbolic link or a hard link
+ * is only removed: its bytes may be a file outside the folder.
  */
 export function removeSecretFile(path: string): void {
-  if (!existsSync(path)) return;
-  const fd = openSync(path, "r+");
-  try {
-    const size = fstatSync(fd).size;
-    if (size > 0) writeSync(fd, Buffer.alloc(size), 0, size, 0);
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
+  // A symbolic link or a hard link loses only its name here: its bytes are not the folder's to wipe (round 2, R2).
+  const fd = openOwnFile(path);
+  if (fd !== null) {
+    try {
+      zeroFile(fd);
+    } finally {
+      closeSync(fd);
+    }
   }
   rmSync(path, { force: true });
 }
