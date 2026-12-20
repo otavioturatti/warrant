@@ -5,6 +5,8 @@
  * came from: the live testnet, the archive in the repository, or both.
  */
 
+import { namedKeyHex } from "../../packages/tools/src/collect.js";
+
 import type { Archive, InstanceRecord } from "./archive.js";
 import type { Comparison } from "./compare.js";
 import { h, type Child } from "./dom.js";
@@ -404,9 +406,13 @@ export function renderCase(e: Entry, archive: Archive | null): HTMLElement {
   const run = e.run;
   const guardianLabels: Record<string, string> = {};
   if (e.role === "reference") {
-    // By address: the file's label for guardian i shows only if the chain's guardian i has the address the file names.
-    const gs = (archive?.reference.file.guardians as { index: number; address?: string; label?: string }[] | undefined) ?? [];
-    for (const g of gs) if (g.label && g.address && v.guardians.some((x) => x.index === g.index && x.address === g.address)) guardianLabels[g.address] = g.label;
+    // The file's label for guardian i shows only if the chain's guardian i has the address and the X25519 key the file
+    // names, the two things npm run verify compares (verification of Dec 20, N12).
+    const gs = (archive?.reference.file.guardians as { index: number; address?: string; x25519?: string; label?: string }[] | undefined) ?? [];
+    for (const g of gs) {
+      const key = namedKeyHex(g.x25519);
+      if (g.label && g.address && key !== "" && v.guardians.some((x) => x.index === g.index && x.address === g.address && x.x25519 === key)) guardianLabels[g.address] = g.label;
+    }
   }
   const liveUntil = v.liveUntilLedger !== null ? `ledger ${v.liveUntilLedger} (around ${new Date((v.readAt.ledgerTime + (v.liveUntilLedger - v.readAt.ledger) * 5) * 1000).toISOString().slice(0, 10)}), extended by every write` : "not live now";
   return h(

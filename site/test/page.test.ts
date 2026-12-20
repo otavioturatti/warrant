@@ -105,8 +105,8 @@ function withReference(): { archive: typeof archive; contract: string } {
   const a = structuredClone(archive);
   const source = a.records[RUNS[0]!.contract]!;
   const contract = encodeStrKey(VERSION.C, new Uint8Array(32).fill(11));
-  const g1 = source.snapshot!.guardians.find((g) => g.index === 1)!.address;
-  a.reference = { file: { ...a.reference.file, contract, guardians: [{ index: 1, address: g1, label: "First guardian" }] }, record: { ...structuredClone(source), contract } };
+  const g1 = source.snapshot!.guardians.find((g) => g.index === 1)!;
+  a.reference = { file: { ...a.reference.file, contract, guardians: [{ index: 1, address: g1.address, x25519: `x25519:${g1.x25519}`, label: "First guardian" }] }, record: { ...structuredClone(source), contract } };
   return { archive: a, contract };
 }
 
@@ -136,6 +136,20 @@ test("a guardian label of the reference file is shown only when its address is t
   await page.done;
   const first = doc.getElementById("cases")!.childNodes[0] as FakeElement;
   assert.doesNotMatch(first.textContent, /First guardian/);
+});
+
+// Verification of Dec 20, N12: the page checked the label's address but not its X25519 key, which verify compares.
+test("a guardian label of the reference file is shown only when its address and its X25519 key are the chain's guardian's", async () => {
+  const { archive: a } = withReference();
+  const g = (a.reference.file.guardians as { index: number; address: string; x25519: string; label: string }[])[0]!;
+  for (const x25519 of [`x25519:${"00".repeat(32)}`, undefined]) {
+    a.reference.file = { ...a.reference.file, guardians: [{ index: g.index, address: g.address, ...(x25519 ? { x25519 } : {}), label: g.label }] };
+    const doc = pageDocument();
+    const page = boot({ document: doc as unknown as Document, archive: a, href: "file:///x/site/index.html", fetch: undefined, offline: true, defer: sync });
+    await page.done;
+    const first = doc.getElementById("cases")!.childNodes[0] as FakeElement;
+    assert.doesNotMatch(first.textContent, /First guardian/, `x25519 ${x25519 ?? "(none)"}`);
+  }
 });
 
 test("a copy served over the web reads reference/testnet.json next to it and the named instance live", async () => {

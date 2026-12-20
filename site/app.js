@@ -2992,7 +2992,7 @@
         publicTrail: s.profile.publicTrail,
         profileName: s.profile.name,
         grace: s.profile.grace,
-        guardians: s.guardians.map((g) => ({ index: g.index, address: g.address, label: g.label ?? null, suspended: g.suspended, suspendedIn: g.suspendedIn })),
+        guardians: s.guardians.map((g) => ({ index: g.index, address: g.address, x25519: g.x25519, label: g.label ?? null, suspended: g.suspended, suspendedIn: g.suspendedIn })),
         groupKey: s.groupKey?.key ?? null,
         keyEpoch: s.groupKey?.epoch ?? null,
         confirmedBy: s.dkg.find((d2) => d2.epoch === s.groupKey?.epoch)?.confirmed ?? [],
@@ -3034,7 +3034,7 @@
       publicTrail: o?.publicTrail ?? null,
       profileName: o?.profileName ?? null,
       grace: o?.grace ?? null,
-      guardians: (o?.guardians ?? []).map((g) => ({ ...g, label: null })),
+      guardians: (o?.guardians ?? []).map((g) => ({ ...g, x25519: null, label: null })),
       groupKey: o?.groupKey ?? null,
       keyEpoch: null,
       confirmedBy: [],
@@ -6432,7 +6432,10 @@
     const guardianLabels = {};
     if (e.role === "reference") {
       const gs = archive?.reference.file.guardians ?? [];
-      for (const g of gs) if (g.label && g.address && v.guardians.some((x) => x.index === g.index && x.address === g.address)) guardianLabels[g.address] = g.label;
+      for (const g of gs) {
+        const key = namedKeyHex(g.x25519);
+        if (g.label && g.address && key !== "" && v.guardians.some((x) => x.index === g.index && x.address === g.address && x.x25519 === key)) guardianLabels[g.address] = g.label;
+      }
     }
     const liveUntil = v.liveUntilLedger !== null ? `ledger ${v.liveUntilLedger} (around ${new Date((v.readAt.ledgerTime + (v.liveUntilLedger - v.readAt.ledger) * 5) * 1e3).toISOString().slice(0, 10)}), extended by every write` : "not live now";
     return h(
