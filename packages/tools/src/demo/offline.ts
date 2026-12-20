@@ -65,7 +65,7 @@ export async function replay(o: ReplayOptions): Promise<number> {
   for (const l of lines) if (l.verdict === "fail" || l.verdict === "warn" || l.verdict === "unchecked") out(checkLine(l));
   const t = tally(lines);
   const counted = t.ok + t.warn + t.fail;
-  out(`  ${counted} facts checked: ${green(`${t.ok} ok`)}, ${t.warn ? yellow(`${t.warn} warnings`) : "0 warnings"} (misbehaviour or lateness the contract recorded), ${t.fail ? red(`${t.fail} failed`) : "0 failed"}${t.unchecked ? `; ${yellow(`${t.unchecked} NOT checked`)}` : ""}`);
+  out(`  ${counted} facts checked: ${green(`${t.ok} ok`)}, ${t.warn ? yellow(`${t.warn} warnings`) : "0 warnings"} (misbehaviour or lateness the contract recorded, or a superseded build), ${t.fail ? red(`${t.fail} failed`) : "0 failed"}${t.unchecked ? `; ${yellow(`${t.unchecked} NOT checked`)}` : ""}`);
   const recorded = run.lines.map((l) => /recomputed (\d+) facts/.exec(l.text)).find((m) => m !== null);
   if (recorded && Number(recorded[1]) !== counted) {
     out(dim(`  (the recorded run counted ${recorded[1]} facts: the demo of that day left out a check that npm run verify makes, such as the pinned-build check; it counts them now)`));
