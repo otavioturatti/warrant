@@ -81,7 +81,9 @@ multiplications over 128-bit scalars, which stays under the 400M instruction
 limit (`proofs.rs`).
 
 Domains in use: `WARRANT_DKG_POK_V1`, `WARRANT_AUTHORITY_POP_V1`,
-`WARRANT_DLEQ_V1` and `WARRANT_DELIVERY_V1`. The threshold proof of possession
+`WARRANT_RESHARE_POK_V1` (a new guardian's proof of possession of its share
+in a redistribution, section 15), `WARRANT_DLEQ_V1` and
+`WARRANT_DELIVERY_V1`. The threshold proof of possession
 (section 9) does not use this function: its binding factors are those of
 RFC 9591, full size, and its challenge is the registry's, a full 256-bit
 SHA-256. Its older builds `warrant-phase3` and `warrant-phase4` derived 128-bit
@@ -496,7 +498,11 @@ no reveal, the warrant's status is `LATE`, and anyone can record that with
 **No sunset.** There is no sunset date and no time lock in this version: the
 contract has no sunset policy, `open_warrant` takes no sunset date, and
 nothing opens by itself. Publication at the notice date depends on one honest
-guardian or the authority; `LATE` makes silence visible. A guardian publishes
+guardian or the authority; `LATE` makes silence visible. The guardian command
+publishes only when both the ledger time its RPC reports and its computer's
+clock have passed `notice_at`: the revealing transaction carries the scope in
+clear, and an RPC that reported a later time would read it early, even though
+the contract refuses it (verification of Dec 20). A guardian publishes
 its own bundle first, and a bundle of another guardian that does not open for
 it, or does not match its commitment, is reported and skipped, so one
 unreadable envelope does not stop the rest of the trail.
