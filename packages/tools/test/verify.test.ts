@@ -11,6 +11,7 @@ import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 
 import { Keypair } from "@stellar/stellar-sdk";
+import { warrantPins } from "@warrant/chain";
 import { H, pointToBytes } from "@warrant/core";
 
 import { REPO_ROOT } from "../src/infra.js";
@@ -78,6 +79,22 @@ test("arguments: modes, instance, watch interval; unknown options are refused", 
   assert.equal(parseVerifyArgs(["--reference"]).reference, true);
   assert.throws(() => parseVerifyArgs(["--warrant", "x"]), /warrant/);
   assert.throws(() => parseVerifyArgs(["--nope"]), /unknown option/);
+});
+
+// Verification of Dec 20, N10: an instance on a superseded build gave ACCEPTED, the WARN only in the lines above.
+test("--evidence on an instance that runs a superseded build: the verdict names it", async () => {
+  const old = warrantPins(REPO_ROOT).find((p) => p.supersededBy && p.role !== "gate" && p.role !== "bench");
+  assert.ok(old, "a superseded instance build is pinned");
+  const sc = await publishedScenario();
+  sc.chain.wasm = old.sha256;
+  const file = join(tmp(), "ev.json");
+  writeFileSync(file, JSON.stringify(await evidence(sc)));
+  const out: string[] = [];
+  const code = await runVerify(parseVerifyArgs(["--evidence", file, "--contract", sc.info.contract]), deps(sc, out));
+  const text = out.join("\n");
+  assert.match(text, /WARN .*superseded by/, text);
+  assert.match(text, /verdict: \S*ACCEPTED\S* \(the instance runs a superseded build, [^)]*: the WARN above\)/, text);
+  assert.equal(code, 0, text);
 });
 
 // Verification of Dec 20, N9: offline, the verdict said ACCEPTED with nothing but the header to say it was a file's word.

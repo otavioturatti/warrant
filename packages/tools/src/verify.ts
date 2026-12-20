@@ -243,6 +243,9 @@ function evidenceSection(s: Snapshot, e: Evidence, path: string, out: Sink, inst
   if (verdict === "PENDING" && skipped > 0) why.push(`${skipped} fact(s) about the instance could not be checked (the SKIP lines above)`);
   if (verdict === "PENDING" && skippedHere > 0) why.push(`${skippedHere} fact(s) of the evidence could not be checked (the SKIP lines above)`);
   if (verdict === "PENDING" && r.sealed) why.push("consistent so far; the scope is still sealed, run again after the notice date");
+  // A superseded build is a warning, not a failure: the verdict names it too (verification of Dec 20, N10).
+  const superseded = instance.find((l) => l.verdict === "warn" && /^the instance runs wasm .*, superseded by /.test(l.text));
+  if (superseded) why.push(`the instance runs a superseded build, ${/the pinned build (\S+), superseded by (\S+?):/.exec(superseded.text)?.slice(1, 3).join(", superseded by ") ?? "named"}: the WARN above`);
   // Offline, every fact is the file's word: the verdict says so, not only the header (verification of Dec 20, N9).
   if (recorded !== undefined) why.push(`against the recorded snapshot ${recorded}, not the chain: worth what that file is worth`);
   const colour = verdict === "ACCEPTED" ? green : verdict === "PENDING" ? yellow : red;
