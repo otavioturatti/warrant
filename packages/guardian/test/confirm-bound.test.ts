@@ -219,3 +219,42 @@ test("reshare <id> --confirm: other cards on screen with the code the person rea
   assert.deepEqual((await s.chain.activeReshare())!.approvals, [1], "not approved");
   assert.equal(reviewReshare(s.ctxs[1]!, (await s.chain.activeReshare())!).consent, "no", "no cards recorded on this computer");
 });
+
+// ---------------------------------------------------------------- verification 20/12, I5: what is shown is what is decided on
+
+/** A terminal whose person answers yes, while `meanwhile` changes the chain before the answer arrives. */
+function slowYes(meanwhile: () => void) {
+  const lines: string[] = [];
+  return { lines, io: { tty: true, say: (l = "") => void lines.push(l), ask: async () => (meanwhile(), true) }, text: () => lines.join("\n") };
+}
+
+test("at a terminal, a yes to a warrant that changed while the person read does nothing (verification 20/12, I5)", async () => {
+  const s = await setup();
+  const { decideApproval, decideExtension, reshareById } = await import("../src/decide.js");
+  const id = await s.open("order 1");
+  const w = lyingChain(s.chain, { warrant: (x: { noticeAt: number }) => ({ ...x, noticeAt: x.noticeAt + 7200 }) });
+  const yes = slowYes(() => (w.lie.on = true));
+  assert.deepEqual(await decideApproval({ ...s.ctxs[0]!, chain: w.chain } as GuardianContext, id, "en", yes.io), { act: false, exitCode: 2 });
+  assert.match(yes.text(), /The warrant changed while you were reading/);
+  // Unchanged, the yes is a yes.
+  assert.deepEqual(await decideApproval(s.ctxs[0]!, id, "en", slowYes(() => {}).io), { act: true, endorse: true });
+
+  // The same for an extension and for a redistribution.
+  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
+  await approveAndDeliver(s.ctxs[1]!, id, { waitSeconds: 0, emit: () => {}, endorse: true });
+  const req = await requestExtension(s.chain, s.auth, id, { noticeIn: 3600, orderText: "order 1, extended" });
+  s.instance.sealedDocuments[toHex(req.orderHash)] = req.orderDocument;
+  const x = lyingChain(s.chain, { extensionRequest: (r: { newNoticeAt: number }) => ({ ...r, newNoticeAt: r.newNoticeAt + 86_400 }) });
+  const ext = slowYes(() => (x.lie.on = true));
+  assert.deepEqual(await decideExtension({ ...s.ctxs[2]!, chain: x.chain } as GuardianContext, id, "en", ext.io), { act: false, exitCode: 2 });
+  assert.match(ext.text(), /The warrant changed while you were reading/);
+
+  // A redistribution needs no warrant in progress: another instance.
+  const t = await setup();
+  const rid = await proposeReshare(t.ctxs[0]!, t.refresh, () => {});
+  const r = lyingChain(t.chain, { activeReshare: (v: ReshareState) => ({ ...v, proposedAt: v.proposedAt + 1 }) });
+  const re = slowYes(() => (r.lie.on = true));
+  assert.deepEqual(await reshareById({ ...t.ctxs[1]!, chain: r.chain } as GuardianContext, rid, "en", re.io, () => {}), { act: false, exitCode: 2 });
+  assert.match(re.text(), /The redistribution changed while you were reading/);
+  assert.deepEqual((await t.chain.activeReshare())!.approvals, [1], "not approved");
+});

@@ -190,7 +190,7 @@ export function confirmLine(command: Command, id: number, c: string, lang: Lang)
  * terminal, else nothing is done. The code counts only if this computer
  * showed it with this very screen (the full digest, not the 8 characters).
  */
-async function confirm(o: { ctx: GuardianContext; shown: Shown; given: string | undefined; question: string; lang: Lang; io: Asker }): Promise<boolean | number> {
+async function confirm(o: { ctx: GuardianContext; shown: Shown; given: string | undefined; question: string; lang: Lang; io: Asker; again: () => Promise<string | null> }): Promise<boolean | number> {
   const pt = o.lang === "pt";
   const { command, id } = o.shown;
   const w = WHAT[command];
@@ -233,7 +233,18 @@ async function confirm(o: { ctx: GuardianContext; shown: Shown; given: string | 
     return 2;
   }
   if (o.io.tty) {
-    if (await o.io.ask(o.question)) return true;
+    if (await o.io.ask(o.question)) {
+      // The answer took a person's time: what is decided on must still be what was shown (verification of 20/12, I5).
+      if ((await o.again()) === o.shown.digest) return true;
+      o.io.say(
+        red(
+          pt
+            ? `${w.ptOf[0]!.toUpperCase()}${w.ptOf.slice(1)} mudou enquanto você lia: a resposta valia para a tela acima, não para a de agora. Nada foi feito. Rode o mesmo comando para ver como está.`
+            : `${w.enOf[0]!.toUpperCase()}${w.enOf.slice(1)} changed while you were reading: the answer was for the screen above, not for the one now. Nothing was done. Run the same command to see it as it is.`,
+        ),
+      );
+      return 2;
+    }
     o.io.say(pt ? "Nada foi feito. Rode o mesmo comando quando decidir." : "Nothing was done. Run the same command when you decide.");
     return 0;
   }
@@ -288,7 +299,8 @@ export async function decideApproval(ctx: GuardianContext, id: number, lang: Lan
       ),
     );
   }
-  const answer = await confirm({ ctx, shown: { command: "approve", id, digest: approvalDigest(ctx, rv) }, given, question: approveQuestion(rv, lang), lang, io });
+  const again = async () => approvalDigest(ctx, await reviewWarrant(ctx, id));
+  const answer = await confirm({ ctx, shown: { command: "approve", id, digest: approvalDigest(ctx, rv) }, given, question: approveQuestion(rv, lang), lang, io, again });
   return answer === true ? { act: true, endorse: rv.endorses } : { act: false, exitCode: answer as number };
 }
 
@@ -304,7 +316,8 @@ export async function decideExtension(ctx: GuardianContext, id: number, lang: La
     io.say(red(pt ? `  Alguma conferência da prorrogação FALHOU. Não aprove; mande esta tela para ${operatorOf(io, lang)}.` : `  Some check of the extension FAILED. Do not approve; send this output to ${operatorOf(io, lang)}.`));
     return { act: false, exitCode: 2 };
   }
-  const answer = await confirm({ ctx, shown: { command: "extend", id, digest: extensionDigest(ctx, rv)! }, given, question: render(lang, { kind: "ask-extend", id }), lang, io });
+  const again = async () => extensionDigest(ctx, await reviewWarrant(ctx, id));
+  const answer = await confirm({ ctx, shown: { command: "extend", id, digest: extensionDigest(ctx, rv)! }, given, question: render(lang, { kind: "ask-extend", id }), lang, io, again });
   return answer === true ? { act: true, endorse: false } : { act: false, exitCode: answer as number };
 }
 
@@ -323,7 +336,11 @@ export async function decideReshare(ctx: GuardianContext, r: ReshareState, lang:
   // Being among the approvals on chain is not enough: this computer may have agreed to other cards than the ones
   // shown now (a lying RPC), and going on would record and deal to these without a question.
   if (reviewReshare(ctx, r).consent === "yes") return { act: true, endorse: false };
-  const answer = await confirm({ ctx, shown: { command: "reshare", id: r.id, digest: reshareDigest(ctx, r) }, given, question: render(lang, { kind: "ask-reshare", id: r.id }), lang, io });
+  const again = async () => {
+    const now = await ctx.chain.activeReshare();
+    return now ? reshareDigest(ctx, now) : null;
+  };
+  const answer = await confirm({ ctx, shown: { command: "reshare", id: r.id, digest: reshareDigest(ctx, r) }, given, question: render(lang, { kind: "ask-reshare", id: r.id }), lang, io, again });
   return answer === true ? { act: true, endorse: false } : { act: false, exitCode: answer as number };
 }
 
