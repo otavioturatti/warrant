@@ -2175,7 +2175,9 @@ R of the proof of possession
   authenticate, and the shares from generation 2 on, which the X25519 key of
   a guardian's card opens again. The reference implementation changed too,
   without changing this specification: its guardian client checks the
-  instance's token, registry and auditor id against the chain, confirms an
+  instance's token, registry and auditor id against the chain, stays in a
+  proof-of-possession session while its commitment stands alone and
+  withdraws it by restarting the session when the window ends, confirms an
   archived transfer on Horizon (also one sent inside a fee bump), refuses a
   secret file in clear text in an encrypted folder, and shows what it
   decides on and asks before it approves a warrant, an extension or a
