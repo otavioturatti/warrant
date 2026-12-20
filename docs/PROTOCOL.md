@@ -124,9 +124,10 @@ checks `f_j(i)·H == A_j0 + i·A_j1`, keeps `k_i = Σ_j f_j(i) mod q` (over the
 qualified dealers) encrypted at rest (section 14), and confirms.
 
 **Blame, `complain`, `answer_complaint`, `resolve_complaint` (implemented and
-run on testnet: a complaint answered and decided `ShareRevealed` on the
-current build, [EVIDENCE.md](EVIDENCE.md), section 12; an unanswered one
-decided `DealerFault` by `resolve_complaint` a day later, section 13).**
+run on testnet: a complaint answered and decided `ShareRevealed` on
+`warrant-phase4`, [EVIDENCE.md](EVIDENCE.md), section 12, and again on
+`warrant-dec18` and on the current build, sections 16 and 17; an unanswered
+one decided `DealerFault` by `resolve_complaint` a day later, section 13).**
 A share that does not verify, or does not open, leads to a complaint
 `(by, against)`, filed once per pair and epoch and only before the complainer
 confirms, so a guardian cannot stall the DKG by complaining again and again.
