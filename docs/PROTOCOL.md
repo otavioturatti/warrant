@@ -213,9 +213,9 @@ polynomial per epoch, writes down whom it revealed to (`dkg-epoch<e>.json`)
 before the answer goes out, never answers a complaint whose complainer is
 itself or not one of 1, 2, 3, and only sends that same answer again (a send
 that did not land). A second complaint against it in the same epoch, and one
-no signed transaction backs, go unanswered: the contract decides it against
-the dealer after a day (`DealerFault`), and the key comes out of the other
-two. That is the contract's rule above seen from the dealer: one revealed
+no signed transaction backs, go unanswered; one that is on chain the contract
+decides against the dealer after a day (`DealerFault`), and the key comes out
+of the other two. That is the contract's rule above seen from the dealer: one revealed
 point teaches nothing about `a_j0` to a guardian that does not hold a second
 one. Before the signature check, a lying RPC together with one malicious
 guardian learned `k` by inventing, for each honest dealer, a complaint by the
@@ -225,8 +225,10 @@ an honest guardian to complain for real, by showing it a round 1 or a sealed
 share the dealer did not post. So the command also complains only when the
 round 1 and round 2 the dealer signed (the transactions behind `dkg_round1`
 and `dkg_round2`, checked the same way: the dealer's address in the instance
-file, this network, this contract, this epoch) fail its check too; when they
-verify, the RPC showed something else, and nothing is filed. An honest dealer
+file, this network, this contract, this epoch) fail its check too. When they
+verify, the RPC showed something else: nothing is filed and the command stops
+and says so; when it finds none (a round just posted the RPC has not indexed
+yet, or a lie), nothing is filed and it looks again on its next pass. An honest dealer
 never signs a bad round, so an honest guardian never complains against it,
 and a dealer reveals only to a guardian that signed a complaint: a lying RPC
 with one malicious guardian gets the point that guardian already holds. What

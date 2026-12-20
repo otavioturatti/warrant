@@ -538,8 +538,9 @@ export type DkgOutcome =
   /**
    * `refused`: a complaint by `by` is left unanswered, a point was already revealed to `revealed` this epoch.
    * `unsigned`: a complaint by that guardian is left unanswered, the RPC shows no transaction it signed to file it.
+   * `unbacked`: the share that dealer sent does not verify, but the RPC shows no round it signed: no complaint yet.
    */
-  | { kind: "waiting"; step: DkgStep; refused?: { by: number; revealed: number }; unsigned?: number }
+  | { kind: "waiting"; step: DkgStep; refused?: { by: number; revealed: number }; unsigned?: number; unbacked?: number }
   /** `setAside`: a stored share that did not match K_i was moved aside, and this guardian gets a new share in redistribution `reshare`. */
   | { kind: "done"; key: string; link: string; setAside?: { file: string; reshare: number; index: number } };
 
@@ -567,7 +568,8 @@ async function waitOrTimeout(ctx: GuardianContext, st: DkgStatus, step: DkgStep)
   return { kind: "waiting", step };
 }
 
-type Shares = { kind: "ok"; share: bigint } | { kind: "complain"; against: number } | { kind: "waiting" };
+/** `unbacked`: dealer's share does not verify, but no round it signed is found yet: no complaint on the RPC's word alone. */
+type Shares = { kind: "ok"; share: bigint } | { kind: "complain"; against: number } | { kind: "waiting" } | { kind: "unbacked"; dealer: number };
 
 /**
  * k_me over the dealers not disqualified: each share opened from its box (or
@@ -603,7 +605,7 @@ async function shareOverQual(ctx: GuardianContext, st: DkgStatus, coeffs: bigint
     if (share === null || !verifyDealing(pub, params) || !verifyShare(pub, me, share)) {
       // One complaint per dealer and epoch: never a second one (the contract would refuse it on every run).
       if (answered) throw new Error(`the share guardian ${j} revealed on chain does not verify on this computer. Tell the operator of the instance.`);
-      await signedRoundsFail(ctx, epoch, j);
+      if (!(await signedRoundsFail(ctx, epoch, j))) return { kind: "unbacked", dealer: j };
       return { kind: "complain", against: j };
     }
     dealings.push(pub);
@@ -614,23 +616,22 @@ async function shareOverQual(ctx: GuardianContext, st: DkgStatus, coeffs: bigint
 
 /**
  * Before a complaint against dealer `j` (verification of Dec 20, K2 residue): the round 1 and round 2 that `j`
- * signed, as the RPC reports their transactions, must fail the same check; otherwise this throws and nothing is
- * filed. A complaint makes `j` reveal a point of its line in clear. A lying RPC that showed an honest guardian a
- * round `j` did not post would get a signed complaint, hence that point, and with one malicious guardian (which
- * holds another point of each line) `a_j0`. An honest dealer never signs a bad round, so an honest guardian never
- * complains against one. The dealer's address is the instance file's.
+ * signed, as the RPC reports their transactions, must fail the same check. True when they do; false when the RPC
+ * shows no such rounds (yet: an event the RPC has not indexed, or a lie), and the command waits and looks again;
+ * when they verify, the RPC showed something else, and this throws. Nothing is filed but on true. A complaint makes
+ * `j` reveal a point of its line in clear. A lying RPC that showed an honest guardian a round `j` did not post
+ * would get a signed complaint, hence that point, and with one malicious guardian (which holds another point of
+ * each line) `a_j0`. An honest dealer never signs a bad round, so an honest guardian never complains against one.
+ * The dealer's address is the instance file's.
  */
-async function signedRoundsFail(ctx: GuardianContext, epoch: number, j: number): Promise<void> {
+async function signedRoundsFail(ctx: GuardianContext, epoch: number, j: number): Promise<boolean> {
   const { chain, index: me } = ctx;
   const dealer = fileGuardianList(ctx, "refusing to complain").find((g) => g.index === j);
   const q = { passphrase: TESTNET.passphrase, contract: chain.contractId, epoch, dealer: dealer?.address ?? "" };
   const [e1, e2] = await Promise.all([chain.dkgRoundTx(1, epoch, j).catch(() => null), chain.dkgRoundTx(2, epoch, j).catch(() => null)]);
   const r1 = dealer && e1 !== null ? signedDkgRound1(e1, q) : null;
   const r2 = dealer && e2 !== null ? signedDkgRound2(e2, q) : null;
-  if (r1 === null || r2 === null)
-    throw new Error(
-      `the share guardian ${j} sent does not verify on this computer, but it finds no round 1 and round 2 that guardian ${j} signed: it files no complaint on the network's word alone, since a complaint makes guardian ${j} reveal a point of its polynomial in clear. If this goes on, the RPC may not be telling the truth: tell the operator of the instance`,
-    );
+  if (r1 === null || r2 === null) return false;
   let verifies = false;
   try {
     const pub: PublicDealing = { dealer: j, commitments: [pointFromBytes(r1.a0), pointFromBytes(r1.a1)], pok: proofFromBytes(r1.pok) };
@@ -644,6 +645,7 @@ async function signedRoundsFail(ctx: GuardianContext, epoch: number, j: number):
     throw new Error(
       `the network shows guardian ${j}'s round 1 or round 2 other than the one guardian ${j} signed, which verifies: the RPC is not telling the truth, and nothing was filed. Do not act on this instance and tell the operator`,
     );
+  return true;
 }
 
 /** One DKG action, or what it waits for. */
@@ -764,6 +766,7 @@ async function afterAnswers(ctx: GuardianContext, st: DkgStatus, coeffs: bigint[
     if (st.complaints.some((c) => c.outcome === "Open")) return { kind: "waiting", step: "answer" };
     const r = await shareOverQual(ctx, st, coeffs);
     if (r.kind === "waiting") return { kind: "waiting", step: "round1" };
+    if (r.kind === "unbacked") return { kind: "waiting", step: "round2", unbacked: r.dealer };
     if (r.kind === "complain") {
       const tx = await chain.complain(signer(ctx), epoch, r.against);
       return { kind: "complained", against: r.against, tx };
@@ -791,6 +794,7 @@ export async function runDkg(ctx: GuardianContext, o: RunOptions): Promise<"done
   let blamedTold = false;
   let refusedTold = 0;
   let unsignedTold = 0;
+  let unbackedTold = 0;
   for (;;) {
     const r = await dkgStep(ctx);
     if (r.kind === "acted") {
@@ -844,6 +848,8 @@ export async function runDkg(ctx: GuardianContext, o: RunOptions): Promise<"done
     if (r.refused) refusedTold = r.refused.by;
     if (r.unsigned !== undefined && unsignedTold !== r.unsigned) o.emit({ kind: "dkg-answer-unsigned", epoch: await ctx.chain.epoch(), by: r.unsigned });
     if (r.unsigned !== undefined) unsignedTold = r.unsigned;
+    if (r.unbacked !== undefined && unbackedTold !== r.unbacked) o.emit({ kind: "dkg-complaint-unbacked", epoch: await ctx.chain.epoch(), dealer: r.unbacked });
+    if (r.unbacked !== undefined) unbackedTold = r.unbacked;
     if (lastWait !== r.step) o.emit({ kind: "dkg-waiting", step: r.step });
     lastWait = r.step;
     if (Date.now() >= deadline) return "waiting";
