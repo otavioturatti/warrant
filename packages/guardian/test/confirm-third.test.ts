@@ -138,6 +138,21 @@ test("review shows the code to join as a third approver; the approvers themselve
   assert.deepEqual(await decideApproval(s.ctxs[0]!, id, "en", blind().io), { act: true, endorse: false });
 });
 
+test("a third approver after two deliveries votes and delivers before the warrant expires: the warrant is served by three (verification of Dec 20, contract N1)", async () => {
+  const s = await setup();
+  const id = await approvedByTwo(s);
+  await approveAndDeliver(s.ctxs[0]!, id, { waitSeconds: 0, emit: () => {} });
+  assert.deepEqual((await s.chain.warrant(id))!.delivered, [2, 1]);
+  // The contract takes guardian 3 until expires_at, also after two deliveries (one of them may be junk): the command does too.
+  assert.ok((await s.chain.now()) < (await s.chain.warrant(id))!.expiresAt);
+  const events: string[] = [];
+  await approveAndDeliver(s.ctxs[2]!, id, { waitSeconds: 0, emit: (e) => void events.push(e.kind) });
+  const w = (await s.chain.warrant(id))!;
+  assert.deepEqual(w.approvals, [1, 2, 3]);
+  assert.deepEqual(w.delivered, [2, 1, 3]);
+  assert.ok(events.includes("voted"), JSON.stringify(events));
+});
+
 test("approve <id> as a third approver after two deliveries is still a decision: the review, the code, the question (verification 20/12, V2)", async () => {
   const s = await setup();
   const { decideApproval, reviewFooter } = await import("../src/decide.js");

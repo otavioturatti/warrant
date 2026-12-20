@@ -1285,8 +1285,9 @@ export async function approveAndDeliver(ctx: GuardianContext, id: number, o: App
   if (w.rejections.includes(ctx.index)) throw new Error(`you already rejected warrant ${id}`);
   if (w.decision === "Rejected") throw new Error(`warrant ${id} was rejected by two guardians`);
   if (!w.approvals.includes(ctx.index)) {
-    // An approved warrant that two guardians have not delivered yet takes a third approver (the contract allows it), so an approver that never delivers cannot hold it.
-    if (w.decision === "Approved" && w.delivered.length >= 2) throw new Error(`warrant ${id} is already approved and delivered by two other guardians; there is nothing for you to deliver`);
+    // An approved warrant takes a third approver until it expires, also after two deliveries (the contract allows it since
+    // the verification of Dec 20, N1): one of them may be junk, so an approver that never delivers, or delivers junk,
+    // cannot keep the warrant from being served. A guardian that already delivered stops in the loop below.
     const auth = rv.authority.record!;
     if (auth.state === "Pending" && !auth.approvals.includes(ctx.index)) {
       if (o.endorse === false) {
