@@ -200,7 +200,7 @@ async function connect(lang: Lang, allowDeparted = false): Promise<Session | nul
   const instance = loadInstance(path);
   if (!instance.deployed) {
     say(pt ? `Instância de referência: ainda não implantada (${path}).` : `reference instance: not deployed yet (${path})`);
-    say(dim(pt ? `Rode git pull quando ${operator(lang)} avisar que ela está pronta.` : instance.note));
+    say(dim(pt ? `Rode git pull quando ${operator(lang)} avisar que ela está pronta.` : terminalText(instance.note)));
     return null;
   }
   const chain = new WarrantClient(instance.contract, instance.deployedLedger);
