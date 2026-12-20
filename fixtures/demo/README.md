@@ -2,9 +2,13 @@
 
 `npm run demo -- --offline` uses these files when there is no network or no
 Friendbot. They come from one real run of `npm run demo -- --full` on the
-Stellar testnet on Dec 16, 2026 (the default story plus an extension approved
-by two guardians and a `challenge_item`; the date is in `run.json`), copied
-with `npm run demo -- --record`:
+Stellar testnet on Dec 20, 2026, on the build `warrant-dec20` (the default
+story plus an extension approved by two guardians and a `challenge_item`; the
+date is in `run.json`), copied with `npm run demo -- --record`. The earlier
+recordings are kept in `contracts/warrant/evidence/`: of Dec 16 on
+`warrant-phase4` (`testnet-demo-live-dec16.json`), of `warrant-dec18`
+(`testnet-demo-live-dec18.json`), and the two earlier ones of Dec 20
+(`testnet-demo-live-dec20-first.json` and `-dec20-second.json`).
 
 | File | What it is |
 |---|---|
@@ -25,8 +29,7 @@ token named in `snapshot.json`.
 
 `snapshot.json` also holds what its token is wired to (`tokenWiring`), which
 the checks judge against the pins (verification of Dec 20, 2026, N1). The
-recording is from Dec 16, before verify read it: that reading was added on
-Dec 20 at ledger 6342535 (`tokenWiringLedger`), from the testnet RPC. None of
+run read it at the end, with the rest of the snapshot (ledger 6351920). None of
 it can change after the fact: the token sets its registry and verifier only in
 its constructor, neither contract can be upgraded, and the verifier's admin
 and manager were renounced before the token existed

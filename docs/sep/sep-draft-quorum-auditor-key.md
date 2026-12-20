@@ -2125,16 +2125,20 @@ R of the proof of possession
   guardian processes make the key and its threshold proof of possession; the
   response that completes the proof and writes `K` to the registry is
   [645c1ade...](https://stellar.expert/explorer/testnet/tx/645c1ade0597d8f85553d3d4b555082df5ddd8502b366094617dabb56ee06d9d)).
-  Earlier builds of the same repository ran on testnet the proof of
-  possession with a blamed guardian, a key ceremony through a published
-  trail, a redistribution of the shares, and the `V080` mode on a token,
-  registry and verifier byte-identical to Remura's mainnet wasm, with a full
-  warrant, an extension, `LATE`, a `WrongPoint` violation, and
-  `challenge_item` checking a delivery proof on chain; those runs are in the
-  repository's `docs/EVIDENCE.md`.
-- Status: testnet only. In every recorded run the three guardians were three
-  accounts on one machine, so the runs show the protocol, not independent
-  operators. No external audit.
+  The same build ran on testnet the `V080` mode on a token, registry and
+  verifier byte-identical to Remura's mainnet wasm, with a full warrant, an
+  extension, `LATE`, a `WrongPoint` violation and `challenge_item` checking a
+  delivery proof on chain
+  (`CAN5N2NQ2PRRLRYGJHPOQ3RXD4P2FMJVHSRKZFS52NRCCHTXV7RURGKF`), and a
+  redistribution of the shares
+  (`CAZGCHWEPMA6OCZCUJSAEUNOMCYKCBVIUIBOWWRSFFVPTY3YWYDCKCEI`); earlier
+  builds ran the proof of possession with a blamed guardian and a key
+  ceremony through a published trail. Those runs are in the repository's
+  `docs/EVIDENCE.md`.
+- Status: testnet only. In every recorded run but the key ceremony of the
+  reference instance, whose three guardians are three people on their own
+  computers, the three guardians were three accounts on one machine, so the
+  runs show the protocol, not independent operators. No external audit.
 
 ## Changelog
 

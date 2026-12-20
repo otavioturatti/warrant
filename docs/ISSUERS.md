@@ -64,7 +64,7 @@ the compliance key alone opened Carol's side (the amount and her balance after
 it), two guardians opened Bob's side, and neither read the other's. Only that
 direction ran; the reverse follows from the same format. `npm run demo`
 repeats it with a compliance desk
-([bb90b574...](https://stellar.expert/explorer/testnet/tx/bb90b5742e6f978eb7eda44523e665fb37b0021eb27f26116a265721db599a7c)),
+(in the recorded run, [38b647d7...](https://stellar.expert/explorer/testnet/tx/38b647d70acbd7f5913af862d7e98d2468198b8860b4e79fef65d91a0b0dad92)),
 and the test "testnet mixed transfer" in
 [packages/core/test/testnet-vectors.test.ts](../packages/core/test/testnet-vectors.test.ts)
 checks it on the recorded transfer.

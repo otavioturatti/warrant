@@ -498,3 +498,37 @@ were accounts on one machine, each command its own process.
 
 Every line of output of the guardian runs is in the `.log` file next to each
 `.json`.
+
+## 17. Dec 20: the current build, `warrant-dec20`
+
+On Dec 20, 2026, the runs of sections 5, 6, 12, 13 and 14 ran three times on
+the build pinned as `warrant-dec20`, the current one, with the same wasm each
+time, as the guardian command changed during the day with the fixes of the
+verification of Dec 20 ([INTERNAL_REVIEW.md](INTERNAL_REVIEW.md), "Later
+passes"). The guardians were accounts on one machine, each command its own
+process. The last runs, from 16:06 to 16:31 UTC, ran on commit
+`e4424f7`; the commits after it in this version (`e1caa29`, `241f78b`) change
+only what the command does with a dealer round it cannot verify, and its
+messages, a path these runs do not take:
+
+| What | Evidence |
+|---|---|
+| Three guardian processes make the key and prove possession of it to the registry of the #983 fix, on contract `CBKEBEFBST7EUXEHB7LH2KEBD562YTZMGDB6NYI2EAGVFNX5LWNZ2NBQ`; the key is in the registry 80 s after the start | the response that completes the proof [645c1ade...](https://stellar.expert/explorer/testnet/tx/645c1ade0597d8f85553d3d4b555082df5ddd8502b366094617dabb56ee06d9d); [testnet-pop-guardians-dec20.json](../contracts/warrant/evidence/testnet-pop-guardians-dec20.json) |
+| The live `npm run demo -- --full` on contract `CAN5N2NQ2PRRLRYGJHPOQ3RXD4P2FMJVHSRKZFS52NRCCHTXV7RURGKF`, the story of section 5, recorded in [fixtures/demo](../fixtures/demo/README.md): `challenge_item` checks a published proof with 250.6M instructions, `npm run verify` counts 32 facts, 30 ok and the 2 expected warnings, and the court's evidence package is accepted | every line it printed: [run.json](../fixtures/demo/run.json); the fee of each transaction: [COSTS.md](COSTS.md) |
+| Guardian 3 replaced by guardian 4, same key, on contract `CAZGCHWEPMA6OCZCUJSAEUNOMCYKCBVIUIBOWWRSFFVPTY3YWYDCKCEI`; guardians 1 and 4 deliver a warrant on the transfer from before, and the authority opens it (6.6 XLM); 40 of 40 checks pass | third confirmation [9123f7d7...](https://stellar.expert/explorer/testnet/tx/9123f7d71dd7a613a21b6e39b27d3e4f163892fa2774a75ed78492a6dc72915e), deliveries [69479355...](https://stellar.expert/explorer/testnet/tx/69479355e447ec631febc5a6e9e8e1550ec62efdf7640feb6d2cf85d54f3aae1), [4a08824d...](https://stellar.expert/explorer/testnet/tx/4a08824d91cd4daf06c2c0ec2f039c34378d53bb68e4cd3db94eb4c31c55d234); [testnet-reshare-dec20.json](../contracts/warrant/evidence/testnet-reshare-dec20.json) |
+| A DKG complaint on contract `CC4Z5TPJCELRBRNVXBUAVAFORL2EPVYGRFVQQKACGZBAHG2G4UJAFV3X`: guardian 3 seals a wrong share to guardian 1, guardian 1 complains, guardian 3 reveals the share (117.7M instructions); it matches, no guardian can compute `k` alone from the revealed share, and the key is made | complaint [1f7b2351...](https://stellar.expert/explorer/testnet/tx/1f7b2351e72c65288c161de5b5f55483fb50fecfdd33f857c739e08dd79a1f75), answer [b27b1728...](https://stellar.expert/explorer/testnet/tx/b27b1728d99ab10beee808bcdb7fbcce2420307aebcebe66522d4726f89ed420); [testnet-dkg-complaint-dec20.json](../contracts/warrant/evidence/testnet-dkg-complaint-dec20.json) |
+| The two one-day deadlines set up: on instance T (`CDZVGVVC4FDV5UMDJYEV6I6DZNV2DF7AKRERYXA7AW6Q25RRNLMNNBKU`) guardian 3 stays silent in round 2, on instance R (`CDCL4I34BJ4AG3ZLMRTJS4LT2WW3IOIGSFKOWHEVKBF33GQMVFBBP2TP`) guardian 1's complaint against guardian 3 stays unanswered; `npm run dkg-failures -- finish` can call `dkg_timeout` and `resolve_complaint` from 2026-12-21T16:30:02Z | the complaint on R [09abca3e...](https://stellar.expert/explorer/testnet/tx/09abca3e2740f7e492fb01f1d4687a66553592c40d5e481237e4bbccb9e6797c); [testnet-dkg-deadlines-setup-dec20.json](../contracts/warrant/evidence/testnet-dkg-deadlines-setup-dec20.json) |
+
+The earlier runs on this build keep their files. From 14:30 to 14:55 UTC,
+on commit `14967a4`, before a call authorized in an authorization entry
+counted as signed (round 3, S2 and S3):
+[testnet-pop-guardians-dec20-second.json](../contracts/warrant/evidence/testnet-pop-guardians-dec20-second.json) (`CAKE7VMJXFQOQJYHXGU4ICI7NWP6HHRTBYXSYO2XGW22BTQNZD6EZVK5`), [testnet-demo-live-dec20-second.json](../contracts/warrant/evidence/testnet-demo-live-dec20-second.json) (`CDNW2TJW7ML4FDCEJV5223DEJMJ5CM4J2G4T2JEU2VRFVUS2DA55PPF5`, 32 facts, 30 ok and 2 expected warnings), [testnet-reshare-dec20-second.json](../contracts/warrant/evidence/testnet-reshare-dec20-second.json) (`CDDGXVDYNTC35KTL4EIX2WAN7YO4V3PT7YH74QZRWWNKE2RY6PYHYWVU`), [testnet-dkg-complaint-dec20-second.json](../contracts/warrant/evidence/testnet-dkg-complaint-dec20-second.json) (`CBGXXY7MPUQGP4NRSAMT2FUYLYK6DF6WW44ZJG7W2N553IKEWOGFLC2Z`) and [testnet-dkg-deadlines-setup-dec20-second.json](../contracts/warrant/evidence/testnet-dkg-deadlines-setup-dec20-second.json) (T `CC4RTSSTJIQ2LXXJAB3YBPUPIDFVG2TKT7GRRX3SHPPQR433HVNMRXKQ`, R `CAFQOGPQKTZZAIHSIFAVLP3PVNNZRDN3UUVXEIYNZN2PDPDDXNOQLRN4`).
+From 11:14 to 11:45 UTC, before a DKG complaint was answered
+only when the accuser signed it, the first of them uploading this build's wasm
+([a27fb5bb...](https://stellar.expert/explorer/testnet/tx/a27fb5bbe66fa4159b699e5ab888fb39142419213539fc38fa5b1bab2bc11734)):
+[testnet-pop-guardians-dec20-first.json](../contracts/warrant/evidence/testnet-pop-guardians-dec20-first.json) (`CD6CRFCHYCZ7RZQJD5GC3PI454XG372UR3RYSSWCCTAFNTFCXM2JRRBK`), [testnet-demo-live-dec20-first.json](../contracts/warrant/evidence/testnet-demo-live-dec20-first.json) (`CBAB4GGTDGZOZB4IL6H2KJSLMTGANRE63BEZHMPY7SB76IRACVLRRHUU`, 32 facts, 30 ok and 2 expected warnings), [testnet-reshare-dec20-first.json](../contracts/warrant/evidence/testnet-reshare-dec20-first.json) (`CCUFKFGS54WUQPI6SELBASTU75HXRBUU3IM7O3FVRNXV4JO55NQNZ25A`), [testnet-dkg-complaint-dec20-first.json](../contracts/warrant/evidence/testnet-dkg-complaint-dec20-first.json) (`CAEXZCEK3N6LSLR4NU3VPFDXWDEYD5MAL553S2CDB7HTSVLRQWSGHLMU`) and [testnet-dkg-deadlines-setup-dec20-first.json](../contracts/warrant/evidence/testnet-dkg-deadlines-setup-dec20-first.json) (T `CDSJNC4N2YXKYRY7CKSC5J472XKIXQ4B6SW4R2HJ3SK2U2GW6YMRJ55Q`, R `CBQHVVA62UN5WP4BGQVYJ3RCEMDJGF6E2WOXPBP7IEFCSMHCS6SHKVEE`).
+
+On this build's wasm, the largest bundle a publication accepts emits 16,044
+of the 16,384 bytes of events a transaction may carry
+([INTERFACE.md](../contracts/warrant/INTERFACE.md), section 10). Every line
+of output of the guardian runs is in the `.log` file next to each `.json`.

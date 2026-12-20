@@ -37,7 +37,7 @@ What is new in Warrant is the deployment, not the cryptography. Known techniques
 - **On Stellar, in OpenZeppelin's format.** [CipherProtocol](https://github.com/CiipherProtocol/CipherProtocol) already runs a Joint-Feldman DKG with threshold decryption on Stellar, for an order book. Warrant applies it to OpenZeppelin's Grumpkin auditor format, with openings identical to the SDK's `auditTransfer`, adopted on a live deployment without changing the token; a guardian's deviation inside its official delivery becomes a violation recorded on chain.
 - **No network of its own.** [Zama KMS](https://docs.zama.org/protocol/protocol/overview/kms), [Fairblock](https://communityfund.stellar.org/submissions/recJbAw5nnUU1ZUmb) and [Lit Protocol](https://developer.litprotocol.com/) decrypt under on-chain policy with their own node network, chain or enclaves. Warrant needs three guardian accounts and one Soroban contract.
 - A draft [Stellar Ecosystem Proposal](docs/sep/sep-draft-quorum-auditor-key.md) specifies the formats, the contract interface (every function, event and error code), the flows and the security limits, so another team can build a compatible quorum from the document alone; `npm run test:repo` checks it against the contract and its deterministic vectors.
-- **Guardians replaced, same key.** Redistributing the shares while the public key stays is classic (Desmedt and Jajodia, 1997; [Herzberg et al., 1995](https://doi.org/10.1007/3-540-44750-4_27); [CHURP, 2019](https://eprint.iacr.org/2019/017)) and runs in [drand](https://docs.drand.love/docs/security-model/) and the [Internet Computer](https://docs.internetcomputer.org/concepts/chain-key-cryptography/). Warrant checks it on chain, in Soroban, for the key OpenZeppelin's registry already uses, without calling the registry, so it also works in `Bound` mode and after the admin renounced: two guardians approve, the current ones deal their own shares, and the contract checks each dealer against its verification key, computes the new ones and checks each new guardian's proof that it holds its share ([docs/PROTOCOL.md](docs/PROTOCOL.md), section 15). On testnet guardian 3 was replaced by a guardian 4, and guardians 1 and 4 opened a transfer from before ([third confirmation](https://stellar.expert/explorer/testnet/tx/f5a7bae966cf358575585964a5d55e66e4f8e5410e460b5202ef07357ec1363c); [docs/EVIDENCE.md](docs/EVIDENCE.md), section 14).
+- **Guardians replaced, same key.** Redistributing the shares while the public key stays is classic (Desmedt and Jajodia, 1997; [Herzberg et al., 1995](https://doi.org/10.1007/3-540-44750-4_27); [CHURP, 2019](https://eprint.iacr.org/2019/017)) and runs in [drand](https://docs.drand.love/docs/security-model/) and the [Internet Computer](https://docs.internetcomputer.org/concepts/chain-key-cryptography/). Warrant checks it on chain, in Soroban, for the key OpenZeppelin's registry already uses, without calling the registry, so it also works in `Bound` mode and after the admin renounced: two guardians approve, the current ones deal their own shares, and the contract checks each dealer against its verification key, computes the new ones and checks each new guardian's proof that it holds its share ([docs/PROTOCOL.md](docs/PROTOCOL.md), section 15). On testnet, on the current build, guardian 3 was replaced by a guardian 4 and guardians 1 and 4 opened a transfer from before ([third confirmation](https://stellar.expert/explorer/testnet/tx/9123f7d71dd7a613a21b6e39b27d3e4f163892fa2774a75ed78492a6dc72915e); [docs/EVIDENCE.md](docs/EVIDENCE.md), section 17).
 - **Not only for money.** [examples/sealed-records](examples/sealed-records/README.md) runs the same contract, unchanged, as the key of a sealed register of aid beneficiaries (all fictitious): a warrant opens one record with two of three guardians, with the same trail on testnet ([opening](https://stellar.expert/explorer/testnet/tx/5a12a712e60846690a53cc8c7fac2f9cd7f0f39c247ecdcda8013265635ea777), [refusal](https://stellar.expert/explorer/testnet/tx/c58a2a79e80ae45e5b162682a998f23f04bac6ca459382ff85ac5874e2a63e2e)).
 
 ## How to run
@@ -90,7 +90,7 @@ stellar.expert: adoption with one role grant while three guardians run the DKG
 with the real `npm run guardian`; a warrant for transfer 1, where guardian 2
 adds a partial of transfer 2 on purpose; the opening; `LATE`; publication,
 where the contract records guardian 2's `WrongPoint` violation and suspends
-it; the verifier and the report. The recorded `--full` run: [fixtures/demo](fixtures/demo/README.md), [docs/report/index.html](docs/report/index.html), [docs/COSTS.md](docs/COSTS.md).
+it; the verifier and the report. The recorded `--full` run (Dec 20, on `warrant-dec20`): [fixtures/demo](fixtures/demo/README.md), [docs/report/index.html](docs/report/index.html), [docs/COSTS.md](docs/COSTS.md).
 
 ## How it works
 
@@ -175,41 +175,35 @@ What is proven and what is not: [docs/PROTOCOL.md](docs/PROTOCOL.md), [docs/THRE
 
 ## What runs on testnet today
 
-The build `warrant-phase4` (see [Terms used here](#terms-used-here)) ran end
-to end on Dec 16, 2026 in the recorded `npm run demo -- --full`, contract
-`CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW`, on the token,
-registry and verifier whose wasm is byte-identical to Remura's mainnet contracts:
+The current build, `warrant-dec20` (see [Terms used here](#terms-used-here)), ran end
+to end on Dec 20, 2026 in the recorded `npm run demo -- --full`, contract
+`CAN5N2NQ2PRRLRYGJHPOQ3RXD4P2FMJVHSRKZFS52NRCCHTXV7RURGKF`, on a token, registry and verifier whose wasm is byte-identical to Remura's mainnet contracts:
 
 | What | Transaction |
 |---|---|
-| The issuer grants the Warrant contract the registry's `manager` role, its only signature | [62ecb027...](https://stellar.expert/explorer/testnet/tx/62ecb027a7175e8a57cbec55cea8656d6750151cc6c5e198bd90673c5e0d054c) |
-| Three guardians run the DKG; the third confirmation writes the group key into the unmodified registry | [5fc4f976...](https://stellar.expert/explorer/testnet/tx/5fc4f976e1c5bb43f37b819d8ceaa985cb475f0357fb54a78c9bdfa6c8fa5883) |
-| A real confidential transfer (25 XLM) under the quorum key | [4d5e71eb...](https://stellar.expert/explorer/testnet/tx/4d5e71ebb2819512c9d5db99eb5d90dff255334e7c356e0862b964fd5fc1b053) |
-| The warrant for it; two guardians deliver; the authority's opening equals the sender's wallet and `C_transfer` | open [2c92bcf8...](https://stellar.expert/explorer/testnet/tx/2c92bcf842aaf7c6b6c909e341e51d378fc8e3703cb4edb15559759567c491df), deliver [cf737c55...](https://stellar.expert/explorer/testnet/tx/cf737c558852b975bc9cb9051f06e7018b6e8856667595f28c94b1950165f5fc), [8e0be229...](https://stellar.expert/explorer/testnet/tx/8e0be229c25a47948629227bbaf3e59589a509fbaea7be5ab8f9e45fff6dae29) |
-| The authority asks to move the notice date under a new order; two guardians vote `extend`, and the second vote applies it | request [769debf9...](https://stellar.expert/explorer/testnet/tx/769debf9cb921d097c9a99ce6e2d95cfe91c80282d760906ab90ba2621c318c4), votes [73850ebe...](https://stellar.expert/explorer/testnet/tx/73850ebed7702fee3e6e5c937fa18ecde29b577bf8010f5fa74b3ae1b667911c), [ba7a63ab...](https://stellar.expert/explorer/testnet/tx/ba7a63ab8e4ac73479f5f95bca3db6706a050fecee3a65ea238bf95b7342736f) |
-| Nobody publishes at the new date: `LATE` recorded by anyone | [897d34e9...](https://stellar.expert/explorer/testnet/tx/897d34e9cbf19aec6ead40cc8683f0cf7d57fd7355bcefcdea39ab7d9b67e6b9) |
-| Scope revealed; guardian 2's extra item becomes a `WrongPoint` violation and suspends it | reveal [b536ccf3...](https://stellar.expert/explorer/testnet/tx/b536ccf33b2c19ebe837c0f2c14937648d899f0bc2e95d82c4cda7f720edadc9), publish [0eaea068...](https://stellar.expert/explorer/testnet/tx/0eaea068111e35760b6f593a8e0b49a0ffcbdb7bb2b2e17e63dd23661047bb97) |
-| The contract checks a published delivery proof (`challenge_item`): valid, 253.7M of the 400M instruction limit | [f5a4f0a5...](https://stellar.expert/explorer/testnet/tx/f5a4f0a5f6ec7d05491c2126dc641017f0c7f34a30f6830c802a82fdad7f6ccc) |
+| The issuer grants the Warrant contract the registry's `manager` role, its only signature | [d4382bba...](https://stellar.expert/explorer/testnet/tx/d4382bba81bd31c9c5babd8e922db08879798268fb6188fc89a2b4616fbf54c7) |
+| Three guardians run the DKG; the third confirmation writes the group key into the unmodified registry | [05e0b422...](https://stellar.expert/explorer/testnet/tx/05e0b422cefe67c9a4665767f139741ac24a798b6f49bbb7e519e5138ee5868c) |
+| A real confidential transfer (25 XLM) under the quorum key | [07470316...](https://stellar.expert/explorer/testnet/tx/07470316cf2d37303432795068f1bd716d9cf1d6b60247e6e4670dc02ed36beb) |
+| The warrant for it; two guardians deliver; the authority's opening equals the sender's wallet and `C_transfer` | open [6a41a474...](https://stellar.expert/explorer/testnet/tx/6a41a474aebfb068e75665aee1c073489cbf7e21ba6f1c72bedfa9586236bde7), deliver [359546f2...](https://stellar.expert/explorer/testnet/tx/359546f2905d2b2f26f26f42a6d3edc7d002e3d8a8ec059daf7ce7b75ed94173), [b58bac56...](https://stellar.expert/explorer/testnet/tx/b58bac5637f211b79990cd4974158871ddac37057fd5c1882abffcf9ae60c5f4) |
+| The authority asks to move the notice date under a new order; two guardians vote `extend`, and the second vote applies it | request [8991a9e1...](https://stellar.expert/explorer/testnet/tx/8991a9e1d009b54e6761fae7064b768ba6295e2640c022b6795a88a76e23025c), votes [61760520...](https://stellar.expert/explorer/testnet/tx/61760520446fe8810096497bc22e0ac089bcd3b092ff3e84093a09eee6c40934), [bd5e9948...](https://stellar.expert/explorer/testnet/tx/bd5e994850900780229c7c72c27ed3af9e0fbe75f1a18447b215b0d5df77862d) |
+| Nobody publishes at the new date: `LATE` recorded by anyone while the scope is still sealed | [eb32427e...](https://stellar.expert/explorer/testnet/tx/eb32427ed961d93f71c046758bafb53157310b554118bdfe9ee90e1e21534298) |
+| Scope revealed; guardian 2's extra item becomes a `WrongPoint` violation and suspends it | reveal [d67874d7...](https://stellar.expert/explorer/testnet/tx/d67874d76c62cf64d61d0c691526b5233467f2a6e515075e615de1735eccbdda), publish [c1c6a893...](https://stellar.expert/explorer/testnet/tx/c1c6a8935654c87292359763955d74b734d0758b298168cfe97a9b638d41c911) |
+| The contract checks a published delivery proof (`challenge_item`): valid, 250.6M of the 400M instruction limit | [637211be...](https://stellar.expert/explorer/testnet/tx/637211be18453716779c5b148c67ddcccbc470c2a96723b65d14d141b30f2457) |
 
-The same build ran `npm run demo:pop` on the registry of our #983 fix
-(`Bound` mode), contract `CAX2FGFYRCEFF7M3OW6QZA3UMWXVTHPDMHXKURM6SQXKXMZ2EOFXIBMT`:
-
-| What | Transaction |
-|---|---|
-| The registry's manager binds auditor id 0 to the Warrant contract | [d1b3f9c7...](https://stellar.expert/explorer/testnet/tx/d1b3f9c726c888ef5fb112278a5b73060db815dc16d52a391894eb474eca5d0c) |
-| Guardian 2 sends a wrong partial on purpose: refused and blamed | [8eb36d31...](https://stellar.expert/explorer/testnet/tx/8eb36d3151923154b5d635e1717f4c2a148161331ebc1edaddca31c9a873f82b) |
-| Guardians 1 and 3 finish; the registry accepts the threshold proof of possession (269.8M instructions) | [0d944cd0...](https://stellar.expert/explorer/testnet/tx/0d944cd0bc86db807e57397253af2e716ac6e288508cf540ee591ba521c599f4) |
-| The registry's manager tries `rotate_key` on id 0 with a proof for a key of its own: fails on chain (simulated first, the registry asks for the bound contract's authorization, which the manager cannot give) | [f13099c0...](https://stellar.expert/explorer/testnet/tx/f13099c0a51324b7d28ae2eca0493d876cc12ca1232e2ebf9147be6de4d57b73) |
-| The current build, `warrant-rfc9591` (binding factors of RFC 9591), repeats the run on contract `CANLSU7QNENSVI3XRHEHPQOCLBGB4FWZXYX2WMZ2XOTRQHDZ2QLXZMPQ`: the wrong partial is refused, then the registry accepts the proof (282.9M instructions) | [da7a05fa...](https://stellar.expert/explorer/testnet/tx/da7a05fa157f2126396ed81ae6ae389377906d8e77acb3e25926f862fe9627ae), [3c43f56c...](https://stellar.expert/explorer/testnet/tx/3c43f56cdb5f95983ec3fb962a9950b93fadfc67c9fa113a7fe850928450580b) |
-
-The guardian command ran the proof of possession as three processes, then with
-a guardian killed after its commitment and blamed by `pop_restart`, and on
-`warrant-rfc9591` both guardian guides from `init` to a published trail ([docs/EVIDENCE.md](docs/EVIDENCE.md), sections 6 to 8).
+The same build ran the threshold proof of possession on the registry of our #983 fix
+(`Bound` mode) as three guardian processes, contract `CBKEBEFBST7EUXEHB7LH2KEBD562YTZMGDB6NYI2EAGVFNX5LWNZ2NBQ`: the response that completes it
+and writes the key into the registry is [645c1ade...](https://stellar.expert/explorer/testnet/tx/645c1ade0597d8f85553d3d4b555082df5ddd8502b366094617dabb56ee06d9d).
+On the earlier build `warrant-phase4`, `npm run demo:pop` also showed a wrong partial refused and
+blamed ([8eb36d31...](https://stellar.expert/explorer/testnet/tx/8eb36d3151923154b5d635e1717f4c2a148161331ebc1edaddca31c9a873f82b))
+and the registry's manager failing to `rotate_key` a bound id with a proof for a key of its own
+([f13099c0...](https://stellar.expert/explorer/testnet/tx/f13099c0a51324b7d28ae2eca0493d876cc12ca1232e2ebf9147be6de4d57b73));
+a guardian killed after its commitment and blamed by `pop_restart`, and both guardian guides from
+`init` to a published trail, ran on earlier builds too ([docs/EVIDENCE.md](docs/EVIDENCE.md), sections 4 to 8).
 
 In every run above the three guardians were three accounts on one machine: that
 shows the protocol, not separate operators; the key ceremony in [Guardians](#guardians) is the exception. Earlier runs, including
-`OutOfScope` and `BadProof`, are in [docs/EVIDENCE.md](docs/EVIDENCE.md). A fresh `npm run demo` ends with `npm run verify` counting 28 facts (26 ok, the 2
-expected warnings: guardian 2 suspended and its `WrongPoint` violation, 0 failed) and `--full` with 29 (27 ok); the recorded `--full` log printed 28, from before the pinned-build check, and its replay counts 29 today.
+`OutOfScope` and `BadProof`, are in [docs/EVIDENCE.md](docs/EVIDENCE.md). The recorded `--full` run ends with `npm run verify` counting 32 facts (30 ok, the 2
+expected warnings: guardian 2 suspended and its `WrongPoint` violation, 0 failed), and its offline replay counts the same.
 
 **Under construction:** the video. **Not in this version:** sunset dates; the
 drand time lock for them was cut, and new instances refuse a sunset.
@@ -229,7 +223,7 @@ drand time lock for them was cut, and new instances refuse a sunset.
 | Some accounts keep a standing compliance key while others sit behind warrants, in one token | `npm run demo` (Carol under the compliance desk); `testnet-mixed` test | Works |
 | The quorum passes the proof of possession of our #983 fix without assembling the key | `npm run demo:pop`; three `npm run guardian` processes on testnet ([docs/EVIDENCE.md](docs/EVIDENCE.md)); `src/test/pop.rs`, `src/test/rfc9591.rs`, `packages/core/test/pop.test.ts`, `packages/guardian/test/pop.test.ts`, vectors `pop-v2.json`, `pop-v1.json` and RFC 9591's own (`rfc9591-e5.json`) | Works |
 | A signer that goes silent in the proof of possession is blamed, and the other two finish | `pop_restart` on testnet ([docs/EVIDENCE.md](docs/EVIDENCE.md)); `src/test/review.rs`, `packages/guardian/test/pop.test.ts` | Works |
-| A bad or silent DKG dealer is disqualified; the other two make the key | `src/test/dkg.rs`, `src/test/review.rs`, `complaint.test.ts`, `dkg-timeout.test.ts`, `dkg-deadlines.test.ts`; `npm run dkg-failures` on testnet ([docs/EVIDENCE.md](docs/EVIDENCE.md)) | Works (on testnet: a complaint answered and decided, and both one-day deadlines called on Dec 17) |
+| A bad or silent DKG dealer is disqualified; the other two make the key | `src/test/dkg.rs`, `src/test/review.rs`, `complaint.test.ts`, `dkg-timeout.test.ts`, `dkg-deadlines.test.ts`; `npm run dkg-failures` on testnet ([docs/EVIDENCE.md](docs/EVIDENCE.md)) | Works (on testnet: a complaint answered and decided, on the current build too, and both one-day deadlines called on Dec 17) |
 | The contract's Grumpkin arithmetic agrees with a reference library | `cargo test --release` in `contracts/warrant-diff` (against `ark-grumpkin`) | Works |
 | Nobody ever held the whole key | **Not provable from outside.** The protocol never needs it, but nothing public can show that it was never assembled | Stated, not proven |
 
