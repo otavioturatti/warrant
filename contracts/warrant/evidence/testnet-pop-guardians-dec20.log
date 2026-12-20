@@ -1,0 +1,154 @@
+2026-12-20T11:14:36Z  # proof of possession by three guardian processes, run 2026-12-20T1114
+2026-12-20T11:14:36Z  [g1] npm run guardian -- init --label pop guardian 1
+2026-12-20T11:14:36Z  [g2] npm run guardian -- init --label pop guardian 2
+2026-12-20T11:14:36Z  [g3] npm run guardian -- init --label pop guardian 3
+    [g2] guardian identity created in <run>/g2
+    [g2] testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GBVNTLKH3TG2KB2J7ZPJZJYYJHBSATO5ORAXGQC7LH7EQWKOYSLGUUDT
+    [g2] 
+    [g2] guardian card
+    [g2]   stellar: GBVNTLKH3TG2KB2J7ZPJZJYYJHBSATO5ORAXGQC7LH7EQWKOYSLGUUDT
+    [g2]   x25519:  x25519:faf1fbda435bfcb0062504172c05f2cae108f454bed9cbc6f098b6d64c234a52
+    [g2]   label:   pop guardian 2
+    [g2] 
+    [g2] This card is public: send it to the operator. Never send anything from ~/.warrant.
+2026-12-20T11:14:42Z  [g2] npm run guardian -- init --label pop guardian 2: exit 0 after 5.5 s
+    [g1] guardian identity created in <run>/g1
+    [g1] testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GA64IU7OVAJ7TNAZIDRK7FBWE2O3YKD7AKHBVPEQJFWDHUI3UNXNTHT3
+    [g1] 
+    [g1] guardian card
+    [g1]   stellar: GA64IU7OVAJ7TNAZIDRK7FBWE2O3YKD7AKHBVPEQJFWDHUI3UNXNTHT3
+    [g1]   x25519:  x25519:a46be0dadab0e19cb7156750229b1f1a61d3db79e492d7ca4c59fd34a88c9159
+    [g1]   label:   pop guardian 1
+    [g1] 
+    [g1] This card is public: send it to the operator. Never send anything from ~/.warrant.
+2026-12-20T11:14:42Z  [g1] npm run guardian -- init --label pop guardian 1: exit 0 after 5.7 s
+    [g3] guardian identity created in <run>/g3
+    [g3] testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GA6IE4GROMOCVZK3PONFF6RXY4SEJY7S7FF63VIJZESMN3RVETZ7JJ4Z
+    [g3] 
+    [g3] guardian card
+    [g3]   stellar: GA6IE4GROMOCVZK3PONFF6RXY4SEJY7S7FF63VIJZESMN3RVETZ7JJ4Z
+    [g3]   x25519:  x25519:1a64251bed83540c0dca66309d40b1d04b61db77325bede8d1c1fba79cdfa31b
+    [g3]   label:   pop guardian 3
+    [g3] 
+    [g3] This card is public: send it to the operator. Never send anything from ~/.warrant.
+2026-12-20T11:14:45Z  [g3] npm run guardian -- init --label pop guardian 3: exit 0 after 8.3 s
+2026-12-20T11:14:45Z  [operator] npm run operator -- init
+    [operator] operator GCWTT66IALMDUYW4DVVQWZBPNAZWS4KDRNUPSFC4SRNCWMTCLIYQHHOG: testnet account funded
+2026-12-20T11:14:53Z  [operator] npm run operator -- init: exit 0 after 8.3 s
+2026-12-20T11:14:57Z    [operator] #983 auditor registry deployed: CCERBKLWZXKS5SC36NLWUWFZ6YLWK4OFMLIAUTRWP5BUUUDMVPQCNNLJ (admin and manager: the operator): https://stellar.expert/explorer/testnet/tx/039b2676ee6e380a26309ee079b10b5eab3246314d516efd62138696f59d95b4
+2026-12-20T11:14:58Z    verifier CAEYQ5TWWCWHX74KDVMBLUVQY3ZHT7SYXKYVGXWKUQ6VI2FDDAS5HZXS (the shared testnet verifier with the five v0.8.0 keys)
+2026-12-20T11:15:03Z    [operator] v0.8.0 confidential token deployed: CBLOCAAPXSZ3NPQ2IVF44KTIPSL42FXTRRCDCUC5KB3QRNPDY3KKRVN2 (registry CCERBKLWZXKS5SC36NLWUWFZ6YLWK4OFMLIAUTRWP5BUUUDMVPQCNNLJ): https://stellar.expert/explorer/testnet/tx/0d88a926e8a129c08b88da3505167d50fecc17bffa34fe7d65e9f8578cbe01a7
+2026-12-20T11:15:18Z    [operator] Warrant wasm uploaded: https://stellar.expert/explorer/testnet/tx/a27fb5bbe66fa4159b699e5ab888fb39142419213539fc38fa5b1bab2bc11734
+2026-12-20T11:15:18Z  [operator] npm run operator -- deploy --yes --cards <run>/g1/card.txt --cards <run>/g2/card.txt --cards <run>/g3/card.txt --registry CCERBKLWZXKS5SC36NLWUWFZ6YLWK4OFMLIAUTRWP5BUUUDMVPQCNNLJ --auditor-id 0 --token CBLOCAAPXSZ3NPQ2IVF44KTIPSL42FXTRRCDCUC5KB3QRNPDY3KKRVN2 --mode bound --out <run>/instance.json
+    [operator] deploy on testnet:
+    [operator]   wasm       119638 bytes, sha256 a5717a3635d6e7a557902ba7db95d5293c50e7622ebeca2cb332845fc6d5a880 (pinned build warrant-dec20 (local build))
+    [operator]   registry   CCERBKLWZXKS5SC36NLWUWFZ6YLWK4OFMLIAUTRWP5BUUUDMVPQCNNLJ, auditor id 0, mode Bound
+    [operator]   token      CBLOCAAPXSZ3NPQ2IVF44KTIPSL42FXTRRCDCUC5KB3QRNPDY3KKRVN2
+    [operator]   guardian 1 GA64IU7OVAJ7TNAZIDRK7FBWE2O3YKD7AKHBVPEQJFWDHUI3UNXNTHT3 (pop guardian 1)
+    [operator]   guardian 2 GBVNTLKH3TG2KB2J7ZPJZJYYJHBSATO5ORAXGQC7LH7EQWKOYSLGUUDT (pop guardian 2)
+    [operator]   guardian 3 GA6IE4GROMOCVZK3PONFF6RXY4SEJY7S7FF63VIJZESMN3RVETZ7JJ4Z (pop guardian 3)
+    [operator]   profile    transparency, public trail, min notice 60 s, grace 60 s
+    [operator]   role       binds auditor id 0 of the registry to the instance (bind_auditor), when the operator is the registry's manager
+    [operator]   writes     <run>/instance.json
+    [operator] wasm already installed on testnet
+    [operator] profile transparency: public trail
+    [operator] deployed CD6CRFCHYCZ7RZQJD5GC3PI454XG372UR3RYSSWCCTAFNTFCXM2JRRBK (mode Bound)
+    [operator]   https://stellar.expert/explorer/testnet/tx/32000f18204856a34e831ee006eaac7408b6d64626d1993fe942f39248f3c6f9
+    [operator]   https://stellar.expert/explorer/testnet/contract/CD6CRFCHYCZ7RZQJD5GC3PI454XG372UR3RYSSWCCTAFNTFCXM2JRRBK
+    [operator] registry bind_auditor(0, CD6CRFCHYCZ7RZQJD5GC3PI454XG372UR3RYSSWCCTAFNTFCXM2JRRBK, GCWTT66IALMDUYW4DVVQWZBPNAZWS4KDRNUPSFC4SRNCWMTCLIYQHHOG): only this contract can now register or rotate the key of id 0, and only with a proof of possession
+    [operator]   https://stellar.expert/explorer/testnet/tx/075c55caeb97009274ac4fb23c7257149d9b7c9c1eb09b906b833c3a6323e0c3
+    [operator] instance file written: <run>/instance.json
+2026-12-20T11:15:27Z  [operator] npm run operator -- deploy --yes --cards <run>/g1/card.txt --cards <run>/g2/card.txt --cards <run>/g3/card.txt --registry CCERBKLWZXKS5SC36NLWUWFZ6YLWK4OFMLIAUTRWP5BUUUDMVPQCNNLJ --auditor-id 0 --token CBLOCAAPXSZ3NPQ2IVF44KTIPSL42FXTRRCDCUC5KB3QRNPDY3KKRVN2 --mode bound --out <run>/instance.json: exit 0 after 9.1 s
+2026-12-20T11:15:27Z  [g1] npm run guardian -- status
+    [g1] Warrant guardian (testnet)
+    [g1]   home:          <run>/g1
+    [g1]   address:       GA64IU7OVAJ7TNAZIDRK7FBWE2O3YKD7AKHBVPEQJFWDHUI3UNXNTHT3 (pop guardian 1)
+    [g1]   instance:      CD6CRFCHYCZ7RZQJD5GC3PI454XG372UR3RYSSWCCTAFNTFCXM2JRRBK (<run>/instance.json)
+    [g1]                  https://stellar.expert/explorer/testnet/contract/CD6CRFCHYCZ7RZQJD5GC3PI454XG372UR3RYSSWCCTAFNTFCXM2JRRBK
+    [g1]   you are:       guardian 1 of 3, auditor id 0
+    [g1]   stage:         dkg
+    [g1]   dkg:           epoch 1, Collecting; round 1 [], round 2 [], confirmed []
+    [g1]   warrants:      none yet
+    [g1]   next step:     npm run guardian -- next --wait 15m
+2026-12-20T11:15:31Z  [g1] npm run guardian -- status: exit 0 after 3.4 s
+2026-12-20T11:15:31Z  [g1] npm run guardian -- next --wait 15m
+2026-12-20T11:15:31Z  [g2] npm run guardian -- next --wait 15m
+2026-12-20T11:15:31Z  [g3] npm run guardian (system in Portuguese: WARRANT_LANG=pt)
+    [g3] Warrant: guardião (testnet)
+    [g3]   pasta:         <run>/g3
+    [g3]   endereço:      GA6IE4GROMOCVZK3PONFF6RXY4SEJY7S7FF63VIJZESMN3RVETZ7JJ4Z (pop guardian 3)
+    [g3]   instância:     CD6CRFCHYCZ7RZQJD5GC3PI454XG372UR3RYSSWCCTAFNTFCXM2JRRBK (<run>/instance.json)
+    [g3]                  https://stellar.expert/explorer/testnet/contract/CD6CRFCHYCZ7RZQJD5GC3PI454XG372UR3RYSSWCCTAFNTFCXM2JRRBK
+    [g3]   você é:        guardião 3 de 3, auditor id 0
+    [g3] 
+    [g3] Rodada 1 da chave dividida enviada (compromissos e prova de conhecimento).
+    [g3]   https://stellar.expert/explorer/testnet/tx/d459f2726139db59ed500688ca314d55b7c7770c0c545ee92ee8f997efbb8c27
+    [g3] aguardando os outros guardiões (waiting for other guardians): rodada 1, compromissos
+    [g2] DKG round 1 posted: commitments and proof of knowledge.
+    [g2]   https://stellar.expert/explorer/testnet/tx/a7a83d5ae5818104393f4dac7276daff866979c6445c197430da5856f9f7e263
+    [g2] waiting for other guardians (DKG round 1, commitments)
+    [g1] DKG round 1 posted: commitments and proof of knowledge.
+    [g1]   https://stellar.expert/explorer/testnet/tx/09db2159ddbe79a605051bb65bbb7f19d735c03b3672964c84cbd783fa474349
+    [g2] DKG round 2 posted: sealed shares for the other two guardians.
+    [g2]   https://stellar.expert/explorer/testnet/tx/7d49147f64dab8eb7050b8792eaed52a25c43e823bb8e0ed50f2b5a397eda23b
+    [g2] waiting for other guardians (DKG round 2, sealed shares)
+    [g1] DKG round 2 posted: sealed shares for the other two guardians.
+    [g1]   https://stellar.expert/explorer/testnet/tx/a91e0a9c7eee162698b3c5782eddbd94d4ed43b4db3b927254a03f2853d04126
+    [g1] waiting for other guardians (DKG round 2, sealed shares)
+    [g3] Rodada 2 enviada: parcelas cifradas para os outros dois guardiões.
+    [g3]   https://stellar.expert/explorer/testnet/tx/7f92cc7f1988d9335f17f8c319b1a810480b70dbf6e6ee0430ac6a31fdcf5e31
+    [g2] Shares received, checked against the commitments, and confirmed.
+    [g2]   https://stellar.expert/explorer/testnet/tx/d659215207155c6b4f7384506eb6deae1c349b73fa95a7f787886760ca8916f2
+    [g2] waiting for other guardians (DKG confirmations)
+    [g3] Parcelas recebidas conferidas contra os compromissos e confirmadas.
+    [g3]   https://stellar.expert/explorer/testnet/tx/81bb10ea86677ae1569ea4a25e25e099ad1750e751217a40f44f99d1ded18b85
+    [g3] aguardando os outros guardiões (waiting for other guardians): confirmações
+    [g1] Shares received, checked against the commitments, and confirmed.
+    [g1]   https://stellar.expert/explorer/testnet/tx/8471f3564f1083eaeea6888d7939c1a0f913b232ee1f62275eb7df5cc7b9efab
+    [g3] Prova de posse da chave, rodada 1 (sessão 1): compromissos de nonce enviados.
+    [g3]   https://stellar.expert/explorer/testnet/tx/0e2bcdf83fae23bbb0be00682667766aa4e32e9ca78a7c26771e4a800565699c
+    [g3] aguardando os outros guardiões (waiting for other guardians): prova de posse, rodada 1
+    [g1] Proof of possession of the key, round 1 (session 1): nonce commitments posted.
+    [g1]   https://stellar.expert/explorer/testnet/tx/6406f6b0b5a4fb628ad5f4c50ca22673bebb866747e09c0e72ca2f643b65427c
+    [g2] waiting for other guardians (proof of possession, round 2)
+    [g1] Proof of possession of the key, round 2 (session 1): partial response posted; the contract checked it against your public share K_i.
+    [g1]   https://stellar.expert/explorer/testnet/tx/5fcfe104a0725b359f6e8286bad18144b5bb7459044b4e633bcbc4e7a0834965
+    [g1] waiting for other guardians (proof of possession, round 2)
+    [g2] group key created: 18ada70d...664fb9b2
+    [g2]   https://stellar.expert/explorer/testnet/tx/c39bebcb6b9cb04dbd3f3cbfe9748a6dc26a54dabbb8f151889d7bb2273a668f
+    [g3] Prova de posse da chave, rodada 2 (sessão 1): resposta parcial enviada; o contrato a conferiu com a sua parte pública K_i.
+    [g3]   https://stellar.expert/explorer/testnet/tx/c39bebcb6b9cb04dbd3f3cbfe9748a6dc26a54dabbb8f151889d7bb2273a668f
+    [g3] chave do grupo criada (group key created): 18ada70d...664fb9b2
+    [g3]   https://stellar.expert/explorer/testnet/tx/c39bebcb6b9cb04dbd3f3cbfe9748a6dc26a54dabbb8f151889d7bb2273a668f
+    [g2] nothing to do now. Run the same command when the operator says so.
+2026-12-20T11:16:44Z  [g2] npm run guardian -- next --wait 15m: exit 0 after 73.8 s
+    [g1] group key created: 18ada70d...664fb9b2
+    [g1]   https://stellar.expert/explorer/testnet/tx/c39bebcb6b9cb04dbd3f3cbfe9748a6dc26a54dabbb8f151889d7bb2273a668f
+    [g1] nothing to do now. Run the same command when the operator says so.
+2026-12-20T11:16:49Z  [g1] npm run guardian -- next --wait 15m: exit 0 after 78.5 s
+    [g3] Nada pendente agora. Rode o mesmo comando quando o operador avisar.
+2026-12-20T11:16:50Z  [g3] npm run guardian: exit 0 after 79.2 s
+2026-12-20T11:16:50Z  [g1] npm run guardian -- status
+    [g1] Warrant guardian (testnet)
+    [g1]   home:          <run>/g1
+    [g1]   address:       GA64IU7OVAJ7TNAZIDRK7FBWE2O3YKD7AKHBVPEQJFWDHUI3UNXNTHT3 (pop guardian 1)
+    [g1]   instance:      CD6CRFCHYCZ7RZQJD5GC3PI454XG372UR3RYSSWCCTAFNTFCXM2JRRBK (<run>/instance.json)
+    [g1]                  https://stellar.expert/explorer/testnet/contract/CD6CRFCHYCZ7RZQJD5GC3PI454XG372UR3RYSSWCCTAFNTFCXM2JRRBK
+    [g1]   you are:       guardian 1 of 3, auditor id 0
+    [g1]   stage:         done
+    [g1]   dkg:           epoch 1, Confirmed; round 1 [3,2,1], round 2 [2,1,3], confirmed [2,3,1]
+    [g1]   group key:     18ada70de1113c25...664fb9b2, in registry: yes
+    [g1]   your share:    stored, matches K_i
+    [g1]   possession:    complete, checked by the #983 registry
+    [g1]   warrants:      none yet
+2026-12-20T11:16:56Z  [g1] npm run guardian -- status: exit 0 after 5.3 s
+2026-12-20T11:16:56Z  [operator] npm run operator -- status
+    [operator] instance CD6CRFCHYCZ7RZQJD5GC3PI454XG372UR3RYSSWCCTAFNTFCXM2JRRBK (auditor id 0, registry CCERBKLWZXKS5SC36NLWUWFZ6YLWK4OFMLIAUTRWP5BUUUDMVPQCNNLJ)
+    [operator] dkg epoch 1 Confirmed: posted [3,2,1] shared [2,1,3] confirmed [2,3,1]
+    [operator] group key: 18ada70de1113c25484aeb5f64d8f945d43ddacd2694948bc23a8198c07aca21229940b029d2674b04bd1667ea3161847bb1af5e3cf64f8ebcfd5f2f664fb9b2 in registry true
+    [operator] mode Bound: registry CCERBKLWZXKS5SC36NLWUWFZ6YLWK4OFMLIAUTRWP5BUUUDMVPQCNNLJ auditor id 0 bound to CD6CRFCHYCZ7RZQJD5GC3PI454XG372UR3RYSSWCCTAFNTFCXM2JRRBK (this instance)
+    [operator] proof of possession: complete (session 1), c f059e2a44c0247b5a855efb397e8756ee7d91b6f2df931b53d290148f639bd92
+    [operator] guardian 1 GA64IU7OVAJ7TNAZIDRK7FBWE2O3YKD7AKHBVPEQJFWDHUI3UNXNTHT3
+    [operator] guardian 2 GBVNTLKH3TG2KB2J7ZPJZJYYJHBSATO5ORAXGQC7LH7EQWKOYSLGUUDT
+    [operator] guardian 3 GA6IE4GROMOCVZK3PONFF6RXY4SEJY7S7FF63VIJZESMN3RVETZ7JJ4Z
+2026-12-20T11:16:58Z  [operator] npm run operator -- status: exit 0 after 2.4 s

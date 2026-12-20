@@ -2083,18 +2083,18 @@ R of the proof of possession
 - **Warrant** (reference implementation, MIT):
   [github.com/otavioturatti/warrant](https://github.com/otavioturatti/warrant).
   The quorum contract is `contracts/warrant` (soroban-sdk 30.0.0), deployed
-  from the pinned build `warrant-dec18`: commit
-  `fd93135e4311e846aecca17b6d95d5a77ef8c035`, wasm SHA-256
-  `01ec874a029f5d400e4187913d916d55e6c813a35456357c7445141bdd44abe4`
+  from the pinned build `warrant-dec20`: commit
+  `892ad3b98304b891a829207dd5eeec6608b63d3f`, wasm SHA-256
+  `a5717a3635d6e7a557902ba7db95d5293c50e7622ebeca2cb332845fc6d5a880`
   (`deployments/warrant-wasm.json`; CI rebuilds it from the commit and
   compares the hash). The guardian, authority and verifier clients are
   TypeScript (`packages/core`, `packages/guardian`, `packages/cli`,
   `packages/tools`).
 - A testnet instance of that build, in `Bound` mode on a registry of the
-  #983 fix: `CDQMVWYQCDACMVXZO2RMDCGYVEZAJCLQA5L7ASRFA22AWN2KW2JNU7YW` (three
+  #983 fix: `CD6CRFCHYCZ7RZQJD5GC3PI454XG372UR3RYSSWCCTAFNTFCXM2JRRBK` (three
   guardian processes make the key and its threshold proof of possession; the
   response that completes the proof and writes `K` to the registry is
-  [e49f7b6d...](https://stellar.expert/explorer/testnet/tx/e49f7b6de50911956a28eeeba0582f01cff0b666b3b74df2c625ab9265340825)).
+  [c39bebcb...](https://stellar.expert/explorer/testnet/tx/c39bebcb6b9cb04dbd3f3cbfe9748a6dc26a54dabbb8f151889d7bb2273a668f)).
   Earlier builds of the same repository ran on testnet the proof of
   possession with a blamed guardian, a key ceremony through a published
   trail, a redistribution of the shares, and the `V080` mode on a token,

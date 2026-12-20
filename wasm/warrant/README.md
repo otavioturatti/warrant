@@ -1,13 +1,17 @@
 # Warrant contract wasm for the demo
 
-`warrant-01ec874a.wasm` is the build pinned as `warrant-dec18` in
+`warrant-a5717a36.wasm` is the build pinned as `warrant-dec20` in
 [deployments/warrant-wasm.json](../../deployments/warrant-wasm.json)
-(sha256 `01ec874a029f5d400e4187913d916d55e6c813a35456357c7445141bdd44abe4`,
-117890 bytes, built from commit `fd93135e` with rustc 1.100.1 and stellar-cli 30.0.1):
+(sha256 `a5717a3635d6e7a557902ba7db95d5293c50e7622ebeca2cb332845fc6d5a880`,
+119638 bytes, built from commit `892ad3b9` with rustc 1.100.1 and stellar-cli 30.0.1):
 the one `npm run demo`, `npm run demo:pop`, `npm run doctor` and
-`npm run operator -- deploy` deploy. It is the `warrant-rfc9591` build with
-the redistribution of the shares with the same key and the fixes of the
-reviews of Dec 17 and Dec 18 (the pin's note lists them).
+`npm run operator -- deploy` deploy. It is the `warrant-dec18` build with
+the fixes of the verification of Dec 20 (the pin's note lists them).
+`warrant-01ec874a.wasm` is the build pinned as `warrant-dec18`
+(sha256 `01ec874a029f5d400e4187913d916d55e6c813a35456357c7445141bdd44abe4`,
+117890 bytes, commit `fd93135e`), superseded by `warrant-dec20`: the
+`warrant-rfc9591` build with the redistribution of the shares with the same
+key and the fixes of the reviews of Dec 17 and Dec 18.
 `warrant-088fd005.wasm` is the build pinned as `warrant-rfc9591`
 (sha256 `088fd0054f916a82dfc1528abd29fbfae8daa8d65dc0b5fea411791745c4e208`,
 90320 bytes, commit `9bf33ffe`), superseded by `warrant-dec18`: the

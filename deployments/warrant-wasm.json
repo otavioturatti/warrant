@@ -140,6 +140,8 @@
     {
       "name": "warrant-dec18",
       "role": "instance",
+      "supersededBy": "warrant-dec20",
+      "lacks": "the fixes of the verification of Dec 20 in the contract: a guardian that has not voted joins an approved warrant until it expires, also after two deliveries, so a junk delivery from the first voter does not keep the warrant from being served (verification of Dec 20, N1); a second redistribution approval that a pending warrant holds is marked on the proposal (Reshare.held, the reshare_held event), vote_reshare returns whether it counted, and only such a proposal spares its proposer RESHARE_COOLDOWN (N2); and vote_reshare names the cards it approves (cards_hash) and is refused for any other cards (CardsMismatch, 76)",
       "commit": "fd93135e4311e846aecca17b6d95d5a77ef8c035",
       "crate": "contracts/warrant",
       "artifact": "target/wasm32v1-none/release/warrant.wasm",
@@ -150,6 +152,20 @@
       "contracts": ["CDQMVWYQCDACMVXZO2RMDCGYVEZAJCLQA5L7ASRFA22AWN2KW2JNU7YW", "CBXHHPQKYB63DKMTTORBULL4TCRIYJPGMGG7UOK6RBN23UGNPR4R3HZH", "CCWK5AW5DHHPDXH2F34D5V4GA7IWIOJX2OPYSTAVTZBG6JTSBV4EVXTK", "CBCOLN72LMN356VRRTLCJ6GOTVJKFYEJWU4UXC7GURJT76TENNXRDGCW", "CBWYT4Q5KBRLVVYYIQKRBMKGXMIG4CTKAM6OQSG3GXPWMNLKOEKRKMV4", "CDXGF776ZPWNQEXSA2WJSO5DCGFZSAI6C7QVTDWT2NBVMHWWVKA6UOOH"],
       "popBinding": "rfc9591",
       "note": "The contract of warrant-rfc9591 with the redistribution of the shares with the same key and the fixes of the reviews of Dec 17 and Dec 18: a key that one guardian could compute alone from the shares revealed in answer to complaints is refused (dkg_failed, review of Dec 17); silence in the proof of possession keeps a signer out of the next session only, and a wrong partial stays on record in PopState.faulted (audit of Dec 18, C1); a guardian that has not voted joins an approved warrant until two guardians delivered, two deliveries serve a warrant, and warrant_late names the approvers that never delivered (C2); dkg_timeout disqualifies every silent guardian at once (C3); publish_delivery takes a bundle up to MAX_BUNDLE_ITEMS and checks it item by item (C5); and an event for every redistribution vote (reshare_vote), and no RESHARE_COOLDOWN for a proposal that a pending warrant held. Built twice from git archive of this commit, in two folders, with rustc 1.100.1 (wasm32v1-none) and stellar-cli 30.0.1: the same hash both times. The first contract is the three guardian processes of packages/guardian/test/e2e/pop.e2e.ts (contracts/warrant/evidence/testnet-pop-guardians-dec18.json); the second the live npm run demo -- --fresh --full (fixtures/demo); the third the redistribution of packages/guardian/test/e2e/reshare.ts (contracts/warrant/evidence/testnet-reshare-dec18.json); the fourth the complaint of npm run dkg-failures -- complaint (contracts/warrant/evidence/testnet-dkg-complaint-dec18.json); the fifth and sixth instances T and R of npm run dkg-failures -- setup (contracts/warrant/evidence/testnet-dkg-deadlines-setup-dec18.json), whose finish runs once both one-day windows closed. npm run demo, npm run doctor and npm run operator -- deploy deploy this build from wasm/warrant/."
+    },
+    {
+      "name": "warrant-dec20",
+      "role": "instance",
+      "commit": "892ad3b98304b891a829207dd5eeec6608b63d3f",
+      "crate": "contracts/warrant",
+      "artifact": "target/wasm32v1-none/release/warrant.wasm",
+      "sha256": "a5717a3635d6e7a557902ba7db95d5293c50e7622ebeca2cb332845fc6d5a880",
+      "bytes": 119638,
+      "stellarCli": "30.0.1",
+      "network": "testnet",
+      "contracts": ["CD6CRFCHYCZ7RZQJD5GC3PI454XG372UR3RYSSWCCTAFNTFCXM2JRRBK"],
+      "popBinding": "rfc9591",
+      "note": "The contract of warrant-dec18 with the fixes of the verification of Dec 20: a guardian that has not voted joins an approved warrant until it expires, also after two deliveries, so a junk delivery from the first voter does not keep the warrant from being served (verification of Dec 20, N1); a second redistribution approval that a pending warrant holds is marked on the proposal (Reshare.held, the reshare_held event), vote_reshare returns whether it counted, and only such a proposal spares its proposer RESHARE_COOLDOWN (N2); and vote_reshare names the cards it approves (cards_hash) and is refused for any other cards (CardsMismatch, 76). Built twice from git archive of this commit, in two folders, with rustc 1.100.1 (wasm32v1-none) and stellar-cli 30.0.1: the same hash both times. npm run demo, npm run doctor and npm run operator -- deploy deploy this build from wasm/warrant/. The first contract is the three guardian processes of packages/guardian/test/e2e/pop.e2e.ts (contracts/warrant/evidence/testnet-pop-guardians-dec20.json)."
     },
     {
       "name": "grumpkin-bench",
