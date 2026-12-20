@@ -73,8 +73,8 @@ npm run test:site         # the page's tests, and its archive compared with the 
 `npm run doctor -- --fix` extends what is about to expire. Times on Linux and
 Windows 11: [docs/EVIDENCE.md](docs/EVIDENCE.md), section 10; macOS was not tried.
 
-On Dec 19, 2026, `npm test` runs 554 tests and `npm run test:repo` runs 61
-repository checks, run on Linux (the Dec 18 set, 457 tests, also on Windows 11); 4 skip where they need another system's keystore or Unix file modes;
+On Dec 20, 2026, `npm test` runs 563 tests and `npm run test:repo` runs 61
+repository checks, run on Linux; 4 skip where they need another system's keystore or Unix file modes;
 `cargo test --release` runs 121 contract tests and ignores 5 (the four cost runs in wasm and the vector writer).
 
 **The transparency page.** Open [site/index.html](site/index.html) in a
