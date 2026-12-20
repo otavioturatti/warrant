@@ -370,7 +370,10 @@ What a dishonest or broken RPC can no longer turn into an `ok` (audit of Dec
   and the authority's opening, not an exception that stops them.
 - **The event archive.** `npm run archive` asks again for a transfer whose
   transaction the RPC did not return, ends with a WARNING and exit code 1 when
-  one is still missing, and asks for it again on every later run.
+  one is still missing, and asks for it again on every later run while the
+  RPC may still have it. Once its ledger is older than the RPC's window it is
+  lost for good: named in a plain line, not asked for, no exit code 1 (a cron
+  job that stayed red for ever would be ignored); the archive still lacks it.
 
 **The secrets of the authority and the operator are not encrypted.** The
 guardian's keystore covers only the guardian's folder. The authority's and

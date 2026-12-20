@@ -192,6 +192,34 @@ test("archive run: a transfer whose transaction the RPC does not return is asked
   }
 });
 
+// Verification of Dec 20, N8: once the RPC had forgotten the transaction, every later run still warned and exited with 1.
+test("archive run: an envelope the RPC has forgotten for good is no longer asked for nor warned about, and does not fail the run; the archive still lacks it", async () => {
+  const f = fixture();
+  const dir = mkdtempSync(join(tmpdir(), "warrant-archive-cli-"));
+  try {
+    const out = join(dir, "a.json");
+    const never = (base: ArchiveRpc, count: { n: number }) => ({ ...base, getTransaction: async () => ((count.n += 1), { status: "NOT_FOUND" }) });
+    const first = { n: 0 };
+    const a = await archiveOnce({ server: never(fakeRpc(f, f.fromLedger - 1_000, f.toLedger), first), token: f.token, out, log: () => undefined, pauseMs: 0 });
+    assert.ok(a.stillMissing.length > 0, "while the RPC may still have them, they fail the run");
+    // Later runs: the RPC's window now starts after every event of the archive.
+    const lastEvent = Math.max(...f.events.map((e) => e.ledger));
+    for (const later of [17_280, 34_560]) {
+      const log: string[] = [];
+      const asked = { n: 0 };
+      const b = await archiveOnce({ server: never(fakeRpc(f, lastEvent + 1, f.toLedger + later), asked), token: f.token, out, log: (l) => log.push(l), pauseMs: 0 });
+      const text = log.join("\n");
+      assert.doesNotMatch(text, /WARNING: \d+ transfer transaction/, text);
+      assert.match(text, new RegExp(`${missingEnvelopes(a).length} transfer transaction\\(s\\) of ledgers before ${lastEvent + 1} have no signed envelope and the RPC no longer has them`), text);
+      assert.equal(asked.n, 0, "a transaction the RPC has forgotten is not asked for");
+      assert.deepEqual(b.stillMissing, []);
+      assert.deepEqual(missingEnvelopes(b).sort(), missingEnvelopes(a).sort(), "the archive still says which envelopes it lacks");
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("archive target: --token and --out, else the reference instance, else the demo; unknown options refused", () => {
   assert.deepEqual(target(["--token", "CTOKEN", "--out", "x.json"]), { token: "CTOKEN", out: "x.json" });
   assert.deepEqual(target(["--token", "CTOKEN", "--out", "x.json", "--from", "12"]), { token: "CTOKEN", out: "x.json", from: 12 });

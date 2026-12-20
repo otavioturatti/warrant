@@ -11,7 +11,11 @@
  * that comes later than that leaves a gap, which it reports. A transfer
  * whose transaction the RPC did not return (a node behind the load balancer
  * that lags) is asked again, then reported with a WARNING and an exit code
- * of 1; each later run asks for it again until the RPC forgets it.
+ * of 1; each later run asks for it again while the RPC may still have it.
+ * Once its ledger is older than the RPC's window it is lost for good: later
+ * runs no longer ask for it, name it in a plain line (not a WARNING) and do
+ * not fail for it; the archive still lacks it, and the review and verify
+ * say so for that transfer.
  *
  * Default file: reference/archive/<token>.json for the reference instance
  * (commit it: guardians read it after git pull), <demo folder>/archive/<token>.json
@@ -58,6 +62,8 @@ export interface Fetched {
   envelopes: Record<string, string>;
   /** Ledgers the RPC had already forgotten (between the last run and its window). */
   gap: { from: number; to: number } | null;
+  /** The RPC's oldest ledger at this run: a transaction of an earlier ledger cannot be asked for any more. */
+  oldestLedger: number;
 }
 
 /** Second tries for a transaction getTransaction did not return, and the pause before each (ms). */
@@ -114,7 +120,7 @@ export async function fetchTokenEvents(server: ArchiveRpc, token: string, fromLe
   const end = h.latestLedger;
   const events: ArchivedEvent[] = [];
   const envelopes: Record<string, string> = {};
-  if (start > end || !first) return { fromLedger: start, toLedger: end, events, envelopes, gap };
+  if (start > end || !first) return { fromLedger: start, toLedger: end, events, envelopes, gap, oldestLedger: h.oldestLedger };
   let cursor: string | undefined;
   for (;;) {
     const page = cursor ? await server.getEvents({ filters, cursor, limit: PAGE }) : first;
@@ -130,17 +136,28 @@ export async function fetchTokenEvents(server: ArchiveRpc, token: string, fromLe
     cursor = page.cursor;
   }
   Object.assign(envelopes, await envelopesOf(server, missingEnvelopes({ events, envelopes }), pauseMs));
-  return { fromLedger: start, toLedger: end, events, envelopes, gap };
+  return { fromLedger: start, toLedger: end, events, envelopes, gap, oldestLedger: h.oldestLedger };
 }
 
-/** One run: reads the previous file if any, fetches what is new, writes the merged archive. */
-export async function archiveOnce(o: { server: ArchiveRpc; token: string; out: string; from?: number; now?: string; log: Sink; pauseMs?: number }): Promise<ArchiveFile> {
+/** Splits the transfers an archive has no envelope for: those the RPC may still return, and those of ledgers it has forgotten. */
+function byWindow(f: { events: ArchivedEvent[]; envelopes: Record<string, string> }, oldestLedger: number): { open: string[]; lost: string[] } {
+  const ledger = new Map(f.events.map((e) => [e.txHash, e.ledger]));
+  const missing = missingEnvelopes(f);
+  return { open: missing.filter((h) => (ledger.get(h) ?? 0) >= oldestLedger), lost: missing.filter((h) => (ledger.get(h) ?? 0) < oldestLedger) };
+}
+
+/**
+ * One run: reads the previous file if any, fetches what is new, writes the merged archive. `stillMissing`, not
+ * written to the file: the transfers left without an envelope that the RPC may still return (the run failed for them).
+ */
+export async function archiveOnce(o: { server: ArchiveRpc; token: string; out: string; from?: number; now?: string; log: Sink; pauseMs?: number }): Promise<ArchiveFile & { stillMissing: string[] }> {
   const prev = existsSync(o.out) ? loadArchive(o.out) : null;
   const from = prev ? prev.toLedger + 1 : (o.from ?? null);
   const f = await fetchTokenEvents(o.server, o.token, from, o.pauseMs);
   if (f.gap) o.log(`WARNING: ledgers ${f.gap.from} to ${f.gap.to} are already outside the RPC window, or within ${WINDOW_MARGIN} ledgers of its edge; their events are not in this archive (run npm run archive every day)`);
-  // Envelopes an earlier run did not get: asked again while the RPC may still have them (audit of Dec 18, F11).
-  const earlier = prev ? missingEnvelopes(prev) : [];
+  // Envelopes an earlier run did not get: asked again while the RPC may still have them (audit of Dec 18, F11),
+  // and no longer once their ledger is older than its window (verification of Dec 20, N8).
+  const earlier = prev ? byWindow(prev, f.oldestLedger).open : [];
   const filled = earlier.length > 0 ? await envelopesOf(o.server, earlier, 0) : {};
   if (Object.keys(filled).length > 0) o.log(`${Object.keys(filled).length} envelope(s) missing from earlier runs filled in`);
   const merged = mergeArchive(prev, { token: o.token, fromLedger: f.fromLedger, toLedger: f.toLedger, events: f.events, envelopes: { ...filled, ...f.envelopes }, now: o.now ?? new Date().toISOString() });
@@ -149,14 +166,19 @@ export async function archiveOnce(o: { server: ArchiveRpc; token: string; out: s
   const transfers = Object.keys(merged.envelopes).length;
   o.log(`${f.events.length} new event(s) of ${o.token} (ledgers ${f.fromLedger} to ${f.toLedger}); the archive now holds ${merged.events.length} event(s) and ${transfers} transfer transaction(s), ledgers ${merged.fromLedger} to ${merged.toLedger}`);
   o.log(`sha256 ${merged.sha256}${merged.previousSha256 ? ` (previous ${merged.previousSha256.slice(0, 16)}...)` : ""}`);
-  const missing = missingEnvelopes(merged);
+  const { open: missing, lost } = byWindow(merged, f.oldestLedger);
   if (missing.length > 0) {
     o.log(
       `WARNING: ${missing.length} transfer transaction(s) have no signed envelope in the archive (the RPC did not return them): ${missing.map((h) => `${h.slice(0, 12)}...`).join(", ")}. ` +
         "The archive cannot answer for those transfers; the next run asks again, until the RPC forgets them (about 7 days).",
     );
   }
-  return merged;
+  if (lost.length > 0)
+    o.log(
+      `${lost.length} transfer transaction(s) of ledgers before ${f.oldestLedger} have no signed envelope and the RPC no longer has them: ${lost.map((h) => `${h.slice(0, 12)}...`).join(", ")}. ` +
+        "Lost for good: not asked for again, and the archive cannot answer for those transfers.",
+    );
+  return { ...merged, stillMissing: missing };
 }
 
 /** The token to archive and where: --token/--out, else the reference instance, else the demo's. */
@@ -202,8 +224,8 @@ async function main(): Promise<void> {
   const shown = relative(process.cwd(), t.out);
   process.stdout.write(`archiving the events of ${t.token} into ${shown.startsWith("..") ? t.out : shown} (testnet, read only)\n`);
   const a = await archiveOnce({ server: rpcServer() as unknown as ArchiveRpc, token: t.token, out: t.out, ...(t.from !== undefined ? { from: t.from } : {}), log: (l) => process.stdout.write(`${l}\n`) });
-  // A cron job sees a run that left transfers without their envelope.
-  if (missingEnvelopes(a).length > 0) process.exitCode = 1;
+  // A cron job sees a run that left transfers without their envelope while the RPC may still return them.
+  if (a.stillMissing.length > 0) process.exitCode = 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
