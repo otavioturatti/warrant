@@ -1518,27 +1518,53 @@ Each guardian `j`:
    and MUST check `f_dealer(j)*H == A_dealer0 + j*A_dealer1`. If a share does
    not open or does not verify, it MUST NOT call `complain` on what the RPC
    shows alone: it reads the transactions behind the dealer's `dkg_round1` and
-   `dkg_round2` events, takes each only if its source is the dealer's address
-   as the client knows it without the RPC (the reference client takes it from
-   its instance file), signed for this network, one call to `post_dkg` or
-   `post_dkg_shares` on this contract with this epoch and that address, and
-   calls `complain` only when the same check fails on those signed rounds.
-   When they verify, the RPC showed something else and nothing is filed; when
-   it finds none, it files nothing and looks again later. Otherwise, and with
-   no complaint open, it calls `confirm_dkg`;
+   `dkg_round2` events and takes a round only if it is one call to `post_dkg`
+   or `post_dkg_shares` on this contract with this epoch and the dealer's
+   address as the client knows it without the RPC (the reference client takes
+   it from its instance file), authorized by that address for this network in
+   either form `require_auth` takes: as the transaction's source, which signed
+   it (a muxed source, `M...`, counts as its base account), or in an
+   authorization entry with that address's credentials (`ADDRESS`,
+   or CAP-71's `ADDRESS_V2` and `ADDRESS_WITH_DELEGATES`) whose root invocation
+   is that very call, not expired at the transaction's ledger, signed by the
+   address's own key over this network's Soroban authorization preimage. A
+   client MUST accept both forms: any account may submit a call another
+   address authorized, and a client that took only the source would never
+   complain against a dealer that posts its rounds through another account.
+   It calls `complain` only when the same check fails on those authorized
+   rounds. When they verify, the RPC showed something else and nothing is
+   filed; when it finds none, it files nothing and looks again later. When a
+   transaction behind the dealer's round carries that address's authority in
+   any form the client cannot verify (another signer of the dealer's account,
+   a call made through a contract, a newer format), it MUST NOT complain and
+   MUST NOT confirm, and MUST tell its
+   operator, naming that dealer, that a key made without this guardian must
+   not be used: the other two can still make the key after
+   `DKG_STEP_WINDOW`, with no share for this guardian. Since either that
+   dealer or the RPC is cheating (an RPC can show an honest dealer's round
+   that way), the operator checks the dealer's round transactions through
+   another RPC or Horizon before deploying the instance again without that
+   dealer. Otherwise, and with no complaint open, it calls `confirm_dkg`;
 4. answers a complaint against it with `answer_complaint`, and MAY call
    `resolve_complaint` and `dkg_timeout` when their windows pass. Two revealed
    points of its line give `a_j0`, and the complaints it reads may come from
    an RPC it does not authenticate, so it MUST NOT answer a complaint unless
-   the accuser signed it: it reads the transaction behind the `dkg_complaint`
-   event and checks that its source is the accuser's address as the client
-   knows it without the RPC, signed for this network, and that it is one call
-   to `complain` on this contract with this epoch, that address and this
-   dealer. It MUST NOT answer a complaint whose complainer is itself, and
-   SHOULD reveal at most one point per epoch, recorded before the answer is
-   sent. A second complaint, and one no signed transaction backs, go
+   the accuser authorized it: it reads the transaction behind the
+   `dkg_complaint` event and checks that it is one call to `complain` on this
+   contract with this epoch, the accuser's address as the client knows it
+   without the RPC and this dealer, authorized by that address in either form
+   of step 3. A client that took only the source would leave a real complaint
+   sent through another account unanswered, and the dealer would be decided
+   against after `DKG_ANSWER_WINDOW`: a malicious guardian could disqualify
+   both honest dealers that way in every epoch. It MUST NOT answer a
+   complaint whose complainer is itself, and SHOULD reveal at most one point
+   per epoch, recorded before the answer is sent. A second complaint, and one
+   the accuser did not authorize in a form the client verifies, go
    unanswered; one that is on chain goes against the dealer after
-   `DKG_ANSWER_WINDOW`;
+   `DKG_ANSWER_WINDOW`. So a malicious guardian that files, in a form the
+   client cannot verify, one complaint against each honest dealer makes the
+   epoch fail, and can do it again every epoch until it is removed from the
+   instance;
 5. when the key is made, computes `k_j = sum f_dealer(j) mod q` over the
    dealers of the final QUAL and MUST check `k_j*H == K_j`.
 
@@ -1923,17 +1949,23 @@ proof binds `R_e = r_e*H` to an `r_e` its sender knows.
   DKG point, a proof-of-possession response) on the RPC's word alone: a
   lying RPC can show a redistribution, a complaint or a session that is not
   on chain and keep the answer. A conforming client answers only a DKG
-  complaint the accuser signed and complains only when the rounds the dealer
-  signed fail its check (Key ceremony, steps 3 and 4): an RPC can make up an
-  event, not a guardian's signature, so a lying RPC together with one
-  malicious guardian gets only the point that guardian already holds. The
-  reference client also records the operator's approval with the cards it
-  saw, reveals at most one point per epoch, and records each response before
-  sending it. What still rests on the RPC is liveness: one that hides the
-  signed transactions keeps a real complaint from being answered (the dealer
-  is decided against a day later) or from being filed (the honest guardian a
-  malicious dealer cheated may end without a share of the key), and an RPC
-  serves transactions only within its retention window (about 7 days).
+  complaint the accuser authorized and complains only when the rounds the
+  dealer authorized fail its check, taking as the signer both the
+  transaction's source and an authorization entry with address credentials
+  (Key ceremony, steps 3 and 4): an RPC can make up an event, not a
+  guardian's signature, so a lying RPC together with one malicious guardian
+  gets only the point that guardian already holds. The reference client also
+  records the operator's approval with the cards it saw, reveals at most one
+  point per epoch, and records each response before sending it. What still
+  rests on the RPC is liveness: one that hides the authorized transactions
+  keeps a real complaint from being answered (the dealer is decided against a
+  day later) or from being filed (the honest guardian a malicious dealer
+  cheated may end without a share of the key); an RPC serves transactions
+  only within its retention window (about 7 days); and an account's signers
+  are state the RPC reports, so a client that checks the address's own key
+  takes a call authorized by another signer as unverified, and a lying RPC
+  can make an honest dealer's round look that way: the ceremony stops
+  (step 3), and nothing is revealed.
 - **Collusion.** Two guardians who exchange shares or partials outside the
   contract can open every event under the key, and nothing on chain can see
   it; this SEP has no tracing (see Related work). Guardians SHOULD be separate
@@ -2203,9 +2235,14 @@ R of the proof of possession
   redistribution its operator proposed, approved or agreed to, to exactly
   the cards it saw, and refuse a card that
   gives a current guardian's address another X25519 key; answer a DKG
-  complaint only when the accuser signed its transaction, never one of one's
+  complaint only when the accuser authorized it (as the transaction's source
+  or in an authorization entry with address credentials), never one of one's
   own, and reveal at most one point per epoch; complain only when the round 1
-  and round 2 the dealer signed fail the check too; record each
+  and round 2 the dealer authorized, in either form, fail the check too, and
+  against a round authorized in a form the client cannot verify neither
+  complain nor confirm, and say, naming the dealer, that a key made without
+  this guardian must not be used;
+  record each
   proof-of-possession response, with its session and signer set, and erase
   the nonces before sending it; the first confirmation of a redistribution
   chooses dealers that stay. Security Concerns gain the RPC a client does not
