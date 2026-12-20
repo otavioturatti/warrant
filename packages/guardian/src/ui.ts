@@ -32,6 +32,16 @@ export function terminalText(text: string, indent = ""): string {
     .replace(/\n/g, `\n${indent}`);
 }
 
+/**
+ * A name (an authority's label, a guardian's), made safe to print inside a
+ * line (verification of 20/12, V3): as terminalText, and each line break is
+ * written out too (\n), since a name has no block of its own to keep a second
+ * line in, and a line at column 0 would look like the real ones.
+ */
+export function terminalLine(text: string): string {
+  return terminalText(text.replace(/\r\n/g, "\n")).replace(/\n/g, "\\n");
+}
+
 export function say(line = ""): void {
   process.stdout.write(`${line}\n`);
 }

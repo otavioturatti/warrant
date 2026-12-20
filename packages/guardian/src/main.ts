@@ -66,7 +66,7 @@ import { errorText, onceEach, render, when, type GuardianEvent, type Lang } from
 import { runBackup, runRestore } from "./keystore/backup.js";
 import { keystoreLine, openKeystore } from "./keystore/session.js";
 import { keystoreLabel, vaultFor } from "./keystore/vault.js";
-import { askText, askYesNo, bold, dim, green, okFail, red, say, terminalText, warn, yellow } from "./ui.js";
+import { askText, askYesNo, bold, dim, green, okFail, red, say, terminalLine, terminalText, warn, yellow } from "./ui.js";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const INTERACTIVE_WAIT = 60 * 60;
@@ -274,7 +274,7 @@ function printStatusHeader(s: Session, lang: Lang): void {
   const pt = lang === "pt";
   say(bold(pt ? "Warrant: guardião (testnet)" : "Warrant guardian (testnet)"));
   row(pt ? "pasta" : "home", s.home);
-  row(pt ? "endereço" : "address", `${s.identity.address}${s.identity.label ? ` (${terminalText(s.identity.label)})` : ""}`);
+  row(pt ? "endereço" : "address", `${s.identity.address}${s.identity.label ? ` (${terminalLine(s.identity.label)})` : ""}`);
   row(pt ? "instância" : "instance", `${s.instance.contract} ${dim(`(${s.instance.source})`)}`);
   say(`  ${" ".repeat(15)}${explorerContract(s.instance.contract)}`);
   const joining = s.ctx.joining;

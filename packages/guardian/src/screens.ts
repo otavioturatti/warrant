@@ -10,7 +10,7 @@ import type { ArchiveTransferLookup } from "./archive.js";
 import { formatDuration } from "./duration.js";
 import type { Review } from "./guardian.js";
 import { render, when, type Lang } from "./messages.js";
-import { bold, dim, okFail, red, say as sayLine, terminalText } from "./ui.js";
+import { bold, dim, okFail, red, say as sayLine, terminalLine, terminalText } from "./ui.js";
 
 /** Where a screen's lines go (the terminal, or a test). */
 export type Say = (line?: string) => void;
@@ -36,7 +36,7 @@ export function printReview(rv: Review, lang: Lang, say: Say = sayLine): void {
   const pt = lang === "pt";
   const w = rv.warrant;
   say(bold(pt ? `Ordem ${rv.id} (estado ${rv.status.state})` : `Warrant ${rv.id} (state ${rv.status.state})`));
-  row(pt ? "quem pediu" : "authority", `${rv.authority.label !== null ? terminalText(rv.authority.label) : pt ? "(nome não informado no arquivo da instância)" : "(label not in the instance file)"} ${dim(rv.authority.address)}`);
+  row(pt ? "quem pediu" : "authority", `${rv.authority.label !== null ? terminalLine(rv.authority.label) : pt ? "(nome não informado no arquivo da instância)" : "(label not in the instance file)"} ${dim(rv.authority.address)}`);
   const legalNote =
     rv.legalBasis.state === "sealed"
       ? pt
@@ -64,8 +64,8 @@ export function printReview(rv: Review, lang: Lang, say: Say = sayLine): void {
   if (rv.extension) printExtension(rv, lang, say);
 }
 
-/** The authority as the guardian would vouch for it: its declared name, else its address. */
-const authorityName = (rv: Review): string => rv.authority.label ?? rv.authority.address;
+/** The authority as the guardian would vouch for it: its declared name, on one line, else its address. */
+const authorityName = (rv: Review): string => (rv.authority.label !== null ? terminalLine(rv.authority.label) : rv.authority.address);
 
 /**
  * Approving also endorses a pending authority (audit G4, G8): said in the
@@ -106,6 +106,6 @@ export function printExtension(rv: Review, lang: Lang, say: Say = sayLine): void
 
 /** The question before approving a warrant; it says when approving also endorses its pending authority, and names it (audit G8). */
 export function approveQuestion(rv: Review, lang: Lang): string {
-  const endorses = rv.endorses ? { endorses: { label: rv.authority.label, address: rv.authority.address } } : {};
+  const endorses = rv.endorses ? { endorses: { label: rv.authority.label === null ? null : terminalLine(rv.authority.label), address: rv.authority.address } } : {};
   return terminalText(render(lang, { kind: "ask-approve", id: rv.id, ...endorses }));
 }
