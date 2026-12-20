@@ -254,6 +254,42 @@ test("offline: an approver that never delivers cannot hold a warrant: the third 
   assert.equal(res.events[0]!.amount, 77_000_000n);
 });
 
+test("offline: two deliveries, one of them junk, do not keep the third guardian out: it joins before the expiry, delivers, and the authority opens the transfer (verification of Dec 20, N1)", async () => {
+  const { chain, transfers, instance, ctxs, ids } = await setup();
+  await runDkgInterleaved(ctxs);
+  const gk = (await chain.groupKey())!;
+  const auth = createAuthority(fresh(), "Example Court, testnet fiction");
+  instance.labels[auth.address] = auth.label;
+  await registerAuthority(chain, auth);
+  const t = syntheticTransfer(pointFromBytes(gk.key), 78_000_000n);
+  transfers.add(t);
+  const items = await scopeFromTransfers(transfers, [{ txHash: t.event.txHash }]);
+  const w = await openWarrant(chain, auth, { items, legalText: "Example Court, testnet fiction: order N1", noticeIn: 240, expiresIn: 200 });
+  instance.sealedDocuments[toHex(w.legalHash)] = w.legalDocument;
+
+  // Guardian 2 votes first; guardian 1 approves second and delivers; guardian 2 then commits to a bundle that opens nothing.
+  await approveAndDeliver(ctxs[1]!, w.id, { waitSeconds: 0, emit: () => {} });
+  await approveAndDeliver(ctxs[0]!, w.id, { waitSeconds: 0, emit: () => {} });
+  await chain.deliver(ids[1]!.identity.keypair, w.id, new Uint8Array(32).fill(0xee), new Uint8Array(10));
+  let st = await chain.status(w.id);
+  assert.deepEqual([st.state, st.approvals, st.delivered], ["Delivered", [2, 1], [1, 2]]);
+
+  // Guardian 3, honest, has not voted: the warrant has not expired, so it joins, approves and delivers.
+  const ev3: GuardianEvent[] = [];
+  await approveAndDeliver(ctxs[2]!, w.id, { waitSeconds: 0, emit: (e) => ev3.push(e) });
+  assert.ok(ev3.some((e) => e.kind === "voted") && ev3.some((e) => e.kind === "delivered"), JSON.stringify(ev3.map((e) => e.kind)));
+  st = await chain.status(w.id);
+  assert.deepEqual([st.approvals, st.delivered], [[2, 1, 3], [1, 2, 3]]);
+  const res = await openResult(chain, auth, transfers, w.id);
+  assert.equal(res.events[0]!.amount, 78_000_000n);
+  assert.deepEqual(res.deliveries.filter((d) => d.unreadable).map((d) => d.guardian), [2]);
+
+  // Run again, it has nothing left to do: it already delivered.
+  const again: GuardianEvent[] = [];
+  await approveAndDeliver(ctxs[2]!, w.id, { waitSeconds: 0, emit: (e) => again.push(e) });
+  assert.deepEqual(again, []);
+});
+
 test("offline: a forged R_e fails review, cannot be approved or delivered; two rejections close a warrant", async () => {
   const { chain, transfers, ctxs } = await setup();
   await runDkgInterleaved(ctxs);
