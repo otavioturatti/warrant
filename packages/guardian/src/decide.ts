@@ -36,7 +36,7 @@ import type { ArchiveTransferLookup } from "./archive.js";
 import { readSecretJson, writeSecretJson } from "./home.js";
 import { reshareScreen } from "./reshare-view.js";
 import { approveQuestion, printArchive, printReview, type Say } from "./screens.js";
-import { askYesNo, red, say as sayLine } from "./ui.js";
+import { askYesNo, red, say as sayLine, yellow } from "./ui.js";
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 const field = (s: string) => utf8(`${s};`);
@@ -53,7 +53,7 @@ export const codeSeam = { short: (fullDigest: string): string => fullDigest.slic
 /** The digest of an approval's screen. */
 export function approvalDigest(ctx: GuardianContext, rv: Review): string {
   const w = rv.warrant;
-  return digest(field("approve"), ctx.instanceBytes, be32(rv.id), w.scopeHash, w.legalBasisHash, field(w.authority), field(String(w.expiresAt)), field(String(w.noticeAt)), field(rv.endorses ? "endorses" : ""));
+  return digest(field("approve"), ctx.instanceBytes, be32(rv.id), w.scopeHash, w.legalBasisHash, field(w.authority), field(String(w.expiresAt)), field(String(w.noticeAt)), field(rv.endorses ? "endorses" : ""), field(w.decision));
 }
 
 /** The code of an approval, as the review shows it. */
@@ -242,32 +242,51 @@ async function confirm(o: { ctx: GuardianContext; shown: Shown; given: string | 
 }
 
 /**
+ * Whether approving this warrant is still this guardian's decision: it has
+ * not voted, and the warrant is pending, or approved by two others that have
+ * not both delivered (approveAndDeliver takes a third approver then, and its
+ * vote hands the authority one more partial: verification of 20/12, V2).
+ */
+const approvalToDecide = (rv: Review): boolean => rv.myVote === null && (rv.warrant.decision === "Pending" || (rv.warrant.decision === "Approved" && rv.warrant.delivered.length < 2));
+
+/**
  * The review's last lines: how to approve by command, with the code (only
  * while this guardian still has a decision to take). Each code is recorded
  * with the screen it names, so --confirm acts on that screen only.
  */
 export function reviewFooter(ctx: GuardianContext, rv: Review, lang: Lang): string[] {
   const out: string[] = [];
-  if (rv.allOk && rv.myVote === null && rv.warrant.decision === "Pending") out.push(confirmLine("approve", rv.id, remember(ctx, { command: "approve", id: rv.id, digest: approvalDigest(ctx, rv) }), lang));
+  if (rv.allOk && approvalToDecide(rv)) out.push(confirmLine("approve", rv.id, remember(ctx, { command: "approve", id: rv.id, digest: approvalDigest(ctx, rv) }), lang));
   const x = rv.extension;
   if (x && x.allOk && !x.myVote) out.push(confirmLine("extend", rv.id, remember(ctx, { command: "extend", id: rv.id, digest: extensionDigest(ctx, rv)! }), lang));
   return out;
 }
 
 /**
- * `approve <id>`: the review, then the guardian's yes. A warrant this
- * guardian already voted on, or that two others decided, needs no new answer
- * (approveAndDeliver resumes the delivery, or says why not).
+ * `approve <id>`: the review, then the guardian's yes, also to join a warrant
+ * two others approved as its third approver. A warrant this guardian already
+ * voted on, or that is over for it (rejected, or delivered by two), needs no
+ * new answer (approveAndDeliver resumes the delivery, or says why not).
  */
 export async function decideApproval(ctx: GuardianContext, id: number, lang: Lang, io: Asker, given?: string, archive: ArchiveTransferLookup | null = null): Promise<Decision> {
   const rv = await reviewWarrant(ctx, id);
   printReview(rv, lang, io.say);
   printArchive(archive, lang, io.say);
-  if (rv.myVote !== null || rv.warrant.decision !== "Pending") return { act: true, endorse: false };
+  if (!approvalToDecide(rv)) return { act: true, endorse: false };
   if (!rv.allOk) {
     // The same refusal as before this screen existed (the guides and the end-to-end runs quote it), after the review.
     const failed = rv.checks.filter((c) => !c.ok).length;
     throw new Error(`refusing to approve warrant ${id}: ${failed} automatic check(s) failed (see review ${id}). The recommendation is to reject it.`);
+  }
+  if (rv.warrant.decision === "Approved") {
+    const w = rv.warrant;
+    io.say(
+      yellow(
+        lang === "pt"
+          ? `  Dois guardiões já aprovaram (${w.approvals.join(" e ")}) e só ${w.delivered.length} entregou: aprovar agora soma o seu voto como terceiro e entrega a sua parcial, e a autoridade recebe uma parcial a mais.`
+          : `  Two guardians already approved (${w.approvals.join(" and ")}) and ${w.delivered.length} delivered: approving now adds your vote as a third and delivers your partial, and the authority gets one more partial.`,
+      ),
+    );
   }
   const answer = await confirm({ ctx, shown: { command: "approve", id, digest: approvalDigest(ctx, rv) }, given, question: approveQuestion(rv, lang), lang, io });
   return answer === true ? { act: true, endorse: rv.endorses } : { act: false, exitCode: answer as number };
