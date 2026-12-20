@@ -17,14 +17,14 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
-import { Address, Keypair, StrKey, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
+import { Address, Keypair, StrKey, TransactionBuilder, xdr, type Transaction } from "@stellar/stellar-sdk";
 import type { FoundTransfer, TransferLookup } from "@warrant/chain";
 import { fromHex, toHex, type EventRef } from "@warrant/core";
 
 import { transferPayloadOf } from "@warrant/chain";
 import { pointToBytes } from "@warrant/confidential-token-sdk";
 
-import { ArchiveTransferLookup, FallbackTransferLookup, loadArchive, mergeArchive, parseArchive, sealArchive, type ArchiveFile, type ConfirmedTx, type TxConfirmer } from "../src/archive.js";
+import { ArchiveTransferLookup, FallbackTransferLookup, horizonTransaction, loadArchive, mergeArchive, parseArchive, sealArchive, type ArchiveFile, type ConfirmedTx, type TxConfirmer } from "../src/archive.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const FIXTURE = join(ROOT, "fixtures", "archive", "demo-token.json");
@@ -47,7 +47,7 @@ const horizonOf =
       return v;
     }
     const e = f.events.find((x) => x.txHash === h);
-    return e && f.envelopes[h] ? { successful: true, ledger: e.ledger, envelopeXdr: f.envelopes[h]! } : null;
+    return e && f.envelopes[h] ? { successful: true, ledger: e.ledger, envelopeXdr: f.envelopes[h]!, hash: h } : null;
   };
 
 test("archive: the file carries the SHA-256 of its content; any change is caught when loading", () => {
@@ -263,8 +263,8 @@ test("archive: Horizon must say the transaction succeeded, with the archive's en
   const h = e!.txHash;
   const old = async () => e!.ledger + 10;
   const lk = (c: TxConfirmer) => new FallbackTransferLookup(rpcLostG2, new ArchiveTransferLookup(f), old, c);
-  await assert.rejects(lk(horizonOf(f, { [h]: { successful: false, ledger: e!.ledger, envelopeXdr: f.envelopes[h]! } })).transferAt(refOf(e!)), /failed on chain/);
-  await assert.rejects(lk(horizonOf(f, { [h]: { successful: true, ledger: e!.ledger, envelopeXdr: f.envelopes[other!.txHash]! } })).transferAt(refOf(e!)), /not the one Horizon has/);
+  await assert.rejects(lk(horizonOf(f, { [h]: { successful: false, ledger: e!.ledger, envelopeXdr: f.envelopes[h]!, hash: h } })).transferAt(refOf(e!)), /failed on chain/);
+  await assert.rejects(lk(horizonOf(f, { [h]: { successful: true, ledger: e!.ledger, envelopeXdr: f.envelopes[other!.txHash]!, hash: h } })).transferAt(refOf(e!)), /not the one Horizon has/);
   await assert.rejects(lk(horizonOf(f, { [h]: new Error("timeout") })).transferAt(refOf(e!)), /did not confirm transaction .*timeout/);
   await assert.rejects(lk(horizonOf(f, { [h]: null })).transferAt(refOf(e!)), /does not know transaction/);
 });
@@ -285,4 +285,100 @@ test("archive: the recipient and the ciphertexts of an archived event are the on
   const r = new ArchiveTransferLookup(mixed).transferAt(refOf(a!));
   await assert.rejects(r, /does not carry what the sender signed|R_e/);
   assert.equal(toHex(pointToBytes((await new ArchiveTransferLookup(f).transferAt(refOf(a!)))!.transfer.rE)), toHex(aRe), "the untouched archive still answers");
+});
+
+// ---------------------------------------------------------------- audit F8 (tools): a transfer sent inside a fee bump
+
+/**
+ * Transfer a of the fixture as a sponsor sends it: the sender's signed
+ * envelope (changed by `edit`, if given) inside a fee bump the sponsor signs.
+ * Its events carry the fee bump's hash, and so does the archive: on 19/12 the
+ * testnet's RPC gave, for fee bump 00410c6a42d6... at ledger 6325746, events
+ * with the fee bump's hash, and getTransaction gave the fee bump envelope,
+ * which is what `npm run archive` stores.
+ */
+function feeBumped(f: ArchiveFile, o: { edit?: (inner: xdr.TransactionEnvelope) => void; sponsor?: Keypair; from?: Keypair } = {}) {
+  const a = transferEvents(f)[0]!;
+  const env = xdr.TransactionEnvelope.fromXDR(f.envelopes[a.txHash]!, "base64");
+  o.edit?.(env);
+  const inner = TransactionBuilder.fromXDR(env.toXDR("base64"), f.networkPassphrase) as Transaction;
+  const sponsor = o.sponsor ?? Keypair.random();
+  const fb = TransactionBuilder.buildFeeBumpTransaction(sponsor, inner.fee, inner, f.networkPassphrase);
+  fb.sign(sponsor);
+  const outer = fb.hash().toString("hex");
+  const topic = [...a.topic];
+  if (o.from) topic[1] = Address.fromString(o.from.publicKey()).toScVal().toXDR("base64");
+  const xdrB64 = fb.toXDR();
+  const file = sealArchive({ ...f, events: [...f.events, { ...a, txHash: outer, topic }], envelopes: { ...f.envelopes, [outer]: xdrB64 } });
+  return { file, a, outer, inner: inner.hash().toString("hex"), xdr: xdrB64, ref: { txHash: fromHex(outer), eventIndex: refOf(a).eventIndex } };
+}
+
+/**
+ * The testnet's Horizon for one fee bump, offline, as it answered on 19/12
+ * for 00410c6a42d6... (inner f6bd16e0ad2e...): asked by either hash, the same
+ * record, with `hash` the one asked, `envelope_xdr` the fee bump's, and both
+ * hashes in `fee_bump_transaction` and `inner_transaction`.
+ */
+async function withHorizonOfFeeBump<T>(fb: { outer: string; inner: string; xdr: string; ledger: number }, run: () => Promise<T>): Promise<T> {
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (url: string | URL) => {
+    const asked = String(url).split("/").pop()!;
+    if (asked !== fb.outer && asked !== fb.inner) return new Response("{}", { status: 404 });
+    const record = { hash: asked, successful: true, ledger: fb.ledger, envelope_xdr: fb.xdr, fee_bump_transaction: { hash: fb.outer, signatures: [] }, inner_transaction: { hash: fb.inner, signatures: [], max_fee: "1" } };
+    return new Response(JSON.stringify(record), { status: 200, headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+  try {
+    return await run();
+  } finally {
+    globalThis.fetch = real;
+  }
+}
+
+test("archive: a transfer a sponsor sent inside a fee bump is read from the archive, checked against the inner transaction its sender signed (audit F8)", async () => {
+  const f = raw();
+  const { file, a, outer, ref } = feeBumped(f);
+  const found = await new ArchiveTransferLookup(file).transferAt(ref);
+  const plain = (await new ArchiveTransferLookup(f).transferAt(refOf(a)))!;
+  assert.ok(found, "found");
+  assert.equal(found.source, "archive");
+  assert.equal(toHex(found.event.txHash), outer, "under the fee bump's hash, the one its event carries");
+  assert.equal(found.transfer.from, plain.transfer.from);
+  assert.equal(toHex(pointToBytes(found.cTransfer)), toHex(pointToBytes(plain.cTransfer)), "C_transfer read from the payload the sender signed");
+});
+
+test("archive: inside a fee bump, only the sender's signature on the inner transaction counts, not the sponsor's (audit F8)", async () => {
+  const f = raw();
+  // The sender's signature dropped (it is not part of the hash): the sponsor's signature does not stand for it.
+  const unsigned = feeBumped(f, { edit: (env) => env.v1().signatures([]) });
+  await assert.rejects(new ArchiveTransferLookup(unsigned.file).transferAt(unsigned.ref), /not signed by the sender/);
+  // A stand-in "sender", source of the inner transaction and sponsor, that signs only the fee bump.
+  const stand = Keypair.random();
+  const edit = (env: xdr.TransactionEnvelope) => {
+    env.v1().tx().sourceAccount(xdr.MuxedAccount.keyTypeEd25519(stand.rawPublicKey()));
+    env.v1().signatures([]);
+  };
+  const sponsored = feeBumped(f, { edit, sponsor: stand, from: stand });
+  await assert.rejects(new ArchiveTransferLookup(sponsored.file).transferAt(sponsored.ref), /not signed by the sender/);
+});
+
+test("archive: Horizon confirms a fee bump under its own hash, the one the events carry, not under the hash of the transaction inside it (audit F8, G2 path)", async () => {
+  const f = raw();
+  const fb = feeBumped(f);
+  const ledger = fb.a.ledger;
+  await withHorizonOfFeeBump({ ...fb, ledger }, async () => {
+    // Horizon's answer, read: asked by either hash, the transaction that entered the ledger is the fee bump.
+    assert.deepEqual(await horizonTransaction(fb.outer), { successful: true, ledger, envelopeXdr: fb.xdr, hash: fb.outer });
+    assert.equal((await horizonTransaction(fb.inner))?.hash, fb.outer);
+    // Archived under the fee bump's hash, older than the RPC window: used, at Horizon's ledger.
+    const lookup = new FallbackTransferLookup(rpcLostG2, new ArchiveTransferLookup(fb.file), async () => ledger + 10, horizonTransaction);
+    const found = await lookup.transferAt(fb.ref);
+    assert.equal(found?.ledger, ledger);
+    assert.equal(found?.source, "archive");
+    // Archived under the inner hash (the fixture's own entry for transfer a, whose envelope checks out by itself):
+    // Horizon knows that hash only as part of the fee bump, so the events of the token cannot carry it.
+    assert.equal(fb.inner, fb.a.txHash);
+    assert.ok(await new ArchiveTransferLookup(f).transferAt(refOf(fb.a)), "the file alone checks out");
+    const innerKeyed = new FallbackTransferLookup(rpcLostG2, new ArchiveTransferLookup(f), async () => ledger + 10, horizonTransaction);
+    await assert.rejects(innerKeyed.transferAt(refOf(fb.a)), /inside fee bump/);
+  });
 });

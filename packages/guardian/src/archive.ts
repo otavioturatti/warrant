@@ -10,14 +10,18 @@
  * The archive is not trusted. For each archived transfer, from the file:
  *   - the envelope must hash to the transaction hash the scope names;
  *   - it must call `confidential_transfer` on the token, its source account
- *     must be the sender of the transfer and must have signed it;
+ *     must be the sender of the transfer and must have signed it (a transfer
+ *     a sponsor paid for comes inside a fee bump: the events and the archive
+ *     carry the fee bump's hash, and these checks read the inner transaction,
+ *     the one the sender signed);
  *   - the event must carry what the sender signed: its R_e is the
  *     r_e_point of the signed payload, its recipient the `to` argument, and
  *     its ciphertexts the payload's; C_transfer is read from the payload.
  * And from outside the file (FallbackTransferLookup), failing closed: the
  * testnet's Horizon must know the transaction, say it succeeded (so the
  * token's verifier accepted its proof), at the same ledger the archive says,
- * with the same envelope. The ledger that decides "older than the RPC
+ * with the same envelope, and as the transaction that entered the ledger (not
+ * as the inner transaction of a fee bump, whose hash the events do not carry). The ledger that decides "older than the RPC
  * window" is Horizon's: an archived transaction inside the window that the
  * RPC does not know is refused. No answer from Horizon, an unknown or a
  * failed transaction: the transfer is not used.
@@ -29,7 +33,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { Address, Keypair, StrKey, Transaction, TransactionBuilder, xdr, type rpc } from "@stellar/stellar-sdk";
+import { Address, FeeBumpTransaction, Keypair, StrKey, Transaction, TransactionBuilder, xdr, type rpc } from "@stellar/stellar-sdk";
 import { TESTNET, cTransferOf, errorMessage, rpcServer, transferPayloadOf, type FoundTransfer, type TransferLookup } from "@warrant/chain";
 import { bytesToBigInt, toHex } from "@warrant/core";
 import { naturalEventId, pointToBytes, resolveEventRef, type ChainClient } from "@warrant/confidential-token-sdk";
@@ -134,6 +138,17 @@ function rehydrate(e: ArchivedEvent): rpc.Api.EventResponse {
   return { id: e.id, ledger: e.ledger, txHash: e.txHash, topic: e.topic.map((t) => xdr.ScVal.fromXDR(t, "base64")), value: xdr.ScVal.fromXDR(e.value, "base64") } as unknown as rpc.Api.EventResponse;
 }
 
+/**
+ * The envelope the sender signed: the transaction itself, or the inner one of
+ * a fee bump (audit F8). Null for any other kind of envelope.
+ */
+function senderEnvelope(env: xdr.TransactionEnvelope): xdr.TransactionEnvelope | null {
+  const kind = env.switch().value;
+  if (kind === xdr.EnvelopeType.envelopeTypeTx().value) return env;
+  if (kind === xdr.EnvelopeType.envelopeTypeTxFeeBump().value) return xdr.TransactionEnvelope.envelopeTypeTx(env.feeBump().tx().innerTx().v1());
+  return null;
+}
+
 /** Transfers read from an archive, each checked against its signed transaction. */
 export class ArchiveTransferLookup implements TransferLookup {
   constructor(readonly file: ArchiveFile) {}
@@ -146,8 +161,10 @@ export class ArchiveTransferLookup implements TransferLookup {
     const tx = TransactionBuilder.fromXDR(b64, this.file.networkPassphrase);
     const short = `${hex.slice(0, 12)}...`;
     if (tx.hash().toString("hex") !== hex) throw new Error(`archive: the envelope of transaction ${short} does not hash to it (the archive was changed)`);
-    if (!(tx instanceof Transaction)) throw new Error(`archive: transaction ${short} is not a plain signed transaction (the archive was changed)`);
-    const envelope = xdr.TransactionEnvelope.fromXDR(b64, "base64");
+    // A fee bump is archived under its own hash, the one its events carry (checked above); the sender signed the inner transaction.
+    const signedTx = tx instanceof FeeBumpTransaction ? tx.innerTransaction : tx;
+    const envelope = senderEnvelope(xdr.TransactionEnvelope.fromXDR(b64, "base64"));
+    if (!(signedTx instanceof Transaction) || envelope === null) throw new Error(`archive: transaction ${short} is not a plain signed transaction, nor one inside a fee bump (the archive was changed)`);
     const call = envelope.v1().tx().operations()[0]!.body().invokeHostFunctionOp().hostFunction().invokeContract();
     const invoked = Address.fromScAddress(call.contractAddress()).toString();
     if (invoked !== this.file.token) throw new Error(`archive: transaction ${short} calls another contract (${invoked}), not the token (the archive was changed)`);
@@ -161,9 +178,10 @@ export class ArchiveTransferLookup implements TransferLookup {
     })();
     // The hash does not cover the signatures: a copy of a transfer with another fee or sequence has a new hash that never
     // entered a ledger. Only the sender can sign such a copy, so the source account must be the sender and must have signed.
-    const sender = tx.source;
+    // In a fee bump, the sponsor's signature covers the fee bump; only the sender's, on the inner transaction, counts here.
+    const sender = signedTx.source;
     const kp = StrKey.isValidEd25519PublicKey(sender) ? Keypair.fromPublicKey(sender) : null;
-    const signed = kp !== null && tx.signatures.some((s) => s.hint().equals(kp.signatureHint()) && kp.verify(tx.hash(), s.signature()));
+    const signed = kp !== null && signedTx.signatures.some((s) => s.hint().equals(kp.signatureHint()) && kp.verify(signedTx.hash(), s.signature()));
     const payload = transferPayloadOf(envelope);
     const signedRe = payload["r_e_point"];
     const out: FoundTransfer[] = [];
@@ -195,8 +213,14 @@ export class ArchiveTransferLookup implements TransferLookup {
 export interface ConfirmedTx {
   successful: boolean;
   ledger: number;
-  /** The signed envelope, base64 XDR. */
+  /** The signed envelope, base64 XDR (for a fee bump, the fee bump's). */
   envelopeXdr: string;
+  /**
+   * The hash of the transaction that entered the ledger, whichever hash was
+   * asked: for a fee bump, the fee bump's (Horizon also answers for the hash
+   * of the transaction inside it), which is the one the token's events carry.
+   */
+  hash: string;
 }
 
 /** Looks a transaction up outside the archive: null when it is not known (it never entered a ledger). */
@@ -210,7 +234,11 @@ export async function horizonTransaction(hash: string): Promise<ConfirmedTx | nu
   if (!res.ok) throw new Error(`Horizon answered HTTP ${res.status}`);
   const j = (await res.json()) as Record<string, unknown>;
   if (j.hash !== hash || typeof j.successful !== "boolean" || typeof j.ledger !== "number" || typeof j.envelope_xdr !== "string") throw new Error("Horizon's answer is not the record of this transaction");
-  return { successful: j.successful, ledger: j.ledger, envelopeXdr: j.envelope_xdr };
+  // A fee bump (audit F8): Horizon gives the same record for its hash and for the inner transaction's, with both hashes.
+  const outer = (j.fee_bump_transaction as { hash?: unknown } | undefined)?.hash;
+  const inner = (j.inner_transaction as { hash?: unknown } | undefined)?.hash;
+  if (j.fee_bump_transaction !== undefined && (typeof outer !== "string" || typeof inner !== "string" || (hash !== outer && hash !== inner))) throw new Error("Horizon's answer is not the record of this transaction");
+  return { successful: j.successful, ledger: j.ledger, envelopeXdr: j.envelope_xdr, hash: typeof outer === "string" ? outer : hash };
 }
 
 /**
@@ -242,6 +270,7 @@ export class FallbackTransferLookup implements TransferLookup {
     const h = answer;
     if (h === null) throw new Error(`archive: the testnet's Horizon does not know transaction ${short}: it never entered a ledger (the archive was changed)`);
     if (!h.successful) throw new Error(`archive: transaction ${short} failed on chain (Horizon): the token did not accept it`);
+    if (h.hash !== hex) throw new Error(`archive: transaction ${short} entered the ledger inside fee bump ${h.hash.slice(0, 12)}... (Horizon), and the token's events carry the fee bump's hash, not this one (the archive was changed)`);
     if (h.envelopeXdr !== this.archive.file.envelopes[hex]) throw new Error(`archive: the envelope of transaction ${short} is not the one Horizon has (the archive was changed)`);
     const bad = found.find((t) => t.ledger !== h.ledger);
     if (bad) throw new Error(`archive: transaction ${short} is at ledger ${h.ledger} (Horizon), not ${bad.ledger} as the archive says (the archive was changed)`);
