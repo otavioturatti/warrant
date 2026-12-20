@@ -300,6 +300,8 @@ interface ApprovalFile {
   x25519: string;
   epoch: number;
   generation: number;
+  /** The notice date the screen showed (unix seconds). Absent in a record of an earlier version. */
+  noticeAt?: number;
   at: string;
 }
 
@@ -312,6 +314,8 @@ export interface WarrantApproval {
   x25519: Uint8Array;
   epoch: number;
   generation: number;
+  /** The notice date of the screen the person said yes to; undefined in a record of an earlier version. */
+  noticeAt?: number;
 }
 
 const approvalPath = (home: string, contract: string, id: number) => join(dir(home, contract), `approval-warrant${id}.json`);
@@ -327,6 +331,7 @@ export function saveApproval(home: string, contract: string, a: WarrantApproval)
     x25519: toHex(a.x25519),
     epoch: a.epoch,
     generation: a.generation,
+    ...(a.noticeAt === undefined ? {} : { noticeAt: a.noticeAt }),
     at: new Date().toISOString(),
   } satisfies ApprovalFile);
 }
@@ -334,7 +339,16 @@ export function saveApproval(home: string, contract: string, a: WarrantApproval)
 export function loadApproval(home: string, contract: string, id: number): WarrantApproval | null {
   const f = readSecretJson<ApprovalFile>(approvalPath(home, contract, id));
   return f && f.contract === contract && f.warrant === id
-    ? { warrant: f.warrant, scopeHash: fromHex(f.scopeHash), authority: f.authority, key: fromHex(f.key), x25519: fromHex(f.x25519), epoch: f.epoch, generation: f.generation }
+    ? {
+        warrant: f.warrant,
+        scopeHash: fromHex(f.scopeHash),
+        authority: f.authority,
+        key: fromHex(f.key),
+        x25519: fromHex(f.x25519),
+        epoch: f.epoch,
+        generation: f.generation,
+        ...(typeof f.noticeAt === "number" ? { noticeAt: f.noticeAt } : {}),
+      }
     : null;
 }
 

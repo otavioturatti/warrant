@@ -1393,7 +1393,16 @@ export function recordWarrantApproval(ctx: GuardianContext, id: number, rv: Revi
   const auth = rv.authority.record;
   if (!auth) throw new Error(`the authority of warrant ${id} is not registered`);
   const w = rv.warrant;
-  saveApproval(ctx.home, ctx.chain.contractId, { warrant: id, scopeHash: w.scopeHash, authority: w.authority, key: auth.key, x25519: auth.x25519, epoch: w.epoch, generation: w.generation });
+  saveApproval(ctx.home, ctx.chain.contractId, {
+    warrant: id,
+    scopeHash: w.scopeHash,
+    authority: w.authority,
+    key: auth.key,
+    x25519: auth.x25519,
+    epoch: w.epoch,
+    generation: w.generation,
+    noticeAt: w.noticeAt,
+  });
 }
 
 /** Whether the network's warrant and its authority are the ones of this computer's approval record. */

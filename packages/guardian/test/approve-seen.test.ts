@@ -27,7 +27,7 @@ import { MemoryTransfers, MemoryWarrant, syntheticTransfer } from "../../chain/t
 import { createAuthority, openWarrant, registerAuthority, scopeFromTransfers } from "../../cli/src/authority-core.js";
 import { approveAndDeliver, deliverWarrant, dkgStep, guardianContext, rejectWarrant, reviewWarrant, type GuardianContext } from "../src/guardian.js";
 import { initIdentity } from "../src/identity.js";
-import { loadApproval } from "../src/secrets.js";
+import { loadApproval, saveApproval } from "../src/secrets.js";
 
 const made: string[] = [];
 const fresh = (): string => {
@@ -282,4 +282,21 @@ test("approve <id> of a warrant the RPC shows as approved by a guardian that rej
   assert.match(lines.join("\n"), /Responda sim só se você mesmo a aprovou/);
   assert.equal(loadApproval(s.homes[0]!, s.chain.contractId, s.w1.id), null, "no record");
   assert.deepEqual((await s.chain.status(s.w1.id)).delivered, [], "nothing delivered (on the real chain the warrant is still pending)");
+});
+
+test("the approval record keeps the notice date of the screen the person said yes to; an older record without it still loads", async () => {
+  const s = await setup();
+  const { decideApproval } = await import("../src/decide.js");
+  const first = blind();
+  await decideApproval(s.c1, s.w1.id, "en", first.io);
+  const d = await decideApproval(s.c1, s.w1.id, "en", blind().io, codeIn(first.text(), s.w1.id));
+  assert.equal(d.act, true);
+  const shown = (await s.chain.warrant(s.w1.id))!.noticeAt;
+  assert.equal(loadApproval(s.homes[0]!, s.chain.contractId, s.w1.id)!.noticeAt, shown, "the date of the screen");
+  // A record written by the earlier version, with no date: loaded with noticeAt undefined.
+  const old = loadApproval(s.homes[0]!, s.chain.contractId, s.w1.id)!;
+  saveApproval(s.homes[1]!, s.chain.contractId, { ...old, noticeAt: undefined });
+  const back = loadApproval(s.homes[1]!, s.chain.contractId, s.w1.id)!;
+  assert.equal(back.noticeAt, undefined);
+  assert.equal(toHex(back.scopeHash), toHex(old.scopeHash));
 });
