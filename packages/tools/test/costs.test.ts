@@ -71,10 +71,10 @@ interface Estimate {
   testnet: { rentRatePer1Kb: string };
   mainnet: { rentRatePer1Kb: string; params: { minPersistentTtl: number } };
   simulationMargin: { min: number; max: number };
-  warrantCode: { billedBytes: number; wasm30Days: { mainnet: string; testnetAtCurrentRate: string } };
+  warrantCode: { billedBytes: number; wasmSha256: string; billedBytesByCode: Record<string, number>; wasm30Days: { mainnet: string; testnetAtCurrentRate: string } };
   simulations: { mainnetUpload: { minResourceFee: string; chargedEstimate: string } };
-  groups: { id: string; runs: { testnetFee: string; testnetFeeAtCurrentRate: string | null; mainnet: { low: string; high: string }; complete: boolean }[] }[];
-  transactions: { hash: string; rentReproduced?: boolean; feeCharged: string | null }[];
+  groups: { id: string; runs: { run: string; testnetFee: string; testnetFeeAtCurrentRate: string | null; mainnet: { low: string; high: string }; complete: boolean }[] }[];
+  transactions: { hash: string; codeWritten?: string; rentReproduced?: boolean; feeCharged: string | null }[];
 }
 
 test("the mainnet figures of docs/COSTS.md are the ones npm run costs computed, from transactions it reproduced to the stroop", { skip: !existsSync(EST) }, () => {
@@ -124,11 +124,7 @@ test("the code entry of the current pinned build is billed from its own upload, 
   const pin = warrantPin();
   const source = currentBuildSource();
   assert.ok(source, `an evidence file with the upload of ${pin.name} (testnet-pop-guardians*.json)`);
-  const e = JSON.parse(readFileSync(EST, "utf8")) as Estimate & {
-    warrantCode: { wasmSha256: string; billedBytesByCode: Record<string, number> };
-    transactions: { hash: string; codeWritten?: string; rentReproduced?: boolean; feeCharged: string | null }[];
-    groups: { id: string; runs: { run: string }[] }[];
-  };
+  const e = JSON.parse(readFileSync(EST, "utf8")) as Estimate;
   assert.equal(e.warrantCode.wasmSha256, pin.sha256, "the code entry priced is the current pin's");
   const upload = e.transactions.find((t) => t.codeWritten === pin.sha256);
   assert.ok(upload?.rentReproduced, `the upload of ${pin.name} is measured and reproduced to the stroop`);
