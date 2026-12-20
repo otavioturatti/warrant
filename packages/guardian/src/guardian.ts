@@ -57,6 +57,7 @@ import {
   type ExtensionRequest,
   type FoundTransfer,
   type GuardianInfo,
+  type InstanceGuardian,
   type PopState,
   type RegistryMode,
   type ReshareState,
@@ -271,6 +272,10 @@ export async function guardianContext(i: ContextInput): Promise<GuardianContext>
   const guardians = await i.chain.guardians();
   const me = guardians.find((g) => g.address === address);
   const active = await i.chain.activeReshare();
+  // The contract refuses a redistribution before the key exists (KeyNotSet): one shown then is the RPC's own (N1).
+  if (active && !(await i.chain.groupKey())) {
+    throw new Error(`the network reports redistribution ${active.id}, but this instance has no key yet and the contract refuses a redistribution before it: the RPC is not telling the truth. Do not act on this instance and tell the operator`);
+  }
   // A share from a redistribution that was cancelled (or is already adopted) never stays on this computer.
   const swept = await sweepPendingShares(i.chain, i.home);
   await sweepConsents(i.chain, i.home);
@@ -301,17 +306,25 @@ export async function guardianContext(i: ContextInput): Promise<GuardianContext>
   let staleInstance: GuardianContext["staleInstance"] = null;
   if (!departed) {
     // The instance file lists the current guardians or, during a redistribution, the new ones (the operator may
-    // update it early); after a cancelled redistribution it may still list that one's new guardians.
-    const mismatch = (set: { address: string; x25519: Uint8Array }[]) =>
+    // update it early); after a cancelled redistribution it may still list that one's new guardians. The RPC is
+    // not authenticated, so the network's word that a redistribution names the file's guardians is not enough to
+    // take the current ones (and their X25519 keys) from the network alone (N1): the file then keeps the current
+    // guardians in previousGuardians (update-guardians writes them), and the network's must be exactly those.
+    const mismatch = (set: { address: string; x25519: Uint8Array }[], file: InstanceGuardian[] = i.instance.guardians) =>
       set.findIndex((g, k) => {
-        const f = i.instance.guardians[k];
+        const f = file[k];
         return !f || f.address !== g.address || !same(x25519FromText(f.x25519), g.x25519);
       });
     const bad = mismatch(guardians);
-    if (bad >= 0 && (!active || mismatch(active.newGuardians) >= 0)) {
+    if (bad >= 0) {
+      const prior = i.instance.previousGuardians;
+      const before = prior ? mismatch(guardians, prior) : bad;
       const last = active ? null : await latestReshare(i.chain);
-      if (last && last.phase === "Cancelled" && mismatch(last.newGuardians) < 0) staleInstance = { reshare: last.id };
-      else throw new Error(`the instance file ${i.instance.source} does not match the contract's guardian ${bad + 1}; run git pull, and if it still does not match, the operator runs npm run operator -- update-guardians and publishes the file`);
+      const listsNew = active ? mismatch(active.newGuardians) < 0 : !!last && last.phase === "Cancelled" && mismatch(last.newGuardians) < 0;
+      if (!listsNew || before >= 0 || !(await i.chain.groupKey())) {
+        throw new Error(`the instance file ${i.instance.source} does not match the contract's guardian ${(listsNew && before >= 0 ? before : bad) + 1}; run git pull, and if it still does not match, the operator runs npm run operator -- update-guardians and publishes the file`);
+      }
+      if (last) staleInstance = { reshare: last.id };
     }
     const myKey = me ? me.x25519 : active!.newGuardians[joining!.index - 1]!.x25519;
     if (!same(myKey, i.identity.box.publicKey)) throw new Error("the x25519 key on chain for your address is not the one in your ~/.warrant identity");
@@ -416,6 +429,27 @@ async function instanceBinding(inst: DeployedInstance, cfg: Config, src: { read:
     en: `token ${shortId(t)} on chain: the pinned code of OpenZeppelin's confidential token, wired to this contract's registry ${shortId(cfg.registry)} and to a verifier with the SDK's verification keys; the instance file's registry and auditor id ${cfg.auditorId} match the contract's config`,
     pt: `token ${shortId(t)} na rede: o código fixado do token confidencial da OpenZeppelin, ligado ao registro deste contrato, ${shortId(cfg.registry)}, e a um verificador com as chaves de verificação do SDK; o registro e o auditor id ${cfg.auditorId} do arquivo da instância conferem com a configuração do contrato`,
   };
+}
+
+/**
+ * The X25519 keys of the current guardians as the instance file lists them (N1). Round 2 of the DKG and every
+ * delivery envelope are sealed to these, never to keys the network alone shows: the RPC is not authenticated.
+ * The file lists the current guardians, or keeps them in previousGuardians while it already lists a
+ * redistribution's new ones. When the network's current guardians are neither, nothing is sealed.
+ */
+export function fileGuardianKeys(ctx: GuardianContext): Map<number, Uint8Array> {
+  let first = -1;
+  for (const list of [ctx.instance.guardians, ctx.instance.previousGuardians ?? []]) {
+    const bad = ctx.guardians.findIndex((g, k) => {
+      const f = list[k];
+      return !f || f.index !== g.index || f.address !== g.address || !same(x25519FromText(f.x25519), g.x25519);
+    });
+    if (bad < 0) return new Map(list.map((f) => [f.index, x25519FromText(f.x25519)]));
+    if (first < 0) first = bad;
+  }
+  throw new Error(
+    `refusing to seal for the guardians: the network's guardian ${first + 1} is not the one the instance file ${ctx.instance.source} lists; run git pull, and if it still does not match, do not act on this instance and tell the operator`,
+  );
 }
 
 /** The latest redistribution ever proposed on this instance, if any. */
@@ -607,9 +641,11 @@ export async function dkgStep(ctx: GuardianContext): Promise<DkgOutcome> {
     const mine = await chain.dealing(epoch, me);
     if (!mine || !same(mine.a0, pointToBytes(mul(coeffs[0]!, H)))) throw new Error(`the round 1 on chain is not this computer's polynomial. ${LOST}`);
     const d = dealingOf(me, coeffs, params);
+    // To the instance file's keys only: two points of each line under keys the RPC chose would give it k (N1).
+    const keys = fileGuardianKeys(ctx);
     const shares = ctx.guardians
       .filter((g) => g.index !== me)
-      .map((g) => ({ to: g.index, ciphertext: sealTo(g.x25519, scalarToBytes(d.shares.get(g.index)!), shareInfo(ctx, epoch, me, g.index)) }));
+      .map((g) => ({ to: g.index, ciphertext: sealTo(keys.get(g.index)!, scalarToBytes(d.shares.get(g.index)!), shareInfo(ctx, epoch, me, g.index)) }));
     const tx = await chain.postDkgShares(signer(ctx), epoch, shares);
     return { kind: "acted", step: "round2", tx };
   }

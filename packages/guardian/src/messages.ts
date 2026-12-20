@@ -330,6 +330,14 @@ const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
     /^the instance file (.+) does not match the contract's guardian (\d+); run git pull, and if it still does not match, the operator runs npm run operator -- update-guardians and publishes the file$/,
     (m) => `o arquivo da instância ${m[1]} não confere com o guardião ${m[2]} do contrato; rode git pull e, se ainda não conferir, o operador roda npm run operator -- update-guardians e publica o arquivo`,
   ],
+  [
+    /^the network reports redistribution (\d+), but this instance has no key yet and the contract refuses a redistribution before it: the RPC is not telling the truth\. Do not act on this instance and tell the operator$/,
+    (m) => `a rede mostra a troca ${m[1]}, mas esta instância ainda não tem chave e o contrato recusa troca antes dela: o RPC não está dizendo a verdade. Não aja nesta instância e avise o operador`,
+  ],
+  [
+    /^refusing to seal for the guardians: the network's guardian (\d+) is not the one the instance file (.+) lists; run git pull, and if it still does not match, do not act on this instance and tell the operator$/,
+    (m) => `nada foi selado para os guardiões: o guardião ${m[1]} da rede não é o que o arquivo da instância ${m[2]} lista; rode git pull e, se ainda não conferir, não aja nesta instância e avise o operador`,
+  ],
   [/^the x25519 key on chain for your address is not the one in your ~\/\.warrant identity$/, () => "a chave x25519 do seu endereço na rede não é a da sua identidade em ~/.warrant"],
   [
     /^(the round 1 on chain is not this computer's polynomial\. )?this computer has no DKG polynomial for a round already on chain \(was ~\/\.warrant deleted or copied from elsewhere\?\)\. Tell the operator of the instance\.$/,

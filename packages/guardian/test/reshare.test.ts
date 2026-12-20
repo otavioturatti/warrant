@@ -40,7 +40,7 @@ after(() => {
 });
 const fresh = () => join(mkdtempSync(join(tmpdir(), "warrant-reshare-")), "home");
 
-function instanceFor(chain: MemoryWarrant, ids: Identity[]): DeployedInstance {
+function instanceFor(chain: MemoryWarrant, ids: Identity[], previous?: Identity[]): DeployedInstance {
   return parseInstance(
     {
       network: "testnet",
@@ -49,6 +49,8 @@ function instanceFor(chain: MemoryWarrant, ids: Identity[]): DeployedInstance {
       auditorId: 0,
       token: "CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO",
       guardians: ids.map((id, i) => ({ index: i + 1, address: id.address, x25519: `x25519:${toHex(id.box.publicKey)}`, label: id.label })),
+      // As update-guardians writes it while the file already lists a redistribution's new guardians.
+      ...(previous ? { previousGuardians: previous.map((id, i) => ({ index: i + 1, address: id.address, x25519: `x25519:${toHex(id.box.publicKey)}`, label: id.label })) } : {}),
       labels: {},
       documents: {},
     },
@@ -94,7 +96,7 @@ test("offline: guardian 3 replaced by guardian 4, same key; the new set opens a 
   const id = await proposeReshare(ctxs[0]!, cards, p.emit);
   assert.equal(id, 1);
   assert.ok(p.events.some((e) => e.kind === "reshare-proposed" && e.id === 1));
-  const updated = instanceFor(chain, [ids[0]!, ids[1]!, ids[3]!]);
+  const updated = instanceFor(chain, [ids[0]!, ids[1]!, ids[3]!], ids.slice(0, 3));
   // Every guardian accepts either file while the redistribution is in progress.
   const g4 = await guardianContext({ home: homes[3]!, identity: ids[3]!, instance: updated, chain, transfers });
   assert.deepEqual(g4.joining, { id: 1, index: 3 });
@@ -307,7 +309,7 @@ test("offline: a redistribution cancelled after two confirmations leaves no new 
   const cards = [ids[0]!, ids[1]!, ids[3]!].map((id) => ({ address: id.address, x25519: id.box.publicKey }));
   await proposeReshare(ctxs[0]!, cards, () => {});
   // The operator wrote the new guardians into the instance file right after the proposal.
-  const updated = instanceFor(chain, [ids[0]!, ids[1]!, ids[3]!]);
+  const updated = instanceFor(chain, [ids[0]!, ids[1]!, ids[3]!], ids.slice(0, 3));
   const ctx = (i: number) => guardianContext({ home: homes[i]!, identity: ids[i]!, instance: updated, chain, transfers });
   const g2 = await ctx(1);
   await approveReshare(g2, 1, () => {});

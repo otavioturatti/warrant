@@ -45,6 +45,7 @@ async function replaced(): Promise<{ sc: Scenario; g4: GuardianContext; registry
   const cards = [g1.identity, g2.identity, id4].map((x) => ({ address: x.address, x25519: x.box.publicKey }));
   await proposeReshare(g1, cards, () => undefined);
   // The operator writes the new guardians into the instance file (npm run operator -- update-guardians).
+  sc.instance.previousGuardians = sc.instance.guardians;
   sc.instance.guardians = [sc.instance.guardians[0]!, sc.instance.guardians[1]!, { index: 3, address: id4.address, x25519: `x25519:${toHex(id4.box.publicKey)}` }];
   sc.info.guardians = [sc.info.guardians![0]!, sc.info.guardians![1]!, { index: 3, address: id4.address, x25519: toHex(id4.box.publicKey), label: "guardian 4" }];
   const g4 = await guardianContext({ home: join(dir, "home"), identity: id4, instance: sc.instance, chain: sc.chain, transfers: sc.transfers });

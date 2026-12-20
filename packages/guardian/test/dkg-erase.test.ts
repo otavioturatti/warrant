@@ -31,7 +31,7 @@ const fresh = () => {
   return join(d, "home");
 };
 
-function instanceFor(chain: MemoryWarrant, ids: Identity[]): DeployedInstance {
+function instanceFor(chain: MemoryWarrant, ids: Identity[], previous?: Identity[]): DeployedInstance {
   return parseInstance(
     {
       network: "testnet",
@@ -40,6 +40,8 @@ function instanceFor(chain: MemoryWarrant, ids: Identity[]): DeployedInstance {
       auditorId: 0,
       token: "CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO",
       guardians: ids.map((id, i) => ({ index: i + 1, address: id.address, x25519: `x25519:${toHex(id.box.publicKey)}`, label: id.label })),
+      // As update-guardians writes it while the file already lists a redistribution's new guardians.
+      ...(previous ? { previousGuardians: previous.map((id, i) => ({ index: i + 1, address: id.address, x25519: `x25519:${toHex(id.box.publicKey)}`, label: id.label })) } : {}),
       labels: {},
       documents: {},
     },
@@ -58,7 +60,7 @@ test("P5: a guardian that stayed silent at the confirmation and then left keeps 
   const chain = new MemoryWarrant(ids.slice(0, 3).map((id) => ({ address: id.address, x25519: id.box.publicKey })));
   const transfers = new MemoryTransfers();
   const instance = instanceFor(chain, ids.slice(0, 3));
-  const updated = instanceFor(chain, [ids[0]!, ids[1]!, ids[3]!]);
+  const updated = instanceFor(chain, [ids[0]!, ids[1]!, ids[3]!], ids.slice(0, 3));
   const ctxOf = (i: number, inst = instance) => guardianContext({ home: homes[i]!, identity: ids[i]!, instance: inst, chain, transfers });
   // Rounds 1 and 2 for everyone; then guardian 3's computer is off.
   for (let round = 0; round < 6 && (await chain.dkgStatus(1)).shared.length < 3; round += 1) for (const i of [0, 1, 2]) await dkgStep(await ctxOf(i));
