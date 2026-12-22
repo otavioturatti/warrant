@@ -133,7 +133,7 @@ export function boot(o: BootOptions): Page {
   const el = (id: string) => o.document.getElementById(id);
   const renderCaseOf = (e: Entry) => {
     const old = el(`case-${e.contract}`);
-    const fresh = renderCase(e, archive);
+    const fresh = renderCase(e, archive, entries.indexOf(e) + 1);
     if (old?.parentNode) old.parentNode.replaceChild(fresh, old);
   };
   const renderAll = () => {
@@ -143,11 +143,11 @@ export function boot(o: BootOptions): Page {
     const summary = el("summary");
     if (summary) replace(summary, renderSummary(entries, ref !== null));
     const reference = el("reference-body");
-    if (reference) replace(reference, renderReference(ref));
+    if (reference) replace(reference, renderReference(ref, archive));
     const docket = el("docket-body");
     if (docket) replace(docket, renderDocket(entries));
     const cases = el("cases");
-    if (cases) replace(cases, entries.map((e) => renderCase(e, archive)));
+    if (cases) replace(cases, entries.map((e, i) => renderCase(e, archive, i + 1)));
   };
 
   /** Rechecks the shown record of each entry, one at a time. */

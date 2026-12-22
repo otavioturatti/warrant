@@ -98,6 +98,10 @@ export class FakeDocument {
     return new FakeElement(tag);
   }
 
+  createElementNS(_ns: string, tag: string): FakeElement {
+    return new FakeElement(tag);
+  }
+
   createTextNode(s: string): FakeText {
     return new FakeText(s);
   }

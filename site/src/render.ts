@@ -9,7 +9,7 @@ import { namedKeyHex } from "../../packages/tools/src/collect.js";
 
 import type { Archive, InstanceRecord } from "./archive.js";
 import type { Comparison } from "./compare.js";
-import { h, type Child } from "./dom.js";
+import { h, s, type Child } from "./dom.js";
 import { shortHash, utc, type InstanceView, type Step, type Tone, type WarrantView } from "./model.js";
 import type { Recheck } from "./recheck.js";
 import { REPO_URL, docLink, explorerAccount, explorerContract, explorerTx, type Run } from "./runs.js";
@@ -57,22 +57,37 @@ export const STAMP_TEXT: Record<string, string> = {
   Open: "Open",
   Approved: "Approved",
   Delivered: "Delivered",
-  Rejected: "Rejected",
+  Rejected: "Refused",
   Expired: "Expired",
   Late: "Late",
   Revealed: "Revealed",
   Published: "Published",
 };
 
+/** An outcome in words, in the colour of what it says: green published and checked, amber late or a warning, red wrong, ink the rest. */
 function stamp(text: string, tone: Tone, extra = ""): HTMLElement {
-  return h("span", { class: `stamp stamp-${tone}${extra ? ` ${extra}` : ""}` }, text);
+  return h("span", { class: `tag tag-${tone}${extra ? ` ${extra}` : ""}` }, text);
 }
 
-function stamps(w: WarrantView): Child[] {
-  const out: Child[] = [stamp(STAMP_TEXT[w.state] ?? w.state, w.state === "Late" ? "warn" : w.state === "Published" || w.state === "Revealed" ? "ok" : "neutral")];
-  if (w.late && w.state !== "Late") out.push(stamp("Was late", "warn"));
-  if (w.violations.length) out.push(stamp(w.violations.length === 1 ? "Violation" : `${w.violations.length} violations`, "bad"));
+const stateTone = (state: string): Tone => (state === "Late" ? "warn" : state === "Published" || state === "Revealed" ? "ok" : "neutral");
+
+/** Every fact of a warrant's outcome, in order: its state, LATE, then each guardian caught. */
+function outcomeParts(w: WarrantView): { text: string; tone: Tone }[] {
+  const out = [{ text: STAMP_TEXT[w.state] ?? w.state, tone: stateTone(w.state) }];
+  if (w.late && w.state !== "Late") out.push({ text: "Was late", tone: "warn" });
+  const byGuardian = new Map<number, string[]>();
+  for (const v of w.violations) byGuardian.set(v.guardian, [...(byGuardian.get(v.guardian) ?? []), v.kind]);
+  for (const [g, kinds] of [...byGuardian].sort((a, b) => a[0] - b[0])) out.push({ text: `Guardian ${g} caught: ${kinds.join(", ")}`, tone: "bad" });
   return out;
+}
+
+const RANK: Record<Tone, number> = { neutral: 0, ok: 1, warn: 2, bad: 3 };
+/** The colour of the gravest fact. */
+const gravest = (parts: { tone: Tone }[]): Tone => parts.reduce<Tone>((a, p) => (RANK[p.tone] > RANK[a] ? p.tone : a), "neutral");
+
+function stamps(w: WarrantView): Child[] {
+  const parts = outcomeParts(w);
+  return parts.map((p, i) => [i ? " " : "", stamp(`${p.text}.`, p.tone)]);
 }
 
 const SOURCE_TEXT: Record<Source, string> = { archive: "archive only", live: "new, live", both: "archive and live agree" };
@@ -156,13 +171,133 @@ export function renderSummary(entries: Entry[], referenceDeployed: boolean): HTM
   );
 }
 
-// ---------------------------------------------------------------- reference
+// ---------------------------------------------------------------- reference and its seal
 
-export function renderReference(entry: Entry | null): HTMLElement {
+/**
+ * The reference file's labels, by address. The file's label for guardian i shows only if the chain's guardian i has the
+ * address and the X25519 key the file names, the two things npm run verify compares (verification of Dec 20, N12).
+ */
+export function referenceLabels(e: Entry, archive: Archive | null): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (e.role !== "reference") return out;
+  const gs = (archive?.reference.file.guardians as { index: number; address?: string; x25519?: string; label?: string }[] | undefined) ?? [];
+  for (const g of gs) {
+    const key = namedKeyHex(g.x25519);
+    if (g.label && g.address && key !== "" && e.view.guardians.some((x) => x.index === g.index && x.address === g.address && x.x25519 === key)) out[g.address] = g.label;
+  }
+  return out;
+}
+
+const andList = (xs: number[]): string => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+const guardiansText = (xs: number[]): string => (xs.length === 0 ? "none yet" : xs.length === 1 ? `guardian ${xs[0]}` : `guardians ${andList(xs)}`);
+
+interface Seat {
+  index: number;
+  name: string;
+  /** Filled: the guardian confirmed the group key on chain and is not suspended. */
+  filled: boolean;
+  /** Why the part is filled or not, in words (one or two lines). */
+  why: string[];
+}
+
+/** The key ceremony epoch the instance is in now: the newest one on record. */
+function currentEpoch(e: Entry) {
+  const dkg = (e.live?.snapshot ?? e.archived?.snapshot)?.dkg ?? [];
+  return dkg.reduce<(typeof dkg)[number] | null>((a, d) => (a && a.epoch >= d.epoch ? a : d), null);
+}
+
+/** The ceremony is collecting rounds and no key of that epoch exists yet. */
+function keyBeingMade(e: Entry): boolean {
+  const cur = currentEpoch(e);
+  return cur !== null && cur.phase === "Collecting" && (e.view.keyEpoch === null || cur.epoch > e.view.keyEpoch);
+}
+
+function seatsOf(e: Entry | null, labels: Record<string, string>): Seat[] {
+  return [1, 2, 3].map((index) => {
+    if (!e) return { index, name: `Guardian ${index}`, filled: false, why: ["seat open"] };
+    const v = e.view;
+    const g = v.guardians.find((x) => x.index === index);
+    const name = (g && labels[g.address]) || `Guardian ${index}`;
+    const cur = currentEpoch(e);
+    if (g?.suspended) return { index, name, filled: false, why: ["suspended"] };
+    if (v.keyEpoch !== null && v.confirmedBy.includes(index)) return { index, name, filled: true, why: g?.popBlamed ? ["proof of possession", "blamed"] : ["key confirmed"] };
+    if (g?.popBlamed) return { index, name, filled: false, why: ["proof of possession", "blamed"] };
+    if (cur?.disqualified.includes(index)) return { index, name, filled: false, why: ["disqualified"] };
+    if (keyBeingMade(e)) return { index, name, filled: false, why: ["key being made"] };
+    return { index, name, filled: false, why: ["not confirmed"] };
+  });
+}
+
+/** A point on the seal's circle; 0 degrees is the top, clockwise. */
+const xy = (deg: number, r: number): [number, number] => {
+  const a = ((deg - 90) * Math.PI) / 180;
+  return [Number((150 + r * Math.cos(a)).toFixed(1)), Number((150 + r * Math.sin(a)).toFixed(1))];
+};
+const at = (deg: number, r: number): string => xy(deg, r).join(" ");
+
+/**
+ * The seal: a circle in three parts, one per guardian seat, drawn from the data. A part is filled only when the
+ * chain says its guardian confirmed the key; otherwise it is hollow, with the word that says why.
+ */
+export function seal(e: Entry | null, labels: Record<string, string>, small = false): Element {
+  const seats = seatsOf(e, labels);
+  const making = e !== null && keyBeingMade(e);
+  const R = 126;
+  const desc = `${e ? "Seal of the reference instance" : "Seal with no contract named yet"}, split in three: ${seats.map((x) => `${x.name !== `Guardian ${x.index}` ? `Guardian ${x.index}, ${x.name}` : x.name}, ${x.why.join(" ")}`).join("; ")}.`;
+  const id = `seal-${small ? "s" : "l"}-${e ? e.contract.slice(0, 8) : "none"}`;
+  return s(
+    "svg",
+    { class: `seal${small ? " seal-small" : ""}${making ? " seal-making" : ""}`, viewBox: "0 0 300 300", role: "img", "aria-labelledby": id },
+    s("title", { id }, desc),
+    s("circle", { class: "seal-ring", cx: 150, cy: 150, r: 140 }),
+    seats.map((x, i) => {
+      const a0 = i * 120;
+      const a1 = a0 + 120;
+      const mid = a0 + 60;
+      const [lx, ly] = xy(mid, R * 0.58);
+      return s(
+        "g",
+        { class: `seal-part ${x.filled ? "is-filled" : "is-hollow"}${x.filled && i === 1 ? " is-second" : ""}`, style: `--i: ${i}` },
+        s("path", { d: `M150 150 L${at(a0, R)} A${R} ${R} 0 0 1 ${at(a1, R)} Z` }),
+        small
+          ? null
+          : s(
+              "text",
+              { x: lx, y: ly - x.why.length * 6, "text-anchor": "middle" },
+              s("tspan", { class: "seal-name", x: lx, dy: 0 }, x.name),
+              x.why.map((line) => s("tspan", { class: "seal-why", x: lx, dy: 14 }, line)),
+            ),
+      );
+    }),
+    [0, 120, 240].map((deg) => {
+      const [x2, y2] = xy(deg, R + 2);
+      return s("line", { class: "seal-crack", x1: 150, y1: 150, x2, y2 });
+    }),
+    s("circle", { class: "seal-hub", cx: 150, cy: 150, r: 28 }),
+    s("circle", { class: "seal-key", cx: 150, cy: 144, r: 6.5 }),
+    s("path", { class: "seal-key", d: "M147 147 h6 l2 14 h-10 z" }),
+  );
+}
+
+/** What the reference instance's key ceremony has on chain so far, in one sentence. */
+function ceremonyLine(e: Entry): Child {
+  const v = e.view;
+  const cur = currentEpoch(e);
+  if (keyBeingMade(e) && cur)
+    return `Key ceremony in progress, epoch ${cur.epoch}: commitments from ${guardiansText(cur.posted)}; sealed shares from ${guardiansText(cur.shared)}; confirmations from ${guardiansText(cur.confirmed)}${cur.disqualified.length ? `; disqualified: ${guardiansText(cur.disqualified)}` : ""}.`;
+  if (v.keyEpoch !== null) return `Group key made in key ceremony epoch ${v.keyEpoch}${v.confirmedBy.length ? `, confirmed by ${guardiansText(v.confirmedBy)}` : ""}.`;
+  return null;
+}
+
+export function renderReference(entry: Entry | null, archive: Archive | null = null): HTMLElement {
   if (entry) {
+    const line = ceremonyLine(entry);
     return h(
       "div",
       { class: "reference-inner" },
+      seal(entry, referenceLabels(entry, archive)),
+      h("p", { class: "seal-rule" }, "Two of the three open one named transfer, and the chain records it."),
+      line ? h("p", { class: "seal-state" }, line) : null,
       h("p", null, "The instance named in reference/testnet.json, the one meant for guardians who are different people, each on their own computer. Its case file comes first below."),
       h("p", null, h("a", { href: `#case-${entry.contract}` }, "Open the reference case file")),
     );
@@ -170,7 +305,9 @@ export function renderReference(entry: Entry | null): HTMLElement {
   return h(
     "div",
     { class: "reference-inner" },
-    h("div", { class: "ref-head" }, stamp("Not yet in service", "neutral", "stamp-big"), h("h3", null, "No contract named yet")),
+    seal(null, {}),
+    h("p", { class: "seal-rule" }, "Two of the three open one named transfer, and the chain records it."),
+    h("h3", { class: "seal-none" }, "No contract named yet"),
     h(
       "p",
       null,
@@ -178,55 +315,65 @@ export function renderReference(entry: Entry | null): HTMLElement {
       h("span", { class: "mono" }, "reference/testnet.json"),
       " names no contract, and every case file on this page is a demonstration whose three guardians were accounts on one computer.",
     ),
-    h(
-      "ol",
-      { class: "seats", "aria-label": "Guardian seats" },
-      [1, 2, 3].map((i) => h("li", { class: `seat copy-${i}` }, h("span", { class: "seat-name" }, `Guardian ${i}`), h("span", { class: "seat-state" }, "seat open"))),
-    ),
     h("p", { class: "muted" }, "When the file names a contract, ", h("span", { class: "mono" }, "npm run site:snapshot"), " adds the instance to the archive and this page lists it first; a copy of the page served over the web also reads the file and the instance live."),
   );
 }
 
 // ---------------------------------------------------------------- docket
 
-const VOTE_TEXT = { approved: "approved", rejected: "rejected" } as const;
+const VOTE_TEXT = { approved: "approved", rejected: "refused" } as const;
 
-/** A docket cell: its column name for narrow screens, where each row becomes a card, and its content in one box. */
-const cell = (label: string, cls: string | null, ...content: Child[]): HTMLElement => h("td", { "data-label": label, class: cls }, h("div", { class: "cell" }, ...content));
+/** One guardian on one warrant, in words: its vote, what it delivered and published, what it was caught at. */
+function guardianWords(g: WarrantView["guardians"][number]): string {
+  const did = [g.vote ? VOTE_TEXT[g.vote] : "no vote", g.delivered ? "delivered" : "", g.published ? "published" : ""].filter(Boolean);
+  return `Guardian ${g.index}: ${did.join(", ")}${g.violations.length ? `; caught: ${g.violations.join(", ")}` : ""}`;
+}
 
-export function renderDocket(entries: Entry[]): HTMLElement {
-  const rows: HTMLElement[] = [];
-  for (const e of entries) {
-    for (const w of [...e.view.warrants].reverse()) {
-      rows.push(
-        h(
-          "tr",
-          { class: `docket-row tone-${w.tone}`, style: `--row: ${rows.length}` },
-          cell("Case", null, h("a", { href: `#w-${e.contract}-${w.id}` }, e.run?.name ?? "Reference", " ", h("span", { class: "nowrap" }, `warrant ${w.id}`)), e.role === "demo" ? h("span", { class: "demo-chip" }, "demo") : null),
-          cell("Requested by", null, w.authorityLabel ?? (w.authority ? h("span", { class: "mono" }, shortHash(w.authority)) : "not read")),
-          ...w.guardians.map((g) =>
-            cell(
-              `Guardian ${g.index}`,
-              `g copy-${g.index}`,
-              h("span", { class: `vote vote-${g.vote ?? "none"}` }, g.vote ? VOTE_TEXT[g.vote] : "no vote"),
-              g.delivered || g.published ? h("span", { class: "g-sub" }, [g.delivered ? "delivered" : "", g.published ? "published" : ""].filter(Boolean).join(", ")) : null,
-              g.violations.length ? h("span", { class: "g-viol" }, g.violations.join(", ")) : null,
-            ),
-          ),
-          cell("Outcome", "outcome", stamps(w)),
-          cell("Opened", "mono nowrap", w.openedAt !== null ? utc(w.openedAt).slice(0, 16) : "not read"),
-        ),
-      );
-    }
-  }
-  if (rows.length === 0) return h("p", { class: "muted" }, "No warrant has been opened on any listed instance yet.");
+/** The three votes as dots: filled approved, empty no vote, struck through refused (a legitimate vote, not an error). */
+function dots(w: WarrantView): Child {
   return h(
-    "table",
-    { class: "docket" },
-    h("caption", { class: "visually-hidden" }, "Every warrant of every instance, newest first within each case file"),
-    h("thead", null, h("tr", null, h("th", { scope: "col" }, "Case"), h("th", { scope: "col" }, "Requested by"), h("th", { scope: "col", class: "copy-1" }, "Guardian 1"), h("th", { scope: "col", class: "copy-2" }, "Guardian 2"), h("th", { scope: "col", class: "copy-3" }, "Guardian 3"), h("th", { scope: "col" }, "Outcome"), h("th", { scope: "col" }, "Opened (UTC)"))),
-    h("tbody", null, rows),
+    "span",
+    { class: "dots", "aria-hidden": "true" },
+    w.guardians.map((g) => h("span", { class: `dot dot-${g.vote ?? "none"}`, title: guardianWords(g) })),
   );
+}
+
+function voteCount(w: WarrantView): string {
+  if (w.state === "Rejected") return "refused";
+  const yes = w.guardians.filter((g) => g.vote === "approved").length;
+  const no = w.guardians.filter((g) => g.vote === "rejected").length;
+  return `${yes} of 3 approved${no ? `, ${no} refused` : ""}`;
+}
+
+/**
+ * The register: one line per warrant on the page, the newest on top, numbered by the order in which they were opened
+ * (the oldest is No. 1).
+ */
+export function renderDocket(entries: Entry[]): HTMLElement {
+  const all = entries.flatMap((e, order) => e.view.warrants.map((w) => ({ e, order, w })));
+  all.sort((a, b) => (a.w.openedAt ?? Infinity) - (b.w.openedAt ?? Infinity) || a.order - b.order || a.w.id - b.w.id);
+  if (all.length === 0) return h("p", { class: "muted register-empty" }, "No warrant has been opened on any listed instance yet.");
+  const rows = all
+    .map(({ e, w }, i) => {
+      const parts = outcomeParts(w);
+      return h(
+        "li",
+        { class: `docket-row tone-${gravest(parts)}` },
+        h("span", { class: "reg-no" }, `No. ${i + 1}`),
+        h(
+          "div",
+          { class: "reg-case" },
+          h("a", { href: `#w-${e.contract}-${w.id}` }, e.run?.name ?? "Reference", " ", h("span", { class: "nowrap" }, `warrant ${w.id}`)),
+          e.role === "demo" ? h("span", { class: "demo-chip" }, "demo") : null,
+          h("span", { class: "reg-who" }, "Requested by ", w.authorityLabel ?? (w.authority ? h("span", { class: "mono" }, shortHash(w.authority)) : "not read")),
+        ),
+        h("div", { class: "reg-votes" }, dots(w), h("span", { class: "reg-count" }, voteCount(w)), h("span", { class: "visually-hidden" }, `. ${w.guardians.map(guardianWords).join(". ")}.`)),
+        w.openedAt !== null ? h("time", { class: "reg-date", datetime: new Date(w.openedAt * 1000).toISOString() }, `${utc(w.openedAt).slice(0, 16)} UTC`) : h("span", { class: "reg-date muted" }, "not read"),
+        h("p", { class: "reg-outcome" }, parts.map((p, j) => [j ? " " : "", h("span", { class: `tag tag-${p.tone}` }, `${p.text}.`)])),
+      );
+    })
+    .reverse();
+  return h("ol", { class: "register", "aria-label": "Every warrant on this page, the newest first" }, rows);
 }
 
 // ---------------------------------------------------------------- case file
@@ -308,16 +455,21 @@ function provenance(e: Entry): HTMLElement {
 function guardianCopies(v: InstanceView, labels: Record<string, string>): HTMLElement {
   return h(
     "ol",
-    { class: "copies", "aria-label": "Guardians" },
+    { class: "seats", "aria-label": "Guardians" },
     v.guardians.map((g) =>
       h(
         "li",
-        { class: `copy copy-${g.index}${g.suspended ? " is-suspended" : ""}` },
-        h("span", { class: "copy-name" }, `Guardian ${g.index}`, labels[g.address] || g.label ? h("span", { class: "copy-label" }, ` ${labels[g.address] ?? g.label}`) : null),
-        account(g.address),
-        g.suspended ? stamp(`Suspended in warrant ${g.suspendedIn ?? "?"}`, "bad", "stamp-small") : null,
-        g.popBlamed ? stamp("Blamed in the proof of possession", "warn", "stamp-small") : null,
-        !g.suspended && !g.popBlamed ? h("span", { class: "copy-state" }, "in good standing") : null,
+        { class: `seat${g.suspended ? " is-suspended" : ""}` },
+        h("span", { class: "seat-no", "aria-hidden": "true" }, String(g.index)),
+        h(
+          "div",
+          { class: "seat-body" },
+          h("span", { class: "seat-name" }, `Guardian ${g.index}`, labels[g.address] || g.label ? h("span", { class: "seat-label" }, ` ${labels[g.address] ?? g.label}`) : null),
+          account(g.address),
+          g.suspended ? stamp(`Suspended in warrant ${g.suspendedIn ?? "?"}`, "bad") : null,
+          g.popBlamed ? stamp("Blamed in the proof of possession", "warn") : null,
+          !g.suspended && !g.popBlamed ? h("span", { class: "seat-state" }, "in good standing") : null,
+        ),
       ),
     ),
   );
@@ -376,22 +528,26 @@ function warrantSection(e: Entry, w: WarrantView): HTMLElement {
       w.lateAfter !== null ? field("LATE after", when(w.lateAfter)) : null,
     ),
     h(
-      "table",
-      { class: "votes" },
-      h("caption", { class: "visually-hidden" }, `What each guardian did on warrant ${w.id}`),
-      h("thead", null, h("tr", null, h("th", { scope: "col" }, "Guardian"), h("th", { scope: "col" }, "Vote"), h("th", { scope: "col" }, "Delivered"), h("th", { scope: "col" }, "Published"), h("th", { scope: "col" }, "Violation"))),
+      "div",
+      { class: "votes-scroll" },
       h(
-        "tbody",
-        null,
-        w.guardians.map((g) =>
-          h(
-            "tr",
-            { class: `copy-${g.index}` },
-            h("th", { scope: "row" }, `Guardian ${g.index}`),
-            h("td", null, g.vote ?? "no vote"),
-            h("td", null, g.delivered ? "yes" : "no"),
-            h("td", null, g.published ? "yes" : "no"),
-            h("td", { class: g.violations.length ? "no" : "" }, g.violations.length ? g.violations.join(", ") : "none"),
+        "table",
+        { class: "votes" },
+        h("caption", { class: "visually-hidden" }, `What each guardian did on warrant ${w.id}`),
+        h("thead", null, h("tr", null, h("th", { scope: "col" }, "Guardian"), h("th", { scope: "col" }, "Vote"), h("th", { scope: "col" }, "Delivered"), h("th", { scope: "col" }, "Published"), h("th", { scope: "col" }, "Violation"))),
+        h(
+          "tbody",
+          null,
+          w.guardians.map((g) =>
+            h(
+              "tr",
+              null,
+              h("th", { scope: "row" }, `Guardian ${g.index}`),
+              h("td", { class: g.vote === "rejected" ? "vote-refused" : "" }, g.vote ? VOTE_TEXT[g.vote] : "no vote"),
+              h("td", null, g.delivered ? "yes" : "no"),
+              h("td", null, g.published ? "yes" : "no"),
+              h("td", { class: g.violations.length ? "no" : "" }, g.violations.length ? g.violations.join(", ") : "none"),
+            ),
           ),
         ),
       ),
@@ -401,27 +557,19 @@ function warrantSection(e: Entry, w: WarrantView): HTMLElement {
   );
 }
 
-export function renderCase(e: Entry, archive: Archive | null): HTMLElement {
+export function renderCase(e: Entry, archive: Archive | null, no: number | null = null): HTMLElement {
   const v = e.view;
   const run = e.run;
-  const guardianLabels: Record<string, string> = {};
-  if (e.role === "reference") {
-    // The file's label for guardian i shows only if the chain's guardian i has the address and the X25519 key the file
-    // names, the two things npm run verify compares (verification of Dec 20, N12).
-    const gs = (archive?.reference.file.guardians as { index: number; address?: string; x25519?: string; label?: string }[] | undefined) ?? [];
-    for (const g of gs) {
-      const key = namedKeyHex(g.x25519);
-      if (g.label && g.address && key !== "" && v.guardians.some((x) => x.index === g.index && x.address === g.address && x.x25519 === key)) guardianLabels[g.address] = g.label;
-    }
-  }
+  const guardianLabels = referenceLabels(e, archive);
   const liveUntil = v.liveUntilLedger !== null ? `ledger ${v.liveUntilLedger} (around ${new Date((v.readAt.ledgerTime + (v.liveUntilLedger - v.readAt.ledger) * 5) * 1000).toISOString().slice(0, 10)}), extended by every write` : "not live now";
   return h(
     "article",
     { class: `case case-${e.role}`, id: `case-${e.contract}`, "aria-labelledby": `ch-${e.contract}` },
-    h("div", { class: "case-tab" }, e.role === "reference" ? "Reference instance" : `Demonstration, ${run?.date ?? ""}`),
+    h("p", { class: "case-tab" }, no !== null ? h("span", { class: "case-no" }, `Case file ${no}`) : null, e.role === "reference" ? "Reference instance" : `Demonstration, ${run?.date ?? ""}`),
     h(
       "header",
       { class: "case-head" },
+      e.role === "reference" ? seal(e, guardianLabels, true) : null,
       h("h3", { id: `ch-${e.contract}` }, run?.title ?? "The reference instance"),
       e.role === "demo"
         ? h("p", { class: "demo-banner" }, h("strong", null, "Demonstration. "), `${run?.guardians ?? "Three guardian accounts on one computer"}. It shows the protocol at work, not three independent operators.`)
