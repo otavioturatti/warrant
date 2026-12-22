@@ -6312,11 +6312,19 @@
   var docLink = doc2;
 
   // site/src/render.ts
-  var tx = (hash2, label) => hash2 ? h("a", { class: "tx", href: explorerTx2(hash2), rel: "noopener", target: "_blank" }, label ?? `tx ${hash2.slice(0, 8)}`) : null;
+  var tx = (hash2, label, context) => {
+    if (!hash2) return null;
+    const text = label ?? `tx ${hash2.slice(0, 8)}`;
+    return h("a", { class: "tx", href: explorerTx2(hash2), rel: "noopener", target: "_blank", "aria-label": context ? `${text}, transaction: ${context}` : `${text}, transaction ${hash2.slice(0, 8)}` }, text);
+  };
   var account = (address, label) => h("a", { class: "addr", href: explorerAccount2(address), rel: "noopener", target: "_blank", title: address }, label ? `${label} ` : "", h("span", { class: "mono" }, shortHash(address)));
   var contractLink = (id) => h("a", { class: "addr", href: explorerContract2(id), rel: "noopener", target: "_blank", title: id }, h("span", { class: "mono" }, id));
   var hash = (value, title) => value ? h("span", { class: "mono hash", title: `${title}: ${value}` }, shortHash(value)) : h("span", { class: "muted" }, "not read");
   var when = (t) => t === null ? h("span", { class: "muted" }, "not read") : h("time", { class: "mono", datetime: new Date(t * 1e3).toISOString() }, utc(t));
+  var requester = (label) => label === null ? null : label.replace(/^(.+), testnet fiction$/, "$1 (testnet fiction)");
+  var andList = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
+  var guardiansText = (xs) => xs.length === 0 ? "none yet" : xs.length === 1 ? `guardian ${xs[0]}` : `guardians ${andList(xs)}`;
+  var Guardians = (xs) => xs.length === 1 ? `Guardian ${xs[0]}` : `Guardians ${andList(xs)}`;
   var STAMP_TEXT = {
     Open: "Open",
     Approved: "Approved",
@@ -6327,8 +6335,14 @@
     Revealed: "Revealed",
     Published: "Published"
   };
-  function stamp(text, tone, extra = "") {
-    return h("span", { class: `tag tag-${tone}${extra ? ` ${extra}` : ""}` }, text);
+  var VIOLATION_WORDS = {
+    WrongPoint: "delivered a part for the wrong transfer",
+    OutOfScope: "delivered outside the warrant",
+    BadProof: "sent an invalid proof"
+  };
+  var violationWords = (kind) => VIOLATION_WORDS[kind] ?? kind;
+  function stamp(text, tone, title) {
+    return h("span", { class: `tag tag-${tone}`, title: title ?? null }, text);
   }
   var stateTone = (state) => state === "Late" ? "warn" : state === "Published" || state === "Revealed" ? "ok" : "neutral";
   function outcomeParts(w) {
@@ -6336,14 +6350,12 @@
     if (w.late && w.state !== "Late") out.push({ text: "Was late", tone: "warn" });
     const byGuardian = /* @__PURE__ */ new Map();
     for (const v of w.violations) byGuardian.set(v.guardian, [...byGuardian.get(v.guardian) ?? [], v.kind]);
-    for (const [g, kinds] of [...byGuardian].sort((a, b) => a[0] - b[0])) out.push({ text: `Guardian ${g} caught: ${kinds.join(", ")}`, tone: "bad" });
+    for (const [g, kinds] of [...byGuardian].sort((a, b) => a[0] - b[0]))
+      out.push({ text: `Guardian ${g} caught: ${kinds.map(violationWords).join("; ")}`, tone: "bad", title: kinds.map((k) => `${k}: ${VIOLATION_TEXT[k] ?? k}`).join(". ") });
     return out;
   }
-  var RANK = { neutral: 0, ok: 1, warn: 2, bad: 3 };
-  var gravest = (parts) => parts.reduce((a, p) => RANK[p.tone] > RANK[a] ? p.tone : a, "neutral");
   function stamps(w) {
-    const parts = outcomeParts(w);
-    return parts.map((p, i) => [i ? " " : "", stamp(`${p.text}.`, p.tone)]);
+    return outcomeParts(w).map((p, i) => [i ? " " : "", stamp(`${p.text}.`, p.tone, p.title)]);
   }
   var SOURCE_TEXT = { archive: "archive only", live: "new, live", both: "archive and live agree" };
   function marked(e) {
@@ -6363,8 +6375,7 @@
           "li",
           { class: `step step-${s2.tone}` },
           h("time", { class: "mono step-time", datetime: s2.at }, s2.at.replace("T", " ").replace(/Z$/, " UTC")),
-          h("span", { class: "step-text" }, s2.text),
-          h("span", { class: "step-links" }, tx(s2.txHash), sourceTag(sources.get(s2.key)))
+          h("span", { class: "step-text" }, s2.text, " ", h("span", { class: "step-links" }, tx(s2.txHash, void 0, s2.text), sourceTag(sources.get(s2.key))))
         )
       )
     );
@@ -6398,7 +6409,7 @@
       `${demos.length} demonstration instance${demos.length === 1 ? "" : "s"} on the testnet`,
       `${ws.length} warrant${ws.length === 1 ? "" : "s"}`,
       `${violations} guardian violation${violations === 1 ? "" : "s"} caught and recorded by the contract`,
-      `${late} LATE flag${late === 1 ? "" : "s"}`,
+      `${late} warrant${late === 1 ? "" : "s"} recorded late`,
       `${rejected} warrant${rejected === 1 ? "" : "s"} refused by two guardians`
     ];
     return h(
@@ -6407,6 +6418,15 @@
       `On this register: ${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}. `,
       referenceDeployed ? "The reference instance, named in reference/testnet.json, is listed first." : "The reference instance is not deployed yet: reference/testnet.json names no contract."
     );
+  }
+  function numbered(entries) {
+    const all = entries.flatMap((e, order) => e.view.warrants.map((w) => ({ e, order, w })));
+    all.sort((a, b) => (a.w.openedAt ?? Infinity) - (b.w.openedAt ?? Infinity) || a.order - b.order || a.w.id - b.w.id);
+    return all.map(({ e, w }, i) => ({ e, w, no: i + 1 }));
+  }
+  function caseOrder(entries, firstRun) {
+    const rank = (e) => e.role === "reference" ? 0 : e.contract === firstRun ? 1 : 2;
+    return entries.map((e, i) => ({ e, i })).sort((a, b) => rank(a.e) - rank(b.e) || (b.e.run?.date ?? "").localeCompare(a.e.run?.date ?? "") || a.i - b.i).map((x) => x.e);
   }
   function referenceLabels(e, archive) {
     const out = {};
@@ -6418,62 +6438,43 @@
     }
     return out;
   }
-  var andList = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
-  var guardiansText = (xs) => xs.length === 0 ? "none yet" : xs.length === 1 ? `guardian ${xs[0]}` : `guardians ${andList(xs)}`;
-  function currentEpoch(e) {
-    const dkg = (e.live?.snapshot ?? e.archived?.snapshot)?.dkg ?? [];
-    return dkg.reduce((a, d2) => a && a.epoch >= d2.epoch ? a : d2, null);
-  }
-  function keyBeingMade(e) {
-    const cur = currentEpoch(e);
-    return cur !== null && cur.phase === "Collecting" && (e.view.keyEpoch === null || cur.epoch > e.view.keyEpoch);
-  }
-  function seatsOf(e, labels) {
-    return [1, 2, 3].map((index) => {
-      if (!e) return { index, name: `Guardian ${index}`, filled: false, why: ["seat open"] };
-      const v = e.view;
-      const g = v.guardians.find((x) => x.index === index);
-      const name = g && labels[g.address] || `Guardian ${index}`;
-      const cur = currentEpoch(e);
-      if (g?.suspended) return { index, name, filled: false, why: ["suspended"] };
-      if (v.keyEpoch !== null && v.confirmedBy.includes(index)) return { index, name, filled: true, why: g?.popBlamed ? ["proof of possession", "blamed"] : ["key confirmed"] };
-      if (g?.popBlamed) return { index, name, filled: false, why: ["proof of possession", "blamed"] };
-      if (cur?.disqualified.includes(index)) return { index, name, filled: false, why: ["disqualified"] };
-      if (keyBeingMade(e)) return { index, name, filled: false, why: ["key being made"] };
-      return { index, name, filled: false, why: ["not confirmed"] };
-    });
-  }
+  var nameOf = (e, index, labels) => {
+    const g = e.view.guardians.find((x) => x.index === index);
+    return g && labels[g.address] || `Guardian ${index}`;
+  };
   var xy = (deg, r) => {
     const a = (deg - 90) * Math.PI / 180;
     return [Number((150 + r * Math.cos(a)).toFixed(1)), Number((150 + r * Math.sin(a)).toFixed(1))];
   };
   var at = (deg, r) => xy(deg, r).join(" ");
-  function seal(e, labels, small = false) {
-    const seats = seatsOf(e, labels);
-    const making = e !== null && keyBeingMade(e);
+  function drawSeal(id, desc, parts, small, extra = "") {
     const R = 126;
-    const desc = `${e ? "Seal of the reference instance" : "Seal with no contract named yet"}, split in three: ${seats.map((x) => `${x.name !== `Guardian ${x.index}` ? `Guardian ${x.index}, ${x.name}` : x.name}, ${x.why.join(" ")}`).join("; ")}.`;
-    const id = `seal-${small ? "s" : "l"}-${e ? e.contract.slice(0, 8) : "none"}`;
+    const hatch = `${id}-hatch`;
     return s(
       "svg",
-      { class: `seal${small ? " seal-small" : ""}${making ? " seal-making" : ""}`, viewBox: "0 0 300 300", role: "img", "aria-labelledby": id },
-      s("title", { id }, desc),
+      { class: `seal${small ? " seal-small" : ""}${extra ? ` ${extra}` : ""}`, viewBox: "0 0 300 300", role: "img", "aria-labelledby": `${id}-t` },
+      s("title", { id: `${id}-t` }, desc),
+      s("defs", null, s("pattern", { id: hatch, width: 9, height: 9, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, s("rect", { width: 9, height: 9, class: "hatch-bg" }), s("rect", { width: 4, height: 9, class: "hatch-line" }))),
       s("circle", { class: "seal-ring", cx: 150, cy: 150, r: 140 }),
-      seats.map((x, i) => {
+      parts.map((p, i) => {
         const a0 = i * 120;
-        const a1 = a0 + 120;
-        const mid = a0 + 60;
-        const [lx, ly] = xy(mid, R * 0.58);
+        const [lx, ly] = xy(a0 + 60, R * 0.58);
+        const [bx, by] = xy(a0 + 60, R * 0.92);
         return s(
           "g",
-          { class: `seal-part ${x.filled ? "is-filled" : "is-hollow"}${x.filled && i === 1 ? " is-second" : ""}`, style: `--i: ${i}` },
-          s("path", { d: `M150 150 L${at(a0, R)} A${R} ${R} 0 0 1 ${at(a1, R)} Z` }),
+          { class: `seal-part is-${p.look}${p.look === "filled" && i === 1 ? " is-second" : ""}`, style: `--i: ${i}` },
+          s("path", { d: `M150 150 L${at(a0, R)} A${R} ${R} 0 0 1 ${at(a0 + 120, R)} Z`, fill: p.look === "partial" ? `url(#${hatch})` : null }),
           small ? null : s(
             "text",
-            { x: lx, y: ly - x.why.length * 6, "text-anchor": "middle" },
-            s("tspan", { class: "seal-name", x: lx, dy: 0 }, x.name),
-            x.why.map((line) => s("tspan", { class: "seal-why", x: lx, dy: 14 }, line))
-          )
+            { x: lx, y: ly - (p.lines.length - 1) * 7, "text-anchor": "middle" },
+            p.lines.map((line, j) => s("tspan", { class: j === 0 ? "seal-name" : "seal-why", x: lx, dy: j === 0 ? 0 : 14 }, line))
+          ),
+          p.caught ? s(
+            "g",
+            { class: "seal-caught" },
+            s("circle", { cx: bx, cy: by, r: small ? 22 : 12 }),
+            s("path", { d: small ? `M${bx - 9} ${by - 9} L${bx + 9} ${by + 9} M${bx + 9} ${by - 9} L${bx - 9} ${by + 9}` : `M${bx - 5} ${by - 5} L${bx + 5} ${by + 5} M${bx + 5} ${by - 5} L${bx - 5} ${by + 5}` })
+          ) : null
         );
       }),
       [0, 120, 240].map((deg) => {
@@ -6485,53 +6486,111 @@
       s("path", { class: "seal-key", d: "M147 147 h6 l2 14 h-10 z" })
     );
   }
-  function ceremonyLine(e) {
+  function currentEpoch(e) {
+    const dkg = (e.live?.snapshot ?? e.archived?.snapshot)?.dkg ?? [];
+    return dkg.reduce((a, d2) => a && a.epoch >= d2.epoch ? a : d2, null);
+  }
+  function keyBeingMade(e) {
+    const cur = currentEpoch(e);
+    return cur !== null && cur.phase === "Collecting" && (e.view.keyEpoch === null || cur.epoch > e.view.keyEpoch);
+  }
+  function keySeal(e, labels, small = false) {
     const v = e.view;
     const cur = currentEpoch(e);
-    if (keyBeingMade(e) && cur)
-      return `Key ceremony in progress, epoch ${cur.epoch}: commitments from ${guardiansText(cur.posted)}; sealed shares from ${guardiansText(cur.shared)}; confirmations from ${guardiansText(cur.confirmed)}${cur.disqualified.length ? `; disqualified: ${guardiansText(cur.disqualified)}` : ""}.`;
-    if (v.keyEpoch !== null) return `Group key made in key ceremony epoch ${v.keyEpoch}${v.confirmedBy.length ? `, confirmed by ${guardiansText(v.confirmedBy)}` : ""}.`;
-    return null;
+    const parts = [1, 2, 3].map((index) => {
+      const g = v.guardians.find((x) => x.index === index);
+      const name = nameOf(e, index, labels);
+      if (g?.suspended) return { look: "suspended", lines: [name, "suspended"] };
+      if (v.keyEpoch !== null && v.confirmedBy.includes(index)) return { look: "filled", lines: g?.popBlamed ? [name, "proof of possession", "blamed"] : [name, "key confirmed"] };
+      if (g?.popBlamed) return { look: "hollow", lines: [name, "proof of possession", "blamed"] };
+      if (cur?.disqualified.includes(index)) return { look: "hollow", lines: [name, "disqualified"] };
+      if (keyBeingMade(e)) return { look: "waiting", lines: [name, "key being made"] };
+      return { look: "hollow", lines: [name, "not confirmed"] };
+    });
+    const desc = `Key of the reference instance, held in three parts: ${parts.map((p, i) => `${p.lines[0] !== `Guardian ${i + 1}` ? `Guardian ${i + 1}, ` : ""}${p.lines.join(", ")}`).join("; ")}.`;
+    return drawSeal(`key-${small ? "s" : "l"}-${e.contract.slice(0, 8)}`, desc, parts, small);
   }
-  function renderReference(entry, archive = null) {
-    if (entry) {
-      const line = ceremonyLine(entry);
-      return h(
-        "div",
-        { class: "reference-inner" },
-        seal(entry, referenceLabels(entry, archive)),
-        h("p", { class: "seal-rule" }, "Two of the three open one named transfer, and the chain records it."),
-        line ? h("p", { class: "seal-state" }, line) : null,
-        h("p", null, "The instance named in reference/testnet.json, the one meant for guardians who are different people, each on their own computer. Its case file comes first below."),
-        h("p", null, h("a", { href: `#case-${entry.contract}` }, "Open the reference case file"))
-      );
+  function warrantPart(w, g, name) {
+    const caught = g.violations.length > 0;
+    const tail = caught ? ["caught by the contract"] : [];
+    if (g.vote === "approved" && g.delivered) return { look: "filled", lines: [name, "delivered its part", ...tail], caught };
+    if (g.vote === "approved") return { look: "partial", lines: [name, "approved, did not", "deliver", ...tail], caught };
+    if (g.vote === "rejected") return { look: "hollow", lines: [name, "refused", ...tail], caught };
+    return { look: "waiting", lines: [name, w.state === "Open" ? "has not voted" : "did not take part", ...tail], caught };
+  }
+  function warrantCaption(w) {
+    const pick = (f) => w.guardians.filter(f).map((g) => g.index);
+    const delivered = pick((g) => g.vote === "approved" && g.delivered);
+    const approved = pick((g) => g.vote === "approved");
+    const onlyApproved = pick((g) => g.vote === "approved" && !g.delivered);
+    const refused = pick((g) => g.vote === "rejected");
+    const none = pick((g) => g.vote === null);
+    const out = [];
+    if (w.openable) {
+      out.push(`opened by ${guardiansText(delivered)}.`);
+      if (onlyApproved.length) out.push(`${Guardians(onlyApproved)} approved but did not deliver.`);
+      if (refused.length) out.push(`${Guardians(refused)} refused.`);
+    } else if (w.state === "Rejected") {
+      out.push(`refused by ${guardiansText(refused)}, so nothing can be opened.`);
+      if (approved.length) out.push(`${Guardians(approved)} approved.`);
+    } else {
+      out.push(approved.length ? `approved by ${guardiansText(approved)}${delivered.length ? `, delivered by ${guardiansText(delivered)}` : ", with no part delivered"}; not opened.` : "no guardian has approved it; not opened.");
+      if (refused.length) out.push(`${Guardians(refused)} refused.`);
     }
+    if (none.length) out.push(`${Guardians(none)} ${w.state === "Open" ? "has not voted yet" : "did not take part"}.`);
+    for (const g of w.guardians) if (g.violations.length) out.push(`The contract caught guardian ${g.index}: ${g.violations.map(violationWords).join("; ")}.`);
+    return out.join(" ");
+  }
+  function warrantSeal(e, w, labels) {
+    const parts = [1, 2, 3].map((i) => warrantPart(w, w.guardians.find((g) => g.index === i) ?? { index: i, vote: null, delivered: false, published: false, violations: [] }, nameOf(e, i, labels)));
+    const desc = `Warrant ${w.id}, one part per guardian: ${parts.map((p) => p.lines.join(", ")).join("; ")}.`;
+    return drawSeal(`warrant-${e.contract.slice(0, 8)}-${w.id}`, desc, parts, false);
+  }
+  function keyLine(e) {
+    const v = e.view;
+    const cur = currentEpoch(e);
+    if (keyBeingMade(e) && cur) {
+      const [n2, what] = cur.confirmed.length ? [cur.confirmed.length, "confirmed the key"] : cur.shared.length ? [cur.shared.length, "sent their sealed shares"] : [cur.posted.length, "posted their part"];
+      return `On the reference instance the key ceremony is under way: ${n2} of 3 guardians have ${what}.`;
+    }
+    if (v.keyEpoch !== null) {
+      const made = [...v.ceremony].reverse().find((x) => x.event === "key_set" || x.event === "key_pending") ?? [...v.ceremony].reverse().find((x) => x.event === "dkg_confirmed");
+      return `On the reference instance the group key was made${made ? ` on ${made.at.slice(0, 10)}` : ""}${v.confirmedBy.length ? `, confirmed by ${guardiansText(v.confirmedBy)}` : ""}.`;
+    }
+    return "The reference instance has no group key yet.";
+  }
+  function renderHero(entries, archive) {
+    const ref = entries.find((e2) => e2.role === "reference") ?? null;
+    const list2 = numbered(entries);
+    const newest = (xs) => xs[xs.length - 1] ?? null;
+    const pickRef = newest(list2.filter((x) => x.e.role === "reference"));
+    const pick = pickRef ?? newest(list2);
+    const rule = h("p", { class: "seal-rule" }, "Two of the three must deliver their parts to open one named transfer, and the chain records every step.");
+    const refLine = ref ? h("p", { class: "seal-key-line" }, keyLine(ref), " ", h("a", { href: `#case-${ref.contract}` }, "Open the reference case file")) : h("p", { class: "seal-key-line" }, "The reference instance is not deployed yet: ", h("span", { class: "mono" }, "reference/testnet.json"), " names no contract.");
+    if (!pick) {
+      return h("div", { class: "reference-inner" }, h("p", { class: "seal-caption" }, "No warrant has been opened yet."), rule, refLine);
+    }
+    const { e, w, no } = pick;
     return h(
       "div",
       { class: "reference-inner" },
-      seal(null, {}),
-      h("p", { class: "seal-rule" }, "Two of the three open one named transfer, and the chain records it."),
-      h("h3", { class: "seal-none" }, "No contract named yet"),
-      h(
-        "p",
-        null,
-        "The reference instance is the one meant for three guardians who are different people, each on their own computer. Until it is deployed, ",
-        h("span", { class: "mono" }, "reference/testnet.json"),
-        " names no contract, and every case file on this page is a demonstration whose three guardians were accounts on one computer."
-      ),
-      h("p", { class: "muted" }, "When the file names a contract, ", h("span", { class: "mono" }, "npm run site:snapshot"), " adds the instance to the archive and this page lists it first; a copy of the page served over the web also reads the file and the instance live.")
+      warrantSeal(e, w, referenceLabels(e, archive)),
+      h("p", { class: "seal-caption" }, h("a", { href: `#w-${e.contract}-${w.id}` }, `Warrant No. ${no}`), `: ${warrantCaption(w)}`),
+      e.role === "demo" ? h("p", { class: "seal-note" }, `This is a demonstration warrant on a test instance (${e.run?.name ?? "demonstration"}, three guardian accounts on one computer). ${ref ? "The reference instance has no warrant yet." : "The reference instance is not deployed yet."}`) : null,
+      rule,
+      refLine
     );
   }
   var VOTE_TEXT = { approved: "approved", rejected: "refused" };
   function guardianWords(g) {
     const did = [g.vote ? VOTE_TEXT[g.vote] : "no vote", g.delivered ? "delivered" : "", g.published ? "published" : ""].filter(Boolean);
-    return `Guardian ${g.index}: ${did.join(", ")}${g.violations.length ? `; caught: ${g.violations.join(", ")}` : ""}`;
+    return `Guardian ${g.index}: ${did.join(", ")}${g.violations.length ? `; caught: ${g.violations.map(violationWords).join("; ")}` : ""}`;
   }
   function dots(w) {
     return h(
       "span",
       { class: "dots", "aria-hidden": "true" },
-      w.guardians.map((g) => h("span", { class: `dot dot-${g.vote ?? "none"}`, title: guardianWords(g) }))
+      w.guardians.map((g) => h("span", { class: `dot dot-${g.vote ?? "none"}${g.violations.length ? " dot-caught" : ""}`, title: guardianWords(g) }))
     );
   }
   function voteCount(w) {
@@ -6541,28 +6600,47 @@
     return `${yes} of 3 approved${no ? `, ${no} refused` : ""}`;
   }
   function renderDocket(entries) {
-    const all = entries.flatMap((e, order) => e.view.warrants.map((w) => ({ e, order, w })));
-    all.sort((a, b) => (a.w.openedAt ?? Infinity) - (b.w.openedAt ?? Infinity) || a.order - b.order || a.w.id - b.w.id);
-    if (all.length === 0) return h("p", { class: "muted register-empty" }, "No warrant has been opened on any listed instance yet.");
-    const rows = all.map(({ e, w }, i) => {
-      const parts = outcomeParts(w);
-      return h(
+    const list2 = numbered(entries);
+    if (list2.length === 0) return h("p", { class: "muted register-empty" }, "No warrant has been opened on any listed instance yet.");
+    const allDemo = list2.every((x) => x.e.role === "demo");
+    const rows = list2.map(
+      ({ e, w, no }) => h(
         "li",
-        { class: `docket-row tone-${gravest(parts)}` },
-        h("span", { class: "reg-no" }, `No. ${i + 1}`),
+        { class: `docket-row state-${w.state.toLowerCase()}`, value: no },
+        h("span", { class: "reg-no" }, `No. ${no}`),
         h(
           "div",
           { class: "reg-case" },
           h("a", { href: `#w-${e.contract}-${w.id}` }, e.run?.name ?? "Reference", " ", h("span", { class: "nowrap" }, `warrant ${w.id}`)),
-          e.role === "demo" ? h("span", { class: "demo-chip" }, "demo") : null,
-          h("span", { class: "reg-who" }, "Requested by ", w.authorityLabel ?? (w.authority ? h("span", { class: "mono" }, shortHash(w.authority)) : "not read"))
+          e.role === "demo" && !allDemo ? h("span", { class: "demo-chip" }, "demo") : null,
+          h("span", { class: "reg-who" }, "Requested by ", requester(w.authorityLabel) ?? (w.authority ? h("span", { class: "mono" }, shortHash(w.authority)) : "not read"))
         ),
         h("div", { class: "reg-votes" }, dots(w), h("span", { class: "reg-count" }, voteCount(w)), h("span", { class: "visually-hidden" }, `. ${w.guardians.map(guardianWords).join(". ")}.`)),
         w.openedAt !== null ? h("time", { class: "reg-date", datetime: new Date(w.openedAt * 1e3).toISOString() }, `${utc(w.openedAt).slice(0, 16)} UTC`) : h("span", { class: "reg-date muted" }, "not read"),
-        h("p", { class: "reg-outcome" }, parts.map((p, j) => [j ? " " : "", h("span", { class: `tag tag-${p.tone}` }, `${p.text}.`)]))
-      );
-    }).reverse();
-    return h("ol", { class: "register", "aria-label": "Every warrant on this page, the newest first" }, rows);
+        h("p", { class: "reg-outcome" }, stamps(w))
+      )
+    ).reverse();
+    return h(
+      "div",
+      { class: "register-box" },
+      allDemo ? h("p", { class: "register-note" }, "All warrants below are demonstrations: three guardian accounts on one computer.") : null,
+      h("div", { class: "register-head", "aria-hidden": "true" }, h("span", null, "No."), h("span", null, "Case"), h("span", null, "Votes"), h("span", null, "Opened"), h("span", null, "Outcome")),
+      h("ol", { class: "register", reversed: true, "aria-label": "Every warrant on this page, the newest first" }, rows)
+    );
+  }
+  function renderCaseIndex(ordered) {
+    return h(
+      "ol",
+      { class: "case-index" },
+      ordered.map(
+        (e, i) => h(
+          "li",
+          null,
+          h("a", { href: `#case-${e.contract}` }, h("span", { class: "ci-no" }, `${i + 1}`), " ", e.run?.title ?? "The reference instance"),
+          h("span", { class: "ci-meta" }, `${e.role === "reference" ? "Reference instance" : `Demonstration, ${e.run?.date ?? ""}`}; ${e.view.warrants.length ? `${e.view.warrants.length} warrant${e.view.warrants.length === 1 ? "" : "s"}` : "no warrant"}`)
+        )
+      )
+    );
   }
   function field(label, ...value) {
     return [h("dt", null, label), h("dd", null, ...value)];
@@ -6577,6 +6655,36 @@
       ];
     if (v.mode === "V080") return ["V080: the contract is a manager of OpenZeppelin's unmodified v0.8.0 auditor registry and writes the key itself (auditor id ", String(v.auditorId ?? "?"), ")."];
     return h("span", { class: "muted" }, "not read");
+  }
+  function buildCaveat(caveat) {
+    const current = /current build is ([\w.-]+)/.exec(caveat)?.[1];
+    return h("details", { class: "caveat" }, h("summary", null, h("span", { class: "o-warn" }, current ? `Older build, superseded by ${current}` : "Not the current build")), h("p", null, caveat));
+  }
+  function recheckBlock(e, r) {
+    const fails = r.lines.filter((l) => l.verdict === "fail");
+    const waiting = fails.length > 0 && fails.every((l) => /^no group key yet/.test(l.text));
+    const counts = `${r.ok} ok, ${r.warn} warning(s) (misbehaviour the contract recorded)${waiting ? "" : `, ${r.fail} failed`}${r.unchecked ? `, ${r.unchecked} not checked (data the page could not read: npm run verify checks them)` : ""}, in ${r.ms} ms.`;
+    const head = waiting ? [stamp("Waiting for the key ceremony", "warn"), ` The ceremony is still collecting its rounds, so there is no group key to check yet. In your browser, the other checks of npm run verify: ${counts}`] : r.fail ? [stamp("Check failed", "bad"), ` Failed: ${fails.map((l) => l.text).join("; ")}. In your browser, the checks of npm run verify: ${counts}`] : [stamp(r.unchecked ? "Not fully checked" : "Rechecked here", r.unchecked ? "warn" : "ok"), ` In your browser, the checks of npm run verify: ${counts}`];
+    return h(
+      "details",
+      { class: "recheck" },
+      h("summary", null, head, e.recheckTransfersFromArchive ? " The transfers' points come from the archive: the browser does not read the token." : ""),
+      h(
+        "ul",
+        { class: "check-lines" },
+        r.lines.map(
+          (l) => h(
+            "li",
+            { class: `check check-${waiting && l.verdict === "fail" ? "wait" : l.verdict}` },
+            h("span", { class: "verdict" }, l.verdict === "ok" ? "ok" : l.verdict === "warn" ? "warning" : l.verdict === "fail" ? waiting ? "waiting" : "failed" : l.verdict === "unchecked" ? "not checked" : "note"),
+            " ",
+            l.text,
+            " ",
+            l.tx && /^[0-9a-f]{64}$/.test(l.tx) ? tx(l.tx, void 0, l.text) : null
+          )
+        )
+      )
+    );
   }
   function provenance(e) {
     const v = e.view;
@@ -6608,27 +6716,8 @@
     if (v.stateFrom) lines.push(h("p", { class: "muted" }, `The instance's entries are no longer live on the ledger; its state is the one read on ${v.stateFrom.slice(0, 10)}. The trail of events and the links stay.`));
     let check;
     if (e.recheckRunning) check = h("p", { "aria-live": "polite" }, "Rechecking the proofs in your browser...");
-    else if (e.recheck) {
-      const r = e.recheck;
-      check = h(
-        "details",
-        { class: "recheck" },
-        h(
-          "summary",
-          null,
-          stamp(r.fail ? "Check failed" : r.unchecked ? "Not fully checked" : "Rechecked here", r.fail ? "bad" : r.unchecked ? "warn" : "ok"),
-          ` In your browser, the checks of npm run verify: ${r.ok} ok, ${r.warn} warning(s) (misbehaviour the contract recorded), ${r.fail} failed${r.unchecked ? `, ${r.unchecked} not checked (data the page could not read: npm run verify checks them)` : ""}, in ${r.ms} ms.`,
-          e.recheckTransfersFromArchive ? " The transfers' points come from the archive: the browser does not read the token." : ""
-        ),
-        h(
-          "ul",
-          { class: "check-lines" },
-          r.lines.map(
-            (l) => h("li", { class: `check check-${l.verdict}` }, h("span", { class: "verdict" }, l.verdict === "ok" ? "ok" : l.verdict === "warn" ? "warning" : l.verdict === "fail" ? "failed" : l.verdict === "unchecked" ? "not checked" : "note"), " ", l.text, " ", l.tx && /^[0-9a-f]{64}$/.test(l.tx) ? tx(l.tx) : null)
-          )
-        )
-      );
-    } else if (v.format === "older")
+    else if (e.recheck) check = recheckBlock(e, e.recheck);
+    else if (v.format === "older")
       check = h("p", { class: "muted" }, "The checks of npm run verify read the current contract format, and this build predates it: the page shows its trail and the fields it can read. The run is in docs/EVIDENCE.md.");
     else check = null;
     return h("div", { class: "provenance" }, lines, check);
@@ -6684,11 +6773,12 @@
     if (w.state === "Rejected") outcome.push(h("li", null, "Two guardians refused it: nothing was delivered, nothing can be opened."));
     if (w.openable) outcome.push(h("li", null, "Two guardians delivered their encrypted partials: enough for the authority to open the named transfer. The opening itself happens off chain; the chain records the deliveries."));
     else if (w.state !== "Rejected") outcome.push(h("li", null, "Fewer than two deliveries: the transfer cannot be opened."));
-    for (const x of w.extensions) outcome.push(h("li", null, `Notice date moved from ${utc(x.from)} to ${utc(x.to)} under a new order, approved by guardians ${x.approvers.join(" and ")}. `, tx(x.txHash)));
-    if (w.late) outcome.push(h("li", { class: "o-warn" }, `LATE${w.late.flaggedAt !== null ? ` recorded on ${utc(w.late.flaggedAt)}` : ""}: the trail was not published by the notice date plus its grace. `, tx(w.late.txHash)));
+    for (const x of w.extensions) outcome.push(h("li", null, `Notice date moved from ${utc(x.from)} to ${utc(x.to)} under a new order, approved by guardians ${x.approvers.join(" and ")}. `, tx(x.txHash, void 0, "notice date moved")));
+    if (w.late) outcome.push(h("li", { class: "o-warn" }, `Late${w.late.flaggedAt !== null ? `, recorded on ${utc(w.late.flaggedAt)}` : ""}: the trail was not published by the notice date plus its grace. `, tx(w.late.txHash, void 0, "late recorded")));
     if (w.revealedAt !== null) outcome.push(h("li", null, `Scope revealed on ${utc(w.revealedAt)}${w.scopeItems !== null ? `: ${w.scopeItems} transfer(s)` : ""}, checked by the contract against the hash committed at opening.`));
-    for (const v of w.violations) outcome.push(h("li", { class: "o-bad" }, `${v.kind} by guardian ${v.guardian}, item ${v.slot}: ${v.explanation}. The guardian was suspended. `, tx(v.txHash)));
-    for (const c of w.checks) outcome.push(h("li", { class: c.valid ? "" : "o-bad" }, `Anyone may ask the contract to check a published delivery proof: guardian ${c.guardian}'s item ${c.slot} was ${c.valid ? "valid" : "invalid (BadProof)"}. `, tx(c.txHash)));
+    for (const v of w.violations)
+      outcome.push(h("li", { class: "o-bad" }, `Guardian ${v.guardian} caught (${v.kind}), item ${v.slot}: ${v.explanation}. The guardian was suspended. `, tx(v.txHash, void 0, `guardian ${v.guardian} caught, ${v.kind}`)));
+    for (const c of w.checks) outcome.push(h("li", { class: c.valid ? "" : "o-bad" }, `Anyone may ask the contract to check a published delivery proof: guardian ${c.guardian}'s item ${c.slot} was ${c.valid ? "valid" : "invalid (BadProof)"}. `, tx(c.txHash, void 0, `proof of guardian ${c.guardian} checked`)));
     return h(
       "section",
       { class: `warrant tone-${w.tone}`, id: `w-${e.contract}-${w.id}`, "aria-labelledby": `wh-${e.contract}-${w.id}` },
@@ -6696,41 +6786,38 @@
       h(
         "dl",
         { class: "fields" },
-        field("Requested by", w.authority ? account(w.authority, w.authorityLabel) : h("span", { class: "muted" }, "not read")),
+        field("Requested by", w.authority ? account(w.authority, requester(w.authorityLabel)) : h("span", { class: "muted" }, "not read")),
         field("Legal basis", ...legalBasis(w)),
         field("Scope", hash(w.scopeHash, "Scope hash committed at opening"), h("span", { class: "muted" }, " (hash committed at opening; the transfers stay sealed until the notice date)")),
         field("Opened", when(w.openedAt)),
         field("Votes and deliveries close", when(w.expiresAt)),
         field("Notice date", ...notice),
-        w.lateAfter !== null ? field("LATE after", when(w.lateAfter)) : null
+        w.lateAfter !== null ? field("Late after", when(w.lateAfter)) : null
       ),
       h(
-        "div",
-        { class: "votes-scroll" },
+        "table",
+        { class: "votes" },
+        h("caption", { class: "visually-hidden" }, `What each guardian did on warrant ${w.id}`),
+        h("thead", null, h("tr", null, h("th", { scope: "col" }, "Guardian"), h("th", { scope: "col" }, "Vote"), h("th", { scope: "col" }, "Delivered"), h("th", { scope: "col" }, "Published"), h("th", { scope: "col" }, "Violation"))),
         h(
-          "table",
-          { class: "votes" },
-          h("caption", { class: "visually-hidden" }, `What each guardian did on warrant ${w.id}`),
-          h("thead", null, h("tr", null, h("th", { scope: "col" }, "Guardian"), h("th", { scope: "col" }, "Vote"), h("th", { scope: "col" }, "Delivered"), h("th", { scope: "col" }, "Published"), h("th", { scope: "col" }, "Violation"))),
-          h(
-            "tbody",
-            null,
-            w.guardians.map(
-              (g) => h(
-                "tr",
-                null,
-                h("th", { scope: "row" }, `Guardian ${g.index}`),
-                h("td", { class: g.vote === "rejected" ? "vote-refused" : "" }, g.vote ? VOTE_TEXT[g.vote] : "no vote"),
-                h("td", null, g.delivered ? "yes" : "no"),
-                h("td", null, g.published ? "yes" : "no"),
-                h("td", { class: g.violations.length ? "no" : "" }, g.violations.length ? g.violations.join(", ") : "none")
-              )
+          "tbody",
+          null,
+          w.guardians.map(
+            (g) => h(
+              "tr",
+              null,
+              h("th", { scope: "row" }, `Guardian ${g.index}`),
+              h("td", null, g.vote ? VOTE_TEXT[g.vote] : "no vote"),
+              h("td", null, g.delivered ? "yes" : "no"),
+              h("td", null, g.published ? "yes" : "no"),
+              h("td", { class: g.violations.length ? "no" : "", title: g.violations.length ? g.violations.map((k) => VIOLATION_TEXT[k] ?? k).join(". ") : null }, g.violations.length ? g.violations.join(", ") : "none")
             )
           )
         )
       ),
+      h("ul", { class: "votes-lines", "aria-hidden": "true" }, w.guardians.map((g) => h("li", { class: g.violations.length ? "o-bad" : null }, guardianWords(g)))),
       h("ul", { class: "outcome-list" }, outcome),
-      h("details", { class: "custody-box", open: true }, h("summary", null, `Chain of custody: ${w.steps.length} step(s), each with its transaction`), custody(w.steps, marked(e)))
+      h("details", { class: "custody-box", open: w.violations.length > 0 }, h("summary", null, `Chain of custody: ${w.steps.length} step(s), each with its transaction`), custody(w.steps, marked(e)))
     );
   }
   function renderCase(e, archive, no = null) {
@@ -6738,6 +6825,7 @@
     const run = e.run;
     const guardianLabels = referenceLabels(e, archive);
     const liveUntil = v.liveUntilLedger !== null ? `ledger ${v.liveUntilLedger} (around ${new Date((v.readAt.ledgerTime + (v.liveUntilLedger - v.readAt.ledger) * 5) * 1e3).toISOString().slice(0, 10)}), extended by every write` : "not live now";
+    const ws = v.warrants.length;
     return h(
       "article",
       { class: `case case-${e.role}`, id: `case-${e.contract}`, "aria-labelledby": `ch-${e.contract}` },
@@ -6745,37 +6833,52 @@
       h(
         "header",
         { class: "case-head" },
-        e.role === "reference" ? seal(e, guardianLabels, true) : null,
+        e.role === "reference" ? keySeal(e, guardianLabels, true) : null,
         h("h3", { id: `ch-${e.contract}` }, run?.title ?? "The reference instance"),
         e.role === "demo" ? h("p", { class: "demo-banner" }, h("strong", null, "Demonstration. "), `${run?.guardians ?? "Three guardian accounts on one computer"}. It shows the protocol at work, not three independent operators.`) : h("p", { class: "ref-banner" }, h("strong", null, "Reference instance. "), "Named in reference/testnet.json; meant for guardians who are different people, each on their own computer."),
         run ? h("p", { class: "case-summary" }, run.summary) : null
       ),
-      h(
-        "dl",
-        { class: "fields" },
-        field("Contract", contractLink(v.contract)),
-        field("Code", v.build.name ? [`pinned build ${v.build.name}`, h("span", { class: "muted" }, ` (built from commit ${v.build.commit?.slice(0, 7)}; wasm `), hash(v.build.sha256, "SHA-256 of the wasm the instance runs"), h("span", { class: "muted" }, ")"), v.build.caveat ? h("span", { class: "no" }, ` ${v.build.caveat}`) : null] : v.build.sha256 ? ["wasm ", hash(v.build.sha256, "SHA-256"), h("span", { class: "no" }, " (not a build pinned in deployments/warrant-wasm.json)")] : h("span", { class: "muted" }, "not read")),
-        field("Threshold", "2 of 3 guardians, fixed in the contract"),
-        field("Registry", modeText(v)),
-        field("Auditor key", v.registryHoldsGroupKey === true ? h("span", { class: "yes" }, `The registry's key for auditor id ${v.auditorId} is the guardians' group key${v.keyEpoch !== null ? ` (key ceremony epoch ${v.keyEpoch}${v.confirmedBy.length ? `, confirmed by guardians ${v.confirmedBy.join(", ")}` : ""})` : ""}. `) : v.registryHoldsGroupKey === false ? h("span", { class: "no" }, "The registry's key is not the guardians' group key. ") : h("span", { class: "muted" }, "not read. "), tx(v.keySetTx, "key written")),
-        v.generations.length ? field(
-          "Guardians",
-          v.generations.map((g) => [
-            h("span", { class: "yes" }, `guardians replaced, same key: generation ${g.generation}`),
-            ` (redistribution ${g.reshare ?? "?"}, dealt by guardians ${g.dealers.join(" and ")}${g.left.length ? `; left: ${g.left.map((a) => `${a.slice(0, 6)}...${a.slice(-4)}`).join(", ")}; joined: ${g.joined.map((a) => `${a.slice(0, 6)}...${a.slice(-4)}`).join(", ")}` : "; the same guardians, shares refreshed"}). The group key and the registry's key did not change; earlier transfers stay openable by the new guardians. `,
-            tx(g.txHash, "completed")
-          ])
-        ) : null,
-        field("Public trail", v.publicTrail === true ? `On (profile ${v.profileName ?? "?"}): at the notice date the scope and the deliveries become public, and violations are recorded on chain${v.grace !== null ? `; LATE after ${v.grace} s of grace` : ""}.` : v.publicTrail === false ? `Off (profile ${v.profileName ?? "?"}): nothing is revealed on chain; deviations are seen only by the guardians and the authority.` : h("span", { class: "muted" }, "not read")),
-        field("Record", `instance entry live until ${liveUntil}.`)
-      ),
       guardianCopies(v, guardianLabels),
       provenance(e),
-      v.warrants.length ? h("div", { class: "warrants" }, v.warrants.map((w) => warrantSection(e, w))) : h("p", { class: "no-warrants" }, "No warrant on this instance: it shows the key ceremony and the proof of possession."),
-      h("details", { class: "custody-box" }, h("summary", null, `Key ceremony, proof of possession and authorities: ${v.ceremony.length} step(s)`), custody(v.ceremony, marked(e))),
-      run && run.recordedTxs.length ? h("details", { class: "custody-box" }, h("summary", null, `Transactions the run recorded outside the contract's events: ${run.recordedTxs.length}`), h("ul", { class: "recorded" }, run.recordedTxs.map((t) => h("li", null, t.what, " ", tx(t.hash))))) : null,
-      v.gaps.length ? h("p", { class: "muted gaps" }, "Not available: ", v.gaps.join("; "), ".") : null,
-      run ? h("p", { class: "evidence" }, "Recorded in ", run.evidence.map((x, i) => [i ? " and " : "", h("a", { href: x.href, rel: "noopener", target: "_blank" }, x.label)]), ".") : null
+      h(
+        "details",
+        { class: "case-more" },
+        h("summary", null, `The full case file: contract, rules, ${ws ? `${ws} warrant${ws === 1 ? "" : "s"}` : "the key ceremony"} and every step on chain`),
+        h(
+          "dl",
+          { class: "fields" },
+          field("Contract", contractLink(v.contract)),
+          field(
+            "Code",
+            v.build.name ? [`pinned build ${v.build.name}`, h("span", { class: "muted" }, ` (built from commit ${v.build.commit?.slice(0, 7)}; wasm `), hash(v.build.sha256, "SHA-256 of the wasm the instance runs"), h("span", { class: "muted" }, ")"), v.build.caveat ? buildCaveat(v.build.caveat) : null] : v.build.sha256 ? ["wasm ", hash(v.build.sha256, "SHA-256"), h("span", { class: "no" }, " (not a build pinned in deployments/warrant-wasm.json)")] : h("span", { class: "muted" }, "not read")
+          ),
+          field("Threshold", "2 of 3 guardians, fixed in the contract"),
+          field("Registry", modeText(v)),
+          field(
+            "Auditor key",
+            v.registryHoldsGroupKey === true ? h("span", { class: "yes" }, `The registry's key for auditor id ${v.auditorId} is the guardians' group key${v.keyEpoch !== null ? ` (key ceremony epoch ${v.keyEpoch}${v.confirmedBy.length ? `, confirmed by guardians ${v.confirmedBy.join(", ")}` : ""})` : ""}. `) : v.registryHoldsGroupKey === false ? h("span", { class: "no" }, "The registry's key is not the guardians' group key. ") : h("span", { class: "muted" }, "not read. "),
+            tx(v.keySetTx, "key written", "the group key written to the registry")
+          ),
+          v.generations.length ? field(
+            "Guardians",
+            v.generations.map((g) => [
+              h("span", { class: "yes" }, `guardians replaced, same key: generation ${g.generation}`),
+              ` (redistribution ${g.reshare ?? "?"}, dealt by guardians ${g.dealers.join(" and ")}${g.left.length ? `; left: ${g.left.map((a) => `${a.slice(0, 6)}...${a.slice(-4)}`).join(", ")}; joined: ${g.joined.map((a) => `${a.slice(0, 6)}...${a.slice(-4)}`).join(", ")}` : "; the same guardians, shares refreshed"}). The group key and the registry's key did not change; earlier transfers stay openable by the new guardians. `,
+              tx(g.txHash, "completed", `redistribution ${g.reshare ?? "?"} completed`)
+            ])
+          ) : null,
+          field(
+            "Public trail",
+            v.publicTrail === true ? `On (profile ${v.profileName ?? "?"}): at the notice date the scope and the deliveries become public, and violations are recorded on chain${v.grace !== null ? `; late after ${v.grace} s of grace` : ""}.` : v.publicTrail === false ? `Off (profile ${v.profileName ?? "?"}): nothing is revealed on chain; deviations are seen only by the guardians and the authority.` : h("span", { class: "muted" }, "not read")
+          ),
+          field("Record", `instance entry live until ${liveUntil}.`)
+        ),
+        ws ? h("div", { class: "warrants" }, v.warrants.map((w) => warrantSection(e, w))) : h("p", { class: "no-warrants" }, "No warrant on this instance: it shows the key ceremony and the proof of possession."),
+        h("details", { class: "custody-box" }, h("summary", null, `Key ceremony, proof of possession and authorities: ${v.ceremony.length} step(s)`), custody(v.ceremony, marked(e))),
+        run && run.recordedTxs.length ? h("details", { class: "custody-box" }, h("summary", null, `Transactions the run recorded outside the contract's events: ${run.recordedTxs.length}`), h("ul", { class: "recorded" }, run.recordedTxs.map((t) => h("li", null, t.what, " ", tx(t.hash, void 0, t.what))))) : null,
+        v.gaps.length ? h("p", { class: "muted gaps" }, "Not available: ", v.gaps.join("; "), ".") : null,
+        run ? h("p", { class: "evidence" }, "Recorded in ", run.evidence.map((x, i) => [i ? " and " : "", h("a", { href: x.href, rel: "noopener", target: "_blank" }, x.label)]), ".") : null
+      )
     );
   }
   var footerLinks = { repo: REPO_URL, evidence: docLink("docs/EVIDENCE.md"), verify: docLink("README.md", "claims-and-how-to-check-each-one") };
@@ -6863,10 +6966,26 @@
     }
     let live = o.offline || !o.fetch ? { state: "off", reason: o.fetch ? "not read (the page was opened with ?offline). Showing the archive." : "this browser offers no fetch. Showing the archive." } : { state: "reading", detail: "starting" };
     const el = (id) => o.document.getElementById(id);
+    const ordered = () => caseOrder(entries, RUNS[0]?.contract ?? null);
+    const hashNow = () => o.hash ? o.hash() : /#.*$/.exec(o.href)?.[0] ?? "";
+    const reveal = () => {
+      let id = hashNow().replace(/^#/, "");
+      try {
+        id = decodeURIComponent(id);
+      } catch {
+      }
+      const target = id ? el(id) : null;
+      if (!target) return null;
+      const isDetails = (n2) => n2.tagName?.toLowerCase() === "details";
+      for (let n2 = target; n2; n2 = n2.parentNode) if (isDetails(n2)) n2.setAttribute("open", "");
+      for (const c of Array.from(target.childNodes)) if (isDetails(c)) c.setAttribute("open", "");
+      return target;
+    };
     const renderCaseOf = (e) => {
       const old = el(`case-${e.contract}`);
-      const fresh = renderCase(e, archive, entries.indexOf(e) + 1);
+      const fresh = renderCase(e, archive, ordered().indexOf(e) + 1);
       if (old?.parentNode) old.parentNode.replaceChild(fresh, old);
+      reveal();
     };
     const renderAll = () => {
       const ref = entries.find((e) => e.role === "reference") ?? null;
@@ -6875,11 +6994,14 @@
       const summary = el("summary");
       if (summary) replace(summary, renderSummary(entries, ref !== null));
       const reference = el("reference-body");
-      if (reference) replace(reference, renderReference(ref, archive));
+      if (reference) replace(reference, renderHero(entries, archive));
       const docket = el("docket-body");
       if (docket) replace(docket, renderDocket(entries));
+      const index = el("case-index");
+      if (index) replace(index, renderCaseIndex(ordered()));
       const cases = el("cases");
-      if (cases) replace(cases, entries.map((e, i) => renderCase(e, archive, i + 1)));
+      if (cases) replace(cases, ordered().map((e, i) => renderCase(e, archive, i + 1)));
+      reveal();
     };
     const rechecks = (list2) => new Promise((resolve) => {
       const todo = list2.filter((e) => (e.live ? displayed(e) : e.archived)?.snapshot);
@@ -6907,7 +7029,7 @@
     const displayedRecords = /* @__PURE__ */ new Map();
     const displayed = (e) => displayedRecords.get(e.contract) ?? e.archived;
     renderAll();
-    const page = { entries, live, archive, done: Promise.resolve() };
+    const page = { entries, live, archive, done: Promise.resolve(), reveal };
     const goLive = async (fetchImpl) => {
       const rpc = makeRpc({ fetch: fetchImpl, attempts: 3, ...o.sleep ? { sleep: o.sleep } : {} });
       if (/^https?:/.test(o.href)) {
@@ -6968,12 +7090,24 @@
   }
   if (typeof window !== "undefined" && typeof document !== "undefined" && document.getElementById("cases")) {
     const offline = /[?&]offline\b/.test(window.location.search);
-    window.warrantPage = boot({
+    const page = boot({
       document,
       archive: window.WARRANT_ARCHIVE,
       href: window.location.href,
       fetch: typeof window.fetch === "function" ? window.fetch.bind(window) : void 0,
-      offline
+      offline,
+      hash: () => window.location.hash
     });
+    window.warrantPage = page;
+    const go = () => page.reveal()?.scrollIntoView();
+    window.addEventListener("hashchange", go);
+    document.addEventListener("click", (ev) => {
+      const a = ev.target?.closest?.("a[href^='#']");
+      if (a && a.getAttribute("href") === window.location.hash) setTimeout(go, 0);
+    });
+    if (window.location.hash) {
+      go();
+      void page.done.then(go);
+    }
   }
 })();

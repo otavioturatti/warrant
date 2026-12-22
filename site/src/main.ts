@@ -15,7 +15,7 @@ import { instanceView, type ViewOptions } from "./model.js";
 import { namedGuardians } from "../../packages/tools/src/collect.js";
 import { readInstances, type ReadOptions } from "./reader.js";
 import { PAGE_PINS, recheck } from "./recheck.js";
-import { renderCase, renderDocket, renderReference, renderSources, renderSummary, type Entry, type LiveState, type Source } from "./render.js";
+import { caseOrder, renderCase, renderCaseIndex, renderDocket, renderHero, renderSources, renderSummary, type Entry, type LiveState, type Source } from "./render.js";
 import { makeRpc, type Rpc } from "./rpc.js";
 import { RUNS } from "./runs.js";
 
@@ -31,6 +31,8 @@ export interface BootOptions {
   defer?: (f: () => void) => void;
   /** The wait between tries of a failed RPC call (tests make it instant). */
   sleep?: (ms: number) => Promise<void>;
+  /** The URL's fragment now (the browser's location.hash); by default the one of `href`. */
+  hash?: () => string;
 }
 
 export interface Page {
@@ -39,6 +41,8 @@ export interface Page {
   archive: Archive | null;
   /** Resolves when the live read and every recheck are done. */
   done: Promise<void>;
+  /** Opens the collapsed parts that hold the URL's fragment; returns the element it names, if any. */
+  reveal: () => Element | null;
 }
 
 function sourcesOf(archived: InstanceRecord | null, live: InstanceRecord | null): Map<string, Source> {
@@ -131,10 +135,28 @@ export function boot(o: BootOptions): Page {
   let live: LiveState = o.offline || !o.fetch ? { state: "off", reason: o.fetch ? "not read (the page was opened with ?offline). Showing the archive." : "this browser offers no fetch. Showing the archive." } : { state: "reading", detail: "starting" };
 
   const el = (id: string) => o.document.getElementById(id);
+  const ordered = () => caseOrder(entries, RUNS[0]?.contract ?? null);
+  const hashNow = () => (o.hash ? o.hash() : /#.*$/.exec(o.href)?.[0] ?? "");
+  /** A register link or a deep link names a warrant or a case file inside collapsed parts: open them. */
+  const reveal = (): Element | null => {
+    let id = hashNow().replace(/^#/, "");
+    try {
+      id = decodeURIComponent(id);
+    } catch {
+      // A malformed fragment names nothing.
+    }
+    const target = id ? el(id) : null;
+    if (!target) return null;
+    const isDetails = (n: Node) => (n as Element).tagName?.toLowerCase() === "details";
+    for (let n: Node | null = target; n; n = n.parentNode) if (isDetails(n)) (n as Element).setAttribute("open", "");
+    for (const c of Array.from(target.childNodes)) if (isDetails(c)) (c as Element).setAttribute("open", "");
+    return target;
+  };
   const renderCaseOf = (e: Entry) => {
     const old = el(`case-${e.contract}`);
-    const fresh = renderCase(e, archive, entries.indexOf(e) + 1);
+    const fresh = renderCase(e, archive, ordered().indexOf(e) + 1);
     if (old?.parentNode) old.parentNode.replaceChild(fresh, old);
+    reveal();
   };
   const renderAll = () => {
     const ref = entries.find((e) => e.role === "reference") ?? null;
@@ -143,11 +165,14 @@ export function boot(o: BootOptions): Page {
     const summary = el("summary");
     if (summary) replace(summary, renderSummary(entries, ref !== null));
     const reference = el("reference-body");
-    if (reference) replace(reference, renderReference(ref, archive));
+    if (reference) replace(reference, renderHero(entries, archive));
     const docket = el("docket-body");
     if (docket) replace(docket, renderDocket(entries));
+    const index = el("case-index");
+    if (index) replace(index, renderCaseIndex(ordered()));
     const cases = el("cases");
-    if (cases) replace(cases, entries.map((e, i) => renderCase(e, archive, i + 1)));
+    if (cases) replace(cases, ordered().map((e, i) => renderCase(e, archive, i + 1)));
+    reveal();
   };
 
   /** Rechecks the shown record of each entry, one at a time. */
@@ -180,7 +205,7 @@ export function boot(o: BootOptions): Page {
   const displayed = (e: Entry): InstanceRecord | null => displayedRecords.get(e.contract) ?? e.archived;
 
   renderAll();
-  const page: Page = { entries, live, archive, done: Promise.resolve() };
+  const page: Page = { entries, live, archive, done: Promise.resolve(), reveal };
 
   const goLive = async (fetchImpl: typeof fetch) => {
     const rpc: Rpc = makeRpc({ fetch: fetchImpl, attempts: 3, ...(o.sleep ? { sleep: o.sleep } : {}) });
@@ -253,11 +278,25 @@ declare global {
 
 if (typeof window !== "undefined" && typeof document !== "undefined" && document.getElementById("cases")) {
   const offline = /[?&]offline\b/.test(window.location.search);
-  window.warrantPage = boot({
+  const page = boot({
     document,
     archive: window.WARRANT_ARCHIVE,
     href: window.location.href,
     fetch: typeof window.fetch === "function" ? window.fetch.bind(window) : undefined,
     offline,
+    hash: () => window.location.hash,
   });
+  window.warrantPage = page;
+  // Open what the fragment names and bring it into view: on arrival, on every change, and on a click on a link to the
+  // fragment already in the address bar (which fires no hashchange).
+  const go = () => page.reveal()?.scrollIntoView();
+  window.addEventListener("hashchange", go);
+  document.addEventListener("click", (ev) => {
+    const a = (ev.target as Element | null)?.closest?.("a[href^='#']");
+    if (a && a.getAttribute("href") === window.location.hash) setTimeout(go, 0);
+  });
+  if (window.location.hash) {
+    go();
+    void page.done.then(go);
+  }
 }
