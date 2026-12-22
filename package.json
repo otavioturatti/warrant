@@ -36,6 +36,7 @@
     "verify": "tsx packages/tools/src/verify.ts",
     "doctor": "tsx packages/tools/src/doctor.ts",
     "check-mainnet": "tsx packages/tools/src/check-mainnet.ts",
+    "judge": "tsx packages/tools/src/judge.ts",
     "costs": "tsx packages/tools/src/costs-cli.ts",
     "report": "tsx packages/tools/src/report-cli.ts",
     "archive": "tsx packages/tools/src/archive-cli.ts",
