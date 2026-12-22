@@ -188,7 +188,7 @@ const okTx = {
   status: rpc.Api.GetTransactionStatus.SUCCESS,
   ledger: 77,
   resultXdr: { feeCharged: () => 1 },
-  envelopeXdr: { v1: () => ({ tx: () => ({ ext: () => ({ value: () => undefined }) }) }) },
+  envelopeXdr: { switch: () => ({ name: "envelopeTypeTx" }), v1: () => ({ tx: () => ({ ext: () => ({ value: () => undefined }) }) }) },
   returnValue: undefined,
 };
 

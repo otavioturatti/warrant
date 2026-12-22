@@ -9,9 +9,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { Account, Contract, Keypair, rpc, type Transaction } from "@stellar/stellar-sdk";
+import { Account, Contract, FeeBumpTransaction, Keypair, SorobanDataBuilder, rpc, xdr, type Transaction } from "@stellar/stellar-sdk";
 
-import { ContractError, ledgerTime, submitOp, type TxPort } from "../src/index.js";
+import { ContractError, MAX_TX_FEE, ledgerTime, submitOp, type TxPort } from "../src/index.js";
 
 const kp = Keypair.random();
 const op = new Contract("CDIHT3EWGS3M2MQBHK4P2DOPKQBUTIB3Q4TYN5QMJPPEELPBTWX3OMVQ").call("post_dkg");
@@ -27,7 +27,7 @@ function succeeded(ledger: number) {
     status: rpc.Api.GetTransactionStatus.SUCCESS,
     ledger,
     resultXdr: { feeCharged: () => 1234, result: () => ({ switch: () => ({ name: "txSuccess" }) }) },
-    envelopeXdr: { v1: () => ({ tx: () => ({ ext: () => ({ value: () => ({ resources: () => ({ instructions: () => 130_000_000 }) }) }) }) }) },
+    envelopeXdr: { switch: () => ({ name: "envelopeTypeTx" }), v1: () => ({ tx: () => ({ ext: () => ({ value: () => ({ resources: () => ({ instructions: () => 130_000_000 }) }) }) }) }) },
     returnValue: undefined,
   };
 }
@@ -83,4 +83,73 @@ test("ledger time: read from the RPC's JSON (ledgerCloseTime), never by decoding
   };
   assert.equal(await ledgerTime(call), 1797381234);
   assert.deepEqual(calls, ["getLatestLedger", "getLedgers"]);
+});
+
+/**
+ * Found on testnet on Dec 22, 2026: the third confirm_dkg of the reference
+ * instance simulated to a resource fee of about 748 XLM, above the 32-bit fee
+ * field of a transaction, and the SDK refused to write it ("XDR Write Error:
+ * invalid u32 value") before anything was sent.
+ */
+function bumpPort(resourceFee: bigint, prepareError: Error) {
+  const p = {
+    sent: undefined as Transaction | FeeBumpTransaction | undefined,
+    simulated: 0,
+    getAccount: async (a: string) => new Account(a, "1"),
+    prepareTransaction: async (): Promise<Transaction> => {
+      throw prepareError;
+    },
+    simulateTransaction: async () => {
+      p.simulated += 1;
+      return {
+        _parsed: true,
+        id: "1",
+        latestLedger: 6383913,
+        events: [],
+        minResourceFee: resourceFee.toString(),
+        transactionData: new SorobanDataBuilder().setResources(7_391_678, 0, 3452).setResourceFee(resourceFee.toString()),
+        result: { auth: [], retval: xdr.ScVal.scvVoid() },
+      } as unknown as rpc.Api.SimulateTransactionResponse;
+    },
+    sendTransaction: async (tx: Transaction | FeeBumpTransaction) => {
+      p.sent = tx;
+      return { status: "PENDING", hash: "hb" } as rpc.Api.SendTransactionResponse;
+    },
+    getTransaction: async () =>
+      ({
+        status: rpc.Api.GetTransactionStatus.SUCCESS,
+        ledger: 88,
+        resultXdr: { feeCharged: () => 1 },
+        envelopeXdr: p.sent!.toEnvelope(),
+        returnValue: undefined,
+      }) as unknown as rpc.Api.GetTransactionResponse,
+  };
+  return p;
+}
+
+test("submit: a resource fee above the 32-bit fee field goes out as a fee bump from the same signer", async () => {
+  const resourceFee = 7_484_747_821n;
+  const p = bumpPort(resourceFee, new Error("XDR Write Error: invalid u32 value"));
+  const r = await submitOp(kp, op, "confirm_dkg", p satisfies TxPort, 0);
+  assert.equal(r.ledger, 88);
+  assert.equal(r.instructions, 7_391_678, "the instructions are read from the inner transaction");
+  assert.ok(p.sent instanceof FeeBumpTransaction, "a fee bump was sent");
+  const bump = p.sent;
+  const inner = bump.innerTransaction;
+  assert.equal(bump.feeSource, kp.publicKey());
+  assert.equal(inner.source, kp.publicKey());
+  assert.ok(Number(inner.fee) <= MAX_TX_FEE, `inner fee ${inner.fee} fits 32 bits`);
+  assert.equal(inner.toEnvelope().v1().tx().ext().sorobanData().resourceFee().toString(), resourceFee.toString(), "the inner transaction declares the real resource fee");
+  assert.ok(BigInt(bump.fee) >= resourceFee + 200n, `fee bump ${bump.fee} pays the resource fee and the inclusion fee`);
+  assert.equal(inner.signatures.length, 1);
+  assert.equal(bump.signatures.length, 1);
+  assert.ok(kp.verify(inner.hash(), inner.signatures[0]!.signature()), "the inner transaction is signed by the signer");
+  assert.ok(kp.verify(bump.hash(), bump.signatures[0]!.signature()), "the fee bump is signed by the signer");
+});
+
+test("submit: any other error while preparing is not turned into a fee bump", async () => {
+  const p = bumpPort(1n, new Error("HostError: Error(Contract, #2)"));
+  await assert.rejects(submitOp(kp, op, "post_dkg", p satisfies TxPort, 0), (e: unknown) => e instanceof ContractError && e.errorName === "AlreadyPosted");
+  assert.equal(p.simulated, 0);
+  assert.equal(p.sent, undefined);
 });

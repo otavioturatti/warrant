@@ -11,12 +11,14 @@ import {
   Account,
   BASE_FEE,
   Contract,
+  FeeBumpTransaction,
   Keypair,
   Operation,
+  SorobanDataBuilder,
+  Transaction,
   TransactionBuilder,
   rpc,
   xdr,
-  type Transaction,
 } from "@stellar/stellar-sdk";
 
 import { ContractError, RpcError, SimulationError, asContractError, errorMessage, isTransient, toError } from "./errors.js";
@@ -139,7 +141,9 @@ export interface SentTx extends TxResult {
 export interface TxPort {
   getAccount(address: string): Promise<Account>;
   prepareTransaction(tx: Transaction): Promise<Transaction | FeeBumpLike>;
-  sendTransaction(tx: Transaction): Promise<rpc.Api.SendTransactionResponse>;
+  sendTransaction(tx: Transaction | FeeBumpTransaction): Promise<rpc.Api.SendTransactionResponse>;
+  /** Needed only when a resource fee does not fit the fee field of a transaction (feeBumped). */
+  simulateTransaction?(tx: Transaction): Promise<rpc.Api.SimulateTransactionResponse>;
   getTransaction(hash: string): Promise<rpc.Api.GetTransactionResponse>;
 }
 type FeeBumpLike = { sign(...k: Keypair[]): void };
@@ -182,7 +186,9 @@ export async function waitForTx(hash: string, port: TxPort = rpcServer(), timeou
       continue;
     }
     if (r.status === rpc.Api.GetTransactionStatus.SUCCESS) {
-      const data = r.envelopeXdr.v1().tx().ext().value() as xdr.SorobanTransactionData | undefined;
+      const env = r.envelopeXdr;
+      const v1 = env.switch().name === "envelopeTypeTxFeeBump" ? env.feeBump().tx().innerTx().v1() : env.v1();
+      const data = v1.tx().ext().value() as xdr.SorobanTransactionData | undefined;
       const instructions = data && typeof data.resources === "function" ? data.resources().instructions() : 0;
       return {
         hash,
@@ -199,6 +205,44 @@ export async function waitForTx(hash: string, port: TxPort = rpcServer(), timeou
   }
 }
 
+/** The largest fee a transaction that is not a fee bump can carry: its fee field is 32 bits (about 429 XLM). */
+export const MAX_TX_FEE = 0xffff_ffff;
+
+/** Whether `err` is the SDK refusing to write a fee above MAX_TX_FEE into a transaction. */
+export function feeTooLargeForTransaction(err: unknown): boolean {
+  return /invalid u32 value/i.test(errorMessage(err));
+}
+
+/**
+ * The transaction for a call whose resource fee does not fit the 32-bit fee
+ * field of a transaction. Found on testnet on Dec 22, 2026: the third
+ * confirm_dkg of the reference instance writes the group key and the trail
+ * entries for months, and the testnet's rent put its resource fee at about
+ * 748 XLM. The inner transaction keeps a fee that fits and declares the real
+ * resource fee; a fee bump from the same signer, whose fee field is 64 bits,
+ * pays it. The network accepts an inner fee below the resource fee when a fee
+ * bump covers it (checked on testnet the same day). Returns the signed fee bump.
+ */
+export async function feeBumped(signer: Keypair, raw: Transaction, port: Pick<TxPort, "simulateTransaction">, method: string): Promise<FeeBumpTransaction> {
+  if (!port.simulateTransaction) throw new Error(`${method}: the resource fee does not fit a transaction, and this RPC client cannot simulate for a fee bump`);
+  const sim = await port.simulateTransaction(raw);
+  if (rpc.Api.isSimulationError(sim)) throw asContractError(new Error(sim.error), method);
+  if (!rpc.Api.isSimulationSuccess(sim)) throw new Error(`${method}: the simulation did not succeed`);
+  const resourceFee = BigInt(sim.minResourceFee);
+  // Assemble with a zero resource fee so that the inner fee stays BASE_FEE, then declare the real one.
+  const data = sim.transactionData.build();
+  data.resourceFee(xdr.Int64.fromString("0"));
+  const assembled = rpc.assembleTransaction(raw, { ...sim, minResourceFee: "0", transactionData: new SorobanDataBuilder(data) }).build();
+  const env = assembled.toEnvelope();
+  env.v1().tx().ext().sorobanData().resourceFee(xdr.Int64.fromString(resourceFee.toString()));
+  const inner = new Transaction(env, TESTNET.passphrase);
+  inner.sign(signer);
+  // The SDK adds the resource fee the inner transaction declares to the fee bump's fee.
+  const bump = TransactionBuilder.buildFeeBumpTransaction(signer, BASE_FEE, inner, TESTNET.passphrase);
+  bump.sign(signer);
+  return bump;
+}
+
 /**
  * Simulate, assemble, sign, send and wait for one operation. Transient RPC
  * answers (TRY_AGAIN_LATER, txBadSeq, a timeout, an HTTP 5xx) are retried
@@ -213,11 +257,19 @@ export async function submitOp(signer: Keypair, op: xdr.Operation, method: strin
   let lastErr: unknown;
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     if (attempt > 1) await sleep(backoffMs(attempt, baseMs));
-    let tx: Transaction;
+    let tx: Transaction | FeeBumpTransaction;
     try {
       const account = await port.getAccount(signer.publicKey());
       const raw = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: TESTNET.passphrase }).addOperation(op).setTimeout(120).build();
-      tx = (await port.prepareTransaction(raw)) as Transaction;
+      try {
+        const prepared = (await port.prepareTransaction(raw)) as Transaction;
+        prepared.sign(signer);
+        tx = prepared;
+      } catch (err) {
+        // A resource fee above MAX_TX_FEE: the same call, paid by a fee bump from the same signer.
+        if (!feeTooLargeForTransaction(err)) throw err;
+        tx = await feeBumped(signer, raw, port, method);
+      }
     } catch (err) {
       const mapped = asContractError(err, method);
       if (mapped !== err) throw mapped;
@@ -225,7 +277,6 @@ export async function submitOp(signer: Keypair, op: xdr.Operation, method: strin
       lastErr = err;
       continue;
     }
-    tx.sign(signer);
     let sent: rpc.Api.SendTransactionResponse;
     try {
       sent = await port.sendTransaction(tx);
