@@ -13,7 +13,7 @@ Two words used below:
   name, with the SHA-256 of its wasm and the commit it was built from, and CI
   rebuilds it from that commit. `warrant-phase2` to `warrant-phase4`,
   `warrant-rfc9591`, `warrant-reshare` and `warrant-dec18` are earlier
-  builds; `warrant-dec20` is the current one (section 17). Each pin also says
+  builds; `warrant-dec20` is the current one (sections 17 and 18). Each pin also says
   what it is for: `npm run verify` and the page call a build `ok` only when it
   is for an instance and no later build superseded it (today only
   `warrant-dec20`); every superseded instance build gives a warning that
@@ -22,7 +22,7 @@ Two words used below:
   in [examples/gate](../examples/gate/README.md) to check, before building the
   rest, that the idea works on the real OpenZeppelin contracts.
 
-In every run below but section 15, the three guardians were three accounts on one machine:
+In every run below but sections 15 and 18, the three guardians were three accounts on one machine:
 driven by one script in the gate runs and in `npm run demo:pop`, and
 separate processes with separate state folders in the guardian command runs
 (sections 2, 6, 7, 8, 11 to 14, 16 and 17) and in `npm run demo`. That shows the protocol, not
@@ -30,8 +30,9 @@ separate operators. The fees of these runs are in [COSTS.md](COSTS.md):
 `npm run costs` recomputes 112 of their transactions and prices them for the
 mainnet, in
 [contracts/warrant/evidence/costs-mainnet.json](../contracts/warrant/evidence/costs-mainnet.json).
-Section 15 is the key ceremony of the reference instance, whose three
-guardians are three people, each on their own computer.
+Sections 15 and 18 are the key ceremonies of the reference instance, on
+`warrant-rfc9591` and on the current build, whose three guardians are three
+people, each on their own computer.
 
 One mainnet read is not about Warrant: the source of what the README says of
 Mandacaru, the author's earlier project, in "Prior work and pre-existing
@@ -474,8 +475,8 @@ approval names the cards (`cards_hash`) (section 17).
 
 ## 15. Dec 18: the key ceremony of the reference instance
 
-The reference instance, named in [reference/testnet.json](../reference/testnet.json),
-is contract `CAX5XZXMSXRMJ4DKCVSDPFUQ246WFS2UZKYGKOWTOBGVAYSZGMUHMX7Y`, the pinned
+The first reference instance, named in [reference/testnet.json](../reference/testnet.json)
+until Dec 20, is contract `CAX5XZXMSXRMJ4DKCVSDPFUQ246WFS2UZKYGKOWTOBGVAYSZGMUHMX7Y`, the pinned
 build `warrant-rfc9591` in `V080` mode, on auditor id 18 of the registry of the
 gate runs (section 1), `CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU`.
 Its guardians are three people, each running the commands of the guides on
@@ -501,12 +502,14 @@ The third confirmation paid 0.98 XLM, the other steps 0.014 to 0.12 XLM each.
 The build `warrant-rfc9591` predates the refusal of a key that revealed
 shares would leave to one guardian ([PROTOCOL.md](PROTOCOL.md), section 3).
 With no complaint no share was revealed, so that case cannot arise here.
-The pins of Dec 20 mark `warrant-rfc9591` as superseded, so
-`npm run verify -- --reference` now gives a warning that names what the build
-lacks, and checks the instance's token, which it did not read on Dec 18: 12
-facts, 11 ok, 1 warning, 0 failed. On the record of Dec 18, which holds no
-reading of the token, `npm run verify -- --snapshot` checks 11 facts (10 ok,
-the same warning) and says that the token is not checked.
+The pins of Dec 20 mark `warrant-rfc9591` as superseded, so, while
+reference/testnet.json named this instance, `npm run verify -- --reference`
+gave a warning that names what the build lacks, and checked the instance's
+token, which it did not read on Dec 18: 12 facts, 11 ok, 1 warning, 0 failed.
+On the record of Dec 18, which holds no reading of the token,
+`npm run verify -- --snapshot` checks 11 facts (10 ok, the same warning) and
+says that the token is not checked. The same three guardians then made a key
+on the current build (section 18).
 
 ## 16. Dec 20: a rehearsal on `warrant-dec18`
 
@@ -561,3 +564,54 @@ On this build's wasm, the largest bundle a publication accepts emits 16,044
 of the 16,384 bytes of events a transaction may carry
 ([INTERFACE.md](../contracts/warrant/INTERFACE.md), section 10). Every line
 of output of the guardian runs is in the `.log` file next to each `.json`.
+
+## 18. Dec 22: the key ceremony of the reference instance on `warrant-dec20`
+
+The three guardians of section 15 made a key again on an instance of the
+current build, which [reference/testnet.json](../reference/testnet.json) names
+since: contract `CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX`,
+the pinned build `warrant-dec20` in `V080` mode, on auditor id 21 of the
+registry of the gate runs (section 1),
+`CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU`. Each guardian ran
+the commands of the guides on their own computer with their own testnet
+account: guardian 1, otavioturatti, the author; guardian 2, kristen; guardian
+3, Arthur. The ceremony ran on Dec 22, 2026, from 01:31 to 12:55 UTC, in epoch
+1, with no complaint. After the key was made we read the instance back from
+the testnet, read-only, into
+[contracts/warrant/evidence/testnet-reference-ceremony-dec22.json](../contracts/warrant/evidence/testnet-reference-ceremony-dec22.json),
+the snapshot that `npm run verify` reads plus the transactions it does not
+read, with the output of both checks in
+[testnet-reference-ceremony-dec22.log](../contracts/warrant/evidence/testnet-reference-ceremony-dec22.log).
+
+| What | Evidence |
+|---|---|
+| The operator deploys the instance with the three guardians' cards and grants it the registry's `manager` role, the only signature the registry needs | deploy [362808fd...](https://stellar.expert/explorer/testnet/tx/362808fdb6fa151abdfe47f898a429356ead0c03055b2d233085b6729f1a3610), grant [8908283b...](https://stellar.expert/explorer/testnet/tx/8908283bfe327a2dd01f36610c8d7405ac60568d0755f8213a428de5691dcae3) |
+| Round 1: each guardian's command posts its commitments with a proof of knowledge, which the contract checks (125.8M to 136.1M instructions); guardian 1 first, at 01:31 UTC, then guardian 2 and guardian 3 | guardian 1 [a3fa7b8a...](https://stellar.expert/explorer/testnet/tx/a3fa7b8aff73448e7402c7b12332d079755f4d52fbdd451a8d10af3480b111e9), guardian 2 [ae6d26af...](https://stellar.expert/explorer/testnet/tx/ae6d26af4e1cca32efbc953f31094b3d9d7b133634ec397e6a2e07b26eb61551), guardian 3 [3bace189...](https://stellar.expert/explorer/testnet/tx/3bace189e1a34dea4a962c8776fa266f16d3bf55dd76496bbf159183ec29d4df) |
+| Round 2: each guardian seals a share to each of the other two | guardian 1 [1a5e5fa1...](https://stellar.expert/explorer/testnet/tx/1a5e5fa13782f1cb617c424f031a13400e6fd3774528295149695d0dbd3663a5), guardian 2 [0d969a7e...](https://stellar.expert/explorer/testnet/tx/0d969a7ed77a4b7ec797e01f22139e5b2b48d5f7737de17d35dae68c99a9ff41), guardian 3 [a6bdf775...](https://stellar.expert/explorer/testnet/tx/a6bdf7757e19e11438a7fcebc9d839cb8076da4bea792e3147fb6a59f74c8d5f) |
+| Each guardian opens its two shares, checks them against the dealers' commitments and confirms, in the order 2, 1, 3. The third confirmation computes `K` over the three dealers and writes it into the registry for auditor id 21 with `register_key` (`key_set`, `rotated: false`: the id was new) | guardian 2 [3e29fad6...](https://stellar.expert/explorer/testnet/tx/3e29fad6332c241ab6f630e175ee7e86047c7bf4ab148375ed7808e9143a163f), guardian 1 [c77433fb...](https://stellar.expert/explorer/testnet/tx/c77433fbbf5d10f4ccc38dbeb669c12516a45b997b631b70b14c539aaa71958a), guardian 3, the key [7031d319...](https://stellar.expert/explorer/testnet/tx/7031d3198cb586676cc36e4bf53b6baf53069c75b52c11d38a87b50b7d4001f9) |
+| `npm run verify -- --reference` and, with no network, `npm run verify -- --snapshot` on the record: 12 facts, 12 ok, 0 warnings, 0 failed. The group key `1fa2029d...7d229362` is `A_10 + A_20 + A_30`, each `K_i` is recomputed from the commitments, and the registry's key for id 21 equals `K` | no transaction |
+
+The first five ceremony steps paid 0.17 to 22 XLM each and the first two
+confirmations 2.93 XLM each. The third confirmation, which made the key and
+wrote it into the registry, charged 707.2455292 XLM of test lumens. Its
+simulation asked a resource fee of about 748 XLM, more than the 32-bit fee
+field of a Stellar transaction can hold (4,294,967,295 stroops, about 429.5
+XLM), so guardian 3's command first stopped with `XDR Write Error: invalid u32
+value` before sending anything. Commit `8dd4613` changes
+`packages/chain/src/tx.ts`: a call whose resource fee passes that field is
+sent as a fee bump signed by the same account, whose fee field is 64 bits
+(tests in `packages/chain/test/tx.test.ts`). With it, guardian 3's
+confirmation went through as the fee bump
+[7031d319...](https://stellar.expert/explorer/testnet/tx/7031d3198cb586676cc36e4bf53b6baf53069c75b52c11d38a87b50b7d4001f9),
+on Dec 22, 2026 at 12:55:27 UTC.
+
+Most of such a fee is rent: the testnet's rent for entries kept for months has
+become very high. The same day, simulating an extension of the 117 KB
+`warrant-dec20` wasm from 60 to 120 days asked about 98,654 XLM, and extending
+the reference instance's entry to 180 days about 360 XLM. On the testnet, a
+write kept for months can now cost hundreds of XLM of test lumens. These are
+testnet rates, not mainnet prices ([COSTS.md](COSTS.md)).
+
+This build refuses a key that revealed shares would leave to one guardian
+([PROTOCOL.md](PROTOCOL.md), section 3), which the instance of section 15
+predates; it stays on the testnet with its key in auditor id 18.

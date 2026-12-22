@@ -261,12 +261,13 @@ their own computer with their own testnet account: the author of Warrant and
 two friends of the author. The two friends wrote no code for Warrant and are
 not team members; this is a solo entry. Guardians 1 to 3: otavioturatti (the
 author), kristen and Arthur. [reference/testnet.json](reference/testnet.json)
-names their contract, deployed on Dec 18, 2026 with the pinned build
-`warrant-rfc9591`, since superseded by `warrant-dec18` and `warrant-dec20`; the transparency page lists it first. Their key ceremony ran
+names their contract, deployed on Dec 22, 2026 with the pinned build
+`warrant-dec20`; the transparency page lists it first. Their key ceremony ran
 the same day, each guardian on their own computer, with no complaint: the third
 confirmation made the key and wrote it into the registry
-([transaction](https://stellar.expert/explorer/testnet/tx/fc629415ed25fb0b09d600a971bc71ec970e6e450dfac68cebf3368f0cef8890)),
-and `npm run verify -- --reference` checked 11 facts that day, all ok; today it also checks the instance's token, and warns that its build is superseded, naming the fixes it lacks: 12 facts, 11 ok ([docs/EVIDENCE.md](docs/EVIDENCE.md), section 15).
+([transaction](https://stellar.expert/explorer/testnet/tx/7031d3198cb586676cc36e4bf53b6baf53069c75b52c11d38a87b50b7d4001f9)),
+and `npm run verify -- --reference` checks 12 facts, all ok ([docs/EVIDENCE.md](docs/EVIDENCE.md), section 18).
+Their first instance, deployed on Dec 18 with `warrant-rfc9591`, made a key the same way (section 15).
 
 What the guardian command reads, writes and contacts: [packages/guardian](packages/guardian/README.md).
 The commands below are the ones in the guides already sent to the guardians.
@@ -356,7 +357,7 @@ The first eight rows were read on Dec 17, 2026; quotes are from the linked page.
 ## Limits, stated plainly
 
 1. **Testnet only**, with a fictional authority; the legal profiles are
-   illustrative, not legal advice. Recorded runs used three accounts on one machine, except the key ceremony of the reference instance.
+   illustrative, not legal advice. Recorded runs used three accounts on one machine, except the key ceremonies of the reference instance.
 2. **An opening reveals more than the amount** (the sender's balance after the
    transfer and its blinding), and transfers made before adoption stay
    readable by the old key.
@@ -389,6 +390,10 @@ The first eight rows were read on Dec 17, 2026; quotes are from the linked page.
     on the testnet, an estimated 1.85 to 1.98 XLM on the mainnet; keeping the
     current wasm alive 30 more days, shared by every instance of the build,
     would cost 213.21 XLM on the testnet and about 27.6 XLM on the mainnet.
+    Testnet rent now makes writes kept for months cost hundreds of test XLM:
+    the reference instance's last key confirmation charged 707.25 XLM, a
+    resource fee past the 32-bit fee field, so the command sends such a call
+    as a fee bump from the same signer ([docs/EVIDENCE.md](docs/EVIDENCE.md), section 18).
 13. **No external review.** The internal adversarial reviews of Dec 16, Dec 18
     and Dec 20, not an audit, with what each fixed and what stays a stated
     limit, are in [docs/INTERNAL_REVIEW.md](docs/INTERNAL_REVIEW.md); [test-vectors/INSECURE](test-vectors/INSECURE/README.md)

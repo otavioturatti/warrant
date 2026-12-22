@@ -471,7 +471,7 @@ a success, and reads the instance's code, registry and token from the chain
 `warrant-dec18` and `warrant-dec20`
 ([deployments/warrant-wasm.json](../deployments/warrant-wasm.json));
 `npm run verify` warns on an instance of an earlier build and names the
-fixes it lacks, as it does for the reference instance
+fixes it lacks, as it does for the first reference instance
 ([EVIDENCE.md](EVIDENCE.md), section 15).
 
 What stays is stated where it applies:
