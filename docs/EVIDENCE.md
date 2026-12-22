@@ -209,7 +209,8 @@ its own folder; the proof of possession ran as separate guardian processes:
 
 The other deadline, `dkg_timeout` for a DKG stalled for a day
 (`DKG_STEP_WINDOW`, 86,400 s, also a constant), needed no other build, only a
-day of waiting: it ran on testnet on Dec 17, section 13. It is also covered by
+day of waiting: it ran on testnet on Dec 17, and on the current build on Dec
+22, section 13. It is also covered by
 `contracts/warrant/src/test/review.rs` and
 `packages/guardian/test/dkg-timeout.test.ts`.
 
@@ -402,6 +403,28 @@ proof of possession also checks off chain, and every guardian's share matches
 its `K_i`, guardian 3's included. The same steps run offline against the
 in-memory contract in `packages/guardian/test/dkg-deadlines.test.ts`.
 
+Both deadlines ran again on the current build, `warrant-dec20`: set up on Dec
+20 (section 17; instances T
+`CDZVGVVC4FDV5UMDJYEV6I6DZNV2DF7AKRERYXA7AW6Q25RRNLMNNBKU` and R
+`CDCL4I34BJ4AG3ZLMRTJS4LT2WW3IOIGSFKOWHEVKBF33GQMVFBBP2TP`, in
+[testnet-dkg-deadlines-setup-dec20.json](../contracts/warrant/evidence/testnet-dkg-deadlines-setup-dec20.json),
+which the finish names by its name before the copy,
+`testnet-dkg-deadlines-setup.json`), their windows closed on Dec 21 at
+16:25:46 and 16:30:01 UTC, and `npm run dkg-failures -- finish` ran on Dec 22
+at 01:15 UTC, on commit `cf07f5d`. The hashes, both group keys and the checks
+are in
+[testnet-dkg-deadlines-dec20.json](../contracts/warrant/evidence/testnet-dkg-deadlines-dec20.json),
+with its log next to it:
+
+| What | Evidence |
+|---|---|
+| Instance T: guardian 3 went silent in round 2. A day after the last step, guardian 1's `npm run guardian -- next` calls `dkg_timeout`: the contract disqualifies guardian 3, and guardians 1 and 2 make the key over their two dealings and prove possession of it to the registry; guardian 3, back, gets its share of K from the boxes of dealers 1 and 2 | [4615fd38...](https://stellar.expert/explorer/testnet/tx/4615fd38e07c982caea7d67c3bcaeb583e062db4a5533b4e583e99c1de5454fb), 31,811 s after the window closed; key and proof in the registry [eda0c897...](https://stellar.expert/explorer/testnet/tx/eda0c897dcae817216d13245cfd1cd019c8e09293bf2a088cc7f06676824fc7d) |
+| Instance R: guardian 1 complained against guardian 3, which never answered. A day after the complaint, guardian 1's `npm run guardian -- next` calls `resolve_complaint`: the contract decides `DealerFault`, disqualifies guardian 3, and guardians 1 and 2 make the key; guardian 3, back, gets its share of K from the boxes of dealers 1 and 2 | [18c75cff...](https://stellar.expert/explorer/testnet/tx/18c75cff56abe254ba30a26bed82559a591c0c615fb87c166a4a6d754b0fa491), 31,616 s after the window closed; key and proof in the registry [5247f2e6...](https://stellar.expert/explorer/testnet/tx/5247f2e6ffd7733531472d370dc135fd97bb6ae6f9318aeaeba28ddc689dc925) |
+
+The same checks hold on both instances: the registry's key equals `K` over
+dealers 1 and 2, the proof of possession checks off chain, and every
+guardian's share matches its `K_i`.
+
 ## 14. Dec 18: guardians replaced, same key
 
 A redistribution of the shares ([PROTOCOL.md](PROTOCOL.md), section 15):
@@ -523,7 +546,7 @@ messages, a path these runs do not take:
 | The live `npm run demo -- --full` on contract `CAN5N2NQ2PRRLRYGJHPOQ3RXD4P2FMJVHSRKZFS52NRCCHTXV7RURGKF`, the story of section 5, recorded in [fixtures/demo](../fixtures/demo/README.md): `challenge_item` checks a published proof with 250.6M instructions, `npm run verify` counts 32 facts, 30 ok and the 2 expected warnings, and the court's evidence package is accepted | every line it printed: [run.json](../fixtures/demo/run.json); the fee of each transaction: [COSTS.md](COSTS.md) |
 | Guardian 3 replaced by guardian 4, same key, on contract `CAZGCHWEPMA6OCZCUJSAEUNOMCYKCBVIUIBOWWRSFFVPTY3YWYDCKCEI`; guardians 1 and 4 deliver a warrant on the transfer from before, and the authority opens it (6.6 XLM); 40 of 40 checks pass | third confirmation [9123f7d7...](https://stellar.expert/explorer/testnet/tx/9123f7d71dd7a613a21b6e39b27d3e4f163892fa2774a75ed78492a6dc72915e), deliveries [69479355...](https://stellar.expert/explorer/testnet/tx/69479355e447ec631febc5a6e9e8e1550ec62efdf7640feb6d2cf85d54f3aae1), [4a08824d...](https://stellar.expert/explorer/testnet/tx/4a08824d91cd4daf06c2c0ec2f039c34378d53bb68e4cd3db94eb4c31c55d234); [testnet-reshare-dec20.json](../contracts/warrant/evidence/testnet-reshare-dec20.json) |
 | A DKG complaint on contract `CC4Z5TPJCELRBRNVXBUAVAFORL2EPVYGRFVQQKACGZBAHG2G4UJAFV3X`: guardian 3 seals a wrong share to guardian 1, guardian 1 complains, guardian 3 reveals the share (117.7M instructions); it matches, no guardian can compute `k` alone from the revealed share, and the key is made | complaint [1f7b2351...](https://stellar.expert/explorer/testnet/tx/1f7b2351e72c65288c161de5b5f55483fb50fecfdd33f857c739e08dd79a1f75), answer [b27b1728...](https://stellar.expert/explorer/testnet/tx/b27b1728d99ab10beee808bcdb7fbcce2420307aebcebe66522d4726f89ed420); [testnet-dkg-complaint-dec20.json](../contracts/warrant/evidence/testnet-dkg-complaint-dec20.json) |
-| The two one-day deadlines set up: on instance T (`CDZVGVVC4FDV5UMDJYEV6I6DZNV2DF7AKRERYXA7AW6Q25RRNLMNNBKU`) guardian 3 stays silent in round 2, on instance R (`CDCL4I34BJ4AG3ZLMRTJS4LT2WW3IOIGSFKOWHEVKBF33GQMVFBBP2TP`) guardian 1's complaint against guardian 3 stays unanswered; `npm run dkg-failures -- finish` can call `dkg_timeout` and `resolve_complaint` from 2026-12-21T16:30:02Z | the complaint on R [09abca3e...](https://stellar.expert/explorer/testnet/tx/09abca3e2740f7e492fb01f1d4687a66553592c40d5e481237e4bbccb9e6797c); [testnet-dkg-deadlines-setup-dec20.json](../contracts/warrant/evidence/testnet-dkg-deadlines-setup-dec20.json) |
+| The two one-day deadlines set up: on instance T (`CDZVGVVC4FDV5UMDJYEV6I6DZNV2DF7AKRERYXA7AW6Q25RRNLMNNBKU`) guardian 3 stays silent in round 2, on instance R (`CDCL4I34BJ4AG3ZLMRTJS4LT2WW3IOIGSFKOWHEVKBF33GQMVFBBP2TP`) guardian 1's complaint against guardian 3 stays unanswered; `npm run dkg-failures -- finish` can call `dkg_timeout` and `resolve_complaint` from 2026-12-21T16:30:02Z; it called both on Dec 22 (section 13) | the complaint on R [09abca3e...](https://stellar.expert/explorer/testnet/tx/09abca3e2740f7e492fb01f1d4687a66553592c40d5e481237e4bbccb9e6797c); [testnet-dkg-deadlines-setup-dec20.json](../contracts/warrant/evidence/testnet-dkg-deadlines-setup-dec20.json) |
 
 The earlier runs on this build keep their files. From 14:30 to 14:55 UTC,
 on commit `14967a4`, before a call authorized in an authorization entry

@@ -521,7 +521,9 @@ which the contract allows until the warrant expires (`892ad3b`).
   against arkworks, not on proofs.
 - `dkg_timeout` ran in tests only for this review: its window is a day. It
   ran on testnet later, on Dec 17, together with `resolve_complaint`
-  (`contracts/warrant/evidence/testnet-dkg-deadlines.json`). The
+  (`contracts/warrant/evidence/testnet-dkg-deadlines.json`), and both again
+  on the current build on Dec 22
+  (`contracts/warrant/evidence/testnet-dkg-deadlines-dec20.json`). The
   `pop_silent` blame ran in tests for this review, and later the same day on
   testnet (`contracts/warrant/evidence/testnet-pop-silent.json`).
 - The machines, key storage and operational security of the people who will

@@ -1,0 +1,407 @@
+{
+  "run": "2026-12-22T0115",
+  "network": "testnet",
+  "note": "npm run dkg-failures -- finish (packages/guardian/test/e2e/dkg-failures.ts, checks in dkg-deadlines.ts), a day after npm run dkg-failures -- setup. Each guardian ran npm run guardian -- next as its own process with its own WARRANT_HOME, kept since the setup outside the repository. No secret is recorded.",
+  "commit": "cf07f5dae32bf649c9ef2113a5e9a17f07965a78",
+  "setup": {
+    "file": "contracts/warrant/evidence/testnet-dkg-deadlines-setup.json",
+    "run": "2026-12-20T1624"
+  },
+  "cases": [
+    {
+      "label": "T",
+      "case": "timeout",
+      "contract": "CDZVGVVC4FDV5UMDJYEV6I6DZNV2DF7AKRERYXA7AW6Q25RRNLMNNBKU",
+      "call": "dkg_timeout(1)",
+      "decisiveTx": "4615fd38e07c982caea7d67c3bcaeb583e062db4a5533b4e583e99c1de5454fb",
+      "status": {
+        "phase": "Confirmed",
+        "posted": [
+          3,
+          2,
+          1
+        ],
+        "shared": [
+          1,
+          2
+        ],
+        "confirmed": [
+          1,
+          2
+        ],
+        "disqualified": [
+          3
+        ],
+        "complaints": [],
+        "updatedAt": 1797902172
+      },
+      "groupKey": "1cc00dbe00dfe839daca96dd8acf170a93525c2cdeca44c6c9a7e8f65e54f25506264440447cef73863f609f51ea26e0c194e805fccd9227188854ae2dfffc10",
+      "keyOverDealers": [
+        1,
+        2
+      ],
+      "registryKeyEqualsK": true,
+      "popProof": {
+        "c": "e9bd406912e2ef04344ae4fcd6392e4e9568a298e5422815a4060b37e1ed71a0",
+        "s": "0b1ce808406cd23996211744a155ad1476c0515582d79993ca3c2e20ebaacc94",
+        "r": "26c93e108479ba0ff241e88fc79c0c9195443945d55068eabb5d602d76c1666c1dc8af772dd51a5fac27ad8ed48bbdf4892e6f8f8d7d37c57e1cb7865316b995"
+      },
+      "possessionCheckedOffChain": true,
+      "sharesFit": [
+        true,
+        true,
+        true
+      ],
+      "guardian3Back": "group key created: 1cc00dbe...2dfffc10",
+      "runs": [
+        {
+          "guardian": 1,
+          "code": 0
+        },
+        {
+          "guardian": 2,
+          "code": 0
+        },
+        {
+          "guardian": 3,
+          "code": 0
+        }
+      ],
+      "windowSeconds": 86400,
+      "windowClosesAt": 1797870346,
+      "windowClosesAtUtc": "2026-12-21T16:25:46Z",
+      "decisiveTxLedgerTime": 1797902157,
+      "secondsAfterTheWindow": 31811
+    },
+    {
+      "label": "R",
+      "case": "resolve",
+      "contract": "CDCL4I34BJ4AG3ZLMRTJS4LT2WW3IOIGSFKOWHEVKBF33GQMVFBBP2TP",
+      "call": "resolve_complaint(1, 1, 3)",
+      "decisiveTx": "18c75cff56abe254ba30a26bed82559a591c0c615fb87c166a4a6d754b0fa491",
+      "status": {
+        "phase": "Confirmed",
+        "posted": [
+          3,
+          1,
+          2
+        ],
+        "shared": [
+          2,
+          1,
+          3
+        ],
+        "confirmed": [
+          1,
+          2
+        ],
+        "disqualified": [
+          3
+        ],
+        "complaints": [
+          {
+            "by": 1,
+            "against": 3,
+            "filedAt": 1797784201,
+            "outcome": "DealerFault",
+            "share": null
+          }
+        ],
+        "updatedAt": 1797902227
+      },
+      "groupKey": "139ba3617cf5b3d0a6d61999012a974ab5f0fba2047166b5ef59e418493f49562fa307fecfb039589366b826116441f3528c15543be9c01c9390a3331a7029db",
+      "keyOverDealers": [
+        1,
+        2
+      ],
+      "registryKeyEqualsK": true,
+      "popProof": {
+        "c": "5e0847a4b6a53b6ce754be124c591f69724896c9437dadd1e66aa976393fb281",
+        "s": "03b499b3578acf97579341528a185b7087588222b16f5db2113bf3ad9dbccb7b",
+        "r": "24068a31e8fcbba67e18d87d3fd037fd596d46df5aec324d7a373df577b48e4105dc81e6a40d05918859a55ea4a32836f03e2052749d7dd89a4604ce626a3162"
+      },
+      "possessionCheckedOffChain": true,
+      "sharesFit": [
+        true,
+        true,
+        true
+      ],
+      "guardian3Back": "group key created: 139ba361...1a7029db",
+      "runs": [
+        {
+          "guardian": 1,
+          "code": 0
+        },
+        {
+          "guardian": 2,
+          "code": 0
+        },
+        {
+          "guardian": 3,
+          "code": 0
+        }
+      ],
+      "windowSeconds": 86400,
+      "windowClosesAt": 1797870601,
+      "windowClosesAtUtc": "2026-12-21T16:30:01Z",
+      "decisiveTxLedgerTime": 1797902217,
+      "secondsAfterTheWindow": 31616
+    }
+  ],
+  "events": {
+    "T": {
+      "dkg_timeout": [
+        {
+          "txHash": "4615fd38e07c982caea7d67c3bcaeb583e062db4a5533b4e583e99c1de5454fb",
+          "ledger": 6375700,
+          "value": {
+            "key_made": false,
+            "silent": [
+              3
+            ]
+          }
+        }
+      ],
+      "dkg_blame": [],
+      "key_set": [
+        {
+          "txHash": "eda0c897dcae817216d13245cfd1cd019c8e09293bf2a088cc7f06676824fc7d",
+          "ledger": 6375708,
+          "value": {
+            "auditor_id": 0,
+            "key": "1cc00dbe00dfe839daca96dd8acf170a93525c2cdeca44c6c9a7e8f65e54f25506264440447cef73863f609f51ea26e0c194e805fccd9227188854ae2dfffc10",
+            "rotated": false
+          }
+        }
+      ]
+    },
+    "R": {
+      "dkg_timeout": [],
+      "dkg_blame": [
+        {
+          "txHash": "18c75cff56abe254ba30a26bed82559a591c0c615fb87c166a4a6d754b0fa491",
+          "ledger": 6375712,
+          "value": {
+            "against": 3,
+            "by": 1,
+            "outcome": [
+              "DealerFault"
+            ]
+          }
+        }
+      ],
+      "key_set": [
+        {
+          "txHash": "5247f2e6ffd7733531472d370dc135fd97bb6ae6f9318aeaeba28ddc689dc925",
+          "ledger": 6375719,
+          "value": {
+            "auditor_id": 1,
+            "key": "139ba3617cf5b3d0a6d61999012a974ab5f0fba2047166b5ef59e418493f49562fa307fecfb039589366b826116441f3528c15543be9c01c9390a3331a7029db",
+            "rotated": false
+          }
+        }
+      ]
+    }
+  },
+  "ttl": {
+    "entries": 31,
+    "extended": 2,
+    "extendTx": "712bc10be2e923b5d954addd8d7dae157689f0c9297537ad3fa75628b59a54fe",
+    "earliestLiveUntilLedger": 6866733,
+    "earliestLiveUntilUtc": "2027-01-19T11:15:22Z"
+  },
+  "processes": [
+    {
+      "who": "t-g1",
+      "command": "npm run guardian -- next --wait 15m",
+      "lang": "en",
+      "started": "2026-12-22T01:15:51.407Z",
+      "seconds": 52.4,
+      "exit": 0,
+      "killed": false
+    },
+    {
+      "who": "t-g2",
+      "command": "npm run guardian -- next --wait 15m",
+      "lang": "en",
+      "started": "2026-12-22T01:15:58.601Z",
+      "seconds": 43.3,
+      "exit": 0,
+      "killed": false
+    },
+    {
+      "who": "t-g3",
+      "command": "npm run guardian -- next",
+      "lang": "en",
+      "started": "2026-12-22T01:16:44.944Z",
+      "seconds": 6.3,
+      "exit": 0,
+      "killed": false
+    },
+    {
+      "who": "r-g1",
+      "command": "npm run guardian -- next --wait 15m",
+      "lang": "en",
+      "started": "2026-12-22T01:16:52.388Z",
+      "seconds": 44.5,
+      "exit": 0,
+      "killed": false
+    },
+    {
+      "who": "r-g2",
+      "command": "npm run guardian -- next --wait 15m",
+      "lang": "en",
+      "started": "2026-12-22T01:16:58.081Z",
+      "seconds": 44.4,
+      "exit": 0,
+      "killed": false
+    },
+    {
+      "who": "r-g3",
+      "command": "npm run guardian -- next",
+      "lang": "en",
+      "started": "2026-12-22T01:17:43.650Z",
+      "seconds": 7.3,
+      "exit": 0,
+      "killed": false
+    }
+  ],
+  "transactions": [
+    {
+      "who": "t-g1",
+      "what": "The DKG stood still for more than a day: the guardians that did not take their step left the key, and the others go on.",
+      "hash": "4615fd38e07c982caea7d67c3bcaeb583e062db4a5533b4e583e99c1de5454fb",
+      "ledger": 6375700,
+      "feeCharged": "263080",
+      "rentFee": "259208",
+      "instructions": 1303980
+    },
+    {
+      "who": "t-g1",
+      "what": "Shares received, checked against the commitments, and confirmed.",
+      "hash": "b5203a805d0a0d6b76a18dcb456bc4a6ff42a353b83fbbf6d9f5d62189bcde57",
+      "ledger": 6375701,
+      "feeCharged": "192786",
+      "rentFee": "188695",
+      "instructions": 1352914
+    },
+    {
+      "who": "t-g2",
+      "what": "Shares received, checked against the commitments, and confirmed.",
+      "hash": "ebd2d2f2bb6b9b3f37ca898e9f7344fad65b27a0c2c877a87fae9b0033445915",
+      "ledger": 6375703,
+      "feeCharged": "38736646",
+      "rentFee": "38723595",
+      "instructions": 5271691
+    },
+    {
+      "who": "t-g2",
+      "what": "Proof of possession of the key, round 1 (session 1): nonce commitments posted.",
+      "hash": "ed5ad74ab2dda6c4f2c7ee8fe9c63109655327975273155726bafa353600d673",
+      "ledger": 6375704,
+      "feeCharged": "1839747",
+      "rentFee": "1831164",
+      "instructions": 1995756
+    },
+    {
+      "who": "t-g1",
+      "what": "Proof of possession of the key, round 1 (session 1): nonce commitments posted.",
+      "hash": "1f1e317bc8a1db7014999352e086445fded87cdf2e446a24a791c77b30b6d184",
+      "ledger": 6375706,
+      "feeCharged": "2335241",
+      "rentFee": "2299721",
+      "instructions": 88294043
+    },
+    {
+      "who": "t-g1",
+      "what": "Proof of possession of the key, round 2 (session 1): partial response posted; the contract checked it against your public share K_i.",
+      "hash": "4098cf3e31dc01489a68e6b45b61d9eb46f5ee2b68a6394cbebe00c6972d117b",
+      "ledger": 6375707,
+      "feeCharged": "382921",
+      "rentFee": "344883",
+      "instructions": 111763877
+    },
+    {
+      "who": "t-g2",
+      "what": "Proof of possession of the key, round 2 (session 1): partial response posted; the contract checked it against your public share K_i.",
+      "hash": "eda0c897dcae817216d13245cfd1cd019c8e09293bf2a088cc7f06676824fc7d",
+      "ledger": 6375708,
+      "feeCharged": "7455098",
+      "rentFee": "7360038",
+      "instructions": 280373619
+    },
+    {
+      "who": "r-g1",
+      "what": "The accused guardian did not answer within a day: the contract left it out of the key.",
+      "hash": "18c75cff56abe254ba30a26bed82559a591c0c615fb87c166a4a6d754b0fa491",
+      "ledger": 6375712,
+      "feeCharged": "477578",
+      "rentFee": "473534",
+      "instructions": 1349624
+    },
+    {
+      "who": "r-g1",
+      "what": "Shares received, checked against the commitments, and confirmed.",
+      "hash": "5d4ffcc03e2d4aa8b76ded74a4780fae74a449d492bb4c9fe92531353c400884",
+      "ledger": 6375713,
+      "feeCharged": "192867",
+      "rentFee": "188696",
+      "instructions": 1389111
+    },
+    {
+      "who": "r-g2",
+      "what": "Shares received, checked against the commitments, and confirmed.",
+      "hash": "4d32666b069f755da774de73fd8f7c18b8b48992fa78c255a8a6dd84eb18070f",
+      "ledger": 6375714,
+      "feeCharged": "38736727",
+      "rentFee": "38723587",
+      "instructions": 5342113
+    },
+    {
+      "who": "r-g1",
+      "what": "Proof of possession of the key, round 1 (session 1): nonce commitments posted.",
+      "hash": "7dafb3e6c281c1b80cb97e3b1e371ecc4af43fce9191a2cde295faf46cdce617",
+      "ledger": 6375715,
+      "feeCharged": "1839746",
+      "rentFee": "1831164",
+      "instructions": 1991215
+    },
+    {
+      "who": "r-g2",
+      "what": "Proof of possession of the key, round 1 (session 1): nonce commitments posted.",
+      "hash": "bc82ba178d822eae9eebcf7e978ba8aaaee8e685928a70d19772419361c7d4db",
+      "ledger": 6375716,
+      "feeCharged": "2335570",
+      "rentFee": "2299716",
+      "instructions": 89408300
+    },
+    {
+      "who": "r-g2",
+      "what": "Proof of possession of the key, round 2 (session 1): partial response posted; the contract checked it against your public share K_i.",
+      "hash": "51f0c161ddb8ec73f0df5b977c7d7d4aab7a7568f8bd6a57ca766b312d7c0acc",
+      "ledger": 6375717,
+      "feeCharged": "382816",
+      "rentFee": "344883",
+      "instructions": 111415959
+    },
+    {
+      "who": "r-g1",
+      "what": "Proof of possession of the key, round 2 (session 1): partial response posted; the contract checked it against your public share K_i.",
+      "hash": "5247f2e6ffd7733531472d370dc135fd97bb6ae6f9318aeaeba28ddc689dc925",
+      "ledger": 6375719,
+      "feeCharged": "7455420",
+      "rentFee": "7360056",
+      "instructions": 281389829
+    },
+    {
+      "who": "operator",
+      "what": "extend the TTL of 2 contract entries (the registry's among them) to 518400 ledgers, about 30 days",
+      "hash": "712bc10be2e923b5d954addd8d7dae157689f0c9297537ad3fa75628b59a54fe",
+      "ledger": 6375724,
+      "feeCharged": "961974",
+      "rentFee": "960494",
+      "instructions": 0
+    }
+  ],
+  "totalSeconds": 131
+}

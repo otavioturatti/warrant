@@ -127,7 +127,8 @@ qualified dealers) encrypted at rest (section 14), and confirms.
 run on testnet: a complaint answered and decided `ShareRevealed` on
 `warrant-phase4`, [EVIDENCE.md](EVIDENCE.md), section 12, and again on
 `warrant-dec18` and on the current build, sections 16 and 17; an unanswered
-one decided `DealerFault` by `resolve_complaint` a day later, section 13).**
+one decided `DealerFault` by `resolve_complaint` a day later, on
+`warrant-phase4` and again on the current build, section 13).**
 A share that does not verify, or does not open, leads to a complaint
 `(by, against)`, filed once per pair and epoch and only before the complainer
 confirms, so a guardian cannot stall the DKG by complaining again and again.
@@ -267,7 +268,7 @@ against an honest dealer: availability, not confidentiality.
 **Deadline, `dkg_timeout` (implemented and run on testnet on `warrant-phase4`:
 set up on Dec 16, called by guardian 1's command on Dec 17,
 [EVIDENCE.md](EVIDENCE.md), section 13; set up again on the current build on
-Dec 20, callable from Dec 21, section 17).** A
+Dec 20 and called by guardian 1's command on Dec 22, sections 13 and 17).** A
 guardian that stops answering must not hold the key back. When the epoch has
 not changed for `DKG_STEP_WINDOW` (one day) and no complaint is open, anyone
 can call `dkg_timeout`: it disqualifies the guardians that have not posted
