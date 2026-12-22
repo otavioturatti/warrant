@@ -70,7 +70,15 @@ test("opened from disk with no network, the archive alone fills the page and the
   // The redistribution (CBDJIMI5): the run ends after the deliveries, so its warrant also warns LATE.
   // The runs of Dec 20 on the current build warrant-dec20, whose pinned-build check is ok: the demo (CAN5N2NQ) warns on guardian 2's suspension and its
   // WrongPoint violation, as npm run verify does on fixtures/demo (32 facts, 30 ok); the redistribution (CAZGCHWE) warns only LATE.
-  assert.deepEqual(counts, { CAX5XZXM: [11, 1, 0], CAN5N2NQ: [30, 2, 0], CAZGCHWE: [24, 1, 0], CBIVJ4Q4: [27, 3, 0], CAX2FGFY: [23, 1, 0], CDHOTIGS: [28, 1, 0], CBTVBT2P: [35, 1, 0], CBDJIMI5: [23, 2, 0], CBFDC27W: [10, 1, 0], CAUKTL2V: [10, 1, 0] });
+  // The reference instance changes with every step of its ceremony and with every snapshot. It must be rechecked, and the only
+  // failure allowed is the one of a key ceremony still collecting its rounds; once the group key exists, none.
+  const refKey = String((JSON.parse(readFileSync(join(REPO_ROOT, "reference", "testnet.json"), "utf8")) as { contract: unknown }).contract).slice(0, 8);
+  const refEntry = page.entries.find((e) => e.contract.startsWith(refKey));
+  assert.ok(refEntry?.recheck, `the reference instance ${refKey} is rechecked`);
+  const refFails = refEntry!.recheck!.lines.filter((l) => l.verdict === "fail").map((l) => l.text);
+  assert.ok(refFails.every((t) => /^no group key yet: DKG epoch \d+ is Collecting/.test(t)), refFails.join("; "));
+  delete counts[refKey];
+  assert.deepEqual(counts, { CAN5N2NQ: [30, 2, 0], CAZGCHWE: [24, 1, 0], CBIVJ4Q4: [27, 3, 0], CAX2FGFY: [23, 1, 0], CDHOTIGS: [28, 1, 0], CBTVBT2P: [35, 1, 0], CBDJIMI5: [23, 2, 0], CBFDC27W: [10, 1, 0], CAUKTL2V: [10, 1, 0] });
   // Verification of Dec 20 (round 2), R3: the card names the current build, the end of the supersededBy chain.
   assert.match(text, /superseded \(the current build is warrant-dec20\): it lacks/);
   assert.doesNotMatch(text, /superseded by warrant-dec18/);

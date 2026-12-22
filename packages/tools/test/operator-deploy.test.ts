@@ -12,7 +12,7 @@
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -59,14 +59,16 @@ const plan = (s: Setup, args: string[], env: Record<string, string> = {}) => pla
 
 test("operator deploy refuses to replace an instance file that names a deployed contract, unless --out names another file or --force is given", () => {
   const s = setup();
+  // The contract the copied reference file names (it changes with each reference deploy).
+  const named = String((JSON.parse(readFileSync(s.deployed, "utf8")) as { contract: unknown }).contract);
   try {
-    assert.throws(() => plan(s, argv(s.cards), { WARRANT_INSTANCE: s.deployed }), /already names the deployed instance CAX5XZXM.*--out <file>.*--force/s);
+    assert.throws(() => plan(s, argv(s.cards), { WARRANT_INSTANCE: s.deployed }), new RegExp(`already names the deployed instance ${named.slice(0, 8)}.*--out <file>.*--force`, "s"));
     const other = join(s.dir, "new.json");
     assert.equal(plan(s, argv(s.cards, "--out", other), { WARRANT_INSTANCE: s.deployed }).out, other);
     const forced = plan(s, argv(s.cards, "--force"), { WARRANT_INSTANCE: s.deployed });
     assert.equal(forced.out, s.deployed);
-    assert.equal(forced.replaces, "CAX5XZXMSXRMJ4DKCVSDPFUQ246WFS2UZKYGKOWTOBGVAYSZGMUHMX7Y");
-    assert.match(deploySummary(forced).join("\n"), /REPLACES the instance file of CAX5XZXM/);
+    assert.equal(forced.replaces, named);
+    assert.match(deploySummary(forced).join("\n"), new RegExp(`REPLACES the instance file of ${named.slice(0, 8)}`));
   } finally {
     rmSync(s.dir, { recursive: true, force: true });
   }
