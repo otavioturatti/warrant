@@ -9,7 +9,7 @@
 **A judge's 15 minutes.**
 
 1. This screen, [Why now](#why-now), [What is new](#what-is-new) and [Prior art](#prior-art): 3 minutes.
-2. Open [site/index.html](site/index.html) in a browser, no command: the reference instance and the recorded testnet runs, every warrant and each step linked to stellar.expert: 3 minutes.
+2. Open [the live page](https://otavioturatti.github.io/warrant/) (the same [site/index.html](site/index.html), published by GitHub Pages from `main`; the file also opens offline), no command: the reference instance and the recorded testnet runs, every warrant and each step linked to stellar.expert: 3 minutes.
 3. Clone, `npm ci`, then `npm run judge`: in about 30 seconds it replays the recorded run (`npm run demo -- --offline --fast`, every check recomputed), runs `npm run verify` on it, the core tests and the repository checks, and prints what each one proves, whether it passed and how long it took; `npm run judge -- --live` adds the read-only checks of the reference instance, the testnet and Remura's mainnet contracts. For a live run, `npm run demo` (on testnet, about 5 minutes, then `npm run verify`): 7 minutes. Details in [How to run](#how-to-run).
 4. [Claims and how to check each one](#claims-and-how-to-check-each-one) and [Limits, stated plainly](#limits-stated-plainly): 2 minutes.
 
