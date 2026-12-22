@@ -8,232 +8,294 @@
 <meta name="description" content="Every Warrant instance and every warrant on the Stellar testnet: who asked, which guardians approved and delivered, what the contract caught. Read live and from an archive kept in the repository.">
 <style>
 :root {
-  --paper: #eef1f4;
+  --paper: #e9ecea;
   --sheet: #ffffff;
-  --ink: #1e2a5a;
-  --ink-2: #47547a;
-  --rule: #b9c3cf;
-  --rule-soft: #d9dfe7;
-  --red: #b3261e;
-  --red-wash: #fbeceb;
-  --green: #1f6b4f;
-  --green-wash: #e6f2ec;
+  --ink: #1b2238;
+  --ink-2: #4a5470;
+  --rule: #b8c0c6;
+  --rule-soft: #dfe3e6;
+  --red: #9e1f2a;
+  --red-2: #b8333d;
+  --red-wash: #f6eced;
+  --green: #1f5d43;
   --amber: #7a4b00;
-  --amber-wash: #fbf1d0;
-  --copy-1: #ffffff;
-  --copy-2: #f6e7a1;
-  --copy-3: #f2c9d0;
-  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", Georgia, serif;
-  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --amber-wash: #f7efdd;
+  --grey: #d3d8dc;
+  --measure: 40em;
+  --serif: "Sitka Banner", "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", Georgia, serif;
+  --sans: "Segoe UI", system-ui, -apple-system, Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, "Liberation Mono", monospace;
 }
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-body {
-  margin: 0;
-  background: var(--paper);
-  color: var(--ink);
-  font: 16px/1.55 var(--sans);
-}
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.55 var(--sans); }
 a { color: var(--ink); text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
 a:hover { text-decoration-thickness: 2px; }
-:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; border-radius: 2px; box-shadow: 0 0 0 6px var(--copy-2); }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; border-radius: 2px; }
 .visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.skip { position: absolute; left: 1rem; top: -4rem; background: var(--sheet); padding: 0.5rem 0.75rem; z-index: 10; }
+.skip { position: absolute; left: 1rem; top: -4rem; background: var(--sheet); padding: 0.5rem 0.75rem; z-index: 10; border: 1px solid var(--ink); }
 .skip:focus { top: 1rem; }
 .mono { font-family: var(--mono); font-size: 0.9em; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .muted { color: var(--ink-2); }
 .nowrap { white-space: nowrap; }
 .yes { color: var(--green); }
 .no { color: var(--red); }
+h1, h2, h3, h4 { font-family: var(--serif); font-weight: 600; line-height: 1.15; margin: 0; text-wrap: balance; }
+summary { cursor: pointer; }
+summary:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
 
-.wrap { max-width: 76rem; margin: 0 auto; padding: 0 1.25rem; }
+.wrap { max-width: 72rem; margin: 0 auto; padding: 0 1.5rem; }
 
-/* Masthead: the register's cover sheet. */
-.masthead { border-bottom: 2px solid var(--ink); background: var(--sheet); }
-.masthead .wrap { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(16rem, 1fr); gap: 2rem 3rem; padding-top: 2.25rem; padding-bottom: 2rem; align-items: start; }
-.form-line { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; margin: 0 0 1.25rem; font-size: 0.8125rem; color: var(--ink-2); border-bottom: 1px solid var(--rule); padding-bottom: 0.5rem; }
-.form-line b { color: var(--ink); font-weight: 600; }
-h1, h2, h3, h4 { font-family: var(--serif); font-weight: 600; line-height: 1.15; margin: 0; }
-h1 { font-size: clamp(2.1rem, 4.4vw, 3.25rem); letter-spacing: -0.01em; max-width: 18ch; }
-.lede { font-size: 1.125rem; max-width: 40rem; margin: 1rem 0 0; }
-.summary { max-width: 40rem; margin: 1rem 0 0; color: var(--ink-2); }
+/* Top: what Warrant is, and the newest warrant as a seal. */
+.masthead .wrap { padding-top: 1.5rem; padding-bottom: 2.25rem; }
+.topline { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1.5rem; margin: 0; font-size: 0.875rem; color: var(--ink-2); border-bottom: 1px solid var(--rule); padding-bottom: 0.5rem; }
+.topline a { color: var(--ink-2); }
+.hero { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(17rem, 1fr); grid-template-areas: "intro seal" "more seal"; gap: 0 3.5rem; align-items: start; margin-top: 2rem; }
+.hero-intro { grid-area: intro; align-self: end; }
+.hero-more { grid-area: more; }
+#reference { grid-area: seal; text-align: center; align-self: center; }
+h1 { font-size: clamp(2.25rem, 5vw, 3.4rem); line-height: 1.04; letter-spacing: -0.01em; max-width: 15ch; }
+.lede { font-size: 1.1875rem; max-width: 34em; margin: 1.125rem 0 0; color: #2c3552; }
+.more { max-width: 38rem; margin: 1rem 0 0; color: var(--ink-2); font-size: 0.9375rem; }
+.summary { max-width: 38rem; margin: 1rem 0 0; padding-top: 0.875rem; border-top: 1px solid var(--rule); font-size: 0.9375rem; }
 
-#reference { border: 1px solid var(--ink); background: var(--paper); padding: 1rem 1.125rem 1.125rem; position: relative; }
-#reference > h2 { font-size: 1.125rem; margin-bottom: 0.5rem; }
-.reference-inner p { margin: 0.5rem 0 0; font-size: 0.9375rem; }
-.ref-head { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
-.ref-head h3 { font-size: 1rem; font-family: var(--sans); }
-.seats { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; padding: 0; margin: 0.875rem 0 0.25rem; }
-.seat { border: 1px dashed var(--ink-2); padding: 0.5rem 0.5rem 0.625rem; min-height: 4.25rem; display: flex; flex-direction: column; justify-content: space-between; }
-.seat-name { font-weight: 600; font-size: 0.875rem; }
-.seat-state { font-size: 0.8125rem; color: var(--ink-2); }
+#reference > h2 { font-size: 1.25rem; margin-bottom: 0.625rem; }
+.reference-inner p { margin: 0.5rem auto 0; font-size: 0.875rem; color: var(--ink-2); max-width: 25rem; }
+.reference-inner p.seal-caption { font-size: 1rem; color: var(--ink); margin-top: 0.875rem; }
+.seal-caption a { font-weight: 600; }
+.reference-inner p.seal-note { color: var(--amber); }
+.reference-inner p.seal-rule { font-family: var(--serif); font-style: italic; font-size: 1.0625rem; color: var(--ink); margin-top: 0.875rem; padding-top: 0.75rem; border-top: 1px solid var(--rule); }
+.reference-inner p.seal-key-line { color: var(--ink); }
+
+/* The seals (SVG, drawn by the page from the data). */
+.seal { display: block; width: 100%; max-width: 19rem; height: auto; margin: 0 auto; overflow: visible; }
+.seal-ring { fill: none; stroke: var(--red); stroke-width: 2; stroke-dasharray: 3 5; }
+.seal-part path { stroke-width: 2; stroke-linejoin: round; }
+.is-filled path { fill: var(--red); stroke: var(--red); }
+.is-filled.is-second path { fill: var(--red-2); stroke: var(--red-2); }
+.is-partial path { stroke: var(--red); }
+.hatch-bg { fill: var(--sheet); }
+.hatch-line { fill: #e7b9be; }
+.is-hollow path { fill: var(--sheet); stroke: var(--ink); }
+.is-waiting path { fill: var(--sheet); stroke: var(--ink-2); stroke-dasharray: 7 5; }
+.is-suspended path { fill: var(--grey); stroke: var(--ink); }
+.seal-crack { stroke: var(--paper); stroke-width: 3; }
+.seal-hub { fill: var(--paper); stroke: var(--ink); stroke-width: 2; }
+.seal-key { fill: var(--ink); }
+.seal-caught circle { fill: var(--ink); stroke: var(--sheet); stroke-width: 2; }
+.seal-caught path { stroke: var(--sheet); stroke-width: 2.5; stroke-linecap: round; fill: none; }
+.seal text { font-family: var(--sans); }
+.seal-name { font-size: 13.5px; font-weight: 700; }
+.seal-why { font-size: 11.5px; }
+.is-filled text { fill: #ffffff; }
+.is-partial text { fill: var(--red); paint-order: stroke; stroke: var(--sheet); stroke-width: 4px; stroke-linejoin: round; }
+.is-partial .seal-why { fill: var(--ink); }
+.is-hollow .seal-name, .is-waiting .seal-name, .is-suspended .seal-name { fill: var(--ink); }
+.is-hollow .seal-why, .is-waiting .seal-why, .is-suspended .seal-why { fill: var(--ink-2); }
+.is-suspended .seal-why { fill: var(--ink); font-weight: 600; }
+.seal-small { width: 4.5rem; max-width: none; margin: 0; flex: none; }
+.seal-small .seal-ring { stroke-width: 6; stroke-dasharray: 8 10; }
+.seal-small .seal-part path { stroke-width: 6; }
+.seal-small .seal-crack { stroke-width: 8; }
+.seal-small .seal-hub { stroke-width: 6; }
+@media (prefers-reduced-motion: no-preference) {
+  .seal-part { animation: part-in 200ms cubic-bezier(0.16, 1, 0.3, 1) both; animation-delay: calc(var(--i, 0) * 200ms); }
+  @keyframes part-in { from { opacity: 0.15; } to { opacity: 1; } }
+}
 
 /* Where the data came from. */
-.sources { border-bottom: 1px solid var(--rule); background: var(--paper); }
-.sources .wrap { padding-top: 0.875rem; padding-bottom: 0.875rem; font-size: 0.9375rem; }
-.sources-inner { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.5rem 2rem; }
+.sources { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+.sources .wrap { padding-top: 0.75rem; padding-bottom: 0.75rem; font-size: 0.875rem; color: var(--ink-2); }
+.sources-inner { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.375rem 2rem; }
 .sources p { margin: 0; max-width: 40rem; }
+.sources strong { color: var(--ink); font-weight: 600; }
 
 main { padding-bottom: 3rem; }
-.section-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 1.25rem; margin: 2.5rem 0 1rem; }
-.section-head h2 { font-size: 1.75rem; }
-.section-head p { margin: 0; color: var(--ink-2); max-width: 44rem; }
+.section-head { margin: 2.75rem 0 1rem; }
+.section-head h2 { font-size: 1.75rem; border-bottom: 1px solid var(--rule); padding-bottom: 0.375rem; }
+.section-head p { margin: 0.625rem 0 0; color: var(--ink-2); max-width: var(--measure); }
 
-/* The stamps: the one loud element of the page. */
-.stamp {
-  display: inline-block;
-  font-family: var(--sans);
-  font-weight: 800;
-  font-size: 0.75rem;
-  line-height: 1;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  padding: 0.3rem 0.45rem 0.25rem;
-  border: 2px solid currentColor;
-  border-radius: 3px;
-  box-shadow: inset 0 0 0 1px var(--sheet), inset 0 0 0 2px currentColor;
-  transform: rotate(-2.5deg);
-  white-space: nowrap;
-  margin: 0.15rem 0.35rem 0.15rem 0;
-  background: color-mix(in srgb, currentColor 6%, transparent);
-}
-.stamp:nth-child(2n) { transform: rotate(1.75deg); }
-.stamp-ok { color: var(--green); }
-.stamp-bad { color: var(--red); }
-.stamp-warn { color: var(--amber); }
-.stamp-neutral { color: var(--ink); }
-.stamp-big { font-size: 0.9375rem; padding: 0.4rem 0.6rem 0.35rem; }
-.stamp-small { font-size: 0.6875rem; padding: 0.22rem 0.35rem 0.18rem; }
-@media (prefers-reduced-motion: no-preference) {
-  .docket .stamp { animation: thump 420ms cubic-bezier(0.2, 0.9, 0.3, 1.25) both; animation-delay: calc(var(--row, 0) * 70ms + 150ms); }
-  @keyframes thump { from { opacity: 0; transform: scale(1.6) rotate(-9deg); } to { opacity: 1; } }
-}
+/* Outcomes in words, coloured by what they say. */
+.tag { font-weight: 600; }
+.tag-ok { color: var(--green); }
+.tag-bad { color: var(--red); }
+.tag-warn { color: var(--amber); }
+.tag-neutral { color: var(--ink); }
 
-/* The docket. */
-.docket-box { background: var(--sheet); border: 1px solid var(--ink); }
-.docket { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }
-.docket th { text-align: left; font-weight: 600; font-size: 0.8125rem; padding: 0.625rem 0.75rem; border-bottom: 2px solid var(--ink); vertical-align: bottom; }
-.docket td { padding: 0.75rem; border-bottom: 1px solid var(--rule-soft); vertical-align: top; }
-.docket tr:last-child td { border-bottom: 0; }
-.docket th.copy-1, .docket td.copy-1 { background: var(--copy-1); }
-.docket th.copy-2, .docket td.copy-2 { background: color-mix(in srgb, var(--copy-2) 55%, white); }
-.docket th.copy-3, .docket td.copy-3 { background: color-mix(in srgb, var(--copy-3) 50%, white); }
-.docket td a { font-weight: 600; }
-.demo-chip { display: inline-block; margin-left: 0.4rem; font-size: 0.75rem; color: var(--ink-2); border: 1px solid var(--rule); padding: 0 0.3rem; border-radius: 2px; }
-.vote { display: block; font-weight: 600; }
-.vote-none { font-weight: 400; color: var(--ink-2); }
-.vote-rejected { color: var(--ink); text-decoration: underline; text-decoration-style: double; }
-.g-sub { display: block; font-size: 0.8125rem; color: var(--ink-2); }
-.g-viol { display: block; font-size: 0.8125rem; color: var(--red); font-weight: 700; }
-.legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.5rem 1.5rem; margin: 1rem 0 0; font-size: 0.875rem; }
-.legend div { display: flex; gap: 0.5rem; align-items: baseline; }
-.legend dt { flex: none; }
-.legend dd { margin: 0; color: var(--ink-2); }
+/* The register of warrants. */
+.register-box { background: var(--sheet); border: 1px solid var(--ink); }
+.register-note { margin: 0; padding: 0.625rem 1.125rem; font-size: 0.875rem; color: var(--ink-2); border-bottom: 1px solid var(--rule-soft); }
+.register-head, .docket-row { display: grid; grid-template-columns: 4.75rem minmax(0, 1.55fr) minmax(0, 1fr) 10.5rem minmax(0, 1.45fr); gap: 0.5rem 1rem; padding: 0 1.125rem; }
+.register-head { padding-top: 0.5rem; padding-bottom: 0.5rem; font-size: 0.8125rem; font-weight: 600; color: var(--ink-2); border-bottom: 1px solid var(--ink); }
+.register { list-style: none; margin: 0; padding: 0; }
+.docket-row { align-items: center; padding-top: 0.75rem; padding-bottom: 0.75rem; border-top: 1px solid var(--rule-soft); font-size: 0.9375rem; }
+.docket-row:first-child { border-top: 0; }
+.reg-no { font-family: var(--serif); font-size: 1.25rem; color: var(--ink-2); white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; }
+.reg-case a { font-weight: 600; }
+.reg-who { display: block; font-size: 0.8125rem; color: var(--ink-2); }
+.demo-chip { display: inline-block; margin-left: 0.4rem; font-size: 0.75rem; color: var(--ink-2); border: 1px solid var(--rule); padding: 0 0.3rem; border-radius: 2px; line-height: 1.4; }
+.reg-votes { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.dots { display: inline-flex; gap: 0.3125rem; }
+.dot { width: 0.875rem; height: 0.875rem; border-radius: 50%; border: 2px solid var(--ink); display: inline-block; }
+.dot-approved { background: var(--ink); }
+.dot-rejected { background: linear-gradient(135deg, transparent 42%, var(--ink) 42%, var(--ink) 58%, transparent 58%); }
+.dot-caught { border-color: var(--red); box-shadow: 0 0 0 2px var(--sheet), 0 0 0 3.5px var(--red); }
+.dot-approved.dot-caught { background: var(--red); }
+.reg-date { white-space: nowrap; font-size: 0.875rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.reg-outcome { margin: 0; }
+.register-empty { background: var(--sheet); border: 1px solid var(--ink); padding: 1rem 1.125rem; margin: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 0.375rem 1.5rem; margin: 0.875rem 0 0; font-size: 0.8125rem; color: var(--ink-2); }
+.legend div { display: flex; gap: 0.375rem; align-items: baseline; }
+.legend dt { flex: none; display: flex; align-items: center; gap: 0.25rem; }
+.legend dd { margin: 0; max-width: 40em; }
+.legend .dot { width: 0.75rem; height: 0.75rem; align-self: center; }
+
+/* The index of the case files. */
+.case-index { list-style: none; margin: 0 0 1.5rem; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(21rem, 1fr)); gap: 0 2rem; border-top: 1px solid var(--rule); }
+.case-index li { padding: 0.5rem 0; border-bottom: 1px solid var(--rule-soft); display: flex; flex-direction: column; }
+.case-index a { font-weight: 600; text-decoration: none; }
+.case-index a:hover { text-decoration: underline; }
+.ci-no { font-family: var(--serif); color: var(--ink-2); display: inline-block; min-width: 1.5rem; }
+.ci-meta { font-size: 0.8125rem; color: var(--ink-2); padding-left: 1.5rem; }
 
 /* Case files: one sheet per instance. */
-#cases { display: grid; gap: 2.5rem; }
-.case { background: var(--sheet); border: 1px solid var(--ink); position: relative; padding: 1.5rem 1.5rem 1.25rem; margin-top: 1.5rem; }
-.case-tab { position: absolute; top: -1.7rem; left: -1px; background: var(--sheet); border: 1px solid var(--ink); border-bottom: 0; padding: 0.3rem 0.85rem 0.35rem; font-size: 0.8125rem; font-weight: 600; }
-.case-reference .case-tab { background: var(--ink); color: var(--sheet); }
+#cases { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+.case { background: var(--sheet); border: 1px solid var(--ink); padding: 0 1.5rem 1.25rem; scroll-margin-top: 1rem; }
+.case p, .case li, .case dd { max-width: var(--measure); }
+.case-tab { margin: 0 -1.5rem 1.25rem; padding: 0.5rem 1.5rem; border-bottom: 1px solid var(--ink); font-size: 0.875rem; color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+.case .case-tab { max-width: none; }
+.case-no { font-family: var(--serif); font-weight: 600; color: var(--ink); font-size: 1rem; }
+.case-reference .case-tab { background: var(--ink); color: #dfe3ec; }
+.case-reference .case-no { color: #ffffff; }
+.case-head { display: grid; grid-template-columns: minmax(0, 1fr); }
+.case-reference .case-head { grid-template-columns: auto minmax(0, 1fr); column-gap: 1.25rem; align-items: start; }
+.case-reference .case-head > :not(.seal) { grid-column: 2; }
+.case-reference .case-head > .seal { grid-row: 1 / span 3; }
 .case-head h3 { font-size: 1.5rem; max-width: 40ch; }
-.demo-banner, .ref-banner { margin: 0.75rem 0 0; padding: 0.5rem 0.75rem; border-left: 4px solid var(--amber); background: var(--amber-wash); max-width: 46rem; font-size: 0.9375rem; }
-.ref-banner { border-left-color: var(--green); background: var(--green-wash); }
-.case-summary { max-width: 46rem; margin: 0.75rem 0 0; }
-.fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0; margin: 1.25rem 0 0; border-top: 1px solid var(--rule); max-width: 60rem; }
+.demo-banner, .ref-banner { margin: 0.75rem 0 0; padding: 0.5rem 0.75rem; background: var(--amber-wash); font-size: 0.9375rem; }
+.demo-banner strong { color: var(--amber); }
+.ref-banner { background: var(--red-wash); }
+.ref-banner strong { color: var(--red); }
+.case-summary { margin: 0.75rem 0 0; }
+.fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0; margin: 1rem 0 0; border-top: 1px solid var(--rule); }
 .fields dt, .fields dd { padding: 0.45rem 0; border-bottom: 1px solid var(--rule-soft); margin: 0; }
 .fields dt { font-size: 0.8125rem; color: var(--ink-2); padding-right: 1.25rem; padding-top: 0.55rem; }
 .fields dd { font-size: 0.9375rem; }
+.caveat { display: block; margin-top: 0.25rem; }
+.caveat > summary { font-size: 0.875rem; }
+.caveat p { margin: 0.25rem 0 0; font-size: 0.875rem; color: var(--ink-2); }
 .legal-text { font-family: var(--serif); font-style: italic; }
-.copies { list-style: none; padding: 0; margin: 1.25rem 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; border: 1px solid var(--rule); }
-.copy { padding: 0.625rem 0.75rem; display: flex; flex-direction: column; gap: 0.2rem; align-items: flex-start; border-right: 1px solid var(--rule); }
-.copy:last-child { border-right: 0; }
-.copy.copy-1 { background: var(--copy-1); }
-.copy.copy-2 { background: var(--copy-2); }
-.copy.copy-3 { background: var(--copy-3); }
-.copy-name { font-weight: 700; font-size: 0.9375rem; }
-.copy-label { font-weight: 400; }
-.copy-state { font-size: 0.8125rem; color: var(--ink-2); }
-.copy .addr { font-size: 0.875rem; }
-.provenance { margin: 1.25rem 0 0; padding: 0.75rem 0 0; border-top: 1px dashed var(--rule); max-width: 60rem; }
+.seats { list-style: none; padding: 0; margin: 1.25rem 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; border-top: 2px solid var(--ink); border-bottom: 1px solid var(--rule); }
+.seat { display: flex; gap: 0.75rem; padding: 0.75rem 0.875rem 0.75rem 0; border-right: 1px solid var(--rule-soft); }
+.seat + .seat { padding-left: 0.875rem; }
+.seat:last-child { border-right: 0; }
+.seat-no { font-family: var(--serif); font-size: 2rem; line-height: 1; color: var(--ink); font-weight: 600; }
+.seat.is-suspended .seat-no { color: var(--red); }
+.seat-body { display: flex; flex-direction: column; gap: 0.2rem; align-items: flex-start; min-width: 0; }
+.seat-name { font-weight: 700; font-size: 0.9375rem; }
+.seat-label { font-weight: 400; }
+.seat-state { font-size: 0.8125rem; color: var(--ink-2); }
+.seat .addr, .seat .tag { font-size: 0.875rem; }
+.provenance { margin: 1rem 0 0; }
 .provenance p { margin: 0.35rem 0; font-size: 0.9375rem; }
-.agree .stamp { margin-right: 0.5rem; }
+.agree .tag { margin-right: 0.25rem; }
 .diffs { margin: 0.25rem 0 0.5rem; color: var(--red); }
-.recheck { margin-top: 0.5rem; }
-.recheck > summary { cursor: pointer; font-size: 0.9375rem; padding: 0.25rem 0; }
+.recheck { margin-top: 0.25rem; }
+.recheck > summary { font-size: 0.9375rem; padding: 0.25rem 0; max-width: var(--measure); }
 .check-lines { list-style: none; margin: 0.5rem 0 0; padding: 0; font-size: 0.875rem; columns: 2 26rem; column-gap: 2rem; }
+.case .check-lines { max-width: none; }
 .check { break-inside: avoid; padding: 0.2rem 0; }
 .verdict { font-weight: 700; display: inline-block; min-width: 4.5rem; }
 .check-ok .verdict { color: var(--green); }
-.check-warn .verdict { color: var(--amber); }
+.check-warn .verdict, .check-wait .verdict { color: var(--amber); }
 .check-fail .verdict { color: var(--red); }
-.check-info .verdict { color: var(--ink-2); }
+.check-info .verdict, .check-unchecked .verdict { color: var(--ink-2); }
+.case-more { margin-top: 1rem; border-top: 1px solid var(--rule); }
+.case-more > summary { padding: 0.75rem 0 0.25rem; font-weight: 600; max-width: none; }
+.case-more[open] > summary { padding-bottom: 0.5rem; }
 
-.warrants { display: grid; gap: 1.25rem; margin-top: 1.5rem; }
-.warrant { border: 1px solid var(--rule); border-left: 6px solid var(--ink); padding: 1rem 1.125rem; background: var(--sheet); }
-.warrant.tone-bad { border-left-color: var(--red); }
-.warrant.tone-ok { border-left-color: var(--green); }
-.warrant.tone-warn { border-left-color: var(--amber); }
-.warrant-head { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; }
+.warrants { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; margin-top: 1.5rem; }
+.warrant { border: 1px solid var(--rule); padding: 1rem 1.125rem; background: var(--sheet); scroll-margin-top: 1rem; }
+.warrant-head { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; align-items: baseline; }
+.warrant-head > * { min-width: 0; }
 .warrant-head h4 { font-size: 1.25rem; }
 .warrant .fields { margin-top: 0.75rem; }
 .votes { border-collapse: collapse; margin: 1rem 0 0; font-size: 0.875rem; min-width: min(100%, 34rem); }
 .votes th, .votes td { text-align: left; padding: 0.35rem 0.75rem; border: 1px solid var(--rule-soft); }
 .votes thead th { font-weight: 600; color: var(--ink-2); font-size: 0.8125rem; }
-.votes tr.copy-2 > * { background: color-mix(in srgb, var(--copy-2) 45%, white); }
-.votes tr.copy-3 > * { background: color-mix(in srgb, var(--copy-3) 40%, white); }
 .votes td.no { font-weight: 700; }
-.outcome-list { margin: 1rem 0 0; padding-left: 1.1rem; max-width: 50rem; font-size: 0.9375rem; }
+.votes-lines { display: none; list-style: none; margin: 1rem 0 0; padding: 0; font-size: 0.875rem; }
+.votes-lines li { padding: 0.25rem 0; border-bottom: 1px solid var(--rule-soft); }
+.outcome-list { margin: 1rem 0 0; padding-left: 1.1rem; font-size: 0.9375rem; }
 .outcome-list li { margin: 0.25rem 0; }
 .o-bad { color: var(--red); }
 .o-warn { color: var(--amber); }
 .custody-box { margin-top: 1rem; }
-.custody-box > summary { cursor: pointer; font-weight: 600; font-size: 0.9375rem; padding: 0.25rem 0; }
-.custody { list-style: none; margin: 0.5rem 0 0; padding: 0 0 0 1rem; border-left: 2px solid var(--rule); }
-.step { display: grid; grid-template-columns: 11.5rem minmax(0, 1fr) auto; gap: 0.25rem 1rem; padding: 0.4rem 0; border-bottom: 1px solid var(--rule-soft); font-size: 0.875rem; position: relative; }
-.step::before { content: ""; position: absolute; left: calc(-1rem - 6px); top: 0.75rem; width: 10px; height: 10px; border-radius: 50%; background: var(--sheet); border: 2px solid var(--ink-2); }
+.custody-box > summary { font-weight: 600; font-size: 0.9375rem; padding: 0.25rem 0; }
+.custody { list-style: none; margin: 0.5rem 0 0; padding: 0 0 0 1rem; border-left: 1px solid var(--rule); }
+.case .custody li { max-width: none; }
+.step { display: grid; grid-template-columns: 11.5rem minmax(0, 1fr); gap: 0.25rem 1rem; padding: 0.4rem 0; border-bottom: 1px solid var(--rule-soft); font-size: 0.875rem; position: relative; }
+.step::before { content: ""; position: absolute; left: calc(-1rem - 5.5px); top: 0.75rem; width: 10px; height: 10px; border-radius: 50%; background: var(--sheet); border: 2px solid var(--ink-2); }
 .step-bad::before { background: var(--red); border-color: var(--red); }
 .step-warn::before { background: var(--amber-wash); border-color: var(--amber); }
 .step-ok::before { background: var(--green); border-color: var(--green); }
+.step-text { max-width: var(--measure); }
 .step-bad .step-text { color: var(--red); }
 .step-time { color: var(--ink-2); font-size: 0.8125rem; }
-.step-links { display: flex; gap: 0.5rem; align-items: baseline; white-space: nowrap; }
+.step-links { white-space: nowrap; }
+.step-links > * + * { margin-left: 0.5rem; }
 .tx { font-family: var(--mono); font-size: 0.8125rem; }
 .src { font-size: 0.75rem; color: var(--ink-2); border: 1px solid var(--rule); padding: 0 0.3rem; border-radius: 2px; }
 .src-live { color: var(--green); border-color: var(--green); }
 .recorded { margin: 0.5rem 0 0; font-size: 0.875rem; }
 .no-warrants, .gaps, .evidence { font-size: 0.9375rem; margin: 1rem 0 0; }
+.gaps { overflow-wrap: anywhere; }
 
-footer.colophon { border-top: 2px solid var(--ink); background: var(--sheet); }
+footer.colophon { border-top: 1px solid var(--ink); }
 footer.colophon .wrap { padding-top: 1.75rem; padding-bottom: 2.5rem; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem 3rem; }
-footer.colophon h2 { font-size: 1.25rem; margin-bottom: 0.5rem; }
+footer.colophon h2 { font-size: 1.375rem; margin-bottom: 0.5rem; }
 footer.colophon p { margin: 0.5rem 0; max-width: 38rem; font-size: 0.9375rem; }
-pre.cmd { background: var(--paper); border: 1px solid var(--rule); padding: 0.75rem; overflow-x: auto; font: 0.8125rem/1.5 var(--mono); margin: 0.5rem 0; }
+pre.cmd { background: var(--sheet); border: 1px solid var(--rule); padding: 0.75rem; font: 0.8125rem/1.5 var(--mono); margin: 0.5rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 noscript p { background: var(--amber-wash); padding: 1rem; border: 1px solid var(--amber); }
 
-@media (max-width: 60rem) {
-  .masthead .wrap { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 62rem) {
+  .register-head { display: none; }
+  .docket-row { grid-template-columns: 4.25rem minmax(0, 1fr) minmax(0, 1fr); }
+  .reg-votes { grid-column: 2; }
+  .reg-date { grid-column: 3; }
+  .reg-outcome { grid-column: 2 / -1; }
+}
+@media (max-width: 56rem) {
+  .hero { grid-template-columns: minmax(0, 1fr); grid-template-areas: "intro" "seal" "more"; }
+  #reference { max-width: 26rem; margin: 1.75rem auto 0; width: 100%; }
   .sources-inner { grid-template-columns: minmax(0, 1fr); }
   footer.colophon .wrap { grid-template-columns: minmax(0, 1fr); }
-  .step { grid-template-columns: minmax(0, 1fr); }
-  .step-links { white-space: normal; flex-wrap: wrap; }
+  .step { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .step-links { white-space: normal; }
 }
-@media (max-width: 46rem) {
-  .wrap { padding: 0 0.875rem; }
-  .case { padding: 1.125rem 0.875rem 1rem; }
-  .copies { grid-template-columns: 1fr; }
-  .copy { border-right: 0; border-bottom: 1px solid var(--rule); }
-  .copy:last-child { border-bottom: 0; }
+@media (max-width: 40rem) {
+  .wrap { padding: 0 1rem; }
+  .hero { margin-top: 1.25rem; }
+  .lede { font-size: 1.0625rem; margin-top: 0.875rem; }
+  #reference { margin-top: 1.25rem; }
+  .seal { max-width: 16.5rem; }
+  .case { padding: 0 1rem 1rem; }
+  .case-tab { margin: 0 -1rem 1rem; padding: 0.5rem 1rem; }
+  .case-reference .case-head { column-gap: 0.875rem; }
+  .seal-small { width: 3.25rem; }
+  .seats { grid-template-columns: 1fr; }
+  .seat, .seat + .seat { border-right: 0; border-bottom: 1px solid var(--rule-soft); padding: 0.625rem 0; }
+  .seat:last-child { border-bottom: 0; }
   .fields { grid-template-columns: minmax(0, 1fr); }
   .fields dt { border-bottom: 0; padding-bottom: 0; }
-  .docket thead { display: none; }
-  .docket, .docket tbody, .docket tr, .docket td { display: block; width: 100%; }
-  .docket tr { border-bottom: 2px solid var(--ink); padding: 0.25rem 0; }
-  .docket tr:last-child { border-bottom: 0; }
-  .docket td { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 0.75rem; border-bottom: 0; padding: 0.35rem 0.75rem; }
-  .docket td::before { content: attr(data-label); font: 400 0.8125rem/1.5 var(--sans); color: var(--ink-2); }
-  .seats { grid-template-columns: 1fr; }
-  .seat { min-height: 0; flex-direction: row; }
+  .votes { display: none; }
+  .votes-lines { display: block; }
+  .case-index { grid-template-columns: minmax(0, 1fr); }
+  .docket-row { grid-template-columns: minmax(0, 1fr) auto; gap: 0.375rem 0.75rem; padding: 0.875rem 1rem; }
+  .register-note { padding: 0.625rem 1rem; }
+  .reg-no { grid-column: 1; grid-row: 1; font-size: 1.125rem; }
+  .reg-date { grid-column: 2; grid-row: 1; text-align: right; }
+  .reg-case, .reg-votes, .reg-outcome { grid-column: 1 / -1; }
 }
 @media print {
   .skip, .sources { display: none; }
@@ -242,19 +304,24 @@ noscript p { background: var(--amber-wash); padding: 1rem; border: 1px solid var
 </style>
 </head>
 <body>
-<a class="skip" href="#docket">Skip to the docket</a>
+<a class="skip" href="#docket">Skip to the register of warrants</a>
 <header class="masthead">
   <div class="wrap">
-    <div>
-      <p class="form-line"><span><b>Public register</b> of warrants</span><span>Stellar testnet</span><span>Contract source: <a href="https://github.com/otavioturatti/warrant" rel="noopener" target="_blank">github.com/otavioturatti/warrant</a></span></p>
-      <h1>Every warrant on the public record</h1>
-      <p class="lede">Warrant splits the auditor key of an OpenZeppelin confidential token among three guardians. An authority needs two of their three votes to open one named transfer, and the contract writes every step to the chain: who asked, under which order, who approved, who delivered, and which guardian it caught breaking the rules. This page reads that record.</p>
-      <div id="summary"></div>
+    <p class="topline"><span>Warrant, the public register of warrants on the Stellar testnet</span><a href="https://github.com/otavioturatti/warrant" rel="noopener" target="_blank">Source code on GitHub</a></p>
+    <div class="hero">
+      <div class="hero-intro">
+        <h1>Nothing opens without two of three guardians.</h1>
+        <p class="lede">The auditor key of a confidential token, split among three guardians. An authority needs two votes to open one named transfer, and every step is written to the chain.</p>
+      </div>
+      <section id="reference" aria-labelledby="reference-title">
+        <h2 id="reference-title">The newest warrant on chain</h2>
+        <div id="reference-body"><p>Reading the archive...</p></div>
+      </section>
+      <div class="hero-more">
+        <p class="more">Warrant splits the auditor key of an OpenZeppelin confidential token among three guardians. The contract records who asked, under which order, who approved, who delivered, and which guardian it caught breaking the rules. This page reads that record.</p>
+        <div id="summary"></div>
+      </div>
     </div>
-    <section id="reference" aria-labelledby="reference-title">
-      <h2 id="reference-title">Reference instance</h2>
-      <div id="reference-body"><p>Reading the archive...</p></div>
-    </section>
   </div>
 </header>
 <div class="sources" role="status">
@@ -264,22 +331,27 @@ noscript p { background: var(--amber-wash); padding: 1rem; border: 1px solid var
   <noscript><p>This register is drawn by app.js, next to this file, from the archive in data/archive.js. With scripts turned off, read docs/EVIDENCE.md in the repository or run <span class="mono">npm run verify</span>.</p></noscript>
   <section id="docket" aria-labelledby="docket-title">
     <div class="section-head">
-      <h2 id="docket-title">The docket</h2>
-      <p>Every warrant on every instance below, with what each guardian did and how it ended. Each guardian keeps its own carbon copy: white, yellow, pink.</p>
+      <h2 id="docket-title">Register of warrants</h2>
+      <p>Every warrant on every instance below, the newest on top, numbered in the order they were opened. Each line says who asked, how the three guardians voted and how it ended, and links to its case file.</p>
     </div>
-    <div class="docket-box" id="docket-body"></div>
-    <dl class="legend" aria-label="What the stamps mean">
-      <div><dt><span class="stamp stamp-ok">Published</span></dt><dd>At the notice date the scope and the guardians' deliveries became public and the contract checked them.</dd></div>
-      <div><dt><span class="stamp stamp-warn">Late</span></dt><dd>Nothing was published by the notice date plus its grace, and anyone recorded it.</dd></div>
-      <div><dt><span class="stamp stamp-bad">Violation</span></dt><dd>The contract caught a guardian delivering something the warrant did not name, and suspended it.</dd></div>
-      <div><dt><span class="stamp stamp-neutral">Rejected</span></dt><dd>Two guardians refused the warrant: nothing could be opened.</dd></div>
+    <div id="docket-body"></div>
+    <dl class="legend" aria-label="What the dots and the outcomes mean">
+      <div><dt><span class="dot dot-approved"></span></dt><dd>approved</dd></div>
+      <div><dt><span class="dot dot-none"></span></dt><dd>no vote</dd></div>
+      <div><dt><span class="dot dot-rejected"></span></dt><dd>refused, a legitimate vote</dd></div>
+      <div><dt><span class="dot dot-approved dot-caught"></span></dt><dd>caught by the contract</dd></div>
+      <div><dt><span class="tag tag-ok">Published</span></dt><dd>at the notice date the scope and the deliveries became public and the contract checked them</dd></div>
+      <div><dt><span class="tag tag-warn">Late</span></dt><dd>nothing was published by the notice date plus its grace, and anyone recorded it</dd></div>
+      <div><dt><span class="tag tag-bad">Caught</span></dt><dd>the contract caught a guardian delivering something the warrant did not allow, and suspended it: the rule working, not a fault of the page</dd></div>
+      <div><dt><span class="tag tag-neutral">Refused</span></dt><dd>two guardians refused the warrant: nothing could be opened</dd></div>
     </dl>
   </section>
   <section aria-labelledby="cases-title">
     <div class="section-head">
       <h2 id="cases-title">Case files</h2>
-      <p>One per instance: its guardians, its rules and each warrant's chain of custody. Every line the chain wrote links to its transaction on stellar.expert.</p>
+      <p>One per instance: its guardians, its rules and each warrant's chain of custody. Every line the chain wrote links to its transaction on stellar.expert. Each file opens to its full record.</p>
     </div>
+    <nav id="case-index" aria-label="Case files"></nav>
     <div id="cases"></div>
   </section>
 </main>
@@ -287,7 +359,7 @@ noscript p { background: var(--amber-wash); padding: 1rem; border: 1px solid var
   <div class="wrap">
     <div>
       <h2>Check it yourself</h2>
-      <p>The page rechecks in your browser the proofs that <span class="mono">npm run verify</span> checks, for every instance on the current contract format. From a clone of the repository, the same checks and the same comparison run from the command line:</p>
+      <p>The page rechecks in your browser the proofs that <span class="mono">npm run verify</span> checks, for every instance on the current contract format. From a clone of the repository, the same checks run from the command line. The second line checks the recorded full demo of Dec 16 (contract CBIVJ4Q4...); the third compares the archive with the chain:</p>
 <pre class="cmd">npm ci
 npm run verify -- --contract CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW --full
 npm run site:snapshot -- --check</pre>

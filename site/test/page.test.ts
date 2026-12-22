@@ -138,7 +138,15 @@ test("once reference/testnet.json names a contract and the archive holds it, the
   assert.match(first.textContent, /First guardian/);
   assert.doesNotMatch(first.textContent, /Demonstration\./);
   assert.doesNotMatch(doc.body.textContent, /Not yet in service/);
-  assert.match(doc.getElementById("docket-body")!.byClass("docket-row")[0]!.textContent, /^Reference warrant 1/);
+  // The register lists every warrant of the page by when it was opened, the newest on top, so the reference's warrant sits
+  // where its date puts it: its line is there, named as the reference's, and links to its case file.
+  const rows = doc.getElementById("docket-body")!.byClass("docket-row");
+  const refRow = rows.find((r) => r.all().some((x) => x.tagName === "a" && x.getAttribute("href") === `#w-${contract}-1`));
+  assert.ok(refRow, "the register has a line for the reference's warrant 1");
+  assert.match(refRow.byClass("reg-case")[0]!.textContent, /^Reference warrant 1/);
+  const opened = rows.map((r) => r.all().find((x) => x.tagName === "time")!.getAttribute("datetime")!);
+  assert.deepEqual(opened, [...opened].sort().reverse(), "the newest warrant is on top");
+  assert.equal(rows[rows.length - 1]!.byClass("reg-no")[0]!.textContent, "No. 1");
 });
 
 // Audit of Dec 18, F7: a label is shown only on the address the reference file names for it.
@@ -207,7 +215,8 @@ test("the page loads only the archive and the bundle next to it: no CDN, no web 
 test("the page's code reaches only the testnet RPC, and links only to stellar.expert and the repository", () => {
   const hosts = new Set<string>();
   for (const f of readdirSync(join(SITE_DIR, "src"), { recursive: true }).map(String).filter((x) => x.endsWith(".ts"))) {
-    for (const m of readFileSync(join(SITE_DIR, "src", f), "utf8").matchAll(/https?:\/\/([a-z0-9.-]+)/g)) hosts.add(m[1]!);
+    // The SVG namespace (dom.ts) names an XML vocabulary; nothing is read from it.
+    for (const m of readFileSync(join(SITE_DIR, "src", f), "utf8").replaceAll('"http://www.w3.org/2000/svg"', "").matchAll(/https?:\/\/([a-z0-9.-]+)/g)) hosts.add(m[1]!);
   }
   assert.deepEqual([...hosts].sort(), ["github.com", "soroban-testnet.stellar.org", "stellar.expert"]);
 });

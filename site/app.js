@@ -91,31 +91,31 @@
     put("wasm", r.wasmSha256);
     put("mode", r.mode);
     if (r.boundTo !== void 0) put("registry binds the auditor id to", r.boundTo);
-    const s = r.snapshot;
-    if (s) {
-      put("registry", s.registry);
-      put("auditor id", s.auditorId);
-      put("profile", { ...s.profile, sunset: void 0 });
-      for (const g of s.guardians) {
+    const s2 = r.snapshot;
+    if (s2) {
+      put("registry", s2.registry);
+      put("auditor id", s2.auditorId);
+      put("profile", { ...s2.profile, sunset: void 0 });
+      for (const g of s2.guardians) {
         put(`guardian ${g.index} address`, g.address);
         put(`guardian ${g.index} X25519 key`, g.x25519);
         if (g.suspended) put(`guardian ${g.index} suspended in warrant`, g.suspendedIn);
       }
-      for (const d2 of s.dkg) {
+      for (const d2 of s2.dkg) {
         put(`key ceremony epoch ${d2.epoch} disqualified`, d2.phase === "Collecting" ? null : d2.disqualified);
         for (const x of d2.dealings) put(`key ceremony epoch ${d2.epoch} dealer ${x.dealer}`, { a0: x.a0, a1: x.a1, pok: x.pok });
         if (d2.phase !== "Collecting") put(`key ceremony epoch ${d2.epoch} outcome`, d2.phase);
       }
-      if (s.groupKey) {
-        put("group key", { epoch: s.groupKey.epoch, key: s.groupKey.key });
-        s.groupKey.verification.forEach((k, i) => put(`verification key K_${i + 1}`, k));
+      if (s2.groupKey) {
+        put("group key", { epoch: s2.groupKey.epoch, key: s2.groupKey.key });
+        s2.groupKey.verification.forEach((k, i) => put(`verification key K_${i + 1}`, k));
       }
-      for (const a of s.authorities) {
+      for (const a of s2.authorities) {
         put(`authority ${a.address} key`, { key: a.key, x25519: a.x25519, labelHash: a.labelHash });
         if (a.state === "Active") put(`authority ${a.address} active`, true);
         for (const g of a.approvals) put(`authority ${a.address} endorsed by guardian ${g}`, true);
       }
-      for (const wj of s.warrants) {
+      for (const wj of s2.warrants) {
         const w = wj.warrant;
         const p = `warrant ${wj.id}`;
         put(`${p} request`, { authority: w.authority, epoch: w.epoch, scopeHash: w.scopeHash, legalBasisHash: w.legalBasisHash, openedAt: w.openedAt, expiresAt: w.expiresAt, originalNoticeAt: w.originalNoticeAt });
@@ -209,6 +209,16 @@
       if (v === null || v === void 0 || v === false) continue;
       if (typeof v === "function") el.addEventListener(k.replace(/^on/, ""), v);
       else el.setAttribute(k, v === true ? "" : String(v));
+    }
+    append(el, children);
+    return el;
+  }
+  var SVG_NS = "http://www.w3.org/2000/svg";
+  function s(tag, attrs = null, ...children) {
+    const el = d().createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs ?? {})) {
+      if (v === null || v === void 0 || v === false || typeof v === "function") continue;
+      el.setAttribute(k, v === true ? "" : String(v));
     }
     append(el, children);
     return el;
@@ -795,8 +805,8 @@
   function validateMSMScalars(scalars, field2) {
     if (!Array.isArray(scalars))
       throw new Error("array of scalars expected");
-    scalars.forEach((s, i) => {
-      if (!field2.isValid(s))
+    scalars.forEach((s2, i) => {
+      if (!field2.isValid(s2))
         throw new Error("invalid scalar at index " + i);
     });
   }
@@ -2185,12 +2195,12 @@
   var H = Grumpkin.fromAffine({ x: H_X, y: H_Y });
   var IDENTITY = Grumpkin.ZERO;
   function scalarMul(scalar, p) {
-    let s = scalar % FP_MODULUS;
-    if (s < 0n)
-      s += FP_MODULUS;
-    if (s === 0n)
+    let s2 = scalar % FP_MODULUS;
+    if (s2 < 0n)
+      s2 += FP_MODULUS;
+    if (s2 === 0n)
       return Grumpkin.ZERO;
-    return p.multiply(s);
+    return p.multiply(s2);
   }
   function pointToBytes(p) {
     const out = new Uint8Array(64);
@@ -2573,7 +2583,7 @@
   function challenge(domain, ctx, points) {
     const d2 = new TextEncoder().encode(domain);
     const parts = [be32(d2.length), d2, be32(ctx.length), ctx, ...points.map((p) => pointToBytes(p))];
-    const total = parts.reduce((s, p) => s + p.length, 0);
+    const total = parts.reduce((s2, p) => s2 + p.length, 0);
     const buf = new Uint8Array(total);
     let off = 0;
     for (const p of parts) {
@@ -2697,7 +2707,7 @@
   // packages/core/src/wire.ts
   var SCOPE_TAG = "WARRANT_SCOPE_V1";
   var BUNDLE_TAG = "WARRANT_BUNDLE_V1";
-  var utf8 = (s) => new TextEncoder().encode(s);
+  var utf8 = (s2) => new TextEncoder().encode(s2);
   function be322(n2) {
     if (!Number.isInteger(n2) || n2 < 0 || n2 > 4294967295) throw new Error(`not a u32: ${n2}`);
     const out = new Uint8Array(4);
@@ -2705,7 +2715,7 @@
     return out;
   }
   function concat(...parts) {
-    const out = new Uint8Array(parts.reduce((s, p) => s + p.length, 0));
+    const out = new Uint8Array(parts.reduce((s2, p) => s2 + p.length, 0));
     let off = 0;
     for (const p of parts) {
       out.set(p, off);
@@ -2753,7 +2763,7 @@
 
   // packages/core/src/orders.ts
   var ORDER_TEXT_TAG = "WARRANT_ORDER_TEXT_V1";
-  var utf82 = (s) => new TextEncoder().encode(s);
+  var utf82 = (s2) => new TextEncoder().encode(s2);
   var sameBytes = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
   function salt32(salt) {
     if (salt.length !== 32) throw new Error(`salt: expected 32 bytes, got ${salt.length}`);
@@ -2795,8 +2805,8 @@
   var eventRefJson = (e) => ({ txHash: hex(e.txHash), eventIndex: e.eventIndex });
   var eventRefOf = (e) => ({ txHash: unhex(e.txHash), eventIndex: e.eventIndex });
   var eventKey = (e) => `${e.txHash}#${e.eventIndex}`;
-  var scopeItemJson = (s) => ({ event: eventRefJson(s.event), rE: hex(s.rE) });
-  var scopeItemOf = (s) => ({ event: eventRefOf(s.event), rE: unhex(s.rE) });
+  var scopeItemJson = (s2) => ({ event: eventRefJson(s2.event), rE: hex(s2.rE) });
+  var scopeItemOf = (s2) => ({ event: eventRefOf(s2.event), rE: unhex(s2.rE) });
   var deliveryItemJson = (d2) => ({ event: eventRefJson(d2.event), rE: hex(d2.rE), u: hex(d2.u), v: hex(d2.v), proof: hex(d2.proof) });
   var deliveryItemOf = (d2) => ({ event: eventRefOf(d2.event), rE: unhex(d2.rE), u: unhex(d2.u), v: unhex(d2.v), proof: unhex(d2.proof) });
   var guardianJson = (g, label) => ({
@@ -2819,7 +2829,7 @@
     ...label ? { label } : {}
   });
   var warrantRecordJson = (w) => ({ ...w, scopeHash: hex(w.scopeHash), legalBasisHash: hex(w.legalBasisHash) });
-  var revealedScopeJson = (s) => ({ items: s.items.map(scopeItemJson), salt: hex(s.salt), revealedAt: s.revealedAt });
+  var revealedScopeJson = (s2) => ({ items: s2.items.map(scopeItemJson), salt: hex(s2.salt), revealedAt: s2.revealedAt });
   var violationJson = (v) => ({ guardian: v.guardian, kind: v.kind, event: eventRefJson(v.event), slot: v.slot, recordedAt: v.recordedAt });
 
   // site/src/merge.ts
@@ -2872,11 +2882,11 @@
   var hex2 = (b) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
   function executableOf(entry, contractId) {
     const v = new DataView(entry.buffer, entry.byteOffset, entry.byteLength);
-    const at = (o) => o + 4 <= entry.length ? v.getInt32(o) : null;
-    if (at(0) !== 6 || at(4) !== 0 || at(8) !== 1 || at(44) !== 20 || at(52) !== 19) return { kind: "unknown", detail: "the ledger entry is not a contract instance entry" };
-    if (at(48) !== 1) return { kind: "unknown", detail: "the instance entry is not persistent" };
+    const at2 = (o) => o + 4 <= entry.length ? v.getInt32(o) : null;
+    if (at2(0) !== 6 || at2(4) !== 0 || at2(8) !== 1 || at2(44) !== 20 || at2(52) !== 19) return { kind: "unknown", detail: "the ledger entry is not a contract instance entry" };
+    if (at2(48) !== 1) return { kind: "unknown", detail: "the instance entry is not persistent" };
     if (contractId.length !== 32 || entry.subarray(12, 44).some((b, i) => b !== contractId[i])) return { kind: "unknown", detail: "the ledger entry returned is the instance of another contract" };
-    const type = at(56);
+    const type = at2(56);
     switch (type) {
       case 0:
         return entry.length >= 92 ? { kind: "wasm", sha256: hex2(entry.subarray(60, 92)) } : { kind: "unknown", detail: "the Wasm hash is cut short" };
@@ -2977,12 +2987,12 @@
   var info = (text, tx2) => ({ verdict: "info", text, ...tx2 ? { tx: tx2 } : {} });
   var unchecked = (text, tx2) => ({ verdict: "unchecked", text, ...tx2 ? { tx: tx2 } : {} });
   var short = (h2) => h2.length > 16 ? `${h2.slice(0, 8)}...${h2.slice(-6)}` : h2;
-  var eventName = (s, e) => {
-    const t = s.transfers.find((x) => eventKey(x.event) === eventKey(e));
+  var eventName = (s2, e) => {
+    const t = s2.transfers.find((x) => eventKey(x.event) === eventKey(e));
     return t?.label ?? `event ${short(e.txHash)}#${e.eventIndex}`;
   };
   var isoTime = (t) => new Date(t * 1e3).toISOString().replace(".000Z", "Z");
-  var instanceBytes = (s) => instanceCtx(networkId(TESTNET.passphrase), s.contract);
+  var instanceBytes = (s2) => instanceCtx(networkId(TESTNET.passphrase), s2.contract);
   function tryPoint(b) {
     try {
       return pointFromBytes(b);
@@ -2997,8 +3007,8 @@
       return null;
     }
   }
-  function publicDealings(s, epoch) {
-    const d2 = s.dkg.find((x) => x.epoch === epoch);
+  function publicDealings(s2, epoch) {
+    const d2 = s2.dkg.find((x) => x.epoch === epoch);
     if (!d2) return null;
     const out = d2.disqualified ?? [];
     const qual = [1, 2, 3].filter((j) => !out.includes(j));
@@ -3006,19 +3016,19 @@
     if (qual.length < 2 || used.length !== qual.length) return null;
     return used.map((x) => ({ dealer: x.dealer, commitments: [pointFromBytes(unhex(x.a0)), pointFromBytes(unhex(x.a1))], pok: proofFromBytes(unhex(x.pok)) }));
   }
-  function verificationKeyOf(s, epoch, index, generation = 1) {
+  function verificationKeyOf(s2, epoch, index, generation = 1) {
     if (generation <= 1) {
-      const d2 = publicDealings(s, epoch);
+      const d2 = publicDealings(s2, epoch);
       return d2 ? verificationKey(index, d2) : null;
     }
-    return recomputedGeneration(s, epoch, generation)?.[index - 1] ?? null;
+    return recomputedGeneration(s2, epoch, generation)?.[index - 1] ?? null;
   }
-  function recomputedGeneration(s, epoch, g) {
-    const gen = s.generations?.find((x) => x.generation === g);
-    const r = gen?.reshare != null ? s.reshares?.find((x) => x.id === gen.reshare) : void 0;
-    const dealings = publicDealings(s, epoch);
+  function recomputedGeneration(s2, epoch, g) {
+    const gen = s2.generations?.find((x) => x.generation === g);
+    const r = gen?.reshare != null ? s2.reshares?.find((x) => x.id === gen.reshare) : void 0;
+    const dealings = publicDealings(s2, epoch);
     if (!gen || !r || !dealings || gen.dealers.length < 2) return null;
-    const before = [1, 2, 3].map((i) => verificationKeyOf(s, epoch, i, g - 1));
+    const before = [1, 2, 3].map((i) => verificationKeyOf(s2, epoch, i, g - 1));
     const used = gen.dealers.map((j) => r.dealings.find((d2) => d2.dealer === j));
     if (used.some((d2) => d2 === void 0) || before.some((p) => p === null)) return null;
     if (used.some((d2) => !pointFromBytes(unhex(d2.b0)).equals(before[d2.dealer - 1]))) return null;
@@ -3028,15 +3038,15 @@
       return null;
     }
   }
-  function generationChecks(s, epoch, K) {
-    const gens = s.generations ?? [];
+  function generationChecks(s2, epoch, K) {
+    const gens = s2.generations ?? [];
     if (gens.length <= 1) return [];
     const out = [];
     const hexOf = (p) => HexBuffer.from(pointToBytes(p)).toString("hex");
     for (const gen of gens.slice(1)) {
       const g = gen.generation;
-      const r = s.reshares?.find((x) => x.id === gen.reshare);
-      const tx2 = s.events.find((e) => e.name === "reshare_completed" && e.topics[0] === gen.reshare)?.txHash;
+      const r = s2.reshares?.find((x) => x.id === gen.reshare);
+      const tx2 = s2.events.find((e) => e.name === "reshare_completed" && e.topics[0] === gen.reshare)?.txHash;
       if (!r || r.phase !== "Completed") {
         out.push(fail(`generation ${g}: the redistribution that made it (${gen.reshare ?? "none"}) is not a completed one`, tx2));
         continue;
@@ -3052,13 +3062,13 @@
       );
       for (const j of gen.dealers) {
         const d2 = r.dealings.find((x) => x.dealer === j);
-        const Kj = verificationKeyOf(s, epoch, j, g - 1);
+        const Kj = verificationKeyOf(s2, epoch, j, g - 1);
         const good = d2 !== void 0 && Kj !== null && pointFromBytes(unhex(d2.b0)).equals(Kj);
         out.push(
           good ? ok(`generation ${g}: dealer ${j} dealt b0 = K_${j} of generation ${g - 1}: it redistributed its own share, not a value of its choosing`) : fail(`generation ${g}: dealer ${j}'s b0 is not K_${j} of generation ${g - 1}`)
         );
       }
-      const Kp = recomputedGeneration(s, epoch, g);
+      const Kp = recomputedGeneration(s2, epoch, g);
       for (let i = 1; i <= 3; i += 1) {
         const mine = Kp?.[i - 1];
         out.push(
@@ -3067,18 +3077,18 @@
       }
     }
     const last = gens[gens.length - 1];
-    const gk = s.groupKey;
+    const gk = s2.groupKey;
     out.push(
       last.verification.every((v, k) => v === gk.verification[k]) ? ok(`group_key() reports the K_i of generation ${last.generation}, the current one`) : fail(`group_key() does not report the K_i of the current generation ${last.generation}`)
     );
-    const completed = s.events.filter((e) => e.name === "reshare_completed").map((e) => e.ledger);
+    const completed = s2.events.filter((e) => e.name === "reshare_completed").map((e) => e.ledger);
     if (completed.length === 0) {
       out.push(hexOf(K) === gk.key ? ok(`guardians replaced, same key: ${gens.length - 1} redistribution(s) kept K = ${short(gk.key)}`) : fail(`the key changed across the generations of shares`));
       out.push(unchecked("that the registry was not written again after the redistributions is NOT checked: no reshare_completed event in this snapshot to date them"));
       return out;
     }
     const firstReshare = Math.min(...completed);
-    const keyWrittenAfter = s.events.some((e) => e.name === "key_set" && e.ledger >= firstReshare);
+    const keyWrittenAfter = s2.events.some((e) => e.name === "key_set" && e.ledger >= firstReshare);
     out.push(
       hexOf(K) === gk.key && !keyWrittenAfter ? ok(`guardians replaced, same key: ${gens.length - 1} redistribution(s) kept K = ${short(gk.key)}, and the registry was not written again`) : fail(`the key changed across the generations of shares`)
     );
@@ -3099,10 +3109,10 @@
     const value = /* @__PURE__ */ new Map();
     for (const c of revealed) {
       const x = d2.dealings.find((y) => y.dealer === c.against);
-      const s = revealedScalar(c.share);
+      const s2 = revealedScalar(c.share);
       const pub = x ? { dealer: x.dealer, commitments: [pointFromBytes(unhex(x.a0)), pointFromBytes(unhex(x.a1))], pok: proofFromBytes(unhex(x.pok)) } : null;
-      if (s === null || !pub || !verifyShare(pub, c.by, s)) out.push(fail(`complaint of guardian ${c.by} against dealer ${c.against}: decided ShareRevealed, but the revealed share does not match the dealer's commitments`));
-      else value.set(`${c.by}/${c.against}`, s);
+      if (s2 === null || !pub || !verifyShare(pub, c.by, s2)) out.push(fail(`complaint of guardian ${c.by} against dealer ${c.against}: decided ShareRevealed, but the revealed share does not match the dealer's commitments`));
+      else value.set(`${c.by}/${c.against}`, s2);
     }
     const qual = [1, 2, 3].filter((j) => !(d2.disqualified ?? []).includes(j));
     for (const g of d2.disqualified ?? []) {
@@ -3150,35 +3160,35 @@
     if (file) return warn(`the instance runs wasm ${short(w)}${file}, a pinned build of deployments/warrant-wasm.json${which}: no ledger entry was read, so the code it runs now is not checked`);
     return ok(`the instance runs wasm ${short(w)}, a pinned build of deployments/warrant-wasm.json${which}`);
   }
-  function tokenVerdict(s, pins) {
-    if (!s.token) return null;
-    const t = short(s.token);
-    if (s.tokenWiringError !== void 0) return { verdict: "unchecked", text: `the token ${t} could not be read on the network (${s.tokenWiringError}), so that it is the instance's confidential token is NOT checked` };
-    if (!s.tokenWiring) return { verdict: "unchecked", text: `this snapshot has no reading of the token ${t} (taken before Dec 20, 2026, or by a reader that does not read it), so that it is the instance's confidential token is NOT checked` };
+  function tokenVerdict(s2, pins) {
+    if (!s2.token) return null;
+    const t = short(s2.token);
+    if (s2.tokenWiringError !== void 0) return { verdict: "unchecked", text: `the token ${t} could not be read on the network (${s2.tokenWiringError}), so that it is the instance's confidential token is NOT checked` };
+    if (!s2.tokenWiring) return { verdict: "unchecked", text: `this snapshot has no reading of the token ${t} (taken before Dec 20, 2026, or by a reader that does not read it), so that it is the instance's confidential token is NOT checked` };
     if (!pins || pins.tokenWasm.length === 0 || pins.verifierWasm.length === 0 || Object.keys(pins.verificationKeys).length === 0 || pins.verifiers.length === 0)
       return { verdict: "unchecked", text: `the token ${t} was compared with no pin (wasm/SHA256SUMS, the SDK's verification keys and deployments/confidential-token.json are not here: run from a checkout of the repository)` };
-    const problem = tokenProblem(s.tokenWiring, s.registry, pins);
-    if (problem) return { verdict: "fail", text: tokenProblemText(problem, s.token, s.registry).en };
-    const at = s.tokenWiringLedger !== void 0 ? ` (read at ledger ${s.tokenWiringLedger}; none of it can change)` : "";
+    const problem = tokenProblem(s2.tokenWiring, s2.registry, pins);
+    if (problem) return { verdict: "fail", text: tokenProblemText(problem, s2.token, s2.registry).en };
+    const at2 = s2.tokenWiringLedger !== void 0 ? ` (read at ledger ${s2.tokenWiringLedger}; none of it can change)` : "";
     return {
       verdict: "ok",
-      text: `token ${t}: the pinned code of OpenZeppelin's confidential token, wired to this contract's registry ${short(s.registry)} and to a pinned verifier (deployments/confidential-token.json) with the SDK's verification keys, no admin and no account in any role${at}`
+      text: `token ${t}: the pinned code of OpenZeppelin's confidential token, wired to this contract's registry ${short(s2.registry)} and to a pinned verifier (deployments/confidential-token.json) with the SDK's verification keys, no admin and no account in any role${at2}`
     };
   }
   var lineOf = (v, tx2) => ({ verdict: v.verdict, text: v.text, ...tx2 ? { tx: tx2 } : {} });
-  function setupChecks(s, pinned, token) {
+  function setupChecks(s2, pinned, token) {
     const out = [];
-    const addrs = new Set(s.guardians.map((g) => g.address));
+    const addrs = new Set(s2.guardians.map((g) => g.address));
     out.push(
-      s.guardians.length === 3 && addrs.size === 3 ? ok(`3 distinct guardians: ${s.guardians.map((g) => `${g.index} ${short(g.address)}${g.label ? ` (${g.label})` : ""}`).join(", ")}`) : fail(`expected 3 distinct guardians, found ${s.guardians.length}`)
+      s2.guardians.length === 3 && addrs.size === 3 ? ok(`3 distinct guardians: ${s2.guardians.map((g) => `${g.index} ${short(g.address)}${g.label ? ` (${g.label})` : ""}`).join(", ")}`) : fail(`expected 3 distinct guardians, found ${s2.guardians.length}`)
     );
-    for (const g of s.guardians.filter((x) => x.suspended)) out.push(warn(`guardian ${g.index} is suspended (violation in warrant ${g.suspendedIn ?? "?"})`));
+    for (const g of s2.guardians.filter((x) => x.suspended)) out.push(warn(`guardian ${g.index} is suspended (violation in warrant ${g.suspendedIn ?? "?"})`));
     const listsSet = (list2, set) => !!list2 && list2.length === set.length && set.every((g, k) => list2.some((n2) => n2.index === k + 1 && n2.address === g.address && n2.x25519 === g.x25519));
-    const chainSet = [...s.guardians].sort((a, b) => a.index - b.index);
-    const previous = s.named?.previousGuardians;
-    const live = s.reshares?.find((r) => r.phase === "Voting" || r.phase === "Dealing");
-    const latest = s.reshares?.reduce((a, r) => !a || r.id > a.id ? r : a, void 0);
-    let compared = s.named?.guardians ?? [];
+    const chainSet = [...s2.guardians].sort((a, b) => a.index - b.index);
+    const previous = s2.named?.previousGuardians;
+    const live = s2.reshares?.find((r) => r.phase === "Voting" || r.phase === "Dealing");
+    const latest = s2.reshares?.reduce((a, r) => !a || r.id > a.id ? r : a, void 0);
+    let compared = s2.named?.guardians ?? [];
     if (previous && !listsSet(compared, chainSet)) {
       if (live && listsSet(compared, live.newGuardians)) {
         if (listsSet(previous, chainSet)) {
@@ -3192,8 +3202,8 @@
     }
     const unmatched = previous && listsSet(previous, chainSet) ? "; its previousGuardians are the chain's guardians, but no redistribution to the guardians it names is in progress" : "";
     for (const n2 of compared) {
-      const g = s.guardians.find((x) => x.index === n2.index);
-      const pending = s.reshares?.find((r) => (r.phase === "Voting" || r.phase === "Dealing") && r.newGuardians[n2.index - 1]?.address === n2.address);
+      const g = s2.guardians.find((x) => x.index === n2.index);
+      const pending = s2.reshares?.find((r) => (r.phase === "Voting" || r.phase === "Dealing") && r.newGuardians[n2.index - 1]?.address === n2.address);
       const pendingKey = pending?.newGuardians[n2.index - 1]?.x25519;
       if (!g) out.push(fail(`the instance file names guardian ${n2.index} as ${short(n2.address)}, but the chain has no guardian ${n2.index}`));
       else if (g.address !== n2.address && pending && pendingKey !== n2.x25519)
@@ -3205,47 +3215,47 @@
       else if (g.address !== n2.address) out.push(fail(`the instance file names guardian ${n2.index} as ${short(n2.address)}, but the chain's guardian ${n2.index} is ${short(g.address)}: the file does not describe this instance${unmatched} (no label is shown for it)`));
       else if (g.x25519 !== n2.x25519) out.push(fail(`the instance file names guardian ${n2.index} with X25519 key ${short(n2.x25519)}, but the chain has ${short(g.x25519)} for ${short(g.address)} (no label is shown for it)`));
     }
-    const tv = tokenVerdict(s, token);
+    const tv = tokenVerdict(s2, token);
     if (tv) out.push(lineOf(tv));
-    if (s.named?.registry !== void 0 && (s.named.registry !== s.registry || s.named.auditorId !== s.auditorId)) {
+    if (s2.named?.registry !== void 0 && (s2.named.registry !== s2.registry || s2.named.auditorId !== s2.auditorId)) {
       out.push(
         fail(
-          `the instance file names registry ${short(s.named.registry)} and auditor id ${s.named.auditorId}, but the contract's config() is registry ${short(s.registry)}, auditor id ${s.auditorId}: the file does not describe this instance (the registry key below is read where the contract points)`
+          `the instance file names registry ${short(s2.named.registry)} and auditor id ${s2.named.auditorId}, but the contract's config() is registry ${short(s2.registry)}, auditor id ${s2.auditorId}: the file does not describe this instance (the registry key below is read where the contract points)`
         )
       );
     }
-    if (s.executable !== void 0) {
-      out.push(fail(`the instance's executable ${NOT_PLAIN_WASM}: it is ${s.executable}`));
+    if (s2.executable !== void 0) {
+      out.push(fail(`the instance's executable ${NOT_PLAIN_WASM}: it is ${s2.executable}`));
     } else if (pinned && pinned.length === 0) {
       out.push(unchecked("the code the instance runs was not compared with any pinned build: no deployments/warrant-wasm.json here (run npm run verify from a checkout of the repository)"));
     } else if (pinned) {
-      const w = s.wasmSha256;
-      const file = s.wasmFrom === "instance-file" ? " (from the instance file, not read from the ledger)" : "";
+      const w = s2.wasmSha256;
+      const file = s2.wasmFrom === "instance-file" ? " (from the instance file, not read from the ledger)" : "";
       const pins = pinned.map((p) => typeof p === "string" ? { sha256: p } : p);
       out.push(w === void 0 ? fail("the wasm the instance runs could not be read") : codeLine(w, pins, file));
     }
-    const gk = s.groupKey;
+    const gk = s2.groupKey;
     if (!gk) {
-      const cur = s.dkg.find((d2) => d2.epoch === s.epoch);
-      out.push(fail(`no group key yet: DKG epoch ${s.epoch} is ${cur?.phase ?? "unknown"} (round 1 [${cur?.posted.join(",") ?? ""}], round 2 [${cur?.shared.join(",") ?? ""}], confirmed [${cur?.confirmed.join(",") ?? ""}])`));
+      const cur = s2.dkg.find((d2) => d2.epoch === s2.epoch);
+      out.push(fail(`no group key yet: DKG epoch ${s2.epoch} is ${cur?.phase ?? "unknown"} (round 1 [${cur?.posted.join(",") ?? ""}], round 2 [${cur?.shared.join(",") ?? ""}], confirmed [${cur?.confirmed.join(",") ?? ""}])`));
       return out;
     }
-    const epoch = s.dkg.find((d2) => d2.epoch === gk.epoch);
+    const epoch = s2.dkg.find((d2) => d2.epoch === gk.epoch);
     out.push(epoch?.phase === "Confirmed" ? ok(`DKG epoch ${gk.epoch} confirmed by guardians [${epoch.confirmed.join(",")}]`) : fail(`DKG epoch ${gk.epoch} is not confirmed`));
-    for (const d2 of s.dkg.filter((x) => x.phase === "Failed")) {
+    for (const d2 of s2.dkg.filter((x) => x.phase === "Failed")) {
       const qualified = [1, 2, 3].filter((j) => !(d2.disqualified ?? []).includes(j)).length;
       const lone = qualified >= 2 ? loneKeyHolders(d2) : [];
       const why = lone.length > 0 ? `: the shares revealed on chain would have let guardian(s) [${lone.join(",")}] compute k alone` : "";
       out.push(info(`DKG epoch ${d2.epoch} failed (complaints ${d2.complaints.map((c) => `${c.by} against ${c.against}`).join(", ")})${why} and was restarted`));
     }
-    const dealings = publicDealings(s, gk.epoch);
+    const dealings = publicDealings(s2, gk.epoch);
     if (!dealings) {
       out.push(fail(`the dealings of epoch ${gk.epoch} (every dealer not disqualified) are not all readable`));
       return out;
     }
-    const params = { n: 3, t: 2, ctx: dkgCtx(instanceBytes(s), gk.epoch) };
+    const params = { n: 3, t: 2, ctx: dkgCtx(instanceBytes(s2), gk.epoch) };
     for (const d2 of dealings) {
-      const tx2 = s.events.find((e) => e.name === "dkg_round1" && e.topics[0] === gk.epoch && e.topics[1] === d2.dealer)?.txHash;
+      const tx2 = s2.events.find((e) => e.name === "dkg_round1" && e.topics[0] === gk.epoch && e.topics[1] === d2.dealer)?.txHash;
       out.push(
         verifyDealing(d2, params) ? ok(`dealer ${d2.dealer}: proof of knowledge of a_${d2.dealer}0 verifies here (the contract also checked it in post_dkg)`, tx2) : fail(`dealer ${d2.dealer}: proof of knowledge does NOT verify`, tx2)
       );
@@ -3255,18 +3265,18 @@
     const Khex = HexBuffer.from(pointToBytes(K)).toString("hex");
     const sum = dealings.map((d2) => `A_${d2.dealer}0`).join(" + ");
     out.push(Khex === gk.key ? ok(`group key K = ${sum} = ${short(gk.key)}, equal to the contract's group_key()`) : fail(`sum of A_j0 ${short(Khex)} differs from the contract's group key ${short(gk.key)}`));
-    const first = (s.generations?.length ?? 0) > 1 ? s.generations[0].verification : gk.verification;
+    const first = (s2.generations?.length ?? 0) > 1 ? s2.generations[0].verification : gk.verification;
     for (let i = 1; i <= 3; i += 1) {
       const Ki = HexBuffer.from(pointToBytes(verificationKey(i, dealings))).toString("hex");
       out.push(Ki === first[i - 1] ? ok(`K_${i} recomputed from the commitments equals the contract's`) : fail(`K_${i} differs from the contract's`));
     }
     if (epoch) out.push(...revealedShareChecks(epoch, first));
-    out.push(...generationChecks(s, gk.epoch, K));
-    const keyTx = s.events.filter((e) => e.name === "key_set").pop()?.txHash;
-    const from = s.registryFrom === "config" ? "; registry and auditor id read from the contract's config()" : " (registry and auditor id as this snapshot recorded them, before verify compared them with the contract's config())";
-    if (s.registryKey === null) out.push(fail(`registry ${short(s.registry)} has no key for auditor id ${s.auditorId}`));
-    else if (s.registryKey === gk.key) out.push(ok(`registry get_key(${s.auditorId}) == K: every new transfer under auditor id ${s.auditorId} is encrypted to the quorum${from}`, keyTx));
-    else out.push(fail(`registry get_key(${s.auditorId}) = ${short(s.registryKey)} is NOT the group key: the registry's manager rotated it after the DKG (drift)`, keyTx));
+    out.push(...generationChecks(s2, gk.epoch, K));
+    const keyTx = s2.events.filter((e) => e.name === "key_set").pop()?.txHash;
+    const from = s2.registryFrom === "config" ? "; registry and auditor id read from the contract's config()" : " (registry and auditor id as this snapshot recorded them, before verify compared them with the contract's config())";
+    if (s2.registryKey === null) out.push(fail(`registry ${short(s2.registry)} has no key for auditor id ${s2.auditorId}`));
+    else if (s2.registryKey === gk.key) out.push(ok(`registry get_key(${s2.auditorId}) == K: every new transfer under auditor id ${s2.auditorId} is encrypted to the quorum${from}`, keyTx));
+    else out.push(fail(`registry get_key(${s2.auditorId}) = ${short(s2.registryKey)} is NOT the group key: the registry's manager rotated it after the DKG (drift)`, keyTx));
     out.push(info("Nobody ever held the whole key: not provable from outside. The protocol never needs the key, but public data cannot show it was never assembled."));
     return out;
   }
@@ -3279,18 +3289,18 @@
     return w.delivered.length >= 2 ? "Delivered" : "Approved";
   }
   function classifyItem(scope, it) {
-    const s = scope.find((x) => eventKey(x.event) === eventKey(it.event));
-    if (!s) return "OutOfScope";
-    return s.rE === it.rE ? "in-scope" : "WrongPoint";
+    const s2 = scope.find((x) => eventKey(x.event) === eventKey(it.event));
+    if (!s2) return "OutOfScope";
+    return s2.rE === it.rE ? "in-scope" : "WrongPoint";
   }
-  function eventTx(s, name, id, extra) {
-    return s.events.find((e) => e.name === name && e.topics[0] === id && (!extra || extra(e.data ?? {})))?.txHash;
+  function eventTx(s2, name, id, extra) {
+    return s2.events.find((e) => e.name === name && e.topics[0] === id && (!extra || extra(e.data ?? {})))?.txHash;
   }
-  function transferOf(s, e) {
-    return s.transfers.find((t) => eventKey(t.event) === eventKey(e));
+  function transferOf(s2, e) {
+    return s2.transfers.find((t) => eventKey(t.event) === eventKey(e));
   }
-  function pointOwner(s, rE) {
-    return s.transfers.find((t) => t.transfer.rE === rE);
+  function pointOwner(s2, rE) {
+    return s2.transfers.find((t) => t.transfer.rE === rE);
   }
   function orderTextLine(what, commitment, o, noticeAt, now, a) {
     if (o.text !== void 0) {
@@ -3316,83 +3326,83 @@
     const why = what === "legal basis" ? `warrant ${a.warrant} was approved and its notice date passed` : "the extension was applied and the notice date passed";
     return sealed ? warn(`${what}: ${why}, but the authority has not published the text (npm run authority -- publish ${a.warrant} --record); only its commitment ${short(commitment)} is public`) : warn(`${what}: ${why}, but the instance file has neither a sealed copy nor the published text (only its commitment ${short(commitment)} is public); the authority files and publishes it with npm run authority -- publish ${a.warrant} --record`);
   }
-  function warrantChecks(s, id, token) {
-    const wj = s.warrants.find((x) => x.id === id);
-    if (!wj) return [fail(`warrant ${id} does not exist in ${short(s.contract)} (there are ${s.warrants.length})`)];
+  function warrantChecks(s2, id, token) {
+    const wj = s2.warrants.find((x) => x.id === id);
+    if (!wj) return [fail(`warrant ${id} does not exist in ${short(s2.contract)} (there are ${s2.warrants.length})`)];
     const w = wj.warrant;
     const out = [];
-    const auth = s.authorities.find((a) => a.address === w.authority);
-    out.push(info(`warrant ${id}: authority ${auth?.label ?? short(w.authority)}, legal basis commitment ${short(w.legalBasisHash)}, opened ${isoTime(w.openedAt)}, expires ${isoTime(w.expiresAt)}, notice ${isoTime(w.noticeAt)}`, eventTx(s, "warrant_opened", id)));
+    const auth = s2.authorities.find((a) => a.address === w.authority);
+    out.push(info(`warrant ${id}: authority ${auth?.label ?? short(w.authority)}, legal basis commitment ${short(w.legalBasisHash)}, opened ${isoTime(w.openedAt)}, expires ${isoTime(w.expiresAt)}, notice ${isoTime(w.noticeAt)}`, eventTx(s2, "warrant_opened", id)));
     out.push(auth ? ok(`authority registered with a proof of possession of its key ${short(auth.key)} (checked on chain at registration), state ${auth.state}`) : fail("the warrant's authority is not registered"));
     const approval = {
       approved: w.decision === "Approved",
-      unapproved: w.decision === "Rejected" ? "rejected" : w.decision === "Pending" && s.ledgerTime > w.expiresAt ? "never approved (it expired)" : null,
+      unapproved: w.decision === "Rejected" ? "rejected" : w.decision === "Pending" && s2.ledgerTime > w.expiresAt ? "never approved (it expired)" : null,
       warrant: id,
-      sealedFormat: s.sealedOrders === true
+      sealedFormat: s2.sealedOrders === true
     };
-    const legal = orderTextLine("legal basis", w.legalBasisHash, { ...wj.legalText !== void 0 ? { text: wj.legalText } : {}, ...wj.legalSalt ? { salt: wj.legalSalt } : {}, ...wj.legalSealedFor ? { sealedFor: wj.legalSealedFor } : {} }, w.noticeAt, s.ledgerTime, approval);
+    const legal = orderTextLine("legal basis", w.legalBasisHash, { ...wj.legalText !== void 0 ? { text: wj.legalText } : {}, ...wj.legalSalt ? { salt: wj.legalSalt } : {}, ...wj.legalSealedFor ? { sealedFor: wj.legalSealedFor } : {} }, w.noticeAt, s2.ledgerTime, approval);
     if (legal) out.push(legal);
-    const st = computeState(w, s.profile, s.ledgerTime);
-    const near = [-15, 15].some((d2) => computeState(w, s.profile, s.ledgerTime + d2) === wj.status.state);
+    const st = computeState(w, s2.profile, s2.ledgerTime);
+    const near = [-15, 15].some((d2) => computeState(w, s2.profile, s2.ledgerTime + d2) === wj.status.state);
     out.push(st === wj.status.state ? ok(`state ${st}, recomputed from the record and the ledger clock`) : near ? info(`state ${wj.status.state} (a ledger boundary: recomputed ${st} at the snapshot time)`) : fail(`contract says ${wj.status.state}, recomputed ${st}`));
     const votesOk = w.approvals.every((g) => !w.rejections.includes(g));
-    const counted = (votes) => votes.filter((g) => !s.guardians.find((x) => x.index === g)?.suspended).length;
+    const counted = (votes) => votes.filter((g) => !s2.guardians.find((x) => x.index === g)?.suspended).length;
     const decided = w.decision === "Approved" ? w.approvals.length >= 2 : w.decision === "Rejected" ? w.rejections.length >= 2 : counted(w.approvals) < 2 && counted(w.rejections) < 2;
     out.push(
-      votesOk && decided ? ok(`votes: approvals [${w.approvals.join(",")}], rejections [${w.rejections.join(",")}], decision ${w.decision} (2 of 3 needed)`, eventTx(s, "warrant_approved", id) ?? eventTx(s, "warrant_rejected", id)) : fail(`votes inconsistent with the decision ${w.decision}: approvals [${w.approvals.join(",")}], rejections [${w.rejections.join(",")}]`)
+      votesOk && decided ? ok(`votes: approvals [${w.approvals.join(",")}], rejections [${w.rejections.join(",")}], decision ${w.decision} (2 of 3 needed)`, eventTx(s2, "warrant_approved", id) ?? eventTx(s2, "warrant_rejected", id)) : fail(`votes inconsistent with the decision ${w.decision}: approvals [${w.approvals.join(",")}], rejections [${w.rejections.join(",")}]`)
     );
     for (const d2 of wj.deliveries) {
       const okD = w.approvals.includes(d2.guardian) && d2.deliveredAt <= w.expiresAt;
-      const tx2 = eventTx(s, "delivery_committed", id, (x) => Number(x.guardian) === d2.guardian);
+      const tx2 = eventTx(s2, "delivery_committed", id, (x) => Number(x.guardian) === d2.guardian);
       out.push(okD ? ok(`guardian ${d2.guardian} delivered (it approved; before expiry): commitment ${short(d2.bundleHash)}, envelope ${unhex(d2.envelope).length} bytes`, tx2) : fail(`guardian ${d2.guardian} delivered without approving or after expiry`, tx2));
     }
     if (w.delivered.length !== wj.deliveries.length) out.push(fail(`delivered [${w.delivered.join(",")}] but ${wj.deliveries.length} delivery records readable`));
     for (const e of wj.extensions) {
-      const inLimit = e.newNoticeAt <= w.originalNoticeAt + s.profile.maxExtension && (w.sunsetAt === null || e.newNoticeAt <= w.sunsetAt);
+      const inLimit = e.newNoticeAt <= w.originalNoticeAt + s2.profile.maxExtension && (w.sunsetAt === null || e.newNoticeAt <= w.sunsetAt);
       out.push(inLimit ? ok(`notice extended from ${isoTime(e.previousNoticeAt)} to ${isoTime(e.newNoticeAt)} under order ${short(e.orderHash)}, approved by [${e.approvers.join(",")}], within the profile`) : fail(`extension to ${isoTime(e.newNoticeAt)} is beyond the profile's limit`));
-      const order = orderTextLine(`extension order ${short(e.orderHash)}`, e.orderHash, { ...e.orderText !== void 0 ? { text: e.orderText } : {}, ...e.orderSalt ? { salt: e.orderSalt } : {}, ...e.orderSealedFor ? { sealedFor: e.orderSealedFor } : {} }, w.noticeAt, s.ledgerTime, approval);
+      const order = orderTextLine(`extension order ${short(e.orderHash)}`, e.orderHash, { ...e.orderText !== void 0 ? { text: e.orderText } : {}, ...e.orderSalt ? { salt: e.orderSalt } : {}, ...e.orderSealedFor ? { sealedFor: e.orderSealedFor } : {} }, w.noticeAt, s2.ledgerTime, approval);
       if (order) out.push(order);
     }
     if (w.decision !== "Approved") return out;
-    if (!s.profile.publicTrail) {
+    if (!s2.profile.publicTrail) {
       out.push(info("profile without public trail: nothing is revealed on chain"));
       return out;
     }
     if (!wj.scope) {
-      if (s.ledgerTime < w.noticeAt) out.push(info(`scope and bundles sealed until the notice date ${isoTime(w.noticeAt)}`));
+      if (s2.ledgerTime < w.noticeAt) out.push(info(`scope and bundles sealed until the notice date ${isoTime(w.noticeAt)}`));
       else if (st === "Late") {
         const unpublished = w.delivered.filter((g) => !w.published.includes(g));
-        out.push(warn(`LATE: notice was ${isoTime(w.noticeAt)} (grace ${s.profile.grace} s); scope not revealed; unpublished deliveries of guardians ${unpublished.join(" and ")}`));
+        out.push(warn(`LATE: notice was ${isoTime(w.noticeAt)} (grace ${s2.profile.grace} s); scope not revealed; unpublished deliveries of guardians ${unpublished.join(" and ")}`));
       } else out.push(info(`notice date passed at ${isoTime(w.noticeAt)}; within the grace period`));
-      if (w.lateFlaggedAt !== null) out.push(info(`LATE recorded on chain at ${isoTime(w.lateFlaggedAt)}`, eventTx(s, "warrant_late", id)));
+      if (w.lateFlaggedAt !== null) out.push(info(`LATE recorded on chain at ${isoTime(w.lateFlaggedAt)}`, eventTx(s2, "warrant_late", id)));
       return out;
     }
     const scope = wj.scope;
     const sh = HexBuffer.from(scopeHash(scope.items.map(scopeItemOf), unhex(scope.salt))).toString("hex");
-    out.push(sh === w.scopeHash ? ok(`revealed scope (${scope.items.length} event(s)) hashes to the scope_hash committed when the warrant was opened`, eventTx(s, "scope_revealed", id)) : fail("revealed scope does NOT match scope_hash"));
+    out.push(sh === w.scopeHash ? ok(`revealed scope (${scope.items.length} event(s)) hashes to the scope_hash committed when the warrant was opened`, eventTx(s2, "scope_revealed", id)) : fail("revealed scope does NOT match scope_hash"));
     out.push(scope.revealedAt >= w.noticeAt ? ok(`revealed at ${isoTime(scope.revealedAt)}, not before the notice date`) : fail("revealed before the notice date"));
-    if (w.lateFlaggedAt !== null) out.push(info(`it had been flagged LATE on chain at ${isoTime(w.lateFlaggedAt)}`, eventTx(s, "warrant_late", id)));
+    if (w.lateFlaggedAt !== null) out.push(info(`it had been flagged LATE on chain at ${isoTime(w.lateFlaggedAt)}`, eventTx(s2, "warrant_late", id)));
     for (const it of scope.items) {
-      const t = transferOf(s, it.event);
+      const t = transferOf(s2, it.event);
       if (!t)
         out.push(
-          unchecked(`${eventName(s, it.event)}: transfer not in this snapshot (older than the RPC window? npm run verify -- --archive <file> reads it from the token's event archive), R_e not checkable here: the scope's point was NOT compared with the transfer it names`)
+          unchecked(`${eventName(s2, it.event)}: transfer not in this snapshot (older than the RPC window? npm run verify -- --archive <file> reads it from the token's event archive), R_e not checkable here: the scope's point was NOT compared with the transfer it names`)
         );
-      else if (t.transfer.rE !== it.rE) out.push(fail(`${eventName(s, it.event)}: the scope's R_e is NOT the transfer's on chain (a false scope)`));
-      else if (!s.token)
+      else if (t.transfer.rE !== it.rE) out.push(fail(`${eventName(s2, it.event)}: the scope's R_e is NOT the transfer's on chain (a false scope)`));
+      else if (!s2.token)
         out.push(
-          unchecked(`${eventName(s, it.event)}: the scope's R_e is the R_e of that transaction's event, but no token was named (--contract without --token), so that it is a transfer of the instance's confidential token is NOT checked: run with --token C... or --instance <file>`)
+          unchecked(`${eventName(s2, it.event)}: the scope's R_e is the R_e of that transaction's event, but no token was named (--contract without --token), so that it is a transfer of the instance's confidential token is NOT checked: run with --token C... or --instance <file>`)
         );
       else {
-        const tv = tokenVerdict(s, token);
-        out.push(tv.verdict === "ok" ? ok(`${eventName(s, it.event)}: the scope's R_e is the transfer's R_e on chain`) : lineOf({ verdict: tv.verdict, text: `${eventName(s, it.event)}: the scope's R_e is the R_e of that event, but ${tv.text}` }));
+        const tv = tokenVerdict(s2, token);
+        out.push(tv.verdict === "ok" ? ok(`${eventName(s2, it.event)}: the scope's R_e is the transfer's R_e on chain`) : lineOf({ verdict: tv.verdict, text: `${eventName(s2, it.event)}: the scope's R_e is the R_e of that event, but ${tv.text}` }));
       }
     }
     const A = auth ? pointFromBytes(unhex(auth.key)) : null;
     const recomputed = [];
     const proofs = /* @__PURE__ */ new Map();
     const badOnChain = new Set(wj.violations.filter((v) => v.kind === "BadProof").map((v) => `${v.guardian}/${v.slot}`));
-    const inst = instanceBytes(s);
+    const inst = instanceBytes(s2);
     let unread = 0;
     for (const d2 of wj.deliveries) {
       const pub = wj.published.find((p) => p.guardian === d2.guardian);
@@ -3406,8 +3416,8 @@
         continue;
       }
       const bh = HexBuffer.from(bundleHash(id, d2.guardian, pub.items.map(deliveryItemOf))).toString("hex");
-      out.push(bh === d2.bundleHash ? ok(`guardian ${d2.guardian}: published bundle (${pub.items.length} item(s)) matches the commitment made at delivery`, eventTx(s, "delivery_published", id, (x) => Number(x.guardian) === d2.guardian)) : fail(`guardian ${d2.guardian}: published bundle does NOT match its commitment`));
-      const Ki = verificationKeyOf(s, w.epoch, d2.guardian, w.generation ?? 1);
+      out.push(bh === d2.bundleHash ? ok(`guardian ${d2.guardian}: published bundle (${pub.items.length} item(s)) matches the commitment made at delivery`, eventTx(s2, "delivery_published", id, (x) => Number(x.guardian) === d2.guardian)) : fail(`guardian ${d2.guardian}: published bundle does NOT match its commitment`));
+      const Ki = verificationKeyOf(s2, w.epoch, d2.guardian, w.generation ?? 1);
       pub.items.forEach((it, slot) => {
         const cls = classifyItem(scope.items, it);
         if (cls !== "in-scope") recomputed.push({ guardian: d2.guardian, kind: cls, event: eventKey(it.event), slot });
@@ -3416,13 +3426,13 @@
         const rE = tryPoint(item.rE);
         const proofOk = Ki !== null && A !== null && del !== null && rE !== null && verifyDelivery(del, Ki, rE, A, deliveryCtx(inst, id, item.event, item.rE));
         proofs.set(`${d2.guardian}/${slot}`, proofOk);
-        const label = eventName(s, it.event);
+        const label = eventName(s2, it.event);
         if (cls === "in-scope") {
           const recorded = badOnChain.has(`${d2.guardian}/${slot}`);
           out.push(proofOk ? ok(`guardian ${d2.guardian}, slot ${slot}: ${label}, in scope, correct point, delivery proof verifies against K_${d2.guardian}, R_e and the authority's key`) : warn(`VIOLATION guardian ${d2.guardian}, slot ${slot}: ${label}: delivery proof does NOT verify (BadProof${recorded ? ", recorded by the contract" : ": the authority's opening fails for it; a contract with challenge_item records it when anyone asks"})`));
         } else if (cls === "WrongPoint") {
-          const owner = pointOwner(s, it.rE);
-          out.push(warn(`VIOLATION guardian ${d2.guardian}, slot ${slot}: labelled ${label} but carries ${owner ? `the R_e of ${owner.label ?? eventName(s, owner.event)}` : "another event's R_e"}: WrongPoint${proofOk ? " (its proof verifies for the point it carries: a real share of another event, smuggled out)" : ""}`));
+          const owner = pointOwner(s2, it.rE);
+          out.push(warn(`VIOLATION guardian ${d2.guardian}, slot ${slot}: labelled ${label} but carries ${owner ? `the R_e of ${owner.label ?? eventName(s2, owner.event)}` : "another event's R_e"}: WrongPoint${proofOk ? " (its proof verifies for the point it carries: a real share of another event, smuggled out)" : ""}`));
         } else {
           out.push(warn(`VIOLATION guardian ${d2.guardian}, slot ${slot}: ${label} is not in the scope: OutOfScope${proofOk ? " (a real share of an event outside the warrant)" : ""}`));
         }
@@ -3434,19 +3444,19 @@
     const falseBad = all.filter((v) => v.kind === "BadProof" && proofs.get(`${v.guardian}/${v.slot}`) !== false);
     const same = recomputed.length === onChain.length && recomputed.map(key).sort().join() === onChain.map(key).sort().join() && falseBad.length === 0;
     const summary = all.length === 0 ? "none" : all.map((v) => `${v.kind} by guardian ${v.guardian}`).join(", ");
-    if (same) out.push(ok(`violations recomputed here equal the contract's: ${summary}`, eventTx(s, "scope_violation", id)));
+    if (same) out.push(ok(`violations recomputed here equal the contract's: ${summary}`, eventTx(s2, "scope_violation", id)));
     else if (falseBad.length > 0) out.push(fail(`the contract records BadProof for ${falseBad.map((v) => `guardian ${v.guardian}, slot ${v.slot}`).join("; ")}, but that proof verifies here (or the item is not published)`));
     else out.push(fail(`violations differ: recomputed ${recomputed.map(key).join(" ")}, contract ${onChain.map(key).join(" ")}`));
     const gen = w.generation ?? 1;
-    const many = (s.generations?.length ?? 0) > 1;
+    const many = (s2.generations?.length ?? 0) > 1;
     for (const g of new Set(all.map((v) => v.guardian))) {
-      const addr2 = s.generations?.find((x) => x.generation === gen)?.guardians.find((x) => x.index === g)?.address ?? s.guardians.find((x) => x.index === g)?.address;
+      const addr2 = s2.generations?.find((x) => x.generation === gen)?.guardians.find((x) => x.index === g)?.address ?? s2.guardians.find((x) => x.index === g)?.address;
       const who = many ? `guardian ${g} of generation ${gen} (${addr2 ? short(addr2) : "?"})` : `guardian ${g}`;
-      const now = s.guardians.find((x) => x.address === addr2);
-      const ev = s.events.find((e) => e.name === "guardian_suspended" && e.data?.address === addr2);
+      const now = s2.guardians.find((x) => x.address === addr2);
+      const ev = s2.events.find((e) => e.name === "guardian_suspended" && e.data?.address === addr2);
       if (now?.suspended) out.push(ok(`${who} is suspended on chain (suspended in warrant ${now.suspendedIn})`));
       else if (!now && ev) out.push(ok(`${who} left the guardians, and its address is suspended on chain (warrant ${String(ev.data.warrant)})`, ev.txHash));
-      else if (!now && s.gaps.length > 0) out.push(warn(`${who} left the guardians; its suspension, kept by address, shows only in the guardian_suspended event, which is not among the events read (${s.gaps.join("; ")})`));
+      else if (!now && s2.gaps.length > 0) out.push(warn(`${who} left the guardians; its suspension, kept by address, shows only in the guardian_suspended event, which is not among the events read (${s2.gaps.join("; ")})`));
       else out.push(fail(`${who} has a violation but its address is not suspended`));
     }
     if (st === "Published" && unread === 0) out.push(ok(`trail published: scope revealed and every delivered bundle published, read and checked`));
@@ -3581,22 +3591,22 @@
     return { key: eventIdentity(e), at: e.closedAt, ledger: e.ledger, txHash: e.txHash, text: d2.text, tone: d2.tone, event: e.name };
   }
   function normalize(r) {
-    const s = r.snapshot;
-    if (s) {
+    const s2 = r.snapshot;
+    if (s2) {
       return {
-        registry: s.registry,
-        auditorId: s.auditorId,
-        publicTrail: s.profile.publicTrail,
-        profileName: s.profile.name,
-        grace: s.profile.grace,
-        guardians: s.guardians.map((g) => ({ index: g.index, address: g.address, x25519: g.x25519, label: g.label ?? null, suspended: g.suspended, suspendedIn: g.suspendedIn })),
-        groupKey: s.groupKey?.key ?? null,
-        keyEpoch: s.groupKey?.epoch ?? null,
-        confirmedBy: s.dkg.find((d2) => d2.epoch === s.groupKey?.epoch)?.confirmed ?? [],
-        generations: s.generations ?? [],
-        registryKey: s.registryKey,
-        labels: { ...s.labels ?? {}, ...Object.fromEntries(s.authorities.filter((a) => a.label).map((a) => [a.address, a.label])) },
-        warrants: s.warrants.map(
+        registry: s2.registry,
+        auditorId: s2.auditorId,
+        publicTrail: s2.profile.publicTrail,
+        profileName: s2.profile.name,
+        grace: s2.profile.grace,
+        guardians: s2.guardians.map((g) => ({ index: g.index, address: g.address, x25519: g.x25519, label: g.label ?? null, suspended: g.suspended, suspendedIn: g.suspendedIn })),
+        groupKey: s2.groupKey?.key ?? null,
+        keyEpoch: s2.groupKey?.epoch ?? null,
+        confirmedBy: s2.dkg.find((d2) => d2.epoch === s2.groupKey?.epoch)?.confirmed ?? [],
+        generations: s2.generations ?? [],
+        registryKey: s2.registryKey,
+        labels: { ...s2.labels ?? {}, ...Object.fromEntries(s2.authorities.filter((a) => a.label).map((a) => [a.address, a.label])) },
+        warrants: s2.warrants.map(
           (w) => ({
             id: w.id,
             authority: w.warrant.authority,
@@ -3682,19 +3692,19 @@
     return { legalText: r.text, legalState: r.state };
   }
   function instanceView(r, o) {
-    const s = normalize(r);
-    const labels = { ...s.labels, ...o.labels ?? {} };
+    const s2 = normalize(r);
+    const labels = { ...s2.labels, ...o.labels ?? {} };
     const names = { authority: (a) => labels[a] ? `${labels[a]} (${shortHash(a)})` : `Authority ${shortHash(a)}` };
     const events = eventsOf(r);
     const pin = r.wasmSha256 ? o.pins.find((p) => p.sha256 === r.wasmSha256) : void 0;
     const blamed = new Set(events.filter((e) => e.name === "pop_fault" || e.name === "pop_silent").map((e) => n(data(e).guardian)));
     const ceremony = events.filter((e) => warrantOf(e) === null).map((e) => step(e, names));
     const keySet = [...events].reverse().find((e) => e.name === "key_set");
-    const keyEpoch = s.keyEpoch ?? (keySet ? topicId(keySet) : null);
-    const confirmedBy = [...s.confirmedBy.length ? s.confirmedBy : events.filter((e) => e.name === "dkg_confirmed" && keyEpoch !== null && topicId(e) === keyEpoch).map((e) => n(e.topics[1])).filter((x) => x !== null)].sort((a, b) => a - b);
-    const warrantIds = /* @__PURE__ */ new Set([...s.warrants.map((w) => w.id), ...events.map(warrantOf).filter((x) => x !== null)]);
+    const keyEpoch = s2.keyEpoch ?? (keySet ? topicId(keySet) : null);
+    const confirmedBy = [...s2.confirmedBy.length ? s2.confirmedBy : events.filter((e) => e.name === "dkg_confirmed" && keyEpoch !== null && topicId(e) === keyEpoch).map((e) => n(e.topics[1])).filter((x) => x !== null)].sort((a, b) => a - b);
+    const warrantIds = /* @__PURE__ */ new Set([...s2.warrants.map((w) => w.id), ...events.map(warrantOf).filter((x) => x !== null)]);
     const warrants = [...warrantIds].sort((a, b) => a - b).map((id) => {
-      const w = s.warrants.find((x) => x.id === id);
+      const w = s2.warrants.find((x) => x.id === id);
       const evs = events.filter((e) => warrantOf(e) === id);
       const opened = evs.find((e) => e.name === "warrant_opened");
       const od = opened ? data(opened) : {};
@@ -3766,19 +3776,19 @@
         caveat: pin?.role === "gate" || pin?.role === "bench" ? `not a build for an instance (${pin.role === "gate" ? "the gate skeleton" : "a cost bench"})` : pin?.supersededBy ? supersededText(pin, o.pins) : null
       },
       mode: r.mode,
-      registry: s.registry,
-      auditorId: s.auditorId,
-      registryHoldsGroupKey: s.groupKey && s.registryKey !== void 0 ? s.registryKey === s.groupKey : null,
+      registry: s2.registry,
+      auditorId: s2.auditorId,
+      registryHoldsGroupKey: s2.groupKey && s2.registryKey !== void 0 ? s2.registryKey === s2.groupKey : null,
       boundToThis: r.mode === "Bound" && r.boundTo !== void 0 ? r.boundTo === r.contract : null,
-      publicTrail: s.publicTrail,
-      profileName: s.profileName,
-      grace: s.grace,
-      guardians: s.guardians.map((g) => ({ ...g, popBlamed: blamed.has(g.index) })),
+      publicTrail: s2.publicTrail,
+      profileName: s2.profileName,
+      grace: s2.grace,
+      guardians: s2.guardians.map((g) => ({ ...g, popBlamed: blamed.has(g.index) })),
       keyEpoch,
       confirmedBy,
       keySetTx: keySet?.txHash ?? null,
-      generations: s.generations.slice(1).map((g, k) => {
-        const before = s.generations[k].guardians.map((x) => x.address);
+      generations: s2.generations.slice(1).map((g, k) => {
+        const before = s2.generations[k].guardians.map((x) => x.address);
         const after = g.guardians.map((x) => x.address);
         return {
           generation: g.generation,
@@ -4174,7 +4184,7 @@
       a0: bytes(o.a0),
       a1: bytes(o.a1),
       pok: bytes(o.pok),
-      shares: o.shares.map((s) => ({ to: num(obj(s).to), ciphertext: bytes(obj(s).ciphertext) }))
+      shares: o.shares.map((s2) => ({ to: num(obj(s2).to), ciphertext: bytes(obj(s2).ciphertext) }))
     };
   }
   function toGroupKey(v) {
@@ -4271,7 +4281,7 @@
   }
   function toReshareDealing(v) {
     const o = obj(v);
-    return { b0: bytes(o.b0), b1: bytes(o.b1), shares: o.shares.map((s) => ({ to: num(obj(s).to), ciphertext: bytes(obj(s).ciphertext) })) };
+    return { b0: bytes(o.b0), b1: bytes(o.b1), shares: o.shares.map((s2) => ({ to: num(obj(s2).to), ciphertext: bytes(obj(s2).ciphertext) })) };
   }
 
   // site/src/rpc.ts
@@ -4348,8 +4358,8 @@
   // site/src/xdr.ts
   var B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
   var B64_INDEX = new Map([...B64].map((c, i) => [c, i]));
-  function fromBase64(s) {
-    const clean2 = s.replace(/[\s=]/g, "");
+  function fromBase64(s2) {
+    const clean2 = s2.replace(/[\s=]/g, "");
     const out = new Uint8Array(Math.floor(clean2.length * 3 / 4));
     let bits = 0;
     let acc = 0;
@@ -4367,14 +4377,14 @@
     return out.subarray(0, o);
   }
   function toBase64(b) {
-    let s = "";
+    let s2 = "";
     for (let i = 0; i < b.length; i += 3) {
       const n2 = b[i] << 16 | (b[i + 1] ?? 0) << 8 | (b[i + 2] ?? 0);
-      s += B64[n2 >> 18 & 63] + B64[n2 >> 12 & 63];
-      s += i + 1 < b.length ? B64[n2 >> 6 & 63] : "=";
-      s += i + 2 < b.length ? B64[n2 & 63] : "=";
+      s2 += B64[n2 >> 18 & 63] + B64[n2 >> 12 & 63];
+      s2 += i + 1 < b.length ? B64[n2 >> 6 & 63] : "=";
+      s2 += i + 2 < b.length ? B64[n2 & 63] : "=";
     }
-    return s;
+    return s2;
   }
   var toHex2 = (b) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
   var B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
@@ -4402,11 +4412,11 @@
     if (bits > 0) out += B32[acc << 5 - bits & 31];
     return out;
   }
-  function unbase32(s) {
+  function unbase32(s2) {
     const out = [];
     let bits = 0;
     let acc = 0;
-    for (const c of s) {
+    for (const c of s2) {
       const v = B32.indexOf(c);
       if (v < 0) throw new Error(`not base32: ${c}`);
       acc = acc << 5 | v;
@@ -4431,13 +4441,13 @@
     full[body.length + 1] = crc >> 8;
     return base32(full);
   }
-  function decodeStrKey(s) {
-    const raw = unbase32(s);
-    if (raw.length < 3) throw new Error(`not a strkey: ${s}`);
+  function decodeStrKey(s2) {
+    const raw = unbase32(s2);
+    if (raw.length < 3) throw new Error(`not a strkey: ${s2}`);
     const body = raw.subarray(0, raw.length - 2);
     const crc = crc16xmodem(body);
-    if (raw[raw.length - 2] !== (crc & 255) || raw[raw.length - 1] !== crc >> 8) throw new Error(`bad strkey checksum: ${s}`);
-    if (encodeStrKey(body[0], body.subarray(1)) !== s) throw new Error(`not a canonical strkey: ${s}`);
+    if (raw[raw.length - 2] !== (crc & 255) || raw[raw.length - 1] !== crc >> 8) throw new Error(`bad strkey checksum: ${s2}`);
+    if (encodeStrKey(body[0], body.subarray(1)) !== s2) throw new Error(`not a canonical strkey: ${s2}`);
     return { version: body[0], payload: body.slice(1) };
   }
   var TAGS = ["bool", "void", "error", "u32", "i32", "u64", "i64", "timepoint", "duration", "u128", "i128", "u256", "i256", "bytes", "string", "symbol", "vec", "map", "address", "instance", "instanceKey", "nonceKey"];
@@ -4666,7 +4676,7 @@
       return this.u32(v >>> 0);
     }
     u64(v) {
-      for (let s = 56n; s >= 0n; s -= 8n) this.parts.push(Number(v >> s & 0xffn));
+      for (let s2 = 56n; s2 >= 0n; s2 -= 8n) this.parts.push(Number(v >> s2 & 0xffn));
       return this;
     }
     bool(v) {
@@ -4742,7 +4752,7 @@
     }
   }
   var u32 = (v) => ({ t: "u32", v });
-  var sym = (s) => ({ t: "symbol", v: ascii.encode(s) });
+  var sym = (s2) => ({ t: "symbol", v: ascii.encode(s2) });
   var addr = (a) => ({ t: "address", v: a });
   function contractInstanceKey(contract) {
     return contractDataKey(contract, { t: "instanceKey" });
@@ -5984,9 +5994,9 @@
     verificationKeys: { ...confidential_token_default.code.verificationKeys },
     verifiers: confidential_token_default.verifiers.filter((v) => v.network === "testnet").map((v) => v.address)
   };
-  function recheck(s, pinned) {
+  function recheck(s2, pinned) {
     const t0 = Date.now();
-    const lines = [...setupChecks(s, pinned && pinned.length > 0 ? pinned : PAGE_PINS, PAGE_TOKEN_PINS), ...s.warrants.flatMap((w) => warrantChecks(s, w.id, PAGE_TOKEN_PINS))];
+    const lines = [...setupChecks(s2, pinned && pinned.length > 0 ? pinned : PAGE_PINS, PAGE_TOKEN_PINS), ...s2.warrants.flatMap((w) => warrantChecks(s2, w.id, PAGE_TOKEN_PINS))];
     const count = (v) => lines.filter((l) => l.verdict === v).length;
     return { lines, ok: count("ok"), warn: count("warn"), fail: count("fail"), unchecked: count("unchecked"), info: count("info"), ms: Date.now() - t0 };
   }
@@ -6302,50 +6312,70 @@
   var docLink = doc2;
 
   // site/src/render.ts
-  var tx = (hash2, label) => hash2 ? h("a", { class: "tx", href: explorerTx2(hash2), rel: "noopener", target: "_blank" }, label ?? `tx ${hash2.slice(0, 8)}`) : null;
+  var tx = (hash2, label, context) => {
+    if (!hash2) return null;
+    const text = label ?? `tx ${hash2.slice(0, 8)}`;
+    return h("a", { class: "tx", href: explorerTx2(hash2), rel: "noopener", target: "_blank", "aria-label": context ? `${text}, transaction: ${context}` : `${text}, transaction ${hash2.slice(0, 8)}` }, text);
+  };
   var account = (address, label) => h("a", { class: "addr", href: explorerAccount2(address), rel: "noopener", target: "_blank", title: address }, label ? `${label} ` : "", h("span", { class: "mono" }, shortHash(address)));
   var contractLink = (id) => h("a", { class: "addr", href: explorerContract2(id), rel: "noopener", target: "_blank", title: id }, h("span", { class: "mono" }, id));
   var hash = (value, title) => value ? h("span", { class: "mono hash", title: `${title}: ${value}` }, shortHash(value)) : h("span", { class: "muted" }, "not read");
   var when = (t) => t === null ? h("span", { class: "muted" }, "not read") : h("time", { class: "mono", datetime: new Date(t * 1e3).toISOString() }, utc(t));
+  var requester = (label) => label === null ? null : label.replace(/^(.+), testnet fiction$/, "$1 (testnet fiction)");
+  var andList = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
+  var guardiansText = (xs) => xs.length === 0 ? "none yet" : xs.length === 1 ? `guardian ${xs[0]}` : `guardians ${andList(xs)}`;
+  var Guardians = (xs) => xs.length === 1 ? `Guardian ${xs[0]}` : `Guardians ${andList(xs)}`;
   var STAMP_TEXT = {
     Open: "Open",
     Approved: "Approved",
     Delivered: "Delivered",
-    Rejected: "Rejected",
+    Rejected: "Refused",
     Expired: "Expired",
     Late: "Late",
     Revealed: "Revealed",
     Published: "Published"
   };
-  function stamp(text, tone, extra = "") {
-    return h("span", { class: `stamp stamp-${tone}${extra ? ` ${extra}` : ""}` }, text);
+  var VIOLATION_WORDS = {
+    WrongPoint: "delivered a part for the wrong transfer",
+    OutOfScope: "delivered outside the warrant",
+    BadProof: "sent an invalid proof"
+  };
+  var violationWords = (kind) => VIOLATION_WORDS[kind] ?? kind;
+  function stamp(text, tone, title) {
+    return h("span", { class: `tag tag-${tone}`, title: title ?? null }, text);
+  }
+  var stateTone = (state) => state === "Late" ? "warn" : state === "Published" || state === "Revealed" ? "ok" : "neutral";
+  function outcomeParts(w) {
+    const out = [{ text: STAMP_TEXT[w.state] ?? w.state, tone: stateTone(w.state) }];
+    if (w.late && w.state !== "Late") out.push({ text: "Was late", tone: "warn" });
+    const byGuardian = /* @__PURE__ */ new Map();
+    for (const v of w.violations) byGuardian.set(v.guardian, [...byGuardian.get(v.guardian) ?? [], v.kind]);
+    for (const [g, kinds] of [...byGuardian].sort((a, b) => a[0] - b[0]))
+      out.push({ text: `Guardian ${g} caught: ${kinds.map(violationWords).join("; ")}`, tone: "bad", title: kinds.map((k) => `${k}: ${VIOLATION_TEXT[k] ?? k}`).join(". ") });
+    return out;
   }
   function stamps(w) {
-    const out = [stamp(STAMP_TEXT[w.state] ?? w.state, w.state === "Late" ? "warn" : w.state === "Published" || w.state === "Revealed" ? "ok" : "neutral")];
-    if (w.late && w.state !== "Late") out.push(stamp("Was late", "warn"));
-    if (w.violations.length) out.push(stamp(w.violations.length === 1 ? "Violation" : `${w.violations.length} violations`, "bad"));
-    return out;
+    return outcomeParts(w).map((p, i) => [i ? " " : "", stamp(`${p.text}.`, p.tone, p.title)]);
   }
   var SOURCE_TEXT = { archive: "archive only", live: "new, live", both: "archive and live agree" };
   function marked(e) {
     if (!e.live) return /* @__PURE__ */ new Map();
-    return new Map([...e.sources].filter(([, s]) => s !== "both"));
+    return new Map([...e.sources].filter(([, s2]) => s2 !== "both"));
   }
-  function sourceTag(s) {
-    if (!s) return null;
-    return h("span", { class: `src src-${s}`, title: s === "archive" ? "Read from the archive in the repository; older than what the RPC still serves, or the page is offline" : s === "live" ? "Read live from the testnet; newer than the archive" : "In the archive and on the live testnet, identical" }, SOURCE_TEXT[s]);
+  function sourceTag(s2) {
+    if (!s2) return null;
+    return h("span", { class: `src src-${s2}`, title: s2 === "archive" ? "Read from the archive in the repository; older than what the RPC still serves, or the page is offline" : s2 === "live" ? "Read live from the testnet; newer than the archive" : "In the archive and on the live testnet, identical" }, SOURCE_TEXT[s2]);
   }
   function custody(steps, sources) {
     return h(
       "ol",
       { class: "custody" },
       steps.map(
-        (s) => h(
+        (s2) => h(
           "li",
-          { class: `step step-${s.tone}` },
-          h("time", { class: "mono step-time", datetime: s.at }, s.at.replace("T", " ").replace(/Z$/, " UTC")),
-          h("span", { class: "step-text" }, s.text),
-          h("span", { class: "step-links" }, tx(s.txHash), sourceTag(sources.get(s.key)))
+          { class: `step step-${s2.tone}` },
+          h("time", { class: "mono step-time", datetime: s2.at }, s2.at.replace("T", " ").replace(/Z$/, " UTC")),
+          h("span", { class: "step-text" }, s2.text, " ", h("span", { class: "step-links" }, tx(s2.txHash, void 0, s2.text), sourceTag(sources.get(s2.key))))
         )
       )
     );
@@ -6379,7 +6409,7 @@
       `${demos.length} demonstration instance${demos.length === 1 ? "" : "s"} on the testnet`,
       `${ws.length} warrant${ws.length === 1 ? "" : "s"}`,
       `${violations} guardian violation${violations === 1 ? "" : "s"} caught and recorded by the contract`,
-      `${late} LATE flag${late === 1 ? "" : "s"}`,
+      `${late} warrant${late === 1 ? "" : "s"} recorded late`,
       `${rejected} warrant${rejected === 1 ? "" : "s"} refused by two guardians`
     ];
     return h(
@@ -6389,68 +6419,227 @@
       referenceDeployed ? "The reference instance, named in reference/testnet.json, is listed first." : "The reference instance is not deployed yet: reference/testnet.json names no contract."
     );
   }
-  function renderReference(entry) {
-    if (entry) {
-      return h(
-        "div",
-        { class: "reference-inner" },
-        h("p", null, "The instance named in reference/testnet.json, the one meant for guardians who are different people, each on their own computer. Its case file comes first below."),
-        h("p", null, h("a", { href: `#case-${entry.contract}` }, "Open the reference case file"))
-      );
+  function numbered(entries) {
+    const all = entries.flatMap((e, order) => e.view.warrants.map((w) => ({ e, order, w })));
+    all.sort((a, b) => (a.w.openedAt ?? Infinity) - (b.w.openedAt ?? Infinity) || a.order - b.order || a.w.id - b.w.id);
+    return all.map(({ e, w }, i) => ({ e, w, no: i + 1 }));
+  }
+  function caseOrder(entries, firstRun) {
+    const rank = (e) => e.role === "reference" ? 0 : e.contract === firstRun ? 1 : 2;
+    return entries.map((e, i) => ({ e, i })).sort((a, b) => rank(a.e) - rank(b.e) || (b.e.run?.date ?? "").localeCompare(a.e.run?.date ?? "") || a.i - b.i).map((x) => x.e);
+  }
+  function referenceLabels(e, archive) {
+    const out = {};
+    if (e.role !== "reference") return out;
+    const gs = archive?.reference.file.guardians ?? [];
+    for (const g of gs) {
+      const key = namedKeyHex(g.x25519);
+      if (g.label && g.address && key !== "" && e.view.guardians.some((x) => x.index === g.index && x.address === g.address && x.x25519 === key)) out[g.address] = g.label;
     }
+    return out;
+  }
+  var nameOf = (e, index, labels) => {
+    const g = e.view.guardians.find((x) => x.index === index);
+    return g && labels[g.address] || `Guardian ${index}`;
+  };
+  var xy = (deg, r) => {
+    const a = (deg - 90) * Math.PI / 180;
+    return [Number((150 + r * Math.cos(a)).toFixed(1)), Number((150 + r * Math.sin(a)).toFixed(1))];
+  };
+  var at = (deg, r) => xy(deg, r).join(" ");
+  function drawSeal(id, desc, parts, small, extra = "") {
+    const R = 126;
+    const hatch = `${id}-hatch`;
+    return s(
+      "svg",
+      { class: `seal${small ? " seal-small" : ""}${extra ? ` ${extra}` : ""}`, viewBox: "0 0 300 300", role: "img", "aria-labelledby": `${id}-t` },
+      s("title", { id: `${id}-t` }, desc),
+      s("defs", null, s("pattern", { id: hatch, width: 9, height: 9, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, s("rect", { width: 9, height: 9, class: "hatch-bg" }), s("rect", { width: 4, height: 9, class: "hatch-line" }))),
+      s("circle", { class: "seal-ring", cx: 150, cy: 150, r: 140 }),
+      parts.map((p, i) => {
+        const a0 = i * 120;
+        const [lx, ly] = xy(a0 + 60, R * 0.58);
+        const [bx, by] = xy(a0 + 60, R * 0.92);
+        return s(
+          "g",
+          { class: `seal-part is-${p.look}${p.look === "filled" && i === 1 ? " is-second" : ""}`, style: `--i: ${i}` },
+          s("path", { d: `M150 150 L${at(a0, R)} A${R} ${R} 0 0 1 ${at(a0 + 120, R)} Z`, fill: p.look === "partial" ? `url(#${hatch})` : null }),
+          small ? null : s(
+            "text",
+            { x: lx, y: ly - (p.lines.length - 1) * 7, "text-anchor": "middle" },
+            p.lines.map((line, j) => s("tspan", { class: j === 0 ? "seal-name" : "seal-why", x: lx, dy: j === 0 ? 0 : 14 }, line))
+          ),
+          p.caught ? s(
+            "g",
+            { class: "seal-caught" },
+            s("circle", { cx: bx, cy: by, r: small ? 22 : 12 }),
+            s("path", { d: small ? `M${bx - 9} ${by - 9} L${bx + 9} ${by + 9} M${bx + 9} ${by - 9} L${bx - 9} ${by + 9}` : `M${bx - 5} ${by - 5} L${bx + 5} ${by + 5} M${bx + 5} ${by - 5} L${bx - 5} ${by + 5}` })
+          ) : null
+        );
+      }),
+      [0, 120, 240].map((deg) => {
+        const [x2, y2] = xy(deg, R + 2);
+        return s("line", { class: "seal-crack", x1: 150, y1: 150, x2, y2 });
+      }),
+      s("circle", { class: "seal-hub", cx: 150, cy: 150, r: 28 }),
+      s("circle", { class: "seal-key", cx: 150, cy: 144, r: 6.5 }),
+      s("path", { class: "seal-key", d: "M147 147 h6 l2 14 h-10 z" })
+    );
+  }
+  function currentEpoch(e) {
+    const dkg = (e.live?.snapshot ?? e.archived?.snapshot)?.dkg ?? [];
+    return dkg.reduce((a, d2) => a && a.epoch >= d2.epoch ? a : d2, null);
+  }
+  function keyBeingMade(e) {
+    const cur = currentEpoch(e);
+    return cur !== null && cur.phase === "Collecting" && (e.view.keyEpoch === null || cur.epoch > e.view.keyEpoch);
+  }
+  function keySeal(e, labels, small = false) {
+    const v = e.view;
+    const cur = currentEpoch(e);
+    const parts = [1, 2, 3].map((index) => {
+      const g = v.guardians.find((x) => x.index === index);
+      const name = nameOf(e, index, labels);
+      if (g?.suspended) return { look: "suspended", lines: [name, "suspended"] };
+      if (v.keyEpoch !== null && v.confirmedBy.includes(index)) return { look: "filled", lines: g?.popBlamed ? [name, "proof of possession", "blamed"] : [name, "key confirmed"] };
+      if (g?.popBlamed) return { look: "hollow", lines: [name, "proof of possession", "blamed"] };
+      if (cur?.disqualified.includes(index)) return { look: "hollow", lines: [name, "disqualified"] };
+      if (keyBeingMade(e)) return { look: "waiting", lines: [name, "key being made"] };
+      return { look: "hollow", lines: [name, "not confirmed"] };
+    });
+    const desc = `Key of the reference instance, held in three parts: ${parts.map((p, i) => `${p.lines[0] !== `Guardian ${i + 1}` ? `Guardian ${i + 1}, ` : ""}${p.lines.join(", ")}`).join("; ")}.`;
+    return drawSeal(`key-${small ? "s" : "l"}-${e.contract.slice(0, 8)}`, desc, parts, small);
+  }
+  function warrantPart(w, g, name) {
+    const caught = g.violations.length > 0;
+    const tail = caught ? ["caught by the contract"] : [];
+    if (g.vote === "approved" && g.delivered) return { look: "filled", lines: [name, "delivered its part", ...tail], caught };
+    if (g.vote === "approved") return { look: "partial", lines: [name, "approved, did not", "deliver", ...tail], caught };
+    if (g.vote === "rejected") return { look: "hollow", lines: [name, "refused", ...tail], caught };
+    return { look: "waiting", lines: [name, w.state === "Open" ? "has not voted" : "did not take part", ...tail], caught };
+  }
+  function warrantCaption(w) {
+    const pick = (f) => w.guardians.filter(f).map((g) => g.index);
+    const delivered = pick((g) => g.vote === "approved" && g.delivered);
+    const approved = pick((g) => g.vote === "approved");
+    const onlyApproved = pick((g) => g.vote === "approved" && !g.delivered);
+    const refused = pick((g) => g.vote === "rejected");
+    const none = pick((g) => g.vote === null);
+    const out = [];
+    if (w.openable) {
+      out.push(`opened by ${guardiansText(delivered)}.`);
+      if (onlyApproved.length) out.push(`${Guardians(onlyApproved)} approved but did not deliver.`);
+      if (refused.length) out.push(`${Guardians(refused)} refused.`);
+    } else if (w.state === "Rejected") {
+      out.push(`refused by ${guardiansText(refused)}, so nothing can be opened.`);
+      if (approved.length) out.push(`${Guardians(approved)} approved.`);
+    } else {
+      out.push(approved.length ? `approved by ${guardiansText(approved)}${delivered.length ? `, delivered by ${guardiansText(delivered)}` : ", with no part delivered"}; not opened.` : "no guardian has approved it; not opened.");
+      if (refused.length) out.push(`${Guardians(refused)} refused.`);
+    }
+    if (none.length) out.push(`${Guardians(none)} ${w.state === "Open" ? "has not voted yet" : "did not take part"}.`);
+    for (const g of w.guardians) if (g.violations.length) out.push(`The contract caught guardian ${g.index}: ${g.violations.map(violationWords).join("; ")}.`);
+    return out.join(" ");
+  }
+  function warrantSeal(e, w, labels) {
+    const parts = [1, 2, 3].map((i) => warrantPart(w, w.guardians.find((g) => g.index === i) ?? { index: i, vote: null, delivered: false, published: false, violations: [] }, nameOf(e, i, labels)));
+    const desc = `Warrant ${w.id}, one part per guardian: ${parts.map((p) => p.lines.join(", ")).join("; ")}.`;
+    return drawSeal(`warrant-${e.contract.slice(0, 8)}-${w.id}`, desc, parts, false);
+  }
+  function keyLine(e) {
+    const v = e.view;
+    const cur = currentEpoch(e);
+    if (keyBeingMade(e) && cur) {
+      const [n2, what] = cur.confirmed.length ? [cur.confirmed.length, "confirmed the key"] : cur.shared.length ? [cur.shared.length, "sent their sealed shares"] : [cur.posted.length, "posted their part"];
+      return `On the reference instance the key ceremony is under way: ${n2} of 3 guardians have ${what}.`;
+    }
+    if (v.keyEpoch !== null) {
+      const made = [...v.ceremony].reverse().find((x) => x.event === "key_set" || x.event === "key_pending") ?? [...v.ceremony].reverse().find((x) => x.event === "dkg_confirmed");
+      return `On the reference instance the group key was made${made ? ` on ${made.at.slice(0, 10)}` : ""}${v.confirmedBy.length ? `, confirmed by ${guardiansText(v.confirmedBy)}` : ""}.`;
+    }
+    return "The reference instance has no group key yet.";
+  }
+  function renderHero(entries, archive) {
+    const ref = entries.find((e2) => e2.role === "reference") ?? null;
+    const list2 = numbered(entries);
+    const newest = (xs) => xs[xs.length - 1] ?? null;
+    const pickRef = newest(list2.filter((x) => x.e.role === "reference"));
+    const pick = pickRef ?? newest(list2);
+    const rule = h("p", { class: "seal-rule" }, "Two of the three must deliver their parts to open one named transfer, and the chain records every step.");
+    const refLine = ref ? h("p", { class: "seal-key-line" }, keyLine(ref), " ", h("a", { href: `#case-${ref.contract}` }, "Open the reference case file")) : h("p", { class: "seal-key-line" }, "The reference instance is not deployed yet: ", h("span", { class: "mono" }, "reference/testnet.json"), " names no contract.");
+    if (!pick) {
+      return h("div", { class: "reference-inner" }, h("p", { class: "seal-caption" }, "No warrant has been opened yet."), rule, refLine);
+    }
+    const { e, w, no } = pick;
     return h(
       "div",
       { class: "reference-inner" },
-      h("div", { class: "ref-head" }, stamp("Not yet in service", "neutral", "stamp-big"), h("h3", null, "No contract named yet")),
-      h(
-        "p",
-        null,
-        "The reference instance is the one meant for three guardians who are different people, each on their own computer. Until it is deployed, ",
-        h("span", { class: "mono" }, "reference/testnet.json"),
-        " names no contract, and every case file on this page is a demonstration whose three guardians were accounts on one computer."
-      ),
-      h(
-        "ol",
-        { class: "seats", "aria-label": "Guardian seats" },
-        [1, 2, 3].map((i) => h("li", { class: `seat copy-${i}` }, h("span", { class: "seat-name" }, `Guardian ${i}`), h("span", { class: "seat-state" }, "seat open")))
-      ),
-      h("p", { class: "muted" }, "When the file names a contract, ", h("span", { class: "mono" }, "npm run site:snapshot"), " adds the instance to the archive and this page lists it first; a copy of the page served over the web also reads the file and the instance live.")
+      warrantSeal(e, w, referenceLabels(e, archive)),
+      h("p", { class: "seal-caption" }, h("a", { href: `#w-${e.contract}-${w.id}` }, `Warrant No. ${no}`), `: ${warrantCaption(w)}`),
+      e.role === "demo" ? h("p", { class: "seal-note" }, `This is a demonstration warrant on a test instance (${e.run?.name ?? "demonstration"}, three guardian accounts on one computer). ${ref ? "The reference instance has no warrant yet." : "The reference instance is not deployed yet."}`) : null,
+      rule,
+      refLine
     );
   }
-  var VOTE_TEXT = { approved: "approved", rejected: "rejected" };
-  var cell = (label, cls, ...content) => h("td", { "data-label": label, class: cls }, h("div", { class: "cell" }, ...content));
-  function renderDocket(entries) {
-    const rows = [];
-    for (const e of entries) {
-      for (const w of [...e.view.warrants].reverse()) {
-        rows.push(
-          h(
-            "tr",
-            { class: `docket-row tone-${w.tone}`, style: `--row: ${rows.length}` },
-            cell("Case", null, h("a", { href: `#w-${e.contract}-${w.id}` }, e.run?.name ?? "Reference", " ", h("span", { class: "nowrap" }, `warrant ${w.id}`)), e.role === "demo" ? h("span", { class: "demo-chip" }, "demo") : null),
-            cell("Requested by", null, w.authorityLabel ?? (w.authority ? h("span", { class: "mono" }, shortHash(w.authority)) : "not read")),
-            ...w.guardians.map(
-              (g) => cell(
-                `Guardian ${g.index}`,
-                `g copy-${g.index}`,
-                h("span", { class: `vote vote-${g.vote ?? "none"}` }, g.vote ? VOTE_TEXT[g.vote] : "no vote"),
-                g.delivered || g.published ? h("span", { class: "g-sub" }, [g.delivered ? "delivered" : "", g.published ? "published" : ""].filter(Boolean).join(", ")) : null,
-                g.violations.length ? h("span", { class: "g-viol" }, g.violations.join(", ")) : null
-              )
-            ),
-            cell("Outcome", "outcome", stamps(w)),
-            cell("Opened", "mono nowrap", w.openedAt !== null ? utc(w.openedAt).slice(0, 16) : "not read")
-          )
-        );
-      }
-    }
-    if (rows.length === 0) return h("p", { class: "muted" }, "No warrant has been opened on any listed instance yet.");
+  var VOTE_TEXT = { approved: "approved", rejected: "refused" };
+  function guardianWords(g) {
+    const did = [g.vote ? VOTE_TEXT[g.vote] : "no vote", g.delivered ? "delivered" : "", g.published ? "published" : ""].filter(Boolean);
+    return `Guardian ${g.index}: ${did.join(", ")}${g.violations.length ? `; caught: ${g.violations.map(violationWords).join("; ")}` : ""}`;
+  }
+  function dots(w) {
     return h(
-      "table",
-      { class: "docket" },
-      h("caption", { class: "visually-hidden" }, "Every warrant of every instance, newest first within each case file"),
-      h("thead", null, h("tr", null, h("th", { scope: "col" }, "Case"), h("th", { scope: "col" }, "Requested by"), h("th", { scope: "col", class: "copy-1" }, "Guardian 1"), h("th", { scope: "col", class: "copy-2" }, "Guardian 2"), h("th", { scope: "col", class: "copy-3" }, "Guardian 3"), h("th", { scope: "col" }, "Outcome"), h("th", { scope: "col" }, "Opened (UTC)"))),
-      h("tbody", null, rows)
+      "span",
+      { class: "dots", "aria-hidden": "true" },
+      w.guardians.map((g) => h("span", { class: `dot dot-${g.vote ?? "none"}${g.violations.length ? " dot-caught" : ""}`, title: guardianWords(g) }))
+    );
+  }
+  function voteCount(w) {
+    if (w.state === "Rejected") return "refused";
+    const yes = w.guardians.filter((g) => g.vote === "approved").length;
+    const no = w.guardians.filter((g) => g.vote === "rejected").length;
+    return `${yes} of 3 approved${no ? `, ${no} refused` : ""}`;
+  }
+  function renderDocket(entries) {
+    const list2 = numbered(entries);
+    if (list2.length === 0) return h("p", { class: "muted register-empty" }, "No warrant has been opened on any listed instance yet.");
+    const allDemo = list2.every((x) => x.e.role === "demo");
+    const rows = list2.map(
+      ({ e, w, no }) => h(
+        "li",
+        { class: `docket-row state-${w.state.toLowerCase()}`, value: no },
+        h("span", { class: "reg-no" }, `No. ${no}`),
+        h(
+          "div",
+          { class: "reg-case" },
+          h("a", { href: `#w-${e.contract}-${w.id}` }, e.run?.name ?? "Reference", " ", h("span", { class: "nowrap" }, `warrant ${w.id}`)),
+          e.role === "demo" && !allDemo ? h("span", { class: "demo-chip" }, "demo") : null,
+          h("span", { class: "reg-who" }, "Requested by ", requester(w.authorityLabel) ?? (w.authority ? h("span", { class: "mono" }, shortHash(w.authority)) : "not read"))
+        ),
+        h("div", { class: "reg-votes" }, dots(w), h("span", { class: "reg-count" }, voteCount(w)), h("span", { class: "visually-hidden" }, `. ${w.guardians.map(guardianWords).join(". ")}.`)),
+        w.openedAt !== null ? h("time", { class: "reg-date", datetime: new Date(w.openedAt * 1e3).toISOString() }, `${utc(w.openedAt).slice(0, 16)} UTC`) : h("span", { class: "reg-date muted" }, "not read"),
+        h("p", { class: "reg-outcome" }, stamps(w))
+      )
+    ).reverse();
+    return h(
+      "div",
+      { class: "register-box" },
+      allDemo ? h("p", { class: "register-note" }, "All warrants below are demonstrations: three guardian accounts on one computer.") : null,
+      h("div", { class: "register-head", "aria-hidden": "true" }, h("span", null, "No."), h("span", null, "Case"), h("span", null, "Votes"), h("span", null, "Opened"), h("span", null, "Outcome")),
+      h("ol", { class: "register", reversed: true, "aria-label": "Every warrant on this page, the newest first" }, rows)
+    );
+  }
+  function renderCaseIndex(ordered) {
+    return h(
+      "ol",
+      { class: "case-index" },
+      ordered.map(
+        (e, i) => h(
+          "li",
+          null,
+          h("a", { href: `#case-${e.contract}` }, h("span", { class: "ci-no" }, `${i + 1}`), " ", e.run?.title ?? "The reference instance"),
+          h("span", { class: "ci-meta" }, `${e.role === "reference" ? "Reference instance" : `Demonstration, ${e.run?.date ?? ""}`}; ${e.view.warrants.length ? `${e.view.warrants.length} warrant${e.view.warrants.length === 1 ? "" : "s"}` : "no warrant"}`)
+        )
+      )
     );
   }
   function field(label, ...value) {
@@ -6466,6 +6655,36 @@
       ];
     if (v.mode === "V080") return ["V080: the contract is a manager of OpenZeppelin's unmodified v0.8.0 auditor registry and writes the key itself (auditor id ", String(v.auditorId ?? "?"), ")."];
     return h("span", { class: "muted" }, "not read");
+  }
+  function buildCaveat(caveat) {
+    const current = /current build is ([\w.-]+)/.exec(caveat)?.[1];
+    return h("details", { class: "caveat" }, h("summary", null, h("span", { class: "o-warn" }, current ? `Older build, superseded by ${current}` : "Not the current build")), h("p", null, caveat));
+  }
+  function recheckBlock(e, r) {
+    const fails = r.lines.filter((l) => l.verdict === "fail");
+    const waiting = fails.length > 0 && fails.every((l) => /^no group key yet/.test(l.text));
+    const counts = `${r.ok} ok, ${r.warn} warning(s) (misbehaviour the contract recorded)${waiting ? "" : `, ${r.fail} failed`}${r.unchecked ? `, ${r.unchecked} not checked (data the page could not read: npm run verify checks them)` : ""}, in ${r.ms} ms.`;
+    const head = waiting ? [stamp("Waiting for the key ceremony", "warn"), ` The ceremony is still collecting its rounds, so there is no group key to check yet. In your browser, the other checks of npm run verify: ${counts}`] : r.fail ? [stamp("Check failed", "bad"), ` Failed: ${fails.map((l) => l.text).join("; ")}. In your browser, the checks of npm run verify: ${counts}`] : [stamp(r.unchecked ? "Not fully checked" : "Rechecked here", r.unchecked ? "warn" : "ok"), ` In your browser, the checks of npm run verify: ${counts}`];
+    return h(
+      "details",
+      { class: "recheck" },
+      h("summary", null, head, e.recheckTransfersFromArchive ? " The transfers' points come from the archive: the browser does not read the token." : ""),
+      h(
+        "ul",
+        { class: "check-lines" },
+        r.lines.map(
+          (l) => h(
+            "li",
+            { class: `check check-${waiting && l.verdict === "fail" ? "wait" : l.verdict}` },
+            h("span", { class: "verdict" }, l.verdict === "ok" ? "ok" : l.verdict === "warn" ? "warning" : l.verdict === "fail" ? waiting ? "waiting" : "failed" : l.verdict === "unchecked" ? "not checked" : "note"),
+            " ",
+            l.text,
+            " ",
+            l.tx && /^[0-9a-f]{64}$/.test(l.tx) ? tx(l.tx, void 0, l.text) : null
+          )
+        )
+      )
+    );
   }
   function provenance(e) {
     const v = e.view;
@@ -6497,27 +6716,8 @@
     if (v.stateFrom) lines.push(h("p", { class: "muted" }, `The instance's entries are no longer live on the ledger; its state is the one read on ${v.stateFrom.slice(0, 10)}. The trail of events and the links stay.`));
     let check;
     if (e.recheckRunning) check = h("p", { "aria-live": "polite" }, "Rechecking the proofs in your browser...");
-    else if (e.recheck) {
-      const r = e.recheck;
-      check = h(
-        "details",
-        { class: "recheck" },
-        h(
-          "summary",
-          null,
-          stamp(r.fail ? "Check failed" : r.unchecked ? "Not fully checked" : "Rechecked here", r.fail ? "bad" : r.unchecked ? "warn" : "ok"),
-          ` In your browser, the checks of npm run verify: ${r.ok} ok, ${r.warn} warning(s) (misbehaviour the contract recorded), ${r.fail} failed${r.unchecked ? `, ${r.unchecked} not checked (data the page could not read: npm run verify checks them)` : ""}, in ${r.ms} ms.`,
-          e.recheckTransfersFromArchive ? " The transfers' points come from the archive: the browser does not read the token." : ""
-        ),
-        h(
-          "ul",
-          { class: "check-lines" },
-          r.lines.map(
-            (l) => h("li", { class: `check check-${l.verdict}` }, h("span", { class: "verdict" }, l.verdict === "ok" ? "ok" : l.verdict === "warn" ? "warning" : l.verdict === "fail" ? "failed" : l.verdict === "unchecked" ? "not checked" : "note"), " ", l.text, " ", l.tx && /^[0-9a-f]{64}$/.test(l.tx) ? tx(l.tx) : null)
-          )
-        )
-      );
-    } else if (v.format === "older")
+    else if (e.recheck) check = recheckBlock(e, e.recheck);
+    else if (v.format === "older")
       check = h("p", { class: "muted" }, "The checks of npm run verify read the current contract format, and this build predates it: the page shows its trail and the fields it can read. The run is in docs/EVIDENCE.md.");
     else check = null;
     return h("div", { class: "provenance" }, lines, check);
@@ -6525,16 +6725,21 @@
   function guardianCopies(v, labels) {
     return h(
       "ol",
-      { class: "copies", "aria-label": "Guardians" },
+      { class: "seats", "aria-label": "Guardians" },
       v.guardians.map(
         (g) => h(
           "li",
-          { class: `copy copy-${g.index}${g.suspended ? " is-suspended" : ""}` },
-          h("span", { class: "copy-name" }, `Guardian ${g.index}`, labels[g.address] || g.label ? h("span", { class: "copy-label" }, ` ${labels[g.address] ?? g.label}`) : null),
-          account(g.address),
-          g.suspended ? stamp(`Suspended in warrant ${g.suspendedIn ?? "?"}`, "bad", "stamp-small") : null,
-          g.popBlamed ? stamp("Blamed in the proof of possession", "warn", "stamp-small") : null,
-          !g.suspended && !g.popBlamed ? h("span", { class: "copy-state" }, "in good standing") : null
+          { class: `seat${g.suspended ? " is-suspended" : ""}` },
+          h("span", { class: "seat-no", "aria-hidden": "true" }, String(g.index)),
+          h(
+            "div",
+            { class: "seat-body" },
+            h("span", { class: "seat-name" }, `Guardian ${g.index}`, labels[g.address] || g.label ? h("span", { class: "seat-label" }, ` ${labels[g.address] ?? g.label}`) : null),
+            account(g.address),
+            g.suspended ? stamp(`Suspended in warrant ${g.suspendedIn ?? "?"}`, "bad") : null,
+            g.popBlamed ? stamp("Blamed in the proof of possession", "warn") : null,
+            !g.suspended && !g.popBlamed ? h("span", { class: "seat-state" }, "in good standing") : null
+          )
         )
       )
     );
@@ -6568,11 +6773,12 @@
     if (w.state === "Rejected") outcome.push(h("li", null, "Two guardians refused it: nothing was delivered, nothing can be opened."));
     if (w.openable) outcome.push(h("li", null, "Two guardians delivered their encrypted partials: enough for the authority to open the named transfer. The opening itself happens off chain; the chain records the deliveries."));
     else if (w.state !== "Rejected") outcome.push(h("li", null, "Fewer than two deliveries: the transfer cannot be opened."));
-    for (const x of w.extensions) outcome.push(h("li", null, `Notice date moved from ${utc(x.from)} to ${utc(x.to)} under a new order, approved by guardians ${x.approvers.join(" and ")}. `, tx(x.txHash)));
-    if (w.late) outcome.push(h("li", { class: "o-warn" }, `LATE${w.late.flaggedAt !== null ? ` recorded on ${utc(w.late.flaggedAt)}` : ""}: the trail was not published by the notice date plus its grace. `, tx(w.late.txHash)));
+    for (const x of w.extensions) outcome.push(h("li", null, `Notice date moved from ${utc(x.from)} to ${utc(x.to)} under a new order, approved by guardians ${x.approvers.join(" and ")}. `, tx(x.txHash, void 0, "notice date moved")));
+    if (w.late) outcome.push(h("li", { class: "o-warn" }, `Late${w.late.flaggedAt !== null ? `, recorded on ${utc(w.late.flaggedAt)}` : ""}: the trail was not published by the notice date plus its grace. `, tx(w.late.txHash, void 0, "late recorded")));
     if (w.revealedAt !== null) outcome.push(h("li", null, `Scope revealed on ${utc(w.revealedAt)}${w.scopeItems !== null ? `: ${w.scopeItems} transfer(s)` : ""}, checked by the contract against the hash committed at opening.`));
-    for (const v of w.violations) outcome.push(h("li", { class: "o-bad" }, `${v.kind} by guardian ${v.guardian}, item ${v.slot}: ${v.explanation}. The guardian was suspended. `, tx(v.txHash)));
-    for (const c of w.checks) outcome.push(h("li", { class: c.valid ? "" : "o-bad" }, `Anyone may ask the contract to check a published delivery proof: guardian ${c.guardian}'s item ${c.slot} was ${c.valid ? "valid" : "invalid (BadProof)"}. `, tx(c.txHash)));
+    for (const v of w.violations)
+      outcome.push(h("li", { class: "o-bad" }, `Guardian ${v.guardian} caught (${v.kind}), item ${v.slot}: ${v.explanation}. The guardian was suspended. `, tx(v.txHash, void 0, `guardian ${v.guardian} caught, ${v.kind}`)));
+    for (const c of w.checks) outcome.push(h("li", { class: c.valid ? "" : "o-bad" }, `Anyone may ask the contract to check a published delivery proof: guardian ${c.guardian}'s item ${c.slot} was ${c.valid ? "valid" : "invalid (BadProof)"}. `, tx(c.txHash, void 0, `proof of guardian ${c.guardian} checked`)));
     return h(
       "section",
       { class: `warrant tone-${w.tone}`, id: `w-${e.contract}-${w.id}`, "aria-labelledby": `wh-${e.contract}-${w.id}` },
@@ -6580,13 +6786,13 @@
       h(
         "dl",
         { class: "fields" },
-        field("Requested by", w.authority ? account(w.authority, w.authorityLabel) : h("span", { class: "muted" }, "not read")),
+        field("Requested by", w.authority ? account(w.authority, requester(w.authorityLabel)) : h("span", { class: "muted" }, "not read")),
         field("Legal basis", ...legalBasis(w)),
         field("Scope", hash(w.scopeHash, "Scope hash committed at opening"), h("span", { class: "muted" }, " (hash committed at opening; the transfers stay sealed until the notice date)")),
         field("Opened", when(w.openedAt)),
         field("Votes and deliveries close", when(w.expiresAt)),
         field("Notice date", ...notice),
-        w.lateAfter !== null ? field("LATE after", when(w.lateAfter)) : null
+        w.lateAfter !== null ? field("Late after", when(w.lateAfter)) : null
       ),
       h(
         "table",
@@ -6599,69 +6805,80 @@
           w.guardians.map(
             (g) => h(
               "tr",
-              { class: `copy-${g.index}` },
+              null,
               h("th", { scope: "row" }, `Guardian ${g.index}`),
-              h("td", null, g.vote ?? "no vote"),
+              h("td", null, g.vote ? VOTE_TEXT[g.vote] : "no vote"),
               h("td", null, g.delivered ? "yes" : "no"),
               h("td", null, g.published ? "yes" : "no"),
-              h("td", { class: g.violations.length ? "no" : "" }, g.violations.length ? g.violations.join(", ") : "none")
+              h("td", { class: g.violations.length ? "no" : "", title: g.violations.length ? g.violations.map((k) => VIOLATION_TEXT[k] ?? k).join(". ") : null }, g.violations.length ? g.violations.join(", ") : "none")
             )
           )
         )
       ),
+      h("ul", { class: "votes-lines", "aria-hidden": "true" }, w.guardians.map((g) => h("li", { class: g.violations.length ? "o-bad" : null }, guardianWords(g)))),
       h("ul", { class: "outcome-list" }, outcome),
-      h("details", { class: "custody-box", open: true }, h("summary", null, `Chain of custody: ${w.steps.length} step(s), each with its transaction`), custody(w.steps, marked(e)))
+      h("details", { class: "custody-box", open: w.violations.length > 0 }, h("summary", null, `Chain of custody: ${w.steps.length} step(s), each with its transaction`), custody(w.steps, marked(e)))
     );
   }
-  function renderCase(e, archive) {
+  function renderCase(e, archive, no = null) {
     const v = e.view;
     const run = e.run;
-    const guardianLabels = {};
-    if (e.role === "reference") {
-      const gs = archive?.reference.file.guardians ?? [];
-      for (const g of gs) {
-        const key = namedKeyHex(g.x25519);
-        if (g.label && g.address && key !== "" && v.guardians.some((x) => x.index === g.index && x.address === g.address && x.x25519 === key)) guardianLabels[g.address] = g.label;
-      }
-    }
+    const guardianLabels = referenceLabels(e, archive);
     const liveUntil = v.liveUntilLedger !== null ? `ledger ${v.liveUntilLedger} (around ${new Date((v.readAt.ledgerTime + (v.liveUntilLedger - v.readAt.ledger) * 5) * 1e3).toISOString().slice(0, 10)}), extended by every write` : "not live now";
+    const ws = v.warrants.length;
     return h(
       "article",
       { class: `case case-${e.role}`, id: `case-${e.contract}`, "aria-labelledby": `ch-${e.contract}` },
-      h("div", { class: "case-tab" }, e.role === "reference" ? "Reference instance" : `Demonstration, ${run?.date ?? ""}`),
+      h("p", { class: "case-tab" }, no !== null ? h("span", { class: "case-no" }, `Case file ${no}`) : null, e.role === "reference" ? "Reference instance" : `Demonstration, ${run?.date ?? ""}`),
       h(
         "header",
         { class: "case-head" },
+        e.role === "reference" ? keySeal(e, guardianLabels, true) : null,
         h("h3", { id: `ch-${e.contract}` }, run?.title ?? "The reference instance"),
         e.role === "demo" ? h("p", { class: "demo-banner" }, h("strong", null, "Demonstration. "), `${run?.guardians ?? "Three guardian accounts on one computer"}. It shows the protocol at work, not three independent operators.`) : h("p", { class: "ref-banner" }, h("strong", null, "Reference instance. "), "Named in reference/testnet.json; meant for guardians who are different people, each on their own computer."),
         run ? h("p", { class: "case-summary" }, run.summary) : null
       ),
-      h(
-        "dl",
-        { class: "fields" },
-        field("Contract", contractLink(v.contract)),
-        field("Code", v.build.name ? [`pinned build ${v.build.name}`, h("span", { class: "muted" }, ` (built from commit ${v.build.commit?.slice(0, 7)}; wasm `), hash(v.build.sha256, "SHA-256 of the wasm the instance runs"), h("span", { class: "muted" }, ")"), v.build.caveat ? h("span", { class: "no" }, ` ${v.build.caveat}`) : null] : v.build.sha256 ? ["wasm ", hash(v.build.sha256, "SHA-256"), h("span", { class: "no" }, " (not a build pinned in deployments/warrant-wasm.json)")] : h("span", { class: "muted" }, "not read")),
-        field("Threshold", "2 of 3 guardians, fixed in the contract"),
-        field("Registry", modeText(v)),
-        field("Auditor key", v.registryHoldsGroupKey === true ? h("span", { class: "yes" }, `The registry's key for auditor id ${v.auditorId} is the guardians' group key${v.keyEpoch !== null ? ` (key ceremony epoch ${v.keyEpoch}${v.confirmedBy.length ? `, confirmed by guardians ${v.confirmedBy.join(", ")}` : ""})` : ""}. `) : v.registryHoldsGroupKey === false ? h("span", { class: "no" }, "The registry's key is not the guardians' group key. ") : h("span", { class: "muted" }, "not read. "), tx(v.keySetTx, "key written")),
-        v.generations.length ? field(
-          "Guardians",
-          v.generations.map((g) => [
-            h("span", { class: "yes" }, `guardians replaced, same key: generation ${g.generation}`),
-            ` (redistribution ${g.reshare ?? "?"}, dealt by guardians ${g.dealers.join(" and ")}${g.left.length ? `; left: ${g.left.map((a) => `${a.slice(0, 6)}...${a.slice(-4)}`).join(", ")}; joined: ${g.joined.map((a) => `${a.slice(0, 6)}...${a.slice(-4)}`).join(", ")}` : "; the same guardians, shares refreshed"}). The group key and the registry's key did not change; earlier transfers stay openable by the new guardians. `,
-            tx(g.txHash, "completed")
-          ])
-        ) : null,
-        field("Public trail", v.publicTrail === true ? `On (profile ${v.profileName ?? "?"}): at the notice date the scope and the deliveries become public, and violations are recorded on chain${v.grace !== null ? `; LATE after ${v.grace} s of grace` : ""}.` : v.publicTrail === false ? `Off (profile ${v.profileName ?? "?"}): nothing is revealed on chain; deviations are seen only by the guardians and the authority.` : h("span", { class: "muted" }, "not read")),
-        field("Record", `instance entry live until ${liveUntil}.`)
-      ),
       guardianCopies(v, guardianLabels),
       provenance(e),
-      v.warrants.length ? h("div", { class: "warrants" }, v.warrants.map((w) => warrantSection(e, w))) : h("p", { class: "no-warrants" }, "No warrant on this instance: it shows the key ceremony and the proof of possession."),
-      h("details", { class: "custody-box" }, h("summary", null, `Key ceremony, proof of possession and authorities: ${v.ceremony.length} step(s)`), custody(v.ceremony, marked(e))),
-      run && run.recordedTxs.length ? h("details", { class: "custody-box" }, h("summary", null, `Transactions the run recorded outside the contract's events: ${run.recordedTxs.length}`), h("ul", { class: "recorded" }, run.recordedTxs.map((t) => h("li", null, t.what, " ", tx(t.hash))))) : null,
-      v.gaps.length ? h("p", { class: "muted gaps" }, "Not available: ", v.gaps.join("; "), ".") : null,
-      run ? h("p", { class: "evidence" }, "Recorded in ", run.evidence.map((x, i) => [i ? " and " : "", h("a", { href: x.href, rel: "noopener", target: "_blank" }, x.label)]), ".") : null
+      h(
+        "details",
+        { class: "case-more" },
+        h("summary", null, `The full case file: contract, rules, ${ws ? `${ws} warrant${ws === 1 ? "" : "s"}` : "the key ceremony"} and every step on chain`),
+        h(
+          "dl",
+          { class: "fields" },
+          field("Contract", contractLink(v.contract)),
+          field(
+            "Code",
+            v.build.name ? [`pinned build ${v.build.name}`, h("span", { class: "muted" }, ` (built from commit ${v.build.commit?.slice(0, 7)}; wasm `), hash(v.build.sha256, "SHA-256 of the wasm the instance runs"), h("span", { class: "muted" }, ")"), v.build.caveat ? buildCaveat(v.build.caveat) : null] : v.build.sha256 ? ["wasm ", hash(v.build.sha256, "SHA-256"), h("span", { class: "no" }, " (not a build pinned in deployments/warrant-wasm.json)")] : h("span", { class: "muted" }, "not read")
+          ),
+          field("Threshold", "2 of 3 guardians, fixed in the contract"),
+          field("Registry", modeText(v)),
+          field(
+            "Auditor key",
+            v.registryHoldsGroupKey === true ? h("span", { class: "yes" }, `The registry's key for auditor id ${v.auditorId} is the guardians' group key${v.keyEpoch !== null ? ` (key ceremony epoch ${v.keyEpoch}${v.confirmedBy.length ? `, confirmed by guardians ${v.confirmedBy.join(", ")}` : ""})` : ""}. `) : v.registryHoldsGroupKey === false ? h("span", { class: "no" }, "The registry's key is not the guardians' group key. ") : h("span", { class: "muted" }, "not read. "),
+            tx(v.keySetTx, "key written", "the group key written to the registry")
+          ),
+          v.generations.length ? field(
+            "Guardians",
+            v.generations.map((g) => [
+              h("span", { class: "yes" }, `guardians replaced, same key: generation ${g.generation}`),
+              ` (redistribution ${g.reshare ?? "?"}, dealt by guardians ${g.dealers.join(" and ")}${g.left.length ? `; left: ${g.left.map((a) => `${a.slice(0, 6)}...${a.slice(-4)}`).join(", ")}; joined: ${g.joined.map((a) => `${a.slice(0, 6)}...${a.slice(-4)}`).join(", ")}` : "; the same guardians, shares refreshed"}). The group key and the registry's key did not change; earlier transfers stay openable by the new guardians. `,
+              tx(g.txHash, "completed", `redistribution ${g.reshare ?? "?"} completed`)
+            ])
+          ) : null,
+          field(
+            "Public trail",
+            v.publicTrail === true ? `On (profile ${v.profileName ?? "?"}): at the notice date the scope and the deliveries become public, and violations are recorded on chain${v.grace !== null ? `; late after ${v.grace} s of grace` : ""}.` : v.publicTrail === false ? `Off (profile ${v.profileName ?? "?"}): nothing is revealed on chain; deviations are seen only by the guardians and the authority.` : h("span", { class: "muted" }, "not read")
+          ),
+          field("Record", `instance entry live until ${liveUntil}.`)
+        ),
+        ws ? h("div", { class: "warrants" }, v.warrants.map((w) => warrantSection(e, w))) : h("p", { class: "no-warrants" }, "No warrant on this instance: it shows the key ceremony and the proof of possession."),
+        h("details", { class: "custody-box" }, h("summary", null, `Key ceremony, proof of possession and authorities: ${v.ceremony.length} step(s)`), custody(v.ceremony, marked(e))),
+        run && run.recordedTxs.length ? h("details", { class: "custody-box" }, h("summary", null, `Transactions the run recorded outside the contract's events: ${run.recordedTxs.length}`), h("ul", { class: "recorded" }, run.recordedTxs.map((t) => h("li", null, t.what, " ", tx(t.hash, void 0, t.what))))) : null,
+        v.gaps.length ? h("p", { class: "muted gaps" }, "Not available: ", v.gaps.join("; "), ".") : null,
+        run ? h("p", { class: "evidence" }, "Recorded in ", run.evidence.map((x, i) => [i ? " and " : "", h("a", { href: x.href, rel: "noopener", target: "_blank" }, x.label)]), ".") : null
+      )
     );
   }
   var footerLinks = { repo: REPO_URL, evidence: docLink("docs/EVIDENCE.md"), verify: docLink("README.md", "claims-and-how-to-check-each-one") };
@@ -6749,10 +6966,26 @@
     }
     let live = o.offline || !o.fetch ? { state: "off", reason: o.fetch ? "not read (the page was opened with ?offline). Showing the archive." : "this browser offers no fetch. Showing the archive." } : { state: "reading", detail: "starting" };
     const el = (id) => o.document.getElementById(id);
+    const ordered = () => caseOrder(entries, RUNS[0]?.contract ?? null);
+    const hashNow = () => o.hash ? o.hash() : /#.*$/.exec(o.href)?.[0] ?? "";
+    const reveal = () => {
+      let id = hashNow().replace(/^#/, "");
+      try {
+        id = decodeURIComponent(id);
+      } catch {
+      }
+      const target = id ? el(id) : null;
+      if (!target) return null;
+      const isDetails = (n2) => n2.tagName?.toLowerCase() === "details";
+      for (let n2 = target; n2; n2 = n2.parentNode) if (isDetails(n2)) n2.setAttribute("open", "");
+      for (const c of Array.from(target.childNodes)) if (isDetails(c)) c.setAttribute("open", "");
+      return target;
+    };
     const renderCaseOf = (e) => {
       const old = el(`case-${e.contract}`);
-      const fresh = renderCase(e, archive);
+      const fresh = renderCase(e, archive, ordered().indexOf(e) + 1);
       if (old?.parentNode) old.parentNode.replaceChild(fresh, old);
+      reveal();
     };
     const renderAll = () => {
       const ref = entries.find((e) => e.role === "reference") ?? null;
@@ -6761,11 +6994,14 @@
       const summary = el("summary");
       if (summary) replace(summary, renderSummary(entries, ref !== null));
       const reference = el("reference-body");
-      if (reference) replace(reference, renderReference(ref));
+      if (reference) replace(reference, renderHero(entries, archive));
       const docket = el("docket-body");
       if (docket) replace(docket, renderDocket(entries));
+      const index = el("case-index");
+      if (index) replace(index, renderCaseIndex(ordered()));
       const cases = el("cases");
-      if (cases) replace(cases, entries.map((e) => renderCase(e, archive)));
+      if (cases) replace(cases, ordered().map((e, i) => renderCase(e, archive, i + 1)));
+      reveal();
     };
     const rechecks = (list2) => new Promise((resolve) => {
       const todo = list2.filter((e) => (e.live ? displayed(e) : e.archived)?.snapshot);
@@ -6793,7 +7029,7 @@
     const displayedRecords = /* @__PURE__ */ new Map();
     const displayed = (e) => displayedRecords.get(e.contract) ?? e.archived;
     renderAll();
-    const page = { entries, live, archive, done: Promise.resolve() };
+    const page = { entries, live, archive, done: Promise.resolve(), reveal };
     const goLive = async (fetchImpl) => {
       const rpc = makeRpc({ fetch: fetchImpl, attempts: 3, ...o.sleep ? { sleep: o.sleep } : {} });
       if (/^https?:/.test(o.href)) {
@@ -6854,12 +7090,24 @@
   }
   if (typeof window !== "undefined" && typeof document !== "undefined" && document.getElementById("cases")) {
     const offline = /[?&]offline\b/.test(window.location.search);
-    window.warrantPage = boot({
+    const page = boot({
       document,
       archive: window.WARRANT_ARCHIVE,
       href: window.location.href,
       fetch: typeof window.fetch === "function" ? window.fetch.bind(window) : void 0,
-      offline
+      offline,
+      hash: () => window.location.hash
     });
+    window.warrantPage = page;
+    const go = () => page.reveal()?.scrollIntoView();
+    window.addEventListener("hashchange", go);
+    document.addEventListener("click", (ev) => {
+      const a = ev.target?.closest?.("a[href^='#']");
+      if (a && a.getAttribute("href") === window.location.hash) setTimeout(go, 0);
+    });
+    if (window.location.hash) {
+      go();
+      void page.done.then(go);
+    }
   }
 })();
