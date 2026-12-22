@@ -1,13 +1,13 @@
 {
   "network": "testnet",
   "networkPassphrase": "Test SDF Network ; September 2015",
-  "contract": "CAX5XZXMSXRMJ4DKCVSDPFUQ246WFS2UZKYGKOWTOBGVAYSZGMUHMX7Y",
-  "deployedLedger": 6321443,
-  "deployTx": "8b59664d841e8fa3fc8defcd597a465e4f55165da8c6ca9f04151470c85d0b25",
-  "grantTx": "1d3021c19c00594ea0141f47425c32d95fb4f446225c0d95823f11299394fdd0",
-  "wasmSha256": "088fd0054f916a82dfc1528abd29fbfae8daa8d65dc0b5fea411791745c4e208",
+  "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+  "deployedLedger": 6375830,
+  "deployTx": "362808fdb6fa151abdfe47f898a429356ead0c03055b2d233085b6729f1a3610",
+  "grantTx": "8908283bfe327a2dd01f36610c8d7405ac60568d0755f8213a428de5691dcae3",
+  "wasmSha256": "a5717a3635d6e7a557902ba7db95d5293c50e7622ebeca2cb332845fc6d5a880",
   "registry": "CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU",
-  "auditorId": 18,
+  "auditorId": 21,
   "token": "CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO",
   "guardians": [
     {
@@ -29,6 +29,5 @@
       "label": "Arthur"
     }
   ],
-  "labels": {},
-  "operator_contact": null
+  "labels": {}
 }
