@@ -65,11 +65,25 @@ function mainnetTransactionsOf(doc: { network?: unknown; release?: { transaction
   return doc.network === "mainnet" && typeof tx === "string" && /^[0-9a-f]{64}$/.test(tx) ? new Set([tx]) : new Set();
 }
 
-const recordedMainnetTransactions = (): Set<string> => (exists(PRIZE) ? mainnetTransactionsOf(JSON.parse(read(PRIZE)) as Parameters<typeof mainnetTransactionsOf>[0]) : new Set());
+/** The mainnet reads behind the README's "Why now", written by `npm run market-reads -- --write`. */
+const MARKET = "contracts/warrant/evidence/market-mainnet-dec22.json";
+
+/** The mainnet transactions the market reads vouch for: the signing transaction they read, only when they were read on mainnet. */
+function marketTransactionsOf(doc: { network?: unknown; signing?: { transaction?: unknown } }): Set<string> {
+  const tx = doc.signing?.transaction;
+  return doc.network === "mainnet" && typeof tx === "string" && /^[0-9a-f]{64}$/.test(tx) ? new Set([tx]) : new Set();
+}
+
+const recordedMainnetTransactions = (): Set<string> =>
+  new Set([
+    ...(exists(PRIZE) ? mainnetTransactionsOf(JSON.parse(read(PRIZE)) as Parameters<typeof mainnetTransactionsOf>[0]) : []),
+    ...(exists(MARKET) ? marketTransactionsOf(JSON.parse(read(MARKET)) as Parameters<typeof marketTransactionsOf>[0]) : []),
+  ]);
 
 /**
  * Every explorer link in `body` points at testnet, or at a mainnet transaction
- * the prize evidence recorded on mainnet, and at a full transaction hash; every
+ * the prize evidence or the market reads recorded on mainnet, and at a full
+ * transaction hash; every
  * 64-hex hash and every G or C strkey it cites is in `rec`, the recorded text.
  */
 function citationProblems(body: string, rec: string, mainnet: Set<string>): { problems: string[]; links: number } {
@@ -78,7 +92,7 @@ function citationProblems(body: string, rec: string, mainnet: Set<string>): { pr
   for (const m of body.matchAll(TX_LINK)) {
     links += 1;
     if (m[1] === "public") {
-      if (!mainnet.has(m[2]!)) problems.push(`${m[0]}: a mainnet transaction that ${PRIZE} does not record on mainnet`);
+      if (!mainnet.has(m[2]!)) problems.push(`${m[0]}: a mainnet transaction that neither ${PRIZE} nor ${MARKET} records on mainnet`);
     } else if (m[1] !== "testnet") problems.push(`${m[0]}: not a testnet link`);
     if (m[2]!.length !== 64) problems.push(`${m[0]}: not a full transaction hash`);
   }
@@ -110,7 +124,23 @@ test("a mainnet transaction link is accepted only when the prize evidence record
   assert.equal(mainnetTransactionsOf({ network: "mainnet", release: { transaction: "ab" } }).size, 0, "nor one with a partial hash");
   const prize = JSON.parse(read(PRIZE)) as { network: string; release: { transaction: string } };
   assert.equal(prize.network, "mainnet");
-  assert.deepEqual([...recordedMainnetTransactions()], [prize.release.transaction]);
+  assert.ok(recordedMainnetTransactions().has(prize.release.transaction));
+});
+
+test("a mainnet transaction link is accepted when the market reads record it on mainnet, and still rejected when nothing records it", () => {
+  const tx = "ef".repeat(32);
+  const other = "cd".repeat(32);
+  const link = (hash: string): string => `[tx](https://stellar.expert/explorer/public/tx/${hash})`;
+  const vouched = marketTransactionsOf({ network: "mainnet", signing: { transaction: tx } });
+  assert.deepEqual(citationProblems(link(tx), tx, vouched).problems, [], "the signing transaction of the market reads");
+  assert.equal(citationProblems(link(other), `${tx} ${other}`, vouched).problems.length, 1, "a mainnet transaction recorded nowhere as mainnet");
+  assert.equal(citationProblems(link(other), `${tx} ${other}`, new Set()).problems.length, 1, "with no mainnet record at all");
+  assert.equal(marketTransactionsOf({ network: "testnet", signing: { transaction: tx } }).size, 0, "market reads taken on another network vouch for nothing");
+  assert.equal(marketTransactionsOf({ network: "mainnet", signing: { transaction: "ef" } }).size, 0, "nor ones with a partial hash");
+  const market = JSON.parse(read(MARKET)) as { network: string; signing: { transaction: string } };
+  assert.equal(market.network, "mainnet");
+  const prize = JSON.parse(read(PRIZE)) as { release: { transaction: string } };
+  assert.deepEqual([...recordedMainnetTransactions()].sort(), [prize.release.transaction, market.signing.transaction].sort());
 });
 
 test("gate_readme_cites_only_recorded_transactions", () => {

@@ -40,6 +40,12 @@ Zero-Knowledge & Privacy track of the Latam Caatinga Bounties and the
 transaction that released its milestone, checks them and records them in
 [contracts/warrant/evidence/prior-work-prize.json](../contracts/warrant/evidence/prior-work-prize.json).
 
+The mainnet facts in the README's "Why now" have their read too:
+`npm run market-reads` reads from Horizon the Dec 13 transaction that moved the
+pilot's admin account to 2-of-3 signing and the USDC and PYUSD totals, and
+records them in
+[contracts/warrant/evidence/market-mainnet-dec22.json](../contracts/warrant/evidence/market-mainnet-dec22.json).
+
 ## 1. Dec 15: the gate runs on the OpenZeppelin contracts
 
 Every transaction of these runs, with instruction counts, is listed in

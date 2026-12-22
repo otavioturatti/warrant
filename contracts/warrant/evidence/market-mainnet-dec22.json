@@ -1,0 +1,118 @@
+{
+  "takenAt": "2026-12-22T11:51:07.370Z",
+  "note": "npm run market-reads -- --write. Read-only, from Horizon: the transaction, its operations and the admin account's current thresholds and signers; each asset's /assets record. ledger: Horizon's latest ledger at the read. total: balances (every authorization state) + contracts_amount + liquidity_pools_amount + claimable_balances_amount, in the asset's units as Horizon gives them.",
+  "network": "mainnet",
+  "networkPassphrase": "Public Global Stellar Network ; September 2015",
+  "horizon": "https://horizon.stellar.org",
+  "ledger": 66129773,
+  "signing": {
+    "transaction": "f9bcdd2ba7847c7b2353ddcc289f50846c230ca75b5a06243b1057a1d03cf29b",
+    "ledger": 65977111,
+    "closedAt": "2026-12-13T15:47:22Z",
+    "successful": true,
+    "source": "GCILSMVUOUEPYFNY5EDVBOL4P4YGELKZLMZOHL2VL5OD54NJG5BC5EZG",
+    "operations": [
+      {
+        "id": "283369534029869057",
+        "type": "set_options",
+        "source": "GCILSMVUOUEPYFNY5EDVBOL4P4YGELKZLMZOHL2VL5OD54NJG5BC5EZG",
+        "signer_key": "GBZNDSGXZDXNSULJHAXU3I4SP7MOEQBCO5W7TLUIVI2EAD7QDBO7HNMP",
+        "signer_weight": 1
+      },
+      {
+        "id": "283369534029869058",
+        "type": "set_options",
+        "source": "GCILSMVUOUEPYFNY5EDVBOL4P4YGELKZLMZOHL2VL5OD54NJG5BC5EZG",
+        "signer_key": "GBZXZZA3KEKEMZ6OANZGCSGQ3H2M5DGBWWRJPCSVKTP56ATKRJRIGGTB",
+        "signer_weight": 1,
+        "master_key_weight": 1,
+        "low_threshold": 2,
+        "med_threshold": 2,
+        "high_threshold": 2
+      }
+    ],
+    "account": {
+      "id": "GCILSMVUOUEPYFNY5EDVBOL4P4YGELKZLMZOHL2VL5OD54NJG5BC5EZG",
+      "lastModifiedLedger": 65977111,
+      "thresholds": {
+        "low_threshold": 2,
+        "med_threshold": 2,
+        "high_threshold": 2
+      },
+      "signers": [
+        {
+          "key": "GBZNDSGXZDXNSULJHAXU3I4SP7MOEQBCO5W7TLUIVI2EAD7QDBO7HNMP",
+          "weight": 1
+        },
+        {
+          "key": "GBZXZZA3KEKEMZ6OANZGCSGQ3H2M5DGBWWRJPCSVKTP56ATKRJRIGGTB",
+          "weight": 1
+        },
+        {
+          "key": "GCILSMVUOUEPYFNY5EDVBOL4P4YGELKZLMZOHL2VL5OD54NJG5BC5EZG",
+          "weight": 1
+        }
+      ]
+    }
+  },
+  "assets": {
+    "USDC": {
+      "code": "USDC",
+      "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+      "contract": "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75",
+      "accounts": {
+        "authorized": 2644732,
+        "authorized_to_maintain_liabilities": 1,
+        "unauthorized": 0
+      },
+      "num_contracts": 47472,
+      "num_liquidity_pools": 922,
+      "num_claimable_balances": 1992,
+      "raw": {
+        "balances": {
+          "authorized": "281860325.1951309",
+          "authorized_to_maintain_liabilities": "979527.0363342",
+          "unauthorized": "0.0000000"
+        },
+        "contracts_amount": "143154405.1906174",
+        "liquidity_pools_amount": "951397.7443079",
+        "claimable_balances_amount": "33030.6284396"
+      },
+      "total": "426978685.7948300",
+      "millions": 427,
+      "link": "https://horizon.stellar.org/assets?asset_code=USDC&asset_issuer=GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
+    },
+    "PYUSD": {
+      "code": "PYUSD",
+      "issuer": "GDQE7IXJ4HUHV6RQHIUPRJSEZE4DRS5WY577O2FY6YQ5LVWZ7JZTU2V5",
+      "contract": "CCCRWH6Q3FNP3I2I57BDLM5AFAT7O6OF6GKQOC6SSJNDAVRZ57SPHGU2",
+      "accounts": {
+        "authorized": 11894,
+        "authorized_to_maintain_liabilities": 0,
+        "unauthorized": 0
+      },
+      "num_contracts": 94,
+      "num_liquidity_pools": 50,
+      "num_claimable_balances": 10,
+      "raw": {
+        "balances": {
+          "authorized": "13043364.4183916",
+          "authorized_to_maintain_liabilities": "0.0000000",
+          "unauthorized": "0.0000000"
+        },
+        "contracts_amount": "88753302.9993542",
+        "liquidity_pools_amount": "935.9667759",
+        "claimable_balances_amount": "21.3220585"
+      },
+      "total": "101797624.7065802",
+      "millions": 102,
+      "link": "https://horizon.stellar.org/assets?asset_code=PYUSD&asset_issuer=GDQE7IXJ4HUHV6RQHIUPRJSEZE4DRS5WY577O2FY6YQ5LVWZ7JZTU2V5"
+    }
+  },
+  "links": {
+    "transaction": "https://stellar.expert/explorer/public/tx/f9bcdd2ba7847c7b2353ddcc289f50846c230ca75b5a06243b1057a1d03cf29b",
+    "horizonTransaction": "https://horizon.stellar.org/transactions/f9bcdd2ba7847c7b2353ddcc289f50846c230ca75b5a06243b1057a1d03cf29b",
+    "horizonOperations": "https://horizon.stellar.org/transactions/f9bcdd2ba7847c7b2353ddcc289f50846c230ca75b5a06243b1057a1d03cf29b/operations",
+    "horizonAccount": "https://horizon.stellar.org/accounts/GCILSMVUOUEPYFNY5EDVBOL4P4YGELKZLMZOHL2VL5OD54NJG5BC5EZG"
+  }
+}
