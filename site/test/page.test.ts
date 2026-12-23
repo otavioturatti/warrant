@@ -79,6 +79,13 @@ test("opened from disk with no network, the archive alone fills the page and the
   assert.deepEqual(refFails, []);
   assert.equal(refEntry!.recheck!.warn, 0, refEntry!.recheck!.lines.filter((l) => l.verdict === "warn").map((l) => l.text).join("; "));
   assert.doesNotMatch(text, /Waiting for the key ceremony/);
+  // Since Dec 23, 2026 the reference instance has its first warrant (docs/EVIDENCE.md, section 19), published with 0 violations:
+  // the hero shows it, not a demonstration warrant, and its case file counts it.
+  assert.doesNotMatch(text, /The reference instance has no warrant yet/);
+  assert.doesNotMatch(text, /This is a demonstration warrant on a test instance/);
+  assert.match(cases[0]!.textContent, /The full case file: contract, rules, 1 warrant and every step on chain/);
+  assert.match(cases[0]!.textContent, /Guardian 1: approved, delivered, publishedGuardian 2: no voteGuardian 3: approved, delivered, published/);
+  assert.equal(refEntry!.view.warrants.length, 1);
   assert.doesNotMatch(text, /the key ceremony is under way/);
   delete counts[refKey];
   assert.deepEqual(counts, { CAN5N2NQ: [30, 2, 0], CAZGCHWE: [24, 1, 0], CBIVJ4Q4: [27, 3, 0], CAX2FGFY: [23, 1, 0], CDHOTIGS: [28, 1, 0], CBTVBT2P: [35, 1, 0], CBDJIMI5: [23, 2, 0], CBFDC27W: [10, 1, 0], CAUKTL2V: [10, 1, 0] });
