@@ -33,7 +33,7 @@ Built for Stellar Hacks: Full Orbit (December 2026). Testnet only. The README de
   checks that each order is authentic and within its terms and refuses what is
   not a valid order; every vote, delivery and refusal is public.
 
-**What a practitioner told us.** On Dec 22, 2026 we asked Leonardo Grilo, owner of [GCSI](https://www.gcsi.com.br) (Grilo Consultoria em Segurança da Informação, an information security and data protection consultancy in Brazil), who should hold the key and whether compliance could do without reading every transfer. On the key: a split custody, enforced like a smart contract, and not the holder's own wallet. On compliance: "It doesn't need to see everything all the time. It looks by sampling and checks that you are following good practice." (translated from Portuguese, cited with his permission). A warrant is such a sample, asked for and answered on the record. He is not part of the project and did not review the code.
+**What a practitioner told us.** On Dec 22, 2026 we asked Leonardo Grilo, owner of [GCSI](https://www.gcsi.com.br) (Grilo Consultoria em Segurança da Informação, an information security and data protection consultancy in Brazil), who should hold the key and whether compliance could do without reading every transfer. On the key: a split custody, enforced like a smart contract, and not the holder's own wallet. On compliance: "It doesn't need to see everything all the time. It looks by sampling and checks that you are following good practice." (translated from Portuguese, cited with his permission). A warrant is such a sample, asked for and answered on the record. He is not part of the project.
 
 ## Why now
 
