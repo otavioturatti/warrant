@@ -191,7 +191,10 @@ export function renderSummary(entries: Entry[], referenceDeployed: boolean): HTM
 
 // ---------------------------------------------------------------- order and numbering
 
-/** Every warrant on the page with its register number: the order in which they were opened, the oldest is No. 1. */
+/**
+ * Every warrant on the page in the order in which they were opened, the oldest first. `no` is only that order: the page
+ * names each warrant by its id on chain within its instance (warrant 1 of the reference instance), as the contract does.
+ */
 export function numbered(entries: Entry[]): { e: Entry; w: WarrantView; no: number }[] {
   const all = entries.flatMap((e, order) => e.view.warrants.map((w) => ({ e, order, w })));
   all.sort((a, b) => (a.w.openedAt ?? Infinity) - (b.w.openedAt ?? Infinity) || a.order - b.order || a.w.id - b.w.id);
@@ -400,12 +403,12 @@ export function renderHero(entries: Entry[], archive: Archive | null): HTMLEleme
   if (!pick) {
     return h("div", { class: "reference-inner" }, h("p", { class: "seal-caption" }, "No warrant has been opened yet."), rule, refLine);
   }
-  const { e, w, no } = pick;
+  const { e, w } = pick;
   return h(
     "div",
     { class: "reference-inner" },
     warrantSeal(e, w, referenceLabels(e, archive)),
-    h("p", { class: "seal-caption" }, h("a", { href: `#w-${e.contract}-${w.id}` }, `Warrant No. ${no}`), `: ${warrantCaption(w)}`),
+    h("p", { class: "seal-caption" }, h("a", { href: `#w-${e.contract}-${w.id}` }, `Warrant ${w.id} of ${e.role === "reference" ? "the reference instance" : (e.run?.name ?? "a demonstration")}`), `: ${warrantCaption(w)}`),
     e.role === "demo"
       ? h("p", { class: "seal-note" }, `This is a demonstration warrant on a test instance (${e.run?.name ?? "demonstration"}, three guardian accounts on one computer). ${ref ? "The reference instance has no warrant yet." : "The reference instance is not deployed yet."}`)
       : null,
@@ -441,19 +444,19 @@ function voteCount(w: WarrantView): string {
 }
 
 /**
- * The register: one line per warrant on the page, the newest on top, numbered by the order in which they were opened
- * (the oldest is No. 1).
+ * The register: one line per warrant on the page, the newest on top in the order in which they were opened, each
+ * shown by its id on chain within its instance.
  */
 export function renderDocket(entries: Entry[]): HTMLElement {
   const list = numbered(entries);
   if (list.length === 0) return h("p", { class: "muted register-empty" }, "No warrant has been opened on any listed instance yet.");
   const allDemo = list.every((x) => x.e.role === "demo");
   const rows = list
-    .map(({ e, w, no }) =>
+    .map(({ e, w }) =>
       h(
         "li",
-        { class: `docket-row state-${w.state.toLowerCase()}`, value: no },
-        h("span", { class: "reg-no" }, `No. ${no}`),
+        { class: `docket-row state-${w.state.toLowerCase()}` },
+        h("span", { class: "reg-no", title: `warrant ${w.id} of its instance` }, `${w.id}`),
         h(
           "div",
           { class: "reg-case" },
@@ -471,8 +474,8 @@ export function renderDocket(entries: Entry[]): HTMLElement {
     "div",
     { class: "register-box" },
     allDemo ? h("p", { class: "register-note" }, "All warrants below are demonstrations: three guardian accounts on one computer.") : null,
-    h("div", { class: "register-head", "aria-hidden": "true" }, h("span", null, "No."), h("span", null, "Case"), h("span", null, "Votes"), h("span", null, "Opened"), h("span", null, "Outcome")),
-    h("ol", { class: "register", reversed: true, "aria-label": "Every warrant on this page, the newest first" }, rows),
+    h("div", { class: "register-head", "aria-hidden": "true" }, h("span", null, "Warrant"), h("span", null, "Case"), h("span", null, "Votes"), h("span", null, "Opened"), h("span", null, "Outcome")),
+    h("ol", { class: "register", "aria-label": "Every warrant on this page, the newest first; each numbered by its id on its own instance" }, rows),
   );
 }
 

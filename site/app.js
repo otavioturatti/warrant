@@ -6570,12 +6570,12 @@
     if (!pick) {
       return h("div", { class: "reference-inner" }, h("p", { class: "seal-caption" }, "No warrant has been opened yet."), rule, refLine);
     }
-    const { e, w, no } = pick;
+    const { e, w } = pick;
     return h(
       "div",
       { class: "reference-inner" },
       warrantSeal(e, w, referenceLabels(e, archive)),
-      h("p", { class: "seal-caption" }, h("a", { href: `#w-${e.contract}-${w.id}` }, `Warrant No. ${no}`), `: ${warrantCaption(w)}`),
+      h("p", { class: "seal-caption" }, h("a", { href: `#w-${e.contract}-${w.id}` }, `Warrant ${w.id} of ${e.role === "reference" ? "the reference instance" : e.run?.name ?? "a demonstration"}`), `: ${warrantCaption(w)}`),
       e.role === "demo" ? h("p", { class: "seal-note" }, `This is a demonstration warrant on a test instance (${e.run?.name ?? "demonstration"}, three guardian accounts on one computer). ${ref ? "The reference instance has no warrant yet." : "The reference instance is not deployed yet."}`) : null,
       rule,
       refLine
@@ -6604,10 +6604,10 @@
     if (list2.length === 0) return h("p", { class: "muted register-empty" }, "No warrant has been opened on any listed instance yet.");
     const allDemo = list2.every((x) => x.e.role === "demo");
     const rows = list2.map(
-      ({ e, w, no }) => h(
+      ({ e, w }) => h(
         "li",
-        { class: `docket-row state-${w.state.toLowerCase()}`, value: no },
-        h("span", { class: "reg-no" }, `No. ${no}`),
+        { class: `docket-row state-${w.state.toLowerCase()}` },
+        h("span", { class: "reg-no", title: `warrant ${w.id} of its instance` }, `${w.id}`),
         h(
           "div",
           { class: "reg-case" },
@@ -6624,8 +6624,8 @@
       "div",
       { class: "register-box" },
       allDemo ? h("p", { class: "register-note" }, "All warrants below are demonstrations: three guardian accounts on one computer.") : null,
-      h("div", { class: "register-head", "aria-hidden": "true" }, h("span", null, "No."), h("span", null, "Case"), h("span", null, "Votes"), h("span", null, "Opened"), h("span", null, "Outcome")),
-      h("ol", { class: "register", reversed: true, "aria-label": "Every warrant on this page, the newest first" }, rows)
+      h("div", { class: "register-head", "aria-hidden": "true" }, h("span", null, "Warrant"), h("span", null, "Case"), h("span", null, "Votes"), h("span", null, "Opened"), h("span", null, "Outcome")),
+      h("ol", { class: "register", "aria-label": "Every warrant on this page, the newest first; each numbered by its id on its own instance" }, rows)
     );
   }
   function renderCaseIndex(ordered) {

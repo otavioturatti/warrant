@@ -93,6 +93,14 @@ test("opened from disk with no network, the archive alone fills the page and the
   assert.doesNotMatch(refWarrant.textContent, /Example Court \(testnet fiction\)/);
   assert.match(refWarrant.textContent, /hash committed at opening; the scope was revealed on 2026-12-23 03:43:52 UTC/);
   assert.doesNotMatch(refWarrant.textContent, /stay sealed until the notice date/);
+  // Each warrant is named by its id on chain within its instance, as the contract, the README and EVIDENCE name it: the
+  // reference's first warrant is warrant 1 in the hero and in the register, never a number counted across instances.
+  const caption = doc.body.byClass("seal-caption")[0]!.textContent;
+  assert.match(caption, /^Warrant 1 of the reference instance: /);
+  assert.doesNotMatch(text, /No\. \d+/);
+  const refLine = doc.getElementById("docket-body")!.byClass("docket-row").find((r) => r.all().some((x) => x.tagName === "a" && x.getAttribute("href") === `#w-${refEntry!.contract}-1`))!;
+  assert.equal(refLine.byClass("reg-no")[0]!.textContent, "1");
+  assert.match(refLine.byClass("reg-case")[0]!.textContent, /^Reference warrant 1/);
   // A warrant whose scope was never revealed keeps the old wording.
   assert.match(text, /hash committed at opening; the transfers stay sealed until the notice date/);
   assert.doesNotMatch(text, /the key ceremony is under way/);
@@ -165,7 +173,8 @@ test("once reference/testnet.json names a contract and the archive holds it, the
   assert.match(refRow.byClass("reg-case")[0]!.textContent, /^Reference warrant 1/);
   const opened = rows.map((r) => r.all().find((x) => x.tagName === "time")!.getAttribute("datetime")!);
   assert.deepEqual(opened, [...opened].sort().reverse(), "the newest warrant is on top");
-  assert.equal(rows[rows.length - 1]!.byClass("reg-no")[0]!.textContent, "No. 1");
+  // Each line shows the warrant's id on its own instance; the oldest line is the first warrant of its instance.
+  assert.equal(rows[rows.length - 1]!.byClass("reg-no")[0]!.textContent, "1");
 });
 
 // Audit of Dec 18, F7: a label is shown only on the address the reference file names for it.
