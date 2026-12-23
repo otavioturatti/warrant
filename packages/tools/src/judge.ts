@@ -15,12 +15,13 @@
  * command the README already documents, run in its read-only form. The
  * recorded demo writes its report into .warrant-demo/ as it always does; the
  * full output of each step goes to a fresh folder in the system's temp
- * directory. Exit code 0 only when every step passed, 1 otherwise, 2 on bad
+ * directory, deleted when every step passed and kept (its path printed) when
+ * one failed. Exit code 0 only when every step passed, 1 otherwise, 2 on bad
  * usage. Runs on Windows, macOS and Linux with Node 22.12 or newer.
  */
 
 import { spawn } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -65,6 +66,8 @@ export interface JudgeDeps {
   out: Sink;
   /** Keeps a step's whole output; returns where. */
   saveLog?: (step: JudgeStep, output: string) => string | undefined;
+  /** Deletes the folder saveLog wrote, called only when every step passed. */
+  removeLogs?: (dir: string) => void;
 }
 
 export function parseJudgeArgs(argv: string[]): JudgeOptions {
@@ -264,7 +267,7 @@ export function formatSummary(results: StepResult[], o: { live: boolean; full: b
       ? green(`All ${results.length} checks passed in ${formatTime(o.totalMs)}.`)
       : red(`${failed} of ${results.length} checks FAILED (${results.filter((r) => r.status === "failed").map((r) => r.step.title).join(", ")}); total ${formatTime(o.totalMs)}.`),
   );
-  if (o.logDir) lines.push(dim(`Full output of each check: ${o.logDir}`));
+  if (o.logDir) lines.push(dim(`Full output of each check, kept: ${o.logDir}`));
   if (o.live) lines.push("The network checks only read the testnet RPC, Friendbot's status and the public mainnet RPC and Horizon: signed nothing, sent nothing.");
   else lines.push("Used no network: signed nothing, sent nothing. The recorded data is checked for internal consistency only: npm run judge -- --live also compares the reference instance with the testnet (read-only).");
   if (!o.full) lines.push(dim("npm run judge -- --full runs the whole npm test and the type check instead of the core tests (a few minutes)."));
@@ -323,6 +326,14 @@ export async function runJudge(o: JudgeOptions, d: JudgeDeps): Promise<number> {
     else {
       d.out(`      ${red("FAILED")} in ${formatTime(ms)}${code === null ? "" : ` (exit code ${code})`}; what failed:`);
       for (const l of tail) d.out(`        ${l}`);
+    }
+  }
+  if (logDir && d.removeLogs && judgeExitCode(results) === 0) {
+    try {
+      d.removeLogs(logDir);
+      logDir = undefined;
+    } catch {
+      // could not delete it: keep naming it
     }
   }
   for (const l of formatSummary(results, { live: o.live, full: o.full, totalMs: d.now() - start, ...(logDir ? { logDir } : {}) })) d.out(l);
@@ -393,6 +404,7 @@ async function main(): Promise<void> {
       writeFileSync(join(dir, `${step.id}.log`), output);
       return dir;
     },
+    removeLogs: (logDir) => rmSync(logDir, { recursive: true, force: true }),
   });
 }
 

@@ -1,37 +1,32 @@
 # Warrant
 
-**The problem.** OpenZeppelin's Confidential Tokens on Stellar encrypt every transfer to one auditor key, and OpenZeppelin's own [specification](https://github.com/OpenZeppelin/stellar-contracts/blob/a3725b841f2209cb686e7597258b71e852c928f1/packages/confidential/docs/selective-disclosure/README.md) says: "The auditor key cannot decrypt one transfer without being able to decrypt all of them."
+Warrant splits the auditor key of a confidential token on Stellar among three guardians, so that two of them, answering a warrant, open only the transfers it names.
 
-**The answer.** Warrant holds that auditor key in a 2-of-3 guardian quorum that opens only the transfers a warrant names, and leaves the trail on the token's own ledger. It takes one role grant and changes no contract: on testnet it ran on a token, registry and verifier byte-identical to Remura's mainnet pilot, and the key of its reference instance was made by three people, each on their own computer ([Guardians](#guardians)).
+**In one minute.**
 
-**Who points to the need.** SDF's recap of its Aug 6, 2026 developer meeting relays the view of Alex Voto, its senior product manager of privacy, that the auditor key should sit in "an MPC or TEE custody setup" and "only answer scoped requests when a regulator compels one". Remi, which runs Remura's confidential USDC pilot, lists the opening of one chosen transfer among its SCF #44 completion criteria; the pilot's README names Remura as the holder of the auditor secret. Warrant opens only the transfers a warrant names, with the key split 2 of 3 among guardians, so one stolen or misused share opens nothing ([Why now](#why-now)).
+- **Who it is for.** An issuer of a token built on OpenZeppelin's Confidential Tokens for Stellar. Today every transfer amount is encrypted to one auditor key, and OpenZeppelin's [specification](https://github.com/OpenZeppelin/stellar-contracts/blob/a3725b841f2209cb686e7597258b71e852c928f1/packages/confidential/docs/selective-disclosure/README.md) says: "The auditor key cannot decrypt one transfer without being able to decrypt all of them."
+- **What the issuer gains.** Nobody holds that key alone: one guardian's share opens nothing, and a warrant (a request on chain that names up to 8 transfers) is opened only when two guardians approve it, with every request, vote and delivery recorded on the token's ledger. Adopting it takes one role grant and changes no contract.
+- **What the issuer gives up.** It no longer reads the amounts of those accounts whenever it wants, and it cannot seize funds from one of them, because OpenZeppelin's clawback needs the whole key. Freezing an account still works. That rules out, today, a US payment stablecoin issuer ([For a regulated issuer](#for-a-regulated-issuer)).
+- **What it cannot prevent.** Two guardians who collude can open everything. The key is designed never to be assembled, but nobody can prove from outside that it never was.
 
-**A judge's 15 minutes.**
+**Try it.** Node 22.12 or newer, npm and git; no secret, no wallet.
 
-1. This screen, [Why now](#why-now), [What is new](#what-is-new) and [Prior art](#prior-art): 3 minutes.
-2. Open [the live page](https://otavioturatti.github.io/warrant/) (the same [site/index.html](site/index.html), published by GitHub Pages from `main`; the file also opens offline), no command: the reference instance and the recorded testnet runs, every warrant and each step linked to stellar.expert: 3 minutes.
-3. Clone, `npm ci`, then `npm run judge`: in about 30 seconds it replays the recorded run (`npm run demo -- --offline --fast`, every check recomputed), runs `npm run verify` on it, the core tests and the repository checks, and prints what each one proves, whether it passed and how long it took; `npm run judge -- --live` adds the read-only checks of the reference instance, the testnet and Remura's mainnet contracts. For a live run, `npm run demo` (on testnet, about 5 minutes, then `npm run verify`): 7 minutes. Details in [How to run](#how-to-run).
-4. [Claims and how to check each one](#claims-and-how-to-check-each-one) and [Limits, stated plainly](#limits-stated-plainly): 2 minutes.
+```
+git clone https://github.com/otavioturatti/warrant.git && cd warrant
+npm ci                    # installs the dependencies
+npm run judge             # no network: replays and rechecks the recorded testnet run, and prints what each check proves
+npm run demo              # the whole story live on testnet, with fresh accounts
+```
 
-The key is designed never to be assembled: each guardian computes its part of an opening from its own share, and two parts combine into the one point that opens one transfer. That nobody assembled the key cannot be proven from outside, and two guardians who collude can always assemble it.
+`npm run judge` took about 20 seconds on Linux and about a minute on Windows (measured Dec 23, 2026); `npm run judge -- --live` adds read-only checks of the testnet and of Remura's mainnet contracts. No command at all: [the live page](https://otavioturatti.github.io/warrant/) shows the reference instance, whose three guardians are three people on their own computers, and every recorded testnet warrant, each step linked to stellar.expert. More commands in [How to run](#how-to-run); then [Claims and how to check each one](#claims-and-how-to-check-each-one) and [Limits, stated plainly](#limits-stated-plainly). Words like `LATE`, notice date or pinned build are in [Terms used here](#terms-used-here).
 
-Built for Stellar Hacks: Full Orbit (December 2026). Testnet only. The README describes what runs today, on the current build `warrant-dec20`; unfinished parts are marked **Under construction**, and every testnet run, oldest first, is in [docs/EVIDENCE.md](docs/EVIDENCE.md).
+Built for Stellar Hacks: Full Orbit (December 2026). Testnet only. Every testnet run, oldest first, is in [docs/EVIDENCE.md](docs/EVIDENCE.md).
 
 ## Who it is for
 
-- **An issuer or operator of a confidential stablecoin** on Stellar (Remi,
-  which runs Remura's confidential USDC pilot, is the first we found) that has to answer
-  court orders and anti-money-laundering requests, and today can do it only
-  with a key that reads every customer's transfer amounts. It adopts Warrant
-  with one role grant, for the accounts a regulated intermediary already
-  monitors; what it keeps and gives up: [For a regulated issuer](#for-a-regulated-issuer).
-- **A law firm or an audit firm as a guardian.** It reviews each warrant (who
-  asks, the legal basis sealed to it, how many transfers, the dates), votes on
-  chain, and its share answers only for the transfers a warrant names. In our
-  model the issuer pays each guardian, as it pays a custodian or an auditor.
-- **A university lab or a digital-rights group as the independent seat.** It
-  checks that each order is authentic and within its terms and refuses what is
-  not a valid order; every vote, delivery and refusal is public.
+- **An issuer or operator of a confidential token** on Stellar, such as a tokenized real-world asset or a stablecoin outside the US payment stablecoin rules (below), that has to answer court orders and anti-money-laundering requests, and today can do it only with a key that reads every customer's transfer amounts. Remi, which runs Remura's confidential USDC pilot, is the first we found. It adopts Warrant with one role grant, for the accounts a regulated intermediary already monitors; what it keeps and gives up: [For a regulated issuer](#for-a-regulated-issuer).
+- **A law firm or an audit firm as a guardian.** It reviews each warrant (who asks, the legal basis sealed to it, how many transfers, the dates), votes on chain, and its share answers only for the transfers a warrant names. In our model the issuer pays each guardian, as it pays a custodian or an auditor ([a proposal of terms](docs/GUARDIAN-TERMS.md)).
+- **A university lab or a digital-rights group as the third seat.** It checks that each order is authentic and within its terms and refuses what is not a valid order; every vote, delivery and refusal is public.
 
 **What a practitioner told us.** On Dec 22, 2026 we asked Leonardo Grilo, owner of [GCSI](https://www.gcsi.com.br) (Grilo Consultoria em Segurança da Informação, an information security and data protection consultancy in Brazil), who should hold the key and whether compliance could do without reading every transfer. On the key: a split custody, enforced like a smart contract, and not the holder's own wallet. On compliance: "It doesn't need to see everything all the time. It looks by sampling and checks that you are following good practice." (translated from Portuguese, cited with his permission). A warrant is such a sample, asked for and answered on the record. He is not part of the project.
 
@@ -40,8 +35,7 @@ Built for Stellar Hacks: Full Orbit (December 2026). Testnet only. The README de
 - **SDF and OpenZeppelin describe the custody.** SDF's meeting notes summarize Alex Voto's view (narration, not verbatim), SDF's senior product manager of privacy, at its developer meeting of Aug 6, 2026 ([notes](https://developers.stellar.org/meetings/2026/08/06)): the auditor key "should sit unused inside an MPC or TEE custody setup" and "only answer scoped requests when a regulator compels one"; "A single auditor address does not mean a single person; put real key management on it." The notes list "scoped audit requests, monitoring, and selective-disclosure tooling" as "wide-open design space"; Warrant answers the first only. OpenZeppelin's compliance guide, on its approval gate, says "the designated auditor's decryption key and the admin roles belong in separate custody" ([compliance.md, line 363](https://github.com/OpenZeppelin/stellar-contracts/blob/89e8dc88342989156c62485611f6f27ed7c173b1/packages/confidential/docs/compliance.md#L363)); a separate holder still reads every transfer, and none of the 45 Markdown files under its `packages/confidential` (commit `89e8dc8`) describes splitting the key.
 - **The first deployment plans per-transfer opening.** Remura's confidential USDC pilot, the only public mainnet deployment we found of these contracts ([README](https://github.com/Remi-FZC-LLC/stellar-confidential-token), commit `a86d10a`): "Whoever holds its secret (Remura) can decrypt transfer amounts and the sender's resulting balance, for all past and future transfers made under that key." Two confidential transfers so far, both on Dec 11, 2026 (measured with `getEvents`). Remi's SCF #44 submission ([submission](https://communityfund.stellar.org/submissions/recCJsvZpqeNpRztT)) lists among its tranche 2 completion criteria: "Selective disclosure decrypts a chosen transfer for an authorized auditor while all other transfers remain hidden"; the submission does not say how the auditor key is held. On Dec 13, 2026 the pilot's admin account moved to 2-of-3 signing ([transaction](https://stellar.expert/explorer/public/tx/f9bcdd2ba7847c7b2353ddcc289f50846c230ca75b5a06243b1057a1d03cf29b)). Warrant brings 2 of 3 to the auditor key and opens only the transfers a warrant names.
 - **Earlier is cheaper.** Transfers made before adoption stay readable by the old key ([Limits, stated plainly](#limits-stated-plainly)), so a quorum key adopted before volume arrives leaves the fewest transfers under the old key.
-- **Orders already name accounts.** Under the US GENIUS Act a permitted issuer may issue payment stablecoins "only if the issuer has the technological capability to comply, and will comply, with the terms of any lawful order" ([Sec. 4(a)(6)(B)](https://www.govinfo.gov/content/pkg/PLAW-119publ27/pdf/PLAW-119publ27.pdf#page=12)), and a lawful order "specifies the payment stablecoins or accounts subject to blocking with reasonable particularity" ([Sec. 2(16)(B)](https://www.govinfo.gov/content/pkg/PLAW-119publ27/pdf/PLAW-119publ27.pdf#page=3)). Those orders seize, freeze, burn or block; they do not compel disclosure. Warrant borrows their particularity for disclosure: a warrant names the transfers, and two of three guardians answer it. Seizure needs the whole key, so accounts that must stay seizable keep a standing key in mixed mode ([For a regulated issuer](#for-a-regulated-issuer)).
-- **The ceiling.** About US$5 billion of tokenized real-world assets is distributed on Stellar ([rwa.xyz](https://app.rwa.xyz/networks/stellar), read Dec 22, 2026), and about 427 million [USDC](https://horizon.stellar.org/assets?asset_code=USDC&asset_issuer=GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN) and 102 million [PYUSD](https://horizon.stellar.org/assets?asset_code=PYUSD&asset_issuer=GDQE7IXJ4HUHV6RQHIUPRJSEZE4DRS5WY577O2FY6YQ5LVWZ7JZTU2V5) circulate there (Horizon's balance, contract, pool and claimable totals, read Dec 22, 2026). That is the ceiling, not today's demand: an issuer that adds a confidential version of any of it registers an auditor key that reads every transfer amount under it. `npm run market-reads` reads these amounts and the Dec 13 transaction again and compares them with [the recorded read](contracts/warrant/evidence/market-mainnet-dec22.json).
+- **Context, not the market.** About US$5 billion of tokenized real-world assets is distributed on Stellar ([rwa.xyz](https://app.rwa.xyz/networks/stellar), read Dec 22, 2026), and about 427 million [USDC](https://horizon.stellar.org/assets?asset_code=USDC&asset_issuer=GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN) and 102 million [PYUSD](https://horizon.stellar.org/assets?asset_code=PYUSD&asset_issuer=GDQE7IXJ4HUHV6RQHIUPRJSEZE4DRS5WY577O2FY6YQ5LVWZ7JZTU2V5) circulate there (Horizon's balance, contract, pool and claimable totals, read Dec 22, 2026). None of that is Warrant's market: only a confidential version of an asset has an auditor key. Today's market is the issuers of OpenZeppelin's Confidential Tokens on Stellar, and the one we found on mainnet is Remura's pilot, with the two transfers above. `npm run market-reads` reads these amounts and the Dec 13 transaction again and compares them with [the recorded read](contracts/warrant/evidence/market-mainnet-dec22.json).
 
 ## What is new
 
@@ -227,7 +221,8 @@ drand time lock for them was cut, and new instances refuse a sunset.
 
 **Mixed mode.** One token can have several auditor ids. Accounts a regulated intermediary serves go under the Warrant key; self-custodied accounts, which nobody else monitors, stay under a standing compliance key of the issuer, with continuous monitoring, clawback and the auditor-side disclosure proofs (D-auditor). Under the Warrant key the issuer sees what the chain shows everyone, and the amounts and balances of confidential transfers only through a warrant: continuous monitoring there is not available, by design.
 
-- **Freeze yes, seize no.** Freezing an account is a token role that needs no auditor key; seizing from one account (clawback) needs a proof made with the whole key, so it is not available under the quorum.
+- **Freeze yes, seize no.** Freezing an account is a token role that needs no auditor key; seizing from one account or wiping its balance (both through OpenZeppelin's clawback) needs a proof made with the whole key, so it is not available under the quorum.
+- **US payment stablecoins: not today.** The US GENIUS Act lets a permitted issuer issue payment stablecoins "only if the issuer has the technological capability to comply, and will comply, with the terms of any lawful order" ([Sec. 4(a)(6)(B)](https://www.govinfo.gov/content/pkg/PLAW-119publ27/pdf/PLAW-119publ27.pdf#page=12)), and a lawful order is one that "requires a person to seize, freeze, burn, or prevent the transfer of payment stablecoins" ([Sec. 2(16)](https://www.govinfo.gov/content/pkg/PLAW-119publ27/pdf/PLAW-119publ27.pdf#page=3)); a foreign issuer whose stablecoin is offered in the US needs the same capability (Sec. 3(b)(2)). Under a Warrant key the issuer can still freeze and block, but not seize or burn from one account, and an order can name any account, so mixed mode does not solve it: such an issuer cannot put accounts under a Warrant key as it stands. The first fit is issuers outside that regime, such as tokenized real-world assets and non-US issuers not offered in the US; whether Remura's pilot is one is a legal question we do not answer. Clawback under a warrant is future work, not designed yet.
 - **Orders name an account and a period.** A warrant names up to 8 transfers, so today such an order becomes one warrant per 8 of the account's transfers, each approved by two guardians; no command splits it yet.
 - **A guardian checks the order; it does not overrule the judge.** At least two seats should be within reach of the issuer's courts, and a profile can seat the supervisor. All of it, with the options and mainnet costs: [docs/ISSUERS.md](docs/ISSUERS.md).
 
@@ -268,14 +263,14 @@ names their contract, deployed on Dec 22, 2026 with the pinned build
 the same day, each guardian on their own computer, with no complaint: the third
 confirmation made the key and wrote it into the registry
 ([transaction](https://stellar.expert/explorer/testnet/tx/7031d3198cb586676cc36e4bf53b6baf53069c75b52c11d38a87b50b7d4001f9)),
-and `npm run verify -- --reference` checks 12 facts, all ok ([docs/EVIDENCE.md](docs/EVIDENCE.md), section 18).
+and `npm run verify -- --reference` checked 12 facts, all ok ([docs/EVIDENCE.md](docs/EVIDENCE.md), section 18); with the warrant below it checks 27, all ok (Dec 23).
 Their first instance, deployed on Dec 18 with `warrant-rfc9591`, made a key the same way (section 15).
 On Dec 23 the instance served its first warrant: an authority of testnet fiction asked for one confidential
 transfer of 42.5 XLM made under their key; guardians 1 and 3 approved and delivered from their own computers,
 the authority's opening matched the 42.5 XLM sent, guardian 1's command published the trail at the notice date,
 and `npm run verify` accepts the authority's evidence package with 0 violations ([docs/EVIDENCE.md](docs/EVIDENCE.md), section 19).
 
-What the guardian command reads, writes and contacts: [packages/guardian](packages/guardian/README.md).
+What the guardian command reads, writes and contacts: [packages/guardian](packages/guardian/README.md). What a guardian's agreement could say (pay, response times, custody of the share), a proposal nobody has signed: [docs/GUARDIAN-TERMS.md](docs/GUARDIAN-TERMS.md).
 The commands below are the ones in the guides already sent to the guardians.
 
 Set up once (Node 22.12 or newer and git):
@@ -408,7 +403,7 @@ The first eight rows were read on Dec 17, 2026; quotes are from the linked page.
 ## Prior work and pre-existing code
 
 All code and documentation here was written from Dec 15, 2026, inside the
-event's build period (first commit: 2026-12-15 17:27 UTC). Not ours: the
+event's build period (first commit: 2026-12-15 17:27 UTC). The work started locally on Dec 15 and the first four commits were made together, in one batch; the repository on GitHub was created on Dec 17. Not ours: the
 confidential-token SDK, vendored unmodified from `brozorec/stellar-confidential-token-sdk`
 at `aad1706` (MIT); the OpenZeppelin v0.8.0 wasm, read from Remura's mainnet
 contracts and pinned by hash; OpenZeppelin's auditor registry source, which our #983 patches change (`upstream/openzeppelin-983`, built into `wasm/oz-983`); RFC 9591's test vectors; the lockfiles' packages ([REUSE.md](REUSE.md)).

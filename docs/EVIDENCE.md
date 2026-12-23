@@ -592,6 +592,10 @@ read, with the output of both checks in
 | Each guardian opens its two shares, checks them against the dealers' commitments and confirms, in the order 2, 1, 3. The third confirmation computes `K` over the three dealers and writes it into the registry for auditor id 21 with `register_key` (`key_set`, `rotated: false`: the id was new) | guardian 2 [3e29fad6...](https://stellar.expert/explorer/testnet/tx/3e29fad6332c241ab6f630e175ee7e86047c7bf4ab148375ed7808e9143a163f), guardian 1 [c77433fb...](https://stellar.expert/explorer/testnet/tx/c77433fbbf5d10f4ccc38dbeb669c12516a45b997b631b70b14c539aaa71958a), guardian 3, the key [7031d319...](https://stellar.expert/explorer/testnet/tx/7031d3198cb586676cc36e4bf53b6baf53069c75b52c11d38a87b50b7d4001f9) |
 | `npm run verify -- --reference` and, with no network, `npm run verify -- --snapshot` on the record: 12 facts, 12 ok, 0 warnings, 0 failed. The group key `1fa2029d...7d229362` is `A_10 + A_20 + A_30`, each `K_i` is recomputed from the commitments, and the registry's key for id 21 equals `K` | no transaction |
 
+Those 12 facts are the key ceremony's. Since the warrant of section 19,
+`npm run verify -- --reference` checks 27 facts on this instance, all ok
+(Dec 23, 2026).
+
 The first five ceremony steps paid 0.17 to 22 XLM each and the first two
 confirmations 2.93 XLM each. The third confirmation, which made the key and
 wrote it into the registry, charged 707.2455292 XLM of test lumens. Its

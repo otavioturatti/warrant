@@ -135,7 +135,7 @@ test("judge: runJudge runs every step in order, keeps going after a failure, and
   assert.match(text, /PASSED\s+1\.5 s\s+Second check/);
 });
 
-test("judge: runJudge returns 0 when every step passes, and a step that cannot start is a failure", async () => {
+test("judge: runJudge returns 0 when every step passes, a step that cannot start is a failure, and the output folder is kept only after a failure", async () => {
   const ok = await runJudge({ live: false, full: false, verbose: false }, { steps: fakeSteps(), run: async () => ({ code: 0, output: "" }), now: () => 0, out: () => {} });
   assert.equal(ok, 0);
   const out: string[] = [];
@@ -153,6 +153,27 @@ test("judge: runJudge returns 0 when every step passes, and a step that cannot s
   );
   assert.equal(bad, 1);
   assert.match(out.join("\n"), /spawn npm ENOENT/);
+
+  // the output folder is removed when every check passed, and kept and named when one failed
+  const run = (failing: string | undefined) => async (s: JudgeStep) => ({ code: s.id === failing ? 1 : 0, output: "out\n" });
+  for (const failing of [undefined, "b"]) {
+    const removed: string[] = [];
+    const lines: string[] = [];
+    const code = await runJudge(
+      { live: false, full: false, verbose: false },
+      { steps: fakeSteps(), run: run(failing), now: () => 0, out: (l) => lines.push(l), saveLog: () => "/tmp/warrant-judge-x", removeLogs: (dir) => removed.push(dir) },
+    );
+    const text = lines.join("\n");
+    if (failing === undefined) {
+      assert.equal(code, 0);
+      assert.deepEqual(removed, ["/tmp/warrant-judge-x"], "a passing run leaves nothing in the temp directory");
+      assert.doesNotMatch(text, /warrant-judge-x/);
+    } else {
+      assert.equal(code, 1);
+      assert.deepEqual(removed, [], "a failing run keeps its output");
+      assert.match(text, /Full output of each check, kept: \/tmp\/warrant-judge-x/);
+    }
+  }
 });
 
 test("judge: npm is started without a shell through npm's own script when known, else npm.cmd on Windows", () => {

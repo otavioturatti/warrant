@@ -359,9 +359,10 @@ noscript p { background: var(--amber-wash); padding: 1rem; border: 1px solid var
   <div class="wrap">
     <div>
       <h2>Check it yourself</h2>
-      <p>The page rechecks in your browser the proofs that <span class="mono">npm run verify</span> checks, for every instance on the current contract format. From a clone of the repository, the same checks run from the command line. The second line checks the recorded full demo of Dec 16 (contract CBIVJ4Q4...); the third compares the archive with the chain:</p>
+      <p>The page rechecks in your browser the proofs that <span class="mono">npm run verify</span> checks, for every instance on the current contract format. From a clone of the repository, the same checks run from the command line. The second line checks the reference instance of the three guardians, live on the testnet; the third checks the recorded full demo of Dec 20, on the current build, with no network; the fourth compares the archive with the chain:</p>
 <pre class="cmd">npm ci
-npm run verify -- --contract CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW --full
+npm run verify -- --reference
+npm run verify -- --snapshot fixtures/demo/snapshot.json --evidence fixtures/demo/evidence.json
 npm run site:snapshot -- --check</pre>
     </div>
     <div>

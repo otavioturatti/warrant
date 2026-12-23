@@ -9,8 +9,9 @@ quorum, so the issuer cannot monitor those transfers continuously; it does not
 remove the intermediary's monitoring. So put under the quorum the accounts
 such an intermediary serves, and keep a standing reader of the issuer's own
 for self-custodied accounts (mixed mode). That loss of the issuer's view is
-what Warrant is for, not a gap a later version will close. Testnet only; this
-page is not legal advice.
+what Warrant is for, not a gap a later version will close. It also loses
+seizure from one account, which rules out, today, an issuer of US payment
+stablecoins (below). Testnet only; this page is not legal advice.
 
 ## Which accounts go under the quorum
 
@@ -93,16 +94,37 @@ guarantees ([THREAT_MODEL.md](THREAT_MODEL.md), "Registry admin").
 Freezing needs the compliance configuration set at deployment and a holder of
 the freezer role; Remura's mainnet token lists the roles `freezer` and
 `config_manager` in the read `npm run check-mainnet` recorded on Dec 16, 2026
-([fixtures/mainnet/remura.json](../fixtures/mainnet/remura.json)). In the
-United States, the FinCEN and OFAC
+([fixtures/mainnet/remura.json](../fixtures/mainnet/remura.json)).
+
+## US payment stablecoins: not today
+
+The US GENIUS Act lets a permitted issuer issue payment stablecoins "only if
+the issuer has the technological capability to comply, and will comply, with
+the terms of any lawful order"
+([Sec. 4(a)(6)(B)](https://www.govinfo.gov/content/pkg/PLAW-119publ27/pdf/PLAW-119publ27.pdf#page=12)),
+and defines a lawful order as one that "requires a person to seize, freeze,
+burn, or prevent the transfer of payment stablecoins issued by the person" and
+"specifies the payment stablecoins or accounts subject to blocking with
+reasonable particularity"
+([Sec. 2(16)](https://www.govinfo.gov/content/pkg/PLAW-119publ27/pdf/PLAW-119publ27.pdf#page=3)).
+A foreign issuer whose stablecoin is offered in the United States needs the
+same capability (Sec. 3(b)(2) and Sec. 8(a)(1)). The FinCEN and OFAC
 [proposed rule of Apr 10, 2026](https://www.govinfo.gov/content/pkg/FR-2026-04-10/html/2026-06963.htm)
-for payment stablecoin issuers restates a provision of the GENIUS Act itself:
-an issuer must have "the technological capability to comply" with any lawful
-order, which the Act defines as including orders "to seize, freeze, burn, or
-prevent the transfer of payment stablecoins" (12 U.S.C. 5903(a)(6)(B) and
-5901(16), as the proposed rule cites them). Seizure is in the Act, not only in
-the rule, so an issuer under it cannot put accounts it may have to seize from
-under the quorum.
+restates it.
+
+Under a Warrant id the issuer keeps the freeze and the transfer block (table
+above), but loses seizure and the burning of one account's balance, which go
+through the clawback proof only the whole key can make. A lawful order can
+name any account, so keeping some accounts under the issuer's own id (mixed
+mode) does not cover the others. As Warrant stands, an issuer under the Act
+cannot put accounts under a Warrant id.
+
+The first fit is issuers outside that regime: tokenized real-world assets,
+and issuers outside the United States whose tokens are not offered there.
+Remura's pilot is the first deployment we found; whether it falls under the
+Act is a legal question this page does not answer. Clawback under a warrant,
+two guardians making the proof without assembling the key, is future work and
+is not designed yet.
 
 ## Orders name an account and a period
 
