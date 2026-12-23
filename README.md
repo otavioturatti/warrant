@@ -85,7 +85,7 @@ countdown to the notice date, after a 3-minute window (4 with `--full`) for the 
 A run started again after its warrant expired opens a fresh one. Other times on Linux and Windows 11:
 [docs/EVIDENCE.md](docs/EVIDENCE.md), sections 10 and 20; macOS was not tried.
 
-On Dec 23, 2026, `npm test` runs 722 tests (754 in the runner's count, with subtests) and `npm run test:repo` runs 67
+On Dec 23, 2026, `npm test` runs 729 tests (761 in the runner's count, with subtests) and `npm run test:repo` runs 67
 repository checks, run on Linux; 4 skip where they need another system's keystore or Unix file modes;
 `cargo test --release` runs 130 contract tests and ignores 7 (the six cost runs in wasm and the vector writer).
 

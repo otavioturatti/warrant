@@ -34,6 +34,7 @@
     "dkg-failures": "tsx packages/guardian/test/e2e/dkg-failures.ts",
     "example:records": "tsx examples/sealed-records/src/demo.ts",
     "verify": "tsx packages/tools/src/verify.ts",
+    "guardian-proofs": "tsx packages/tools/src/guardian-proofs.ts",
     "doctor": "tsx packages/tools/src/doctor.ts",
     "check-mainnet": "tsx packages/tools/src/check-mainnet.ts",
     "judge": "tsx packages/tools/src/judge.ts",

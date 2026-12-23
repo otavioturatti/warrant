@@ -486,6 +486,8 @@ const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
     (m) => `não redistribuo na troca de guardiões ${m[1]}: os cartões dos guardiões novos na rede não são os que foram aprovados neste computador. Não aprove de novo; avise os outros guardiões e o operador.`,
   ],
   [/^need exactly 3 guardian cards, found (\d+)$/, (m) => `são precisos exatamente 3 cartões de guardião; encontrei ${m[1]}`],
+  [/^prove needs your GitHub user name: npm run guardian -- prove <github-user>$/, () => "prove precisa do seu nome de usuário do GitHub: npm run guardian -- prove <usuário>"],
+  [/^not a GitHub user name \(letters, digits and hyphens, such as octocat\)$/, () => "isso não é um nome de usuário do GitHub (letras, números e hífens, como octocat)"],
   [/^internal error: a delivery proof did not verify$/, () => "erro interno: uma prova de entrega não conferiu"],
   [/^(\w+) needs a warrant id \(a number such as 1\): npm run guardian -- \w+ <warrantId>$/, (m) => `${m[1]} precisa do número da ordem (por exemplo 1): npm run guardian -- ${m[1]} <número>`],
   [

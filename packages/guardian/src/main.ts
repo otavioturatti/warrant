@@ -23,8 +23,10 @@ import {
   loadInstance,
   parseCards,
   popBindings,
+  proofText,
   readContractInstance,
   rpcServer,
+  signClaim,
   tokenPins,
   warrantPins,
   type DeployedInstance,
@@ -103,6 +105,8 @@ const HELP_EN = `Warrant guardian (Stellar testnet only)
                                         that carries another x25519 key for an address that has one
                                         is refused (add --allow-key-change only once that guardian
                                         confirmed it by another channel)
+  npm run guardian -- prove <github>    sign a text linking your guardian account to your GitHub
+                                        account, for you to post there (no network, no vote)
   npm run guardian -- backup <file>     optional: a copy of your secret sealed with a passphrase,
                                         to restore on another computer or account
   npm run guardian -- restore <file>    put that copy back into ~/.warrant
@@ -144,6 +148,8 @@ const HELP_PT = `Warrant: guardião (só na testnet da Stellar)
                                         mostrados; um cartão que traz outra chave x25519 para um
                                         endereço que já tem uma é recusado (use --allow-key-change
                                         só depois que esse guardião confirmar a chave por outro canal)
+  npm run guardian -- prove <github>    assina um texto que liga a sua conta de guardião à sua conta
+                                        do GitHub, para você postar lá (sem rede, sem voto)
   npm run guardian -- backup <arquivo>  opcional: uma cópia do seu segredo cifrada com uma senha,
                                         para restaurar em outro computador ou conta
   npm run guardian -- restore <arquivo> põe essa cópia de volta em ~/.warrant
@@ -267,6 +273,29 @@ async function cmdInit(label: string | undefined, lang: Lang): Promise<void> {
   if (!r.identity.label) {
     say(pt ? 'Sem nome no cartão (opcional): npm run guardian -- init --label "seu nome ou apelido", ou mande o nome junto com o cartão.' : 'No label on the card (optional): npm run guardian -- init --label "your name or nickname", or send the name with the card.');
   }
+}
+
+/** Signs the text that links this guardian's account to a GitHub account; reads only the identity and the instance file. */
+function cmdProve(github: string, lang: Lang): void {
+  const pt = lang === "pt";
+  const home = warrantHome();
+  const identity = loadIdentity(home);
+  if (!identity) {
+    say(pt ? "Você ainda não tem identidade de guardião neste computador." : `no guardian identity in ${home}: run npm run guardian -- init --label "<your name>"`);
+    process.exitCode = 3;
+    return;
+  }
+  const instance = loadInstance(instancePath(process.env, REPO_ROOT));
+  const me = instance.deployed ? instance.guardians.find((g) => g.address === identity.address) : undefined;
+  if (!instance.deployed || !me) {
+    say(red(pt ? `O seu endereço ${identity.address} NÃO está entre os guardiões da instância; nada foi assinado.` : `your address ${identity.address} is NOT one of the guardians of the instance; nothing was signed.`));
+    process.exitCode = 3;
+    return;
+  }
+  const proof = signClaim({ contract: instance.contract, index: me.index, account: identity.address, github }, identity.keypair);
+  say(pt ? `Copie as 7 linhas abaixo e poste como comentário, com a conta ${github} do GitHub. Elas são públicas; o seu segredo não está nelas.` : `Copy the 7 lines below and post them as a comment, from the GitHub account ${github}. They are public; your secret is not in them.`);
+  say("");
+  say(proofText(proof));
 }
 
 /** One aligned "label: value" line of status or review. */
@@ -573,6 +602,8 @@ async function dispatch(cmd: Command, lang: Lang): Promise<void> {
       return cmdExtend(cmd.id, cmd.confirm, lang);
     case "reshare":
       return cmdReshare(cmd, lang);
+    case "prove":
+      return cmdProve(cmd.github, lang);
     case "backup":
       return runBackup(warrantHome(), cmd.file, lang);
     case "restore":

@@ -1,5 +1,7 @@
 /** Command line of `npm run guardian -- <command> ...`. */
 
+import { githubLogin } from "@warrant/chain";
+
 import { parseDuration } from "./duration.js";
 
 export type Command =
@@ -15,6 +17,7 @@ export type Command =
   | { command: "extend"; id: number; confirm?: string }
   | { command: "reshare"; cards: string[]; allowKeyChange?: true }
   | { command: "reshare"; id: number; allowKeyChange?: true; confirm?: string }
+  | { command: "prove"; github: string }
   | { command: "backup"; file: string }
   | { command: "restore"; file: string };
 
@@ -158,6 +161,11 @@ export function parseArgs(argv: string[], env: Env = {}): Command {
       if (cards.length === 3 && pos.length === 0 && confirm === undefined) return { command: "reshare", cards, ...flag };
       if (cards.length === 0 && pos.length === 1 && /^\d+$/.test(pos[0]!) && Number(pos[0]) >= 1) return { command: "reshare", id: Number(pos[0]), ...flag, ...confirmCode(confirm, "reshare") };
       throw new Error("reshare needs three guardian cards (--cards <file> three times) or a redistribution id: npm run guardian -- reshare <id>");
+    }
+    case "prove": {
+      const { pos } = options(rest, [], 1, env);
+      if (pos[0] === undefined) throw new Error("prove needs your GitHub user name: npm run guardian -- prove <github-user>");
+      return { command: "prove", github: githubLogin(pos[0]) };
     }
     case "backup":
     case "restore": {

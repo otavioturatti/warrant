@@ -127,6 +127,8 @@ test("errors: a Portuguese run shows the guardian's errors in Portuguese; an unk
     ["the x25519 key on chain for your address is not the one in your ~/.warrant identity", /^a chave x25519 do seu endereço/],
     ["this computer has no DKG polynomial for a round already on chain (was ~/.warrant deleted or copied from elsewhere?). Tell the operator of the instance.", /^este computador não tem o polinômio/],
     ["approve needs a warrant id (a number such as 1): npm run guardian -- approve <warrantId>", /^approve precisa do número da ordem/],
+    ["prove needs your GitHub user name: npm run guardian -- prove <github-user>", /^prove precisa do seu nome de usuário do GitHub/],
+    ["not a GitHub user name (letters, digits and hyphens, such as octocat)", /^isso não é um nome de usuário/],
     ["unknown command \"aprove\" (see npm run guardian -- --help)", /^comando desconhecido "aprove"/],
     ["unknown option --fast (see npm run guardian -- --help)", /^opção desconhecida --fast/],
   ];

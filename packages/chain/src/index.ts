@@ -4,6 +4,7 @@ export * from "./executable.js";
 export * from "./errors.js";
 export * from "./scval.js";
 export * from "./card.js";
+export * from "./guardian-proof.js";
 export * from "./instance.js";
 export * from "./tx.js";
 export * from "./client.js";
