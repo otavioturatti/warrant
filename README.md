@@ -396,10 +396,10 @@ The first eight rows were read on Dec 17, 2026; quotes are from the linked page.
     on the testnet, an estimated 1.85 to 1.98 XLM on the mainnet; keeping the
     current wasm alive 30 more days, shared by every instance of the build,
     would cost 213.21 XLM on the testnet and about 27.6 XLM on the mainnet.
-    Testnet rent now makes writes kept for months cost hundreds of test XLM:
-    the reference instance's last key confirmation charged 707.25 XLM, a
-    resource fee past the 32-bit fee field, so the command sends such a call
-    as a fee bump from the same signer ([docs/EVIDENCE.md](docs/EVIDENCE.md), section 18).
+    On Dec 22, 2026 testnet rent made the reference instance's last key
+    confirmation charge 707.25 XLM, past the 32-bit fee field, so the command
+    sends such a call as a fee bump from the same signer; on Dec 23 the wasm
+    to 90 days simulated at 37.9 XLM ([docs/EVIDENCE.md](docs/EVIDENCE.md), section 18).
 13. **No external review.** The internal adversarial reviews of Dec 16, Dec 18
     and Dec 20, not an audit, with what each fixed and what stays a stated
     limit, are in [docs/INTERNAL_REVIEW.md](docs/INTERNAL_REVIEW.md); [test-vectors/INSECURE](test-vectors/INSECURE/README.md)

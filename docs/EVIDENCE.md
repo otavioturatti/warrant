@@ -606,12 +606,14 @@ confirmation went through as the fee bump
 [7031d319...](https://stellar.expert/explorer/testnet/tx/7031d3198cb586676cc36e4bf53b6baf53069c75b52c11d38a87b50b7d4001f9),
 on Dec 22, 2026 at 12:55:27 UTC.
 
-Most of such a fee is rent: the testnet's rent for entries kept for months has
-become very high. The same day, simulating an extension of the 117 KB
+Most of such a fee is rent, and on Dec 22, 2026 the testnet's rent for entries
+kept for months was very high: that day, simulating an extension of the 117 KB
 `warrant-dec20` wasm from 60 to 120 days asked about 98,654 XLM, and extending
-the reference instance's entry to 180 days about 360 XLM. On the testnet, a
-write kept for months can now cost hundreds of XLM of test lumens. These are
-testnet rates, not mainnet prices ([COSTS.md](COSTS.md)).
+the reference instance's entry to 180 days about 360 XLM, so a write kept for
+months could cost hundreds of XLM of test lumens. On Dec 23 the same kind of
+extension simulated far lower, the wasm to 90 days at 37.9 XLM, because
+testnet rent moves with the network's state. These are testnet rates, not
+mainnet prices ([COSTS.md](COSTS.md)).
 
 This build refuses a key that revealed shares would leave to one guardian
 ([PROTOCOL.md](PROTOCOL.md), section 3), which the instance of section 15

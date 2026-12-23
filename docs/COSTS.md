@@ -292,8 +292,8 @@ for the wasm. For the wasm of `warrant-dec20`, billed as 1,986,646 bytes,
 `npm run costs` computes 213.21 XLM for 30 more days on the testnet at the rate
 of 16:44 UTC on Dec 20 and about 27.6 XLM on the mainnet.
 
-The testnet's rent for entries kept for months has since become much higher.
-On Dec 22, 2026 the third key confirmation of the reference instance, which
+On Dec 22, 2026 the testnet's rent for entries kept for months was much
+higher. That day the third key confirmation of the reference instance, which
 writes entries the contract keeps for months, simulated to a resource fee of
 about 748 XLM and charged 707.25 XLM
 ([7031d319](https://stellar.expert/explorer/testnet/tx/7031d3198cb586676cc36e4bf53b6baf53069c75b52c11d38a87b50b7d4001f9)),
@@ -301,6 +301,8 @@ past the 32-bit fee field of a transaction, so the command sent it as a fee
 bump from the same signer; the other confirmations paid 2.93 XLM each. The
 same day, extending the `warrant-dec20` wasm from 60 to 120 days simulated at
 about 98,654 XLM and the reference instance's entry to 180 days at about 360
-XLM ([EVIDENCE.md](EVIDENCE.md), section 18). These are testnet rates read
+XLM ([EVIDENCE.md](EVIDENCE.md), section 18). On Dec 23 the same kind of
+extension simulated far lower, the wasm to 90 days at 37.9 XLM, because
+testnet rent moves with the network's state. These are testnet rates read
 from simulations, not recomputed by `npm run costs`, and say nothing of the
 mainnet's.
