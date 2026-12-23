@@ -57,8 +57,12 @@ const hash = (value: string | null, title: string): Child => (value ? h("span", 
 
 const when = (t: number | null): Child => (t === null ? h("span", { class: "muted" }, "not read") : h("time", { class: "mono", datetime: new Date(t * 1000).toISOString() }, utc(t)));
 
-/** One spelling for the fictional requester of the demonstrations: two runs wrote its label two ways. */
-const requester = (label: string | null): string | null => (label === null ? null : label.replace(/^(.+), testnet fiction$/, "$1 (testnet fiction)"));
+/**
+ * One spelling for the fictional requester of the demonstrations: two runs wrote its label two ways. The reference
+ * instance's authority is shown exactly as it declared its name (its hash is on chain).
+ */
+const requester = (label: string | null, role: Entry["role"]): string | null =>
+  label === null ? null : role === "reference" ? label : label.replace(/^(.+), testnet fiction$/, "$1 (testnet fiction)");
 
 const andList = (xs: (number | string)[]): string => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 const guardiansText = (xs: number[]): string => (xs.length === 0 ? "none yet" : xs.length === 1 ? `guardian ${xs[0]}` : `guardians ${andList(xs)}`);
@@ -455,7 +459,7 @@ export function renderDocket(entries: Entry[]): HTMLElement {
           { class: "reg-case" },
           h("a", { href: `#w-${e.contract}-${w.id}` }, e.run?.name ?? "Reference", " ", h("span", { class: "nowrap" }, `warrant ${w.id}`)),
           e.role === "demo" && !allDemo ? h("span", { class: "demo-chip" }, "demo") : null,
-          h("span", { class: "reg-who" }, "Requested by ", requester(w.authorityLabel) ?? (w.authority ? h("span", { class: "mono" }, shortHash(w.authority)) : "not read")),
+          h("span", { class: "reg-who" }, "Requested by ", requester(w.authorityLabel, e.role) ?? (w.authority ? h("span", { class: "mono" }, shortHash(w.authority)) : "not read")),
         ),
         h("div", { class: "reg-votes" }, dots(w), h("span", { class: "reg-count" }, voteCount(w)), h("span", { class: "visually-hidden" }, `. ${w.guardians.map(guardianWords).join(". ")}.`)),
         w.openedAt !== null ? h("time", { class: "reg-date", datetime: new Date(w.openedAt * 1000).toISOString() }, `${utc(w.openedAt).slice(0, 16)} UTC`) : h("span", { class: "reg-date muted" }, "not read"),
@@ -652,9 +656,13 @@ function warrantSection(e: Entry, w: WarrantView): HTMLElement {
     h(
       "dl",
       { class: "fields" },
-      field("Requested by", w.authority ? account(w.authority, requester(w.authorityLabel)) : h("span", { class: "muted" }, "not read")),
+      field("Requested by", w.authority ? account(w.authority, requester(w.authorityLabel, e.role)) : h("span", { class: "muted" }, "not read")),
       field("Legal basis", ...legalBasis(w)),
-      field("Scope", hash(w.scopeHash, "Scope hash committed at opening"), h("span", { class: "muted" }, " (hash committed at opening; the transfers stay sealed until the notice date)")),
+      field(
+        "Scope",
+        hash(w.scopeHash, "Scope hash committed at opening"),
+        h("span", { class: "muted" }, w.revealedAt !== null ? ` (hash committed at opening; the scope was revealed on ${utc(w.revealedAt)})` : " (hash committed at opening; the transfers stay sealed until the notice date)"),
+      ),
       field("Opened", when(w.openedAt)),
       field("Votes and deliveries close", when(w.expiresAt)),
       field("Notice date", ...notice),

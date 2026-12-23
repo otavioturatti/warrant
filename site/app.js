@@ -6321,7 +6321,7 @@
   var contractLink = (id) => h("a", { class: "addr", href: explorerContract2(id), rel: "noopener", target: "_blank", title: id }, h("span", { class: "mono" }, id));
   var hash = (value, title) => value ? h("span", { class: "mono hash", title: `${title}: ${value}` }, shortHash(value)) : h("span", { class: "muted" }, "not read");
   var when = (t) => t === null ? h("span", { class: "muted" }, "not read") : h("time", { class: "mono", datetime: new Date(t * 1e3).toISOString() }, utc(t));
-  var requester = (label) => label === null ? null : label.replace(/^(.+), testnet fiction$/, "$1 (testnet fiction)");
+  var requester = (label, role) => label === null ? null : role === "reference" ? label : label.replace(/^(.+), testnet fiction$/, "$1 (testnet fiction)");
   var andList = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
   var guardiansText = (xs) => xs.length === 0 ? "none yet" : xs.length === 1 ? `guardian ${xs[0]}` : `guardians ${andList(xs)}`;
   var Guardians = (xs) => xs.length === 1 ? `Guardian ${xs[0]}` : `Guardians ${andList(xs)}`;
@@ -6613,7 +6613,7 @@
           { class: "reg-case" },
           h("a", { href: `#w-${e.contract}-${w.id}` }, e.run?.name ?? "Reference", " ", h("span", { class: "nowrap" }, `warrant ${w.id}`)),
           e.role === "demo" && !allDemo ? h("span", { class: "demo-chip" }, "demo") : null,
-          h("span", { class: "reg-who" }, "Requested by ", requester(w.authorityLabel) ?? (w.authority ? h("span", { class: "mono" }, shortHash(w.authority)) : "not read"))
+          h("span", { class: "reg-who" }, "Requested by ", requester(w.authorityLabel, e.role) ?? (w.authority ? h("span", { class: "mono" }, shortHash(w.authority)) : "not read"))
         ),
         h("div", { class: "reg-votes" }, dots(w), h("span", { class: "reg-count" }, voteCount(w)), h("span", { class: "visually-hidden" }, `. ${w.guardians.map(guardianWords).join(". ")}.`)),
         w.openedAt !== null ? h("time", { class: "reg-date", datetime: new Date(w.openedAt * 1e3).toISOString() }, `${utc(w.openedAt).slice(0, 16)} UTC`) : h("span", { class: "reg-date muted" }, "not read"),
@@ -6786,9 +6786,13 @@
       h(
         "dl",
         { class: "fields" },
-        field("Requested by", w.authority ? account(w.authority, requester(w.authorityLabel)) : h("span", { class: "muted" }, "not read")),
+        field("Requested by", w.authority ? account(w.authority, requester(w.authorityLabel, e.role)) : h("span", { class: "muted" }, "not read")),
         field("Legal basis", ...legalBasis(w)),
-        field("Scope", hash(w.scopeHash, "Scope hash committed at opening"), h("span", { class: "muted" }, " (hash committed at opening; the transfers stay sealed until the notice date)")),
+        field(
+          "Scope",
+          hash(w.scopeHash, "Scope hash committed at opening"),
+          h("span", { class: "muted" }, w.revealedAt !== null ? ` (hash committed at opening; the scope was revealed on ${utc(w.revealedAt)})` : " (hash committed at opening; the transfers stay sealed until the notice date)")
+        ),
         field("Opened", when(w.openedAt)),
         field("Votes and deliveries close", when(w.expiresAt)),
         field("Notice date", ...notice),

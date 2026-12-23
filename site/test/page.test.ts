@@ -86,6 +86,15 @@ test("opened from disk with no network, the archive alone fills the page and the
   assert.match(cases[0]!.textContent, /The full case file: contract, rules, 1 warrant and every step on chain/);
   assert.match(cases[0]!.textContent, /Guardian 1: approved, delivered, publishedGuardian 2: no voteGuardian 3: approved, delivered, published/);
   assert.equal(refEntry!.view.warrants.length, 1);
+  // The reference warrant's section: the authority's name exactly as it declared it (the demonstrations' requester is
+  // spelled one way, the reference instance's is not rewritten), and a Scope row true for a revealed scope.
+  const refWarrant = doc.getElementById(`w-${refEntry!.contract}-1`)!;
+  assert.match(refWarrant.textContent, /Requested byExample Court, testnet fiction/);
+  assert.doesNotMatch(refWarrant.textContent, /Example Court \(testnet fiction\)/);
+  assert.match(refWarrant.textContent, /hash committed at opening; the scope was revealed on 2026-12-23 03:43:52 UTC/);
+  assert.doesNotMatch(refWarrant.textContent, /stay sealed until the notice date/);
+  // A warrant whose scope was never revealed keeps the old wording.
+  assert.match(text, /hash committed at opening; the transfers stay sealed until the notice date/);
   assert.doesNotMatch(text, /the key ceremony is under way/);
   delete counts[refKey];
   assert.deepEqual(counts, { CAN5N2NQ: [30, 2, 0], CAZGCHWE: [24, 1, 0], CBIVJ4Q4: [27, 3, 0], CAX2FGFY: [23, 1, 0], CDHOTIGS: [28, 1, 0], CBTVBT2P: [35, 1, 0], CBDJIMI5: [23, 2, 0], CBFDC27W: [10, 1, 0], CAUKTL2V: [10, 1, 0] });
