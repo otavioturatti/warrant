@@ -5,7 +5,7 @@
  *           be on chain, byte for byte (as decoded JSON), and the chain must
  *           have no event in those ledgers that the archive lacks;
  *   facts   what a Warrant contract writes once and never changes (the
- *           configuration, the guardians, the key ceremony, a warrant's
+ *           configuration, each generation's guardians, the key ceremony, a warrant's
  *           hashes, votes, deliveries, publications, violations, extensions)
  *           must read the same live. What may change after the archive (a
  *           warrant's state by the clock, the registry key, new votes) is
@@ -99,20 +99,26 @@ export function permanentFacts(r: InstanceRecord): Map<string, string> {
     put("registry", s.registry);
     put("auditor id", s.auditorId);
     put("profile", { ...s.profile, sunset: undefined });
-    for (const g of s.guardians) {
-      put(`guardian ${g.index} address`, g.address);
-      put(`guardian ${g.index} X25519 key`, g.x25519);
-      if (g.suspended) put(`guardian ${g.index} suspended in warrant`, g.suspendedIn);
-    }
+    // A redistribution replaces guardians and K_i under the same key, so each generation is a fact of its own
+    // (the first keeps the plain names). The current one is read last, from what the contract answers now.
+    const current = s.generations?.at(-1)?.generation ?? 1;
+    const shares = (generation: number, guardians: Snapshot["guardians"], verification: string[]) => {
+      const of = generation === 1 ? "" : `generation ${generation} `;
+      for (const g of guardians) {
+        put(`${of}guardian ${g.index} address`, g.address);
+        put(`${of}guardian ${g.index} X25519 key`, g.x25519);
+        if (g.suspended) put(`${of}guardian ${g.index} suspended in warrant`, g.suspendedIn);
+      }
+      verification.forEach((k, i) => put(`${of}verification key K_${i + 1}`, k));
+    };
+    for (const g of s.generations ?? []) shares(g.generation, g.guardians, g.verification);
+    shares(current, s.guardians, s.groupKey?.verification ?? []);
     for (const d of s.dkg) {
       put(`key ceremony epoch ${d.epoch} disqualified`, d.phase === "Collecting" ? null : d.disqualified);
       for (const x of d.dealings) put(`key ceremony epoch ${d.epoch} dealer ${x.dealer}`, { a0: x.a0, a1: x.a1, pok: x.pok });
       if (d.phase !== "Collecting") put(`key ceremony epoch ${d.epoch} outcome`, d.phase);
     }
-    if (s.groupKey) {
-      put("group key", { epoch: s.groupKey.epoch, key: s.groupKey.key });
-      s.groupKey.verification.forEach((k, i) => put(`verification key K_${i + 1}`, k));
-    }
+    if (s.groupKey) put("group key", { epoch: s.groupKey.epoch, key: s.groupKey.key });
     for (const a of s.authorities) {
       put(`authority ${a.address} key`, { key: a.key, x25519: a.x25519, labelHash: a.labelHash });
       if (a.state === "Active") put(`authority ${a.address} active`, true);

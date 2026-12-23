@@ -96,20 +96,24 @@
       put("registry", s2.registry);
       put("auditor id", s2.auditorId);
       put("profile", { ...s2.profile, sunset: void 0 });
-      for (const g of s2.guardians) {
-        put(`guardian ${g.index} address`, g.address);
-        put(`guardian ${g.index} X25519 key`, g.x25519);
-        if (g.suspended) put(`guardian ${g.index} suspended in warrant`, g.suspendedIn);
-      }
+      const current = s2.generations?.at(-1)?.generation ?? 1;
+      const shares = (generation, guardians2, verification) => {
+        const of = generation === 1 ? "" : `generation ${generation} `;
+        for (const g of guardians2) {
+          put(`${of}guardian ${g.index} address`, g.address);
+          put(`${of}guardian ${g.index} X25519 key`, g.x25519);
+          if (g.suspended) put(`${of}guardian ${g.index} suspended in warrant`, g.suspendedIn);
+        }
+        verification.forEach((k, i) => put(`${of}verification key K_${i + 1}`, k));
+      };
+      for (const g of s2.generations ?? []) shares(g.generation, g.guardians, g.verification);
+      shares(current, s2.guardians, s2.groupKey?.verification ?? []);
       for (const d2 of s2.dkg) {
         put(`key ceremony epoch ${d2.epoch} disqualified`, d2.phase === "Collecting" ? null : d2.disqualified);
         for (const x of d2.dealings) put(`key ceremony epoch ${d2.epoch} dealer ${x.dealer}`, { a0: x.a0, a1: x.a1, pok: x.pok });
         if (d2.phase !== "Collecting") put(`key ceremony epoch ${d2.epoch} outcome`, d2.phase);
       }
-      if (s2.groupKey) {
-        put("group key", { epoch: s2.groupKey.epoch, key: s2.groupKey.key });
-        s2.groupKey.verification.forEach((k, i) => put(`verification key K_${i + 1}`, k));
-      }
+      if (s2.groupKey) put("group key", { epoch: s2.groupKey.epoch, key: s2.groupKey.key });
       for (const a of s2.authorities) {
         put(`authority ${a.address} key`, { key: a.key, x25519: a.x25519, labelHash: a.labelHash });
         if (a.state === "Active") put(`authority ${a.address} active`, true);

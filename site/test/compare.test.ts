@@ -116,3 +116,50 @@ test("a new read that contradicts the archive is a conflict", () => {
   fresh.snapshot!.warrants[0]!.warrant.authority = fresh.snapshot!.guardians[0]!.address;
   assert.ok(mergeRecord(prev, fresh).conflicts.length > 0);
 });
+
+/** A record of the current build before any swap: one generation, the guardians and K_i the contract answers. */
+function beforeSwap(): InstanceRecord {
+  const out = copy(FULL);
+  const s = out.snapshot!;
+  s.generations = [{ generation: 1, guardians: structuredClone(s.guardians), verification: [...s.groupKey!.verification], startedAt: 0, endedAt: null, reshare: null, dealers: [] }];
+  return out;
+}
+
+/** The record after a guardian swap: generation 2, with a new guardian 1 and new K_i under the same key. */
+function afterSwap(r: InstanceRecord): InstanceRecord {
+  const out = structuredClone(r);
+  const s = out.snapshot!;
+  const first = s.generations![0]!;
+  const guardians = structuredClone(first.guardians);
+  guardians[0] = { ...guardians[0]!, address: "GNEW", x25519: "ab".repeat(32), suspended: false, suspendedIn: null };
+  const verification = first.verification.map((_, i) => `${i + 1}`.repeat(128));
+  s.generations!.push({ ...structuredClone(first), generation: 2, guardians, verification, reshare: 1 });
+  s.guardians = structuredClone(guardians);
+  s.groupKey!.verification = [...verification];
+  return out;
+}
+
+test("guardians replaced after the archive was taken are news, not a contradiction, and the page's archive can be renewed", () => {
+  const prev = beforeSwap();
+  assert.equal(prev.snapshot!.generations!.length, 1);
+  const live = afterSwap(prev);
+  const cmp = compareRecords(prev, live);
+  assert.deepEqual(cmp.differences, []);
+  assert.equal(cmp.agreement, "match");
+  assert.ok(cmp.newFacts.includes("generation 2 guardian 1 address"));
+  assert.deepEqual(mergeRecord(prev, live).conflicts, []);
+});
+
+test("a swap does not hide a rewritten past: the first generation, the key and a generation taken back still differ", () => {
+  const prev = beforeSwap();
+  const rewritten = afterSwap(prev);
+  rewritten.snapshot!.generations![0]!.guardians[1]!.address = "GOTHER";
+  assert.match(compareRecords(prev, rewritten).differences.join("; "), /^guardian 2 address/);
+  const share = afterSwap(prev);
+  share.snapshot!.generations![0]!.verification[2] = "00".repeat(64);
+  assert.match(compareRecords(prev, share).differences.join("; "), /^verification key K_3/);
+  const key = afterSwap(prev);
+  key.snapshot!.groupKey!.key = "00".repeat(64);
+  assert.match(compareRecords(prev, key).differences.join("; "), /^group key/);
+  assert.match(compareRecords(afterSwap(prev), prev).differences.join("; "), /generation 2 guardian 1 address: .*missing on chain/);
+});
