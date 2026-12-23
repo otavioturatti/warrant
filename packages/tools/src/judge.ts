@@ -271,7 +271,7 @@ export function formatSummary(results: StepResult[], o: { live: boolean; full: b
   if (o.live) lines.push("The network checks only read the testnet RPC, Friendbot's status and the public mainnet RPC and Horizon: signed nothing, sent nothing.");
   else lines.push("Used no network: signed nothing, sent nothing. The recorded data is checked for internal consistency only: npm run judge -- --live also compares the reference instance with the testnet (read-only).");
   if (!o.full) lines.push(dim("npm run judge -- --full runs the whole npm test and the type check instead of the core tests (a few minutes)."));
-  lines.push(dim("Not run here: a fresh demo on the testnet (npm run demo, about 5 minutes, signs testnet transactions) and the Rust contract tests (cargo test --release, needs Rust)."));
+  lines.push(dim("Not run here: a fresh demo on the testnet (npm run demo, about 6 minutes, signs testnet transactions) and the Rust contract tests (cargo test --release, needs Rust)."));
   return lines;
 }
 

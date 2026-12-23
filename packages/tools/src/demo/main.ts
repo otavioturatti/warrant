@@ -1,9 +1,9 @@
 /**
  * npm run demo: the whole Warrant story on the Stellar testnet, end to end.
  *
- *   npm run demo                       run (or resume) the demo; state in .warrant-demo/ (about 5 min)
+ *   npm run demo                       run (or resume) the demo; state in .warrant-demo/ (about 6 min)
  *   npm run demo -- --full             also the authority's extension, approved by two guardians,
- *                                      and challenge_item on a published proof (about 8 min)
+ *                                      and challenge_item on a published proof (about 9 min)
  *   npm run demo -- --rogue label      guardian 2 smuggles an out-of-scope label instead
  *   npm run demo -- --fresh            start over in a new folder (the old one is kept)
  *   npm run demo -- --offline [--fast] replay the recorded run in fixtures/demo/, no network
@@ -12,7 +12,8 @@
  * Three guardians (each with its own WARRANT_HOME, driven by the real
  * `npm run guardian` commands), an issuer with OpenZeppelin's confidential
  * token, Alice and Bob, an authority. Guardian 2 is dishonest on purpose and
- * guardian 3 stays offline. Run it again after an interruption: it continues.
+ * guardian 3 stays offline. Run it again after an interruption: it continues,
+ * with a fresh warrant if the one it opened expired in the meantime.
  */
 
 import { spawn } from "node:child_process";

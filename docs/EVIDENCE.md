@@ -656,3 +656,39 @@ The guardians paid 0.0027 to 0.14 XLM a transaction for the endorsements,
 votes and deliveries, and guardian 1 0.12 XLM for the reveal and 0.23 XLM for
 each bundle; the authority paid 0.12 XLM to register and 0.24 XLM to open.
 The transfer and the accounts' registrations cost less than 0.03 XLM each.
+
+## 20. Dec 23: the demo's window, measured again, and the recorded demo kept alive
+
+A judge who ran `npm run demo` on a loaded Windows 11 computer saw it fail
+three times out of three: 65 s to approve and deliver was not enough when
+guardian 1's `review` alone took about 40 s, the warrant expired, and a run
+started again kept the expired warrant and failed the same way. The demo now
+gives the guardians 180 s (240 s with `--full`, and 50 s more before the first
+notice date for the extension), a run started again opens a fresh warrant when
+the saved one expired without two deliveries, and both demo guardians stop at
+the expiry with an error instead of waiting to the end of their `--wait`.
+Measured on the Linux VM of section 10 (Node 22.24, 8 cores), on the testnet
+with fresh accounts; every line the runs printed is in
+[testnet-demo-live-dec23.json](../contracts/warrant/evidence/testnet-demo-live-dec23.json),
+[testnet-demo-live-dec23-full.json](../contracts/warrant/evidence/testnet-demo-live-dec23-full.json),
+[testnet-demo-resume-dec23-interrupted.log](../contracts/warrant/evidence/testnet-demo-resume-dec23-interrupted.log) and
+[testnet-demo-resume-dec23.json](../contracts/warrant/evidence/testnet-demo-resume-dec23.json):
+
+| Run | Time | Contract |
+|---|---|---|
+| `npm run demo -- --fresh` | 6 min 15 s, of which 2 min 55 s is the countdown to the notice date plus its grace | `CASH4HN5SLKQHUOC55I2XXBTVCA3OULG776QFJOYPMBWYTGTNZ7KV2GN` |
+| `npm run demo -- --fresh --full` | 8 min 41 s, of which 4 min 51 s is the countdown to the moved notice date plus its grace; `challenge_item` and the court's evidence package as in section 5 | `CDG4JAGKRSB4LESNBELKM76VVD47C5ZDNFW2SC2UI35TQH572DPPGQCD` |
+| A run stopped (its process group killed) right after warrant 1 opened, then `npm run demo` again after its expiry | the second run printed "warrant 1 expired with 0 of 2 deliveries: opening a fresh warrant", opened warrant 2 and finished in 3 min 59 s: 34 facts, 32 ok and the 2 expected warnings, evidence `ACCEPTED` | `CAKZ3JZMXT3BA5SEDQKRSQJZ7NKNG2J5QJZCNY6IOO6OJVZCGKDFBHZE`; warrant 1 [524bcede...](https://stellar.expert/explorer/testnet/tx/524bcede71af46fa9a1ea4daa900255cf674e46838b98da462cf2dffd4573cc6), warrant 2 [1bb058ce...](https://stellar.expert/explorer/testnet/tx/1bb058ced5a06b68b1e8766a93039fee6214c7c89c1f8e80fa9f36280426d1c6) |
+
+The token and the registry of the recorded `npm run demo -- --full` of
+section 17 (contract `CAN5N2NQ2PRRLRYGJHPOQ3RXD4P2FMJVHSRKZFS52NRCCHTXV7RURGKF`,
+token `CAOPNE72G5FWYVXKYCDZSMLBNDOYOWNA5TOWIJQ2DBIB27LWUOSUH7M4`, registry
+`CA4TSNPFLJOIBXFIAQCSV6DHORUUMNKFAQQC2DK6KTPUKQ67PHGILIXX`) had about 4 days
+left. One `extend_footprint_ttl` on Dec 23, 2026 at 16:34 UTC extended to
+about 90 days the three instances and the 29 other persistent entries of those
+contracts that the recorded run's 42 transactions touched and that were still
+live: [895c7701...](https://stellar.expert/explorer/testnet/tx/895c7701f4d41d8aba4d0dc4db1cdbf0012f749a55dfd2719bbd27f73471614d),
+ledger 6404000, simulated at 1.72 XLM and charged 1.4968 XLM, paid by the
+issuer of the default demo above ([testnet-demo-ttl-dec23.json](../contracts/warrant/evidence/testnet-demo-ttl-dec23.json)). Their wasm already had 166 to 169 days.
+`npm run doctor` on these contracts then gave "live, about 90 days left" for
+each instance.

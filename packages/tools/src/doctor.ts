@@ -90,7 +90,7 @@ export function plan(f: Facts): { lines: CheckLine[]; actions: Action[] } {
   const demoGone = f.demo.exists && f.demo.contract !== undefined && (!f.demo.contractLive || !f.demo.tokenLive);
   if (demoGone) {
     const why = "the testnet was reset or the demo expired";
-    lines.push({ verdict: "warn", text: `the demo's contracts are gone (${f.demo.contractLive ? "" : `Warrant ${f.demo.contract}`}${!f.demo.contractLive && !f.demo.tokenLive ? ", " : ""}${f.demo.tokenLive ? "" : `token ${f.demo.token}`}): ${why}; npm run doctor -- --fix deploys a new demo (about 5 minutes)` });
+    lines.push({ verdict: "warn", text: `the demo's contracts are gone (${f.demo.contractLive ? "" : `Warrant ${f.demo.contract}`}${!f.demo.contractLive && !f.demo.tokenLive ? ", " : ""}${f.demo.tokenLive ? "" : `token ${f.demo.token}`}): ${why}; npm run doctor -- --fix deploys a new demo (about 6 minutes)` });
     actions.push({ kind: "redeploy-demo", why });
   } else if (f.demo.exists && f.demo.contract) lines.push({ verdict: "ok", text: `demo contracts are live (Warrant ${f.demo.contract}, token ${f.demo.token})` });
 
@@ -190,7 +190,7 @@ export function describeAction(a: Action): string {
   if (a.kind === "extend") return `renew ${a.names.join(", ")} to ${TARGET_DAYS} days (extend_footprint_ttl)`;
   if (a.kind === "wasm") return `restore or upload the ${a.role} wasm`;
   if (a.kind === "verifier") return "deploy a new verifier with the same five keys";
-  return "deploy a new demo (npm run demo, about 5 minutes, many transactions)";
+  return "deploy a new demo (npm run demo, about 6 minutes, many transactions)";
 }
 
 async function repair(actions: Action[], o: { noRedeploy: boolean }, out: Sink): Promise<number> {

@@ -56,7 +56,8 @@ Requirements: Node 22.12 or newer, npm and git. No Rust, no Docker, no secret.
 git clone https://github.com/otavioturatti/warrant.git
 cd warrant
 npm ci                    # installs the dependencies, about 100 MB
-npm run demo              # the whole story on testnet with fresh accounts, about 5 minutes, resumable
+npm run demo              # the whole story on testnet with fresh accounts, about 6 minutes, resumable
+npm run demo -- --fresh   # starts over from zero in a new folder (the old one is kept)
 npm run verify            # read-only: recomputes the setup and every warrant of the demo from chain data
 ```
 
@@ -68,7 +69,7 @@ other commands:
 npm test                  # threshold core, chain client, guardian command, judge tools, the page and the example, no network
 npm run typecheck
 npm run doctor            # read-only: Node, testnet RPC, Friendbot, our verifier, and the time to live (TTL) of every contract the demo uses
-npm run demo -- --full    # the demo plus an extension approved by two guardians and challenge_item, about 6 minutes
+npm run demo -- --full    # the demo plus an extension approved by two guardians and challenge_item, about 9 minutes
 npm run report            # writes warrant-report.html, one file that opens offline
 npm run check-mainnet     # read-only: Remura's mainnet contracts, who controls their auditor key, the adoption plan
 npm run archive           # read-only: saves the token's events beyond the RPC's 7-day window (run it daily)
@@ -78,10 +79,13 @@ npm run example:records   # the same quorum as the key of a sealed register of a
 npm run test:site         # the page's tests, and its archive compared with the testnet live
 ```
 
-`npm run doctor -- --fix` extends what is about to expire. Times on Linux and
-Windows 11: [docs/EVIDENCE.md](docs/EVIDENCE.md), section 10; macOS was not tried.
+`npm run doctor -- --fix` extends what is about to expire. The demo times
+were measured on Linux on Dec 23, 2026 (6 min 15 s, and 8 min 41 s with `--full`); most of it is the
+countdown to the notice date, after a 3-minute window (4 with `--full`) for the guardians to approve and deliver.
+A run started again after its warrant expired opens a fresh one. Other times on Linux and Windows 11:
+[docs/EVIDENCE.md](docs/EVIDENCE.md), sections 10 and 20; macOS was not tried.
 
-On Dec 22, 2026, `npm test` runs 709 tests and `npm run test:repo` runs 67
+On Dec 22, 2026, `npm test` runs 722 tests and `npm run test:repo` runs 67
 repository checks, run on Linux; 4 skip where they need another system's keystore or Unix file modes;
 `cargo test --release` runs 130 contract tests and ignores 7 (the six cost runs in wasm and the vector writer).
 

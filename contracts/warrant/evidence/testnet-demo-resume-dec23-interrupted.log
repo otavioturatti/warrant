@@ -1,0 +1,165 @@
+
+> stellar-warrant@0.0.1 demo
+> tsx packages/tools/src/demo/main.ts --fresh
+
+the demo in .warrant-demo is a --full run; previous demo kept in .warrant-demo-2026-12-23T164453837Z
+Warrant demo on the Stellar testnet
+state in .warrant-demo; if anything stops, run npm run demo again and it continues (run 1)
+
+[1/10] Accounts
+  issuer   GBAFM7WNQ5ZW6CJB2QBXL2GHQY2EN5L2XAAIHY6CQK7RNJJAXEQB4LKJ funded by Friendbot
+    https://stellar.expert/explorer/testnet/account/GBAFM7WNQ5ZW6CJB2QBXL2GHQY2EN5L2XAAIHY6CQK7RNJJAXEQB4LKJ
+    guardian 1 | testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GAM3VOL2RYUV7QFYFADVDO2HRTIHOVSEW7XGQ4KSFI2VZPKKP5YO4H3R
+    guardian 3 | testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GDV3S47JITVZZS3OQKAOWUFFICJ4P6EIS4KV3WPEJYO6OOXBPAF6ZZZP
+    guardian 2 | testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GC7ICEWGCIQ3PFFLSBHK725NCDOC6TSWVOGI4ORJGVR2GN3GVGXVIA25
+  created 4 account(s) from the issuer (Alice, Bob, Carol, the authority)
+    https://stellar.expert/explorer/testnet/tx/4c986fade04a54b427beaafa03bd3d83a9433f200f4a9a2fb9fa6ad965310518
+  alice    GDZ3RBHS4OL72IDASF4IZDBB7ZGDRIGKJ7YWCYRDM7BP3IFMVLTZUUD7
+  bob      GAFGPXMDQA53BLOP5LDOUDM7TVRPTVUZV24GDDZC6J7CGP2YCOUQJGVG
+  carol    GBGPIV7CP23QQ5AYX6Z6GRMQANGZV2RW6GL6NA7Y2FVZCHO4ASUELBXS (an institutional account)
+  authority GCH5IQBMPMSFEVWUHAGFLWWL2QUFUR5JF65IREKM44NMQGJLSHOHFTRP (Example Court (testnet fiction))
+  guardian 1 GAM3VOL2RYUV7QFYFADVDO2HRTIHOVSEW7XGQ4KSFI2VZPKKP5YO4H3R (own WARRANT_HOME: guardian-1)
+  guardian 2 GC7ICEWGCIQ3PFFLSBHK725NCDOC6TSWVOGI4ORJGVR2GN3GVGXVIA25 (own WARRANT_HOME: guardian-2)
+  guardian 3 GDV3S47JITVZZS3OQKAOWUFFICJ4P6EIS4KV3WPEJYO6OOXBPAF6ZZZP (own WARRANT_HOME: guardian-3)
+
+[2/10] The issuer today: confidential token, one auditor key
+  verifier CAEYQ5TWWCWHX74KDVMBLUVQY3ZHT7SYXKYVGXWKUQ6VI2FDDAS5HZXS: OpenZeppelin v0.8.0, the five verification keys of the SDK, no admin
+  auditor registry deployed: CBRL5PE3OUU3PGD3GJNUB46CG32VSFPKVCJJGOQL4QCPD3ASZDGUBMTX (admin and manager: the issuer)
+    https://stellar.expert/explorer/testnet/tx/38b7ab1a44db628334fb08122d711b37260d507cdf15d67cc206f780421f15f2
+  confidential token deployed over testnet XLM: CCR75U4H2OQEX3G7J6IZBN4Y3LMI3APPSXYZ4W4SG47ZS2C5OIDLQOYV
+    https://stellar.expert/explorer/testnet/tx/e72d74dfdbeec15581ecce9b8404176b094a2c1860ac2fe5b9f0a45c7fd9d2f4
+  auditor id 0 = one key held by the issuer alone (how issuers run today)
+    https://stellar.expert/explorer/testnet/tx/9df475c0ee6a36838912d2716fa3e7fa5eed7c9f13de4b42ec56386e2779d98d
+  auditor id 1 = the issuer's compliance desk key, for institutional accounts (it stays a single key)
+    https://stellar.expert/explorer/testnet/tx/e2a39103ce4e341c2079c30034da62f9773ce8caf66d23ebf14647eb4c5f502d
+    https://stellar.expert/explorer/testnet/contract/CCR75U4H2OQEX3G7J6IZBN4Y3LMI3APPSXYZ4W4SG47ZS2C5OIDLQOYV
+
+[3/10] Alice, Bob and Carol join the token
+  bob registered under auditor id 0 (register proof made locally in 2 s)
+    https://stellar.expert/explorer/testnet/tx/6e1274f4fecdf6abea8642bba97f856cb271605772cfd4177a3e4a6b7683b383
+  alice registered under auditor id 0 (register proof made locally in 2 s)
+    https://stellar.expert/explorer/testnet/tx/b1084d9c5528ec520699c00ca90080d2e167bc190e6ea11745cbad42975b3157
+  carol registered under auditor id 1 (the compliance desk) (register proof made locally in 2 s)
+    https://stellar.expert/explorer/testnet/tx/bea1afc35e68b0310177d5940f18cda2161b56214a279c6f7077b75a73261c9a
+  carol deposits 20 XLM and merges it
+    https://stellar.expert/explorer/testnet/tx/2f0a955ff6c76bcdeb27e8d07bcdba0da69fed3bb00960f135e5082ed08d0c14
+  alice deposits 50 XLM into her confidential balance (a public amount, like any on-ramp)
+    https://stellar.expert/explorer/testnet/tx/f695f77955424cfb888ca5cf780e247dc054a788aaed053259ff877373e4f491
+  carol merges it into her spendable balance
+    https://stellar.expert/explorer/testnet/tx/d7a37edb9f3e2cff889fdf7b23693b022645b99a73de2bbfa68de09395652350
+  alice merges it into her spendable balance
+    https://stellar.expert/explorer/testnet/tx/585f5122c8a4aa8a610adcf0026a4a7ffcda2ac2f0366b399489ec1e6bc53e61
+  from here on, amounts move encrypted: to the recipient's key and to each party's auditor key
+
+[4/10] Adoption: Warrant takes over the auditor key
+  Warrant contract deployed: CAKZ3JZMXT3BA5SEDQKRSQJZ7NKNG2J5QJZCNY6IOO6OJVZCGKDFBHZE (no admin; 3 guardians, 2 needed; profile transparency)
+    https://stellar.expert/explorer/testnet/tx/7fafc1efb22b873dc5562ee087757738c24303e05eff828cc3c10be0531d0c92
+  the three guardians run the key ceremony, each with npm run guardian -- next (DKG: the protocol never assembles the whole key), while the issuer grants the role:
+  the issuer makes the Warrant contract a manager of the registry (one role grant, the only step it signs)
+    https://stellar.expert/explorer/testnet/tx/ac581810806aaca4e5c5c0910aa9111c8a39efc78b25f2e8fb48ffae8ebb7c17
+    guardian 1 | DKG round 1 posted: commitments and proof of knowledge.
+    guardian 1 | https://stellar.expert/explorer/testnet/tx/3855b667fda645d8b093f899ac692086f4aaca71a66e7905d14e3df6dee0a957
+    guardian 1 | waiting for other guardians (DKG round 1, commitments)
+    guardian 3 | DKG round 1 posted: commitments and proof of knowledge.
+    guardian 3 | https://stellar.expert/explorer/testnet/tx/0c702c3b1ed4431077f8b1141a01498ccb41bc9d4e67358df4da8e3172b3d478
+    guardian 3 | waiting for other guardians (DKG round 1, commitments)
+    guardian 2 | DKG round 1 posted: commitments and proof of knowledge.
+    guardian 2 | https://stellar.expert/explorer/testnet/tx/5d237c146739bb7a6b195f2532e0126eefa6fcd3da9ff4e1c6506a172a868f06
+    guardian 1 | DKG round 2 posted: sealed shares for the other two guardians.
+    guardian 1 | https://stellar.expert/explorer/testnet/tx/5f9f43ee0b31385d70b4bc8c03027ab5ec4935aff3fad1348a713401928a446d
+    guardian 1 | waiting for other guardians (DKG round 2, sealed shares)
+    guardian 3 | DKG round 2 posted: sealed shares for the other two guardians.
+    guardian 3 | https://stellar.expert/explorer/testnet/tx/20f105575807ed62d2db8aad251c0f1a40feac8fdce4bc8c54784005a8ad8d1d
+    guardian 3 | waiting for other guardians (DKG round 2, sealed shares)
+    guardian 2 | DKG round 2 posted: sealed shares for the other two guardians.
+    guardian 2 | https://stellar.expert/explorer/testnet/tx/5ad677fed49598f5a776e6bb8c34d2c2876ebb730ddc6a7c775b8485256ed40f
+    guardian 2 | Shares received, checked against the commitments, and confirmed.
+    guardian 2 | https://stellar.expert/explorer/testnet/tx/63228af9ded8aac691513ae864031e62f740381c9ce2277e64c6a4f21a978e49
+    guardian 2 | waiting for other guardians (DKG confirmations)
+    guardian 3 | Shares received, checked against the commitments, and confirmed.
+    guardian 3 | https://stellar.expert/explorer/testnet/tx/103438b7899de8dfabcb0a0bb6d436afe5f7a0681c753e737f5a1bcd6ecd912c
+    guardian 3 | waiting for other guardians (DKG confirmations)
+    guardian 2 | group key created: 1d811b6a...3ea37294
+    guardian 2 | https://stellar.expert/explorer/testnet/tx/8d9a27c9c38a9655d341685430fada31247fe92cf33529bd4ea571d0e1623964
+    guardian 1 | Shares received, checked against the commitments, and confirmed.
+    guardian 1 | https://stellar.expert/explorer/testnet/tx/8d9a27c9c38a9655d341685430fada31247fe92cf33529bd4ea571d0e1623964
+    guardian 3 | group key created: 1d811b6a...3ea37294
+    guardian 3 | https://stellar.expert/explorer/testnet/tx/8d9a27c9c38a9655d341685430fada31247fe92cf33529bd4ea571d0e1623964
+    guardian 1 | group key created: 1d811b6a...3ea37294
+    guardian 1 | https://stellar.expert/explorer/testnet/tx/8d9a27c9c38a9655d341685430fada31247fe92cf33529bd4ea571d0e1623964
+    guardian 2 | nothing to do now. Run the same command when the operator says so.
+    guardian 3 | nothing to do now. Run the same command when the operator says so.
+    guardian 1 | nothing to do now. Run the same command when the operator says so.
+  the contract wrote the group key K into the registry (rotate_key of auditor id 0)
+    https://stellar.expert/explorer/testnet/tx/8d9a27c9c38a9655d341685430fada31247fe92cf33529bd4ea571d0e1623964
+  registry get_key(0) == K 1d811b6aa286a81f...: yes
+  Alice and Bob did nothing: the same accounts, the same SDK; new transfers now encrypt to K
+
+[5/10] Three confidential transfers
+  transfer 3: Carol (institutional) to Bob, 9.9 XLM (transfer proof made locally in 3 s)
+    https://stellar.expert/explorer/testnet/tx/94c317a4cd1cdb5653c311e8f6e7560830fa9e74c6ccb1193271058730589bee
+  transfer 1: Alice to Bob, 25 XLM (transfer proof made locally in 3 s)
+    https://stellar.expert/explorer/testnet/tx/9069ebf511a040690c895d94b4557c34608bb6e3d48dcbde478ae72c78a5a42f
+  transfer 2: Alice to Bob, 17.5 XLM (transfer proof made locally in 3 s)
+    https://stellar.expert/explorer/testnet/tx/45d7a9d07fcbcbfef51b505b6366681f527a894134f6ebc00ea62b0327a72523
+  Alice's own wallet after transfer 1: balance 25 XLM (only Alice can read this)
+  transfers 1 and 2 are encrypted to the quorum key (Alice and Bob are on id 0); transfer 3 to the compliance desk on Carol's side and to the quorum on Bob's
+  on chain the amounts are ciphertexts; stellar.expert shows no amount
+
+[6/10] An authority asks for transfer 1
+  authority registered with a proof of possession of its key (Example Court (testnet fiction)); guardians endorse it on first approval
+    https://stellar.expert/explorer/testnet/tx/5ed6e5899a350d28125988f6b1656a972f81c296165eaf99992c62c8b04fed03
+  warrant 1 opened: scope = transfer 1, sealed to the guardians; approvals until 16:50:23 UTC, notice date 16:50:28 UTC
+    https://stellar.expert/explorer/testnet/tx/524bcede71af46fa9a1ea4daa900255cf674e46838b98da462cf2dffd4573cc6
+  legal basis, sealed to each guardian until the notice date (only its salted commitment is on chain and in the instance file): "Example Court (testnet fiction), order 0001/2026: disclose the amount of transfer 1 between Alice and Bob. Demo only, not a real order."
+
+[7/10] The guardians decide
+  guardian 1 (honest) reviews the warrant, approves, then delivers its encrypted partial:
+  guardian 2 (dishonest on purpose) approves and smuggles a partial for transfer 2 (mode disguise):
+  guardian 3 stays offline: 2 of 3 is enough
+    guardian 2 | review of warrant 1: 8 of 8 checks ok (it looks honest so far)
+    guardian 1 | Warrant 1 (state Open)
+    guardian 1 | authority:     Example Court (testnet fiction) GCH5IQBMPMSFEVWUHAGFLWWL2QUFUR5JF65IREKM44NMQGJLSHOHFTRP
+    guardian 1 | legal basis:   sha256 f4bfc063ecb4babd2f9996ae6d2727a951ae72dfca49ef261ff6078f20886a12
+    guardian 1 | "Example Court (testnet fiction), order 0001/2026: disclose the amount of transfer 1 between Alice and Bob. Demo only, not a real order."
+    guardian 1 | (sealed: opened with your key; public only at the notice date)
+    guardian 1 | scope:         1 transfer(s)
+    guardian 1 | expires:       2026-12-23 16:50:23 UTC (3 min)
+    guardian 1 | notice date:   2026-12-23 16:50:28 UTC (3 min)
+    guardian 1 | sunset:        none
+    guardian 1 | votes:         approvals [], rejections []
+    guardian 1 | Automatic checks:
+    guardian 1 | ok     token CCR75U...QOYV on chain: the pinned code of OpenZeppelin's confidential token, wired to this contract's registry CBRL5P...BMTX and to a pinned verifier (deployments/confidential-token.json) with the SDK's verification keys, no admin and no account in any role; the instance file's registry and auditor id 0 match the contract's config
+    guardian 1 | ok     sealed scope opens with your key and matches scope_hash fdb364fe...3e5e45
+    guardian 1 | ok     event 9069ebf511a0...#0: R_e matches the transfer on chain (ledger 6404154, from GDZ3RB... to GAFGPX...)
+    guardian 1 | ok     seal: no sunset requested; scope and bundles are sealed to the 3 guardians and the authority
+    guardian 1 | ok     authority registered with a proof of possession of its key 2a551ced...b41ddd, checked on chain; pending: no guardian has endorsed it yet
+    guardian 1 | ok     the name "Example Court (testnet fiction)", as the authority itself declared it, matches its hash on chain (this checks the spelling, not who the authority is)
+    guardian 1 | ok     the text of the legal basis opens with your key and matches its commitment on chain f4bfc063...886a12; it stays sealed until the notice date
+    guardian 1 | ok     dates: the request is still open and expires before the notice date
+    guardian 1 | ok     your share for key epoch 1 is on this computer
+    guardian 1 | note   the authority is still pending: approving this warrant also endorses it on chain, as your statement that this account is "Example Court (testnet fiction)". That name is the one the authority itself declared; nothing here checks who it is: confirm it through a channel of your own
+    guardian 1 | To approve this warrant after reading this screen, run: npm run guardian -- approve 1 --confirm dd04c88b (the code changes if the warrant does)
+    guardian 1 | Warrant 1 (state Open)
+    guardian 1 | authority:     Example Court (testnet fiction) GCH5IQBMPMSFEVWUHAGFLWWL2QUFUR5JF65IREKM44NMQGJLSHOHFTRP
+    guardian 1 | legal basis:   sha256 f4bfc063ecb4babd2f9996ae6d2727a951ae72dfca49ef261ff6078f20886a12
+    guardian 1 | "Example Court (testnet fiction), order 0001/2026: disclose the amount of transfer 1 between Alice and Bob. Demo only, not a real order."
+    guardian 1 | (sealed: opened with your key; public only at the notice date)
+    guardian 1 | scope:         1 transfer(s)
+    guardian 1 | expires:       2026-12-23 16:50:23 UTC (3 min)
+    guardian 1 | notice date:   2026-12-23 16:50:28 UTC (3 min)
+    guardian 1 | sunset:        none
+    guardian 1 | votes:         approvals [], rejections []
+    guardian 1 | Automatic checks:
+    guardian 1 | ok     token CCR75U...QOYV on chain: the pinned code of OpenZeppelin's confidential token, wired to this contract's registry CBRL5P...BMTX and to a pinned verifier (deployments/confidential-token.json) with the SDK's verification keys, no admin and no account in any role; the instance file's registry and auditor id 0 match the contract's config
+    guardian 1 | ok     sealed scope opens with your key and matches scope_hash fdb364fe...3e5e45
+    guardian 1 | ok     event 9069ebf511a0...#0: R_e matches the transfer on chain (ledger 6404154, from GDZ3RB... to GAFGPX...)
+    guardian 1 | ok     seal: no sunset requested; scope and bundles are sealed to the 3 guardians and the authority
+    guardian 1 | ok     authority registered with a proof of possession of its key 2a551ced...b41ddd, checked on chain; pending, endorsed on chain so far by guardian 2 (two endorsements make it active)
+    guardian 1 | ok     the name "Example Court (testnet fiction)", as the authority itself declared it, matches its hash on chain (this checks the spelling, not who the authority is)
+    guardian 1 | ok     the text of the legal basis opens with your key and matches its commitment on chain f4bfc063...886a12; it stays sealed until the notice date
+    guardian 1 | ok     dates: the request is still open and expires before the notice date
+    guardian 1 | ok     your share for key epoch 1 is on this computer
+    guardian 1 | note   the authority is still pending: approving this warrant also endorses it on chain, as your statement that this account is "Example Court (testnet fiction)". That name is the one the authority itself declared; nothing here checks who it is: confirm it through a channel of your own
+    guardian 2 | authority endorsed
+    guardian 2 | https://stellar.expert/explorer/testnet/tx/f1cab1aa929b832cb98f954762e19c4d326f61782cbec919b3ed3c056c0ecf74

@@ -1,0 +1,19 @@
+{
+  "note": "extend_footprint_ttl on the token, registry and Warrant contract of the recorded npm run demo -- --full (fixtures/demo): their instances and the persistent entries the recorded run touched that were still live, to about 90 days. Simulated first, then sent.",
+  "network": "testnet",
+  "date": "2026-12-23T16:34Z",
+  "tx": "895c7701f4d41d8aba4d0dc4db1cdbf0012f749a55dfd2719bbd27f73471614d",
+  "ledger": 6404000,
+  "extendTo": 1555200,
+  "entries": 32,
+  "simulatedResourceFeeStroops": 17216741,
+  "feeChargedStroops": 14967664,
+  "payer": "GAWVOE5YF25CGGCDJYJKDVXEA4YH4AKXUDA73NEQVMGBL4VRWH6QVRGH",
+  "contracts": {
+    "warrant": "CAN5N2NQ2PRRLRYGJHPOQ3RXD4P2FMJVHSRKZFS52NRCCHTXV7RURGKF",
+    "token": "CAOPNE72G5FWYVXKYCDZSMLBNDOYOWNA5TOWIJQ2DBIB27LWUOSUH7M4",
+    "registry": "CA4TSNPFLJOIBXFIAQCSV6DHORUUMNKFAQQC2DK6KTPUKQ67PHGILIXX"
+  },
+  "daysLeftBefore": { "warrantInstance": 58.7, "tokenInstance": 4.0, "registryInstance": 4.0 },
+  "daysLeftAfter": { "warrantInstance": 90.0, "tokenInstance": 90.0, "registryInstance": 90.0 }
+}

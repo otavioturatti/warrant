@@ -5,7 +5,7 @@
  * production path does this) and the SDK's auditTransfer(k, transfer 1) must
  * equal what the authority opened through the warrant.
  *
- *   npm run test:e2e                              (fresh demo, about 8 minutes, needs Friendbot)
+ *   npm run test:e2e                              (fresh demo, about 6 minutes, needs Friendbot)
  *   WARRANT_DEMO_E2E_DIR=.warrant-demo npm run test:e2e   (check a demo that already ran)
  */
 

@@ -2,7 +2,7 @@
  * The profile of the demo's Warrant instance: the one
  * `npm run operator -- deploy` gives every new instance (sunsets forbidden,
  * because this version makes no drand time-locked copy), with a 10 s grace so
- * the demo fits in about 5 minutes.
+ * the demo fits in a few minutes.
  */
 
 import { deployProfile } from "../../../cli/src/profile.js";
