@@ -58,7 +58,7 @@ test("opened from disk with no network, the archive alone fills the page and the
   assert.doesNotMatch(text, /Not yet in service/);
   assert.match(text, /The reference instance, named in reference\/testnet\.json, is listed first/);
   const docket = doc.getElementById("docket-body")!;
-  assert.equal(docket.byClass("docket-row").length, 21); // 20 warrants before Dec 23, 2026, plus warrant 1 of the reference instance
+  assert.equal(docket.byClass("docket-row").length, 22); // 20 warrants before Dec 23, 2026, plus warrants 1 and 2 of the reference instance
   const cases = doc.getElementById("cases")!.childNodes as FakeElement[];
   assert.equal(cases.length, RUNS.length + 1);
   assert.match(cases[0]!.textContent, /Reference instance\. Named in reference\/testnet\.json/);
@@ -79,13 +79,13 @@ test("opened from disk with no network, the archive alone fills the page and the
   assert.deepEqual(refFails, []);
   assert.equal(refEntry!.recheck!.warn, 0, refEntry!.recheck!.lines.filter((l) => l.verdict === "warn").map((l) => l.text).join("; "));
   assert.doesNotMatch(text, /Waiting for the key ceremony/);
-  // Since Dec 23, 2026 the reference instance has its first warrant (docs/EVIDENCE.md, section 19), published with 0 violations:
+  // Since Dec 23, 2026 the reference instance has its first warrant (docs/EVIDENCE.md, section 19), published with 0 violations, and a second one opened after its guardian 1 was replaced:
   // the hero shows it, not a demonstration warrant, and its case file counts it.
   assert.doesNotMatch(text, /The reference instance has no warrant yet/);
   assert.doesNotMatch(text, /This is a demonstration warrant on a test instance/);
-  assert.match(cases[0]!.textContent, /The full case file: contract, rules, 1 warrant and every step on chain/);
+  assert.match(cases[0]!.textContent, /The full case file: contract, rules, 2 warrants and every step on chain/);
   assert.match(cases[0]!.textContent, /Guardian 1: approved, delivered, publishedGuardian 2: no voteGuardian 3: approved, delivered, published/);
-  assert.equal(refEntry!.view.warrants.length, 1);
+  assert.equal(refEntry!.view.warrants.length, 2);
   // The reference warrant's section: the authority's name exactly as it declared it (the demonstrations' requester is
   // spelled one way, the reference instance's is not rewritten), and a Scope row true for a revealed scope.
   const refWarrant = doc.getElementById(`w-${refEntry!.contract}-1`)!;
@@ -96,7 +96,8 @@ test("opened from disk with no network, the archive alone fills the page and the
   // Each warrant is named by its id on chain within its instance, as the contract, the README and EVIDENCE name it: the
   // reference's first warrant is warrant 1 in the hero and in the register, never a number counted across instances.
   const caption = doc.body.byClass("seal-caption")[0]!.textContent;
-  assert.match(caption, /^Warrant 1 of the reference instance: /);
+  assert.match(caption, /^Warrant 2 of the reference instance: /);
+  assert.doesNotMatch(caption, /Guardians [^.]* has not voted/);
   assert.doesNotMatch(text, /No\. \d+/);
   const refLine = doc.getElementById("docket-body")!.byClass("docket-row").find((r) => r.all().some((x) => x.tagName === "a" && x.getAttribute("href") === `#w-${refEntry!.contract}-1`))!;
   assert.equal(refLine.byClass("reg-no")[0]!.textContent, "1");
@@ -130,7 +131,7 @@ test("with ?offline, or no fetch at all, the page asks the network for nothing",
     await page.done;
     assert.equal(asked, 0);
     assert.equal(page.live.state, "off");
-    assert.equal(doc.getElementById("docket-body")!.byClass("docket-row").length, 21);
+    assert.equal(doc.getElementById("docket-body")!.byClass("docket-row").length, 22);
   }
 });
 

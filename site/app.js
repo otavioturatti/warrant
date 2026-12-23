@@ -6541,7 +6541,7 @@
       out.push(approved.length ? `approved by ${guardiansText(approved)}${delivered.length ? `, delivered by ${guardiansText(delivered)}` : ", with no part delivered"}; not opened.` : "no guardian has approved it; not opened.");
       if (refused.length) out.push(`${Guardians(refused)} refused.`);
     }
-    if (none.length) out.push(`${Guardians(none)} ${w.state === "Open" ? "has not voted yet" : "did not take part"}.`);
+    if (none.length) out.push(`${Guardians(none)} ${w.state === "Open" ? `${none.length === 1 ? "has" : "have"} not voted yet` : "did not take part"}.`);
     for (const g of w.guardians) if (g.violations.length) out.push(`The contract caught guardian ${g.index}: ${g.violations.map(violationWords).join("; ")}.`);
     return out.join(" ");
   }
