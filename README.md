@@ -24,11 +24,11 @@ Built for Stellar Hacks: Full Orbit (December 2026). Testnet only. Every testnet
 
 ## Who it is for
 
-- **An issuer or operator of a confidential token** on Stellar, such as a tokenized real-world asset or a stablecoin outside the US payment stablecoin rules (below), that has to answer court orders and anti-money-laundering requests, and today can do it only with a key that reads every customer's transfer amounts. Remi, which runs Remura's confidential USDC pilot, is the first we found. It adopts Warrant with one role grant, for the accounts a regulated intermediary already monitors; what it keeps and gives up: [For a regulated issuer](#for-a-regulated-issuer).
+- **An issuer or operator of a confidential token** on Stellar, such as a tokenized real-world asset or a stablecoin outside the US payment stablecoin rules (below), that has to answer court orders and anti-money-laundering requests, and today can do it only with a key that reads every customer's transfer amounts. Remi, which runs Remura's confidential USDC pilot, is the first such operator we found; it has not adopted Warrant. Adoption is one role grant, for the accounts a regulated intermediary already monitors; what it keeps and gives up: [For a regulated issuer](#for-a-regulated-issuer).
 - **A law firm or an audit firm as a guardian.** It reviews each warrant (who asks, the legal basis sealed to it, how many transfers, the dates), votes on chain, and its share answers only for the transfers a warrant names. In our model the issuer pays each guardian, as it pays a custodian or an auditor ([a proposal of terms](docs/GUARDIAN-TERMS.md)).
 - **A university lab or a digital-rights group as the third seat.** It checks that each order is authentic and within its terms and refuses what is not a valid order; every vote, delivery and refusal is public.
 
-**What a practitioner told us.** On Dec 22, 2026 we asked Leonardo Grilo, owner of [GCSI](https://www.gcsi.com.br) (Grilo Consultoria em Segurança da Informação, an information security and data protection consultancy in Brazil), who should hold the key and whether compliance could do without reading every transfer. On the key: a split custody, enforced like a smart contract, and not the holder's own wallet. On compliance: "It doesn't need to see everything all the time. It looks by sampling and checks that you are following good practice." (translated from Portuguese, cited with his permission). A warrant is such a sample, asked for and answered on the record. He is not part of the project.
+**What a practitioner told us.** On Dec 22, 2026 we asked Leonardo Grilo, owner of [GCSI](https://www.gcsi.com.br) (Grilo Consultoria em Segurança da Informação, an information security and data protection consultancy in Brazil), who should hold the key and whether compliance could do without reading every transfer. On the key: a split custody, enforced like a smart contract, and not the holder's own wallet. On compliance: "It doesn't need to see everything all the time. It looks by sampling and checks that you are following good practice." (translated from Portuguese, cited with his permission). He is not part of the project.
 
 ## Why now
 
@@ -85,7 +85,7 @@ countdown to the notice date, after a 3-minute window (4 with `--full`) for the 
 A run started again after its warrant expired opens a fresh one. Other times on Linux and Windows 11:
 [docs/EVIDENCE.md](docs/EVIDENCE.md), sections 10 and 20; macOS was not tried.
 
-On Dec 22, 2026, `npm test` runs 722 tests and `npm run test:repo` runs 67
+On Dec 23, 2026, `npm test` runs 722 tests (754 in the runner's count, with subtests) and `npm run test:repo` runs 67
 repository checks, run on Linux; 4 skip where they need another system's keystore or Unix file modes;
 `cargo test --release` runs 130 contract tests and ignores 7 (the six cost runs in wasm and the vector writer).
 
