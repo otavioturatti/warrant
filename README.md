@@ -261,16 +261,16 @@ instance is for three different people, each running `npm run guardian` on
 their own computer with their own testnet account: Sec.Esp, a person from outside
 the project whom the author invited, and kristen and Arthur, two friends of the author.
 The three wrote no code for Warrant and are not team members; this is a solo entry.
-The author held seat 1 until Dec 23, 2026 and holds none now. [reference/testnet.json](reference/testnet.json)
+The author held seat 1 until Dec 23, 2026 and holds none now. Each of the three signed, with the guardian account, a text naming their GitHub account, and posted it from there ([issue 1](https://github.com/otavioturatti/warrant/issues/1)): `npm run guardian-proofs` checks both. It does not prove separate computers, nor that they do not know each other. [reference/testnet.json](reference/testnet.json)
 names their contract, deployed on Dec 22, 2026 with the pinned build
-`warrant-dec20`; the transparency page lists it first. Their key ceremony ran
-the same day, each guardian on their own computer, with no complaint: the third
+`warrant-dec20`; the transparency page lists it first. The key ceremony ran
+the same day between the author, kristen and Arthur, each on their own computer, with no complaint: the third
 confirmation made the key and wrote it into the registry
 ([transaction](https://stellar.expert/explorer/testnet/tx/7031d3198cb586676cc36e4bf53b6baf53069c75b52c11d38a87b50b7d4001f9)),
 and `npm run verify -- --reference` checked 12 facts, all ok ([docs/EVIDENCE.md](docs/EVIDENCE.md), section 18); it checks 34 now, all ok (Dec 23).
-Their first instance, deployed on Dec 18 with `warrant-rfc9591`, made a key the same way (section 15).
+The first instance of those three, deployed on Dec 18 with `warrant-rfc9591`, made a key the same way (section 15).
 On Dec 23 the instance served its first warrant: an authority of testnet fiction asked for one confidential
-transfer of 42.5 XLM made under their key; guardians 1 (then the author) and 3 approved and delivered from their own computers,
+transfer of 42.5 XLM made under that key; guardians 1 (then the author) and 3 approved and delivered from their own computers,
 the authority's opening matched the 42.5 XLM sent, guardian 1's command published the trail at the notice date,
 and `npm run verify` accepts the authority's evidence package with 0 violations ([docs/EVIDENCE.md](docs/EVIDENCE.md), section 19).
 Later that day the author left the seat: kristen proposed, Arthur approved, and in 7 min 20 s the shares were dealt again to the three guardians above, with the same key, no registry call and nothing sent by the author ([third confirmation](https://stellar.expert/explorer/testnet/tx/7a90aa3757e737237b8bd6d8512a67aa14dee829658e0b61629e7dbb2d6330c1); section 21). The guardian command erases a departed guardian's old share, but nobody outside can check that it did ([docs/THREAT_MODEL.md](docs/THREAT_MODEL.md)).

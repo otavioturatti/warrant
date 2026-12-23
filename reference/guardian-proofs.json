@@ -1,3 +1,16 @@
 {
-  "proofs": []
+  "proofs": [
+    {
+      "url": "https://github.com/otavioturatti/warrant/issues/1#issuecomment-8011567244",
+      "text": "Warrant guardian proof\nnetwork: testnet\ncontract: CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX\nguardian: 1 of 3\naccount: GDWOAWXZPZG3O3YBUK2364Q2CZILE4NRXXGYXWJGFHUMC7APXKZSIJSP\ngithub: Tiagueira-fr\nsignature: PVjubzR0uRzKRJ7XfV8c1M4JuszzbeApinc8N4yyBZZN5v5NYBTfNNMknG2w3XATuwDKd/FsP3nrT1tuRR9XDg=="
+    },
+    {
+      "url": "https://github.com/otavioturatti/warrant/issues/1#issuecomment-8011681913",
+      "text": "Warrant guardian proof\nnetwork: testnet\ncontract: CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX\nguardian: 2 of 3\naccount: GDPGISGUE772WJLZNFEH4CP2TF4P7WTMLI7UVGWMO26AZGVH3VIR5O2E\ngithub: pavarinekristen\nsignature: +WQp0TH44OodRMslVwNlad5GwqQggR/RaPX6YTToWZmooLUAwDsj8hMzmEQXvuKaCUxnEdQfTOzRP3tU380YCA=="
+    },
+    {
+      "url": "https://github.com/otavioturatti/warrant/issues/1#issuecomment-8011396983",
+      "text": "Warrant guardian proof\nnetwork: testnet\ncontract: CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX\nguardian: 3 of 3\naccount: GDLRM2VCDXQQCKWQQIXSPA43NRYX7M5JFDXK3PPK3R767NQJA4YIHWGJ\ngithub: arthurr-arauj\nsignature: XoVwse087A3KHqjNjxWAOnl+IKe8HYhotKDsJJGEvlGbLk5U+IhMGD94jAR74n5idKlBv4CdNI+dDPUQmPzmDg=="
+    }
+  ]
 }

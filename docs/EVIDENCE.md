@@ -724,6 +724,18 @@ each dealer redistributed its own share of generation 1, and that the three new
 `npm run verify -- --snapshot contracts/warrant/evidence/testnet-reference-swap-dec23.json`
 gives the same 34 with no network.
 
+The three guardians then proved their seats the same evening: each signed, with
+the guardian account (`npm run guardian -- prove <github-user>`, SEP-53), a
+text naming a GitHub account, and posted it from that account in
+[issue 1](https://github.com/otavioturatti/warrant/issues/1): guardian 1 as
+[Tiagueira-fr](https://github.com/otavioturatti/warrant/issues/1#issuecomment-8011567244),
+guardian 2 as [pavarinekristen](https://github.com/otavioturatti/warrant/issues/1#issuecomment-8011681913),
+guardian 3 as [arthurr-arauj](https://github.com/otavioturatti/warrant/issues/1#issuecomment-8011396983).
+`npm run guardian-proofs` checks [reference/guardian-proofs.json](../reference/guardian-proofs.json):
+the seat on the instance, the signature and who posted it, 9 checks, all ok.
+The author's own proof, posted in the same issue before the swap, names the seat the author
+has since left, so it is history and not in that file.
+
 What it does not show: that the author's old share is gone. The contract cannot erase it; the guardian command does, with the
 instance file that names the author in `previousGuardians`, and nobody outside
 can check that. Kept with another old share of generation 1, it would still
