@@ -58,7 +58,7 @@ test("opened from disk with no network, the archive alone fills the page and the
   assert.doesNotMatch(text, /Not yet in service/);
   assert.match(text, /The reference instance, named in reference\/testnet\.json, is listed first/);
   const docket = doc.getElementById("docket-body")!;
-  assert.equal(docket.byClass("docket-row").length, 20);
+  assert.equal(docket.byClass("docket-row").length, 21); // 20 warrants before Dec 23, 2026, plus warrant 1 of the reference instance
   const cases = doc.getElementById("cases")!.childNodes as FakeElement[];
   assert.equal(cases.length, RUNS.length + 1);
   assert.match(cases[0]!.textContent, /Reference instance\. Named in reference\/testnet\.json/);
@@ -106,7 +106,7 @@ test("with ?offline, or no fetch at all, the page asks the network for nothing",
     await page.done;
     assert.equal(asked, 0);
     assert.equal(page.live.state, "off");
-    assert.equal(doc.getElementById("docket-body")!.byClass("docket-row").length, 20);
+    assert.equal(doc.getElementById("docket-body")!.byClass("docket-row").length, 21);
   }
 });
 
