@@ -12,9 +12,9 @@
   "guardians": [
     {
       "index": 1,
-      "address": "GAZIZCWMOGIJWGPW527FWD43BMVOXEODCJIOD6H2OPMAYTY4RZNUCKY4",
-      "x25519": "x25519:65d29fa7bffd717939754bdc7022e6f8e8f1b39835c3fdd81213b023f1c23d5f",
-      "label": "otavioturatti"
+      "address": "GDWOAWXZPZG3O3YBUK2364Q2CZILE4NRXXGYXWJGFHUMC7APXKZSIJSP",
+      "x25519": "x25519:7e3d74156298429786358b82219e60f182831f7c69649ae9bc32a824c57c285e",
+      "label": "Sec.Esp"
     },
     {
       "index": 2,
@@ -50,5 +50,25 @@
       "text": "TESTNET FICTION. Not a real court, not a real case, not legal advice.\nExample Court, testnet fiction. Order 2026-12-23/1.\nThe guardians of the Warrant reference instance CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX are asked to open one confidential transfer on the testnet token CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO: transaction 8e2ba4f0b6d1970fd6fdb8ad91fe568a89891cbc9053880484712fde88a63bca, from GCB23JZCDGRFC7RWKOCIEAIZCGNI2DXE24S7PCAGF7LWDGUDSETMWKYB to GBOV3N6ZPWOROVEPJJF2HL7P7OLPNA3M4GGXU26UIY4YPRAWDWUJQ4IH. Nothing else.\nFictional ground: a test of the first warrant on the reference instance, between throwaway accounts made for it.",
       "salt": "b3d81c60f177c1fff73e63f2fd34698e9ada892728fd7e475820227a4ef06937"
     }
-  }
+  },
+  "previousGuardians": [
+    {
+      "index": 1,
+      "address": "GAZIZCWMOGIJWGPW527FWD43BMVOXEODCJIOD6H2OPMAYTY4RZNUCKY4",
+      "x25519": "x25519:65d29fa7bffd717939754bdc7022e6f8e8f1b39835c3fdd81213b023f1c23d5f",
+      "label": "otavioturatti"
+    },
+    {
+      "index": 2,
+      "address": "GDPGISGUE772WJLZNFEH4CP2TF4P7WTMLI7UVGWMO26AZGVH3VIR5O2E",
+      "x25519": "x25519:9535359131e89ffb572929c4d86991bb77a1a9ff1158be73458f1e70e8d5c36d",
+      "label": "kristen"
+    },
+    {
+      "index": 3,
+      "address": "GDLRM2VCDXQQCKWQQIXSPA43NRYX7M5JFDXK3PPK3R767NQJA4YIHWGJ",
+      "x25519": "x25519:99ac94561164aa6ddd479338c5e1cba3e993f43cac9e6f0c79bf18f5e338157f",
+      "label": "Arthur"
+    }
+  ]
 }

@@ -392,7 +392,7 @@ test("readme_claims_stay_within_the_evidence", () => {
   for (const s of [
     "SDF's meeting notes summarize Alex Voto's view",
     "the only public mainnet deployment we found",
-    "Under construction",
+    "Not in this version",
     "Not provable from outside",
   ]) {
     assert.ok(readme.includes(s), `README.md must say: ${s}`);

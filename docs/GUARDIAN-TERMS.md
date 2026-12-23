@@ -19,9 +19,11 @@ legal advice.
 - Able to run `npm run guardian` on a computer it controls, and to read a
   court order in the issuer's language.
 
-The reference instance on testnet does not meet the first rule: guardian 1 is
-the author of Warrant. It shows three people on three computers, not this
-agreement.
+The reference instance on testnet had the author of Warrant as guardian 1
+until Dec 23, 2026, when a person from outside the project took the seat
+([EVIDENCE.md](EVIDENCE.md), section 21). The author chose the three guardians, and two of
+them are the author's friends: it shows three people on three computers, not
+this agreement.
 
 ## What a guardian does
 

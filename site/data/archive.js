@@ -3,12 +3,12 @@ window.WARRANT_ARCHIVE = {
  "kind": "warrant-transparency-archive",
  "version": 1,
  "network": "testnet",
- "takenAt": "2026-12-23T03:47:12.000Z",
- "ledger": 6394795,
+ "takenAt": "2026-12-23T22:30:58.000Z",
+ "ledger": 6408279,
  "rpc": "https://soroban-testnet.stellar.org",
  "rpcWindow": {
-  "oldestLedger": 6273836,
-  "latestLedger": 6394795
+  "oldestLedger": 6287320,
+  "latestLedger": 6408279
  },
  "reference": {
   "file": {
@@ -25,9 +25,9 @@ window.WARRANT_ARCHIVE = {
    "guardians": [
     {
      "index": 1,
-     "address": "GAZIZCWMOGIJWGPW527FWD43BMVOXEODCJIOD6H2OPMAYTY4RZNUCKY4",
-     "x25519": "x25519:65d29fa7bffd717939754bdc7022e6f8e8f1b39835c3fdd81213b023f1c23d5f",
-     "label": "otavioturatti"
+     "address": "GDWOAWXZPZG3O3YBUK2364Q2CZILE4NRXXGYXWJGFHUMC7APXKZSIJSP",
+     "x25519": "x25519:7e3d74156298429786358b82219e60f182831f7c69649ae9bc32a824c57c285e",
+     "label": "Sec.Esp"
     },
     {
      "index": 2,
@@ -63,26 +63,46 @@ window.WARRANT_ARCHIVE = {
      "text": "TESTNET FICTION. Not a real court, not a real case, not legal advice.\nExample Court, testnet fiction. Order 2026-12-23/1.\nThe guardians of the Warrant reference instance CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX are asked to open one confidential transfer on the testnet token CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO: transaction 8e2ba4f0b6d1970fd6fdb8ad91fe568a89891cbc9053880484712fde88a63bca, from GCB23JZCDGRFC7RWKOCIEAIZCGNI2DXE24S7PCAGF7LWDGUDSETMWKYB to GBOV3N6ZPWOROVEPJJF2HL7P7OLPNA3M4GGXU26UIY4YPRAWDWUJQ4IH. Nothing else.\nFictional ground: a test of the first warrant on the reference instance, between throwaway accounts made for it.",
      "salt": "b3d81c60f177c1fff73e63f2fd34698e9ada892728fd7e475820227a4ef06937"
     }
-   }
+   },
+   "previousGuardians": [
+    {
+     "index": 1,
+     "address": "GAZIZCWMOGIJWGPW527FWD43BMVOXEODCJIOD6H2OPMAYTY4RZNUCKY4",
+     "x25519": "x25519:65d29fa7bffd717939754bdc7022e6f8e8f1b39835c3fdd81213b023f1c23d5f",
+     "label": "otavioturatti"
+    },
+    {
+     "index": 2,
+     "address": "GDPGISGUE772WJLZNFEH4CP2TF4P7WTMLI7UVGWMO26AZGVH3VIR5O2E",
+     "x25519": "x25519:9535359131e89ffb572929c4d86991bb77a1a9ff1158be73458f1e70e8d5c36d",
+     "label": "kristen"
+    },
+    {
+     "index": 3,
+     "address": "GDLRM2VCDXQQCKWQQIXSPA43NRYX7M5JFDXK3PPK3R767NQJA4YIHWGJ",
+     "x25519": "x25519:99ac94561164aa6ddd479338c5e1cba3e993f43cac9e6f0c79bf18f5e338157f",
+     "label": "Arthur"
+    }
+   ]
   },
   "record": {
    "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
    "readAt": {
-    "ledger": 6394795,
-    "ledgerTime": 1797997632,
-    "iso": "2026-12-23T03:47:12.000Z"
+    "ledger": 6408280,
+    "ledgerTime": 1798065058,
+    "iso": "2026-12-23T22:30:58.000Z"
    },
    "wasmSha256": "a5717a3635d6e7a557902ba7db95d5293c50e7622ebeca2cb332845fc6d5a880",
-   "liveUntilLedger": 7418176,
+   "liveUntilLedger": 9332802,
    "eventsFrom": 6260484,
    "format": "current",
    "mode": "V080",
    "snapshot": {
     "version": 1,
     "network": "testnet",
-    "takenAt": "2026-12-23T03:47:12.000Z",
-    "ledger": 6394795,
-    "ledgerTime": 1797997632,
+    "takenAt": "2026-12-23T22:30:58.000Z",
+    "ledger": 6408280,
+    "ledgerTime": 1798065058,
     "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
     "deployedLedger": 6375830,
     "wasmSha256": "a5717a3635d6e7a557902ba7db95d5293c50e7622ebeca2cb332845fc6d5a880",
@@ -94,6 +114,23 @@ window.WARRANT_ARCHIVE = {
      "registry": "CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU",
      "auditorId": 21,
      "guardians": [
+      {
+       "index": 1,
+       "address": "GDWOAWXZPZG3O3YBUK2364Q2CZILE4NRXXGYXWJGFHUMC7APXKZSIJSP",
+       "x25519": "7e3d74156298429786358b82219e60f182831f7c69649ae9bc32a824c57c285e"
+      },
+      {
+       "index": 2,
+       "address": "GDPGISGUE772WJLZNFEH4CP2TF4P7WTMLI7UVGWMO26AZGVH3VIR5O2E",
+       "x25519": "9535359131e89ffb572929c4d86991bb77a1a9ff1158be73458f1e70e8d5c36d"
+      },
+      {
+       "index": 3,
+       "address": "GDLRM2VCDXQQCKWQQIXSPA43NRYX7M5JFDXK3PPK3R767NQJA4YIHWGJ",
+       "x25519": "99ac94561164aa6ddd479338c5e1cba3e993f43cac9e6f0c79bf18f5e338157f"
+      }
+     ],
+     "previousGuardians": [
       {
        "index": 1,
        "address": "GAZIZCWMOGIJWGPW527FWD43BMVOXEODCJIOD6H2OPMAYTY4RZNUCKY4",
@@ -145,11 +182,11 @@ window.WARRANT_ARCHIVE = {
     "guardians": [
      {
       "index": 1,
-      "address": "GAZIZCWMOGIJWGPW527FWD43BMVOXEODCJIOD6H2OPMAYTY4RZNUCKY4",
-      "x25519": "65d29fa7bffd717939754bdc7022e6f8e8f1b39835c3fdd81213b023f1c23d5f",
+      "address": "GDWOAWXZPZG3O3YBUK2364Q2CZILE4NRXXGYXWJGFHUMC7APXKZSIJSP",
+      "x25519": "7e3d74156298429786358b82219e60f182831f7c69649ae9bc32a824c57c285e",
       "suspended": false,
       "suspendedIn": null,
-      "label": "otavioturatti"
+      "label": "Sec.Esp"
      },
      {
       "index": 2,
@@ -220,9 +257,9 @@ window.WARRANT_ARCHIVE = {
      "epoch": 1,
      "key": "1fa2029d9b42637367308ae2cacb6f192f786c21c988e6ddb49f82db592d8c6c16755a15995ad7ba5b5f362a6b9d5763a3bc82fffbb892195f0c4de47d229362",
      "verification": [
-      "00a6a96b9604179ac11c0edcde83662865831eabbfe0c3b82103072990fcc1eb06dfa7f6c5fb521c4c5efd8f97b735a1ade2a0de8a4a6afb989bb883cb554b92",
-      "003924e10a923318eea41aa2aa53e84fa6d0b7914655824609cf2b5571422b2817975ed99a7d942e1ea06a4d96a5951a7d9e3baba83caaaa037f81d843506e43",
-      "0bf1e75669aed1ec920bcbfb2c96fb5a00b702c0668305cc0f27d537291143b22457959fbf5d255da50f6f0418a8f513072bbb65a4c40b75f15db8e1c49a0282"
+      "2779be9ca9d72bbc4135650a49249b1d96c7766138a31f33ae35c3dcbcd22fa007404638858e50493f3da7e48a1894425563ca0c12f80309e76ee1b7a3833a76",
+      "1f610c6c2bcbbc478801ab826cd8d745354c2b3f953de9b9ba693d554ccc7a3e2ce23b6e775e50e6c4de15b70294b5de88e78fab851ea6d3ac47f90c070517b7",
+      "2866f2d3de1cd06d68e58f62f9fad1bfc2dd52fc126ed0e0826f68179da1f9fd042c9df77c136c7b6a9ea92c526a4c410360bfcb726060f23016e340f8b52f73"
      ],
      "inRegistry": true,
      "rotated": false
@@ -236,8 +273,43 @@ window.WARRANT_ARCHIVE = {
         "address": "GAZIZCWMOGIJWGPW527FWD43BMVOXEODCJIOD6H2OPMAYTY4RZNUCKY4",
         "x25519": "65d29fa7bffd717939754bdc7022e6f8e8f1b39835c3fdd81213b023f1c23d5f",
         "suspended": false,
+        "suspendedIn": null
+       },
+       {
+        "index": 2,
+        "address": "GDPGISGUE772WJLZNFEH4CP2TF4P7WTMLI7UVGWMO26AZGVH3VIR5O2E",
+        "x25519": "9535359131e89ffb572929c4d86991bb77a1a9ff1158be73458f1e70e8d5c36d",
+        "suspended": false,
+        "suspendedIn": null
+       },
+       {
+        "index": 3,
+        "address": "GDLRM2VCDXQQCKWQQIXSPA43NRYX7M5JFDXK3PPK3R767NQJA4YIHWGJ",
+        "x25519": "99ac94561164aa6ddd479338c5e1cba3e993f43cac9e6f0c79bf18f5e338157f",
+        "suspended": false,
+        "suspendedIn": null
+       }
+      ],
+      "verification": [
+       "00a6a96b9604179ac11c0edcde83662865831eabbfe0c3b82103072990fcc1eb06dfa7f6c5fb521c4c5efd8f97b735a1ade2a0de8a4a6afb989bb883cb554b92",
+       "003924e10a923318eea41aa2aa53e84fa6d0b7914655824609cf2b5571422b2817975ed99a7d942e1ea06a4d96a5951a7d9e3baba83caaaa037f81d843506e43",
+       "0bf1e75669aed1ec920bcbfb2c96fb5a00b702c0668305cc0f27d537291143b22457959fbf5d255da50f6f0418a8f513072bbb65a4c40b75f15db8e1c49a0282"
+      ],
+      "startedAt": 1797944127,
+      "endedAt": 1798064893,
+      "reshare": null,
+      "dealers": []
+     },
+     {
+      "generation": 2,
+      "guardians": [
+       {
+        "index": 1,
+        "address": "GDWOAWXZPZG3O3YBUK2364Q2CZILE4NRXXGYXWJGFHUMC7APXKZSIJSP",
+        "x25519": "7e3d74156298429786358b82219e60f182831f7c69649ae9bc32a824c57c285e",
+        "suspended": false,
         "suspendedIn": null,
-        "label": "otavioturatti"
+        "label": "Sec.Esp"
        },
        {
         "index": 2,
@@ -257,17 +329,277 @@ window.WARRANT_ARCHIVE = {
        }
       ],
       "verification": [
-       "00a6a96b9604179ac11c0edcde83662865831eabbfe0c3b82103072990fcc1eb06dfa7f6c5fb521c4c5efd8f97b735a1ade2a0de8a4a6afb989bb883cb554b92",
-       "003924e10a923318eea41aa2aa53e84fa6d0b7914655824609cf2b5571422b2817975ed99a7d942e1ea06a4d96a5951a7d9e3baba83caaaa037f81d843506e43",
-       "0bf1e75669aed1ec920bcbfb2c96fb5a00b702c0668305cc0f27d537291143b22457959fbf5d255da50f6f0418a8f513072bbb65a4c40b75f15db8e1c49a0282"
+       "2779be9ca9d72bbc4135650a49249b1d96c7766138a31f33ae35c3dcbcd22fa007404638858e50493f3da7e48a1894425563ca0c12f80309e76ee1b7a3833a76",
+       "1f610c6c2bcbbc478801ab826cd8d745354c2b3f953de9b9ba693d554ccc7a3e2ce23b6e775e50e6c4de15b70294b5de88e78fab851ea6d3ac47f90c070517b7",
+       "2866f2d3de1cd06d68e58f62f9fad1bfc2dd52fc126ed0e0826f68179da1f9fd042c9df77c136c7b6a9ea92c526a4c410360bfcb726060f23016e340f8b52f73"
       ],
-      "startedAt": 1797944127,
+      "startedAt": 1798064893,
       "endedAt": null,
-      "reshare": null,
-      "dealers": []
+      "reshare": 1,
+      "dealers": [
+       2,
+       3
+      ]
      }
     ],
-    "reshares": [],
+    "reshares": [
+     {
+      "id": 1,
+      "generation": 1,
+      "newGuardians": [
+       {
+        "address": "GDWOAWXZPZG3O3YBUK2364Q2CZILE4NRXXGYXWJGFHUMC7APXKZSIJSP",
+        "x25519": "7e3d74156298429786358b82219e60f182831f7c69649ae9bc32a824c57c285e"
+       },
+       {
+        "address": "GDPGISGUE772WJLZNFEH4CP2TF4P7WTMLI7UVGWMO26AZGVH3VIR5O2E",
+        "x25519": "9535359131e89ffb572929c4d86991bb77a1a9ff1158be73458f1e70e8d5c36d"
+       },
+       {
+        "address": "GDLRM2VCDXQQCKWQQIXSPA43NRYX7M5JFDXK3PPK3R767NQJA4YIHWGJ",
+        "x25519": "99ac94561164aa6ddd479338c5e1cba3e993f43cac9e6f0c79bf18f5e338157f"
+       }
+      ],
+      "phase": "Completed",
+      "approvals": [
+       2,
+       3
+      ],
+      "held": false,
+      "dealt": [
+       3,
+       2
+      ],
+      "dealers": [
+       2,
+       3
+      ],
+      "confirmed": [
+       2,
+       3,
+       1
+      ],
+      "proposedAt": 1798064453,
+      "updatedAt": 1798064893,
+      "verification": [
+       {
+        "0": 39,
+        "1": 121,
+        "2": 190,
+        "3": 156,
+        "4": 169,
+        "5": 215,
+        "6": 43,
+        "7": 188,
+        "8": 65,
+        "9": 53,
+        "10": 101,
+        "11": 10,
+        "12": 73,
+        "13": 36,
+        "14": 155,
+        "15": 29,
+        "16": 150,
+        "17": 199,
+        "18": 118,
+        "19": 97,
+        "20": 56,
+        "21": 163,
+        "22": 31,
+        "23": 51,
+        "24": 174,
+        "25": 53,
+        "26": 195,
+        "27": 220,
+        "28": 188,
+        "29": 210,
+        "30": 47,
+        "31": 160,
+        "32": 7,
+        "33": 64,
+        "34": 70,
+        "35": 56,
+        "36": 133,
+        "37": 142,
+        "38": 80,
+        "39": 73,
+        "40": 63,
+        "41": 61,
+        "42": 167,
+        "43": 228,
+        "44": 138,
+        "45": 24,
+        "46": 148,
+        "47": 66,
+        "48": 85,
+        "49": 99,
+        "50": 202,
+        "51": 12,
+        "52": 18,
+        "53": 248,
+        "54": 3,
+        "55": 9,
+        "56": 231,
+        "57": 110,
+        "58": 225,
+        "59": 183,
+        "60": 163,
+        "61": 131,
+        "62": 58,
+        "63": 118
+       },
+       {
+        "0": 31,
+        "1": 97,
+        "2": 12,
+        "3": 108,
+        "4": 43,
+        "5": 203,
+        "6": 188,
+        "7": 71,
+        "8": 136,
+        "9": 1,
+        "10": 171,
+        "11": 130,
+        "12": 108,
+        "13": 216,
+        "14": 215,
+        "15": 69,
+        "16": 53,
+        "17": 76,
+        "18": 43,
+        "19": 63,
+        "20": 149,
+        "21": 61,
+        "22": 233,
+        "23": 185,
+        "24": 186,
+        "25": 105,
+        "26": 61,
+        "27": 85,
+        "28": 76,
+        "29": 204,
+        "30": 122,
+        "31": 62,
+        "32": 44,
+        "33": 226,
+        "34": 59,
+        "35": 110,
+        "36": 119,
+        "37": 94,
+        "38": 80,
+        "39": 230,
+        "40": 196,
+        "41": 222,
+        "42": 21,
+        "43": 183,
+        "44": 2,
+        "45": 148,
+        "46": 181,
+        "47": 222,
+        "48": 136,
+        "49": 231,
+        "50": 143,
+        "51": 171,
+        "52": 133,
+        "53": 30,
+        "54": 166,
+        "55": 211,
+        "56": 172,
+        "57": 71,
+        "58": 249,
+        "59": 12,
+        "60": 7,
+        "61": 5,
+        "62": 23,
+        "63": 183
+       },
+       {
+        "0": 40,
+        "1": 102,
+        "2": 242,
+        "3": 211,
+        "4": 222,
+        "5": 28,
+        "6": 208,
+        "7": 109,
+        "8": 104,
+        "9": 229,
+        "10": 143,
+        "11": 98,
+        "12": 249,
+        "13": 250,
+        "14": 209,
+        "15": 191,
+        "16": 194,
+        "17": 221,
+        "18": 82,
+        "19": 252,
+        "20": 18,
+        "21": 110,
+        "22": 208,
+        "23": 224,
+        "24": 130,
+        "25": 111,
+        "26": 104,
+        "27": 23,
+        "28": 157,
+        "29": 161,
+        "30": 249,
+        "31": 253,
+        "32": 4,
+        "33": 44,
+        "34": 157,
+        "35": 247,
+        "36": 124,
+        "37": 19,
+        "38": 108,
+        "39": 123,
+        "40": 106,
+        "41": 158,
+        "42": 169,
+        "43": 44,
+        "44": 82,
+        "45": 106,
+        "46": 76,
+        "47": 65,
+        "48": 3,
+        "49": 96,
+        "50": 191,
+        "51": 203,
+        "52": 114,
+        "53": 96,
+        "54": 96,
+        "55": 242,
+        "56": 48,
+        "57": 22,
+        "58": 227,
+        "59": 64,
+        "60": 248,
+        "61": 181,
+        "62": 47,
+        "63": 115
+       }
+      ],
+      "dealings": [
+       {
+        "dealer": 3,
+        "b0": "0bf1e75669aed1ec920bcbfb2c96fb5a00b702c0668305cc0f27d537291143b22457959fbf5d255da50f6f0418a8f513072bbb65a4c40b75f15db8e1c49a0282",
+        "b1": "0f3fd9e1c9b1186f7ba59648cf57bc8acd27216822e5a60841b897447013f059248b344b6d6e00f189b8865c1a0c0dacd11abfa0770a5c557fbe0e9f92cc56a5",
+        "shares": 3
+       },
+       {
+        "dealer": 2,
+        "b0": "003924e10a923318eea41aa2aa53e84fa6d0b7914655824609cf2b5571422b2817975ed99a7d942e1ea06a4d96a5951a7d9e3baba83caaaa037f81d843506e43",
+        "b1": "08a746030ef473f619be100fc2dbc0ac53c8228d842201fc07b64f73d71f6e9d21c7a3a878bb63d2b9ec2d546266cb33772aa577a0c767354a872856d527d5fc",
+        "shares": 3
+       }
+      ]
+     }
+    ],
+    "departed": {
+     "GAZIZCWMOGIJWGPW527FWD43BMVOXEODCJIOD6H2OPMAYTY4RZNUCKY4": 1798064893
+    },
     "registryKey": "1fa2029d9b42637367308ae2cacb6f192f786c21c988e6ddb49f82db592d8c6c16755a15995ad7ba5b5f362a6b9d5763a3bc82fffbb892195f0c4de47d229362",
     "authorities": [
      {
@@ -768,6 +1100,179 @@ window.WARRANT_ARCHIVE = {
        "items": 1,
        "violations": 0
       }
+     },
+     {
+      "name": "reshare_proposed",
+      "txHash": "b39e8eecedf068bff905a06abd791f5d36a285eab339ed7fc1df2651bfdd6a13",
+      "ledger": 6408159,
+      "closedAt": "2026-12-23T22:20:53Z",
+      "topics": [
+       1
+      ],
+      "data": {
+       "generation": 1,
+       "new_guardians": [
+        "GDWOAWXZPZG3O3YBUK2364Q2CZILE4NRXXGYXWJGFHUMC7APXKZSIJSP",
+        "GDPGISGUE772WJLZNFEH4CP2TF4P7WTMLI7UVGWMO26AZGVH3VIR5O2E",
+        "GDLRM2VCDXQQCKWQQIXSPA43NRYX7M5JFDXK3PPK3R767NQJA4YIHWGJ"
+       ],
+       "proposer": 2
+      }
+     },
+     {
+      "name": "reshare_vote",
+      "txHash": "d4501dd5a4880fa6862935ed5c561e8808e2e4f27ba8e40e519a88c049497331",
+      "ledger": 6408216,
+      "closedAt": "2026-12-23T22:25:38Z",
+      "topics": [
+       1
+      ],
+      "data": {
+       "guardian": 3
+      }
+     },
+     {
+      "name": "reshare_approved",
+      "txHash": "d4501dd5a4880fa6862935ed5c561e8808e2e4f27ba8e40e519a88c049497331",
+      "ledger": 6408216,
+      "closedAt": "2026-12-23T22:25:38Z",
+      "topics": [
+       1
+      ],
+      "data": {
+       "approvers": [
+        2,
+        3
+       ]
+      }
+     },
+     {
+      "name": "reshare_dealing",
+      "txHash": "74dc3602d085eace2c00065295eac563c10d4508aad9ef9085433c38a8c4e33a",
+      "ledger": 6408217,
+      "closedAt": "2026-12-23T22:25:43Z",
+      "topics": [
+       1
+      ],
+      "data": {
+       "b0": "0bf1e75669aed1ec920bcbfb2c96fb5a00b702c0668305cc0f27d537291143b22457959fbf5d255da50f6f0418a8f513072bbb65a4c40b75f15db8e1c49a0282",
+       "b1": "0f3fd9e1c9b1186f7ba59648cf57bc8acd27216822e5a60841b897447013f059248b344b6d6e00f189b8865c1a0c0dacd11abfa0770a5c557fbe0e9f92cc56a5",
+       "dealer": 3,
+       "shares": [
+        {
+         "ciphertext": "2c146f98c0140ea01f2f2c2ec7393a22f50ff9ead84a88e1b68b50d12e33f33a68c9886ea6028c59f29e64324b4618d3607b192b09f2eceb4dd03e475e62317b1519a53d130f9da69863930b8dc5c882af113d4064216dd597753ae3",
+         "to": 1
+        },
+        {
+         "ciphertext": "03e8ecc82d1455a6938533d93601c3a4147582d14bda8f2dcc8ab4db4890152a87731efb9647411f5a992dfaafb976598146e20bc1181b46ea6199f5881aa1cdb102cb4b7282dea33a868ec272353e8379296f18b9ede89dff222c6b",
+         "to": 2
+        },
+        {
+         "ciphertext": "f431041a06c25fa0190d1e7251fb6ab7cfc909f4b20d7296f25038a137b73e0c7eb8ed67036e775e0c338d2703611d2507735e551f61feaf7baaf4b0460f9216a7a91368dd036d7bfb61b2bd337b354b7cfa0dfc251927f2b4597d3c",
+         "to": 3
+        }
+       ]
+      }
+     },
+     {
+      "name": "reshare_dealing",
+      "txHash": "43350cbbd85aa5bad8c2e11bdad6412a6f9b03757aa4287c034380c6fd5da3c3",
+      "ledger": 6408243,
+      "closedAt": "2026-12-23T22:27:53Z",
+      "topics": [
+       1
+      ],
+      "data": {
+       "b0": "003924e10a923318eea41aa2aa53e84fa6d0b7914655824609cf2b5571422b2817975ed99a7d942e1ea06a4d96a5951a7d9e3baba83caaaa037f81d843506e43",
+       "b1": "08a746030ef473f619be100fc2dbc0ac53c8228d842201fc07b64f73d71f6e9d21c7a3a878bb63d2b9ec2d546266cb33772aa577a0c767354a872856d527d5fc",
+       "dealer": 2,
+       "shares": [
+        {
+         "ciphertext": "c676a1d0b5ce2d55dfeee328d9fad95372fe6baff62faa50a7c8ed08611df85c4a94a3863a4a408b2d8e422c2666fcf48a4cb2f49e2d9c8ee8ed41a79d75dac228b673243072170783a46bf13a40925726a121c98c9098a28fc4e59e",
+         "to": 1
+        },
+        {
+         "ciphertext": "3816f543318aa311e9a9a6563240387db924e46a57712d5ba1577c3d788246223c5b96cb29b3c7b6c32685d0018fa8e0faed0168a61698098a4c86b32f51381e05c393885d283e6a5b83d192ad8ba361a9213637686e0eeb8bf7bbfb",
+         "to": 2
+        },
+        {
+         "ciphertext": "a5e5fd72df74411968f41ef5ecd1536e42ef3df2e096737957c38240c72c3306ea6aef4ed6a9de70e4e7cd42aeb2570643184f8ae97aea46cabaf6b88a71d4c5eeae785d14ff6e438977cf24930cf44e1177e16d9312578b9be230c9",
+         "to": 3
+        }
+       ]
+      }
+     },
+     {
+      "name": "reshare_confirmed",
+      "txHash": "f0c75ed0fdd35d681ef1ca6987f1ab60c01023104a65f0f166100c8c97a78ad4",
+      "ledger": 6408244,
+      "closedAt": "2026-12-23T22:27:58Z",
+      "topics": [
+       1
+      ],
+      "data": {
+       "dealers": [
+        2,
+        3
+       ],
+       "guardian": 2
+      }
+     },
+     {
+      "name": "reshare_confirmed",
+      "txHash": "1ce30445c9c805490fc5080bbe18d95323dfb47eeafed7c1b08c230b0e406823",
+      "ledger": 6408246,
+      "closedAt": "2026-12-23T22:28:08Z",
+      "topics": [
+       1
+      ],
+      "data": {
+       "dealers": [
+        2,
+        3
+       ],
+       "guardian": 3
+      }
+     },
+     {
+      "name": "reshare_confirmed",
+      "txHash": "7a90aa3757e737237b8bd6d8512a67aa14dee829658e0b61629e7dbb2d6330c1",
+      "ledger": 6408247,
+      "closedAt": "2026-12-23T22:28:13Z",
+      "topics": [
+       1
+      ],
+      "data": {
+       "dealers": [
+        2,
+        3
+       ],
+       "guardian": 1
+      }
+     },
+     {
+      "name": "reshare_completed",
+      "txHash": "7a90aa3757e737237b8bd6d8512a67aa14dee829658e0b61629e7dbb2d6330c1",
+      "ledger": 6408247,
+      "closedAt": "2026-12-23T22:28:13Z",
+      "topics": [
+       1
+      ],
+      "data": {
+       "dealers": [
+        2,
+        3
+       ],
+       "departed": [
+        "GAZIZCWMOGIJWGPW527FWD43BMVOXEODCJIOD6H2OPMAYTY4RZNUCKY4"
+       ],
+       "generation": 2,
+       "verification": [
+        "2779be9ca9d72bbc4135650a49249b1d96c7766138a31f33ae35c3dcbcd22fa007404638858e50493f3da7e48a1894425563ca0c12f80309e76ee1b7a3833a76",
+        "1f610c6c2bcbbc478801ab826cd8d745354c2b3f953de9b9ba693d554ccc7a3e2ce23b6e775e50e6c4de15b70294b5de88e78fab851ea6d3ac47f90c070517b7",
+        "2866f2d3de1cd06d68e58f62f9fad1bfc2dd52fc126ed0e0826f68179da1f9fd042c9df77c136c7b6a9ea92c526a4c410360bfcb726060f23016e340f8b52f73"
+       ]
+      }
      }
     ],
     "txs": [],
@@ -783,21 +1288,21 @@ window.WARRANT_ARCHIVE = {
   "CAN5N2NQ2PRRLRYGJHPOQ3RXD4P2FMJVHSRKZFS52NRCCHTXV7RURGKF": {
    "contract": "CAN5N2NQ2PRRLRYGJHPOQ3RXD4P2FMJVHSRKZFS52NRCCHTXV7RURGKF",
    "readAt": {
-    "ledger": 6394795,
-    "ledgerTime": 1797997632,
-    "iso": "2026-12-23T03:47:12.000Z"
+    "ledger": 6408280,
+    "ledgerTime": 1798065058,
+    "iso": "2026-12-23T22:30:58.000Z"
    },
    "wasmSha256": "a5717a3635d6e7a557902ba7db95d5293c50e7622ebeca2cb332845fc6d5a880",
-   "liveUntilLedger": 7418174,
+   "liveUntilLedger": 7959200,
    "eventsFrom": 6231579,
    "format": "current",
    "mode": "V080",
    "snapshot": {
     "version": 1,
     "network": "testnet",
-    "takenAt": "2026-12-23T03:47:12.000Z",
-    "ledger": 6394795,
-    "ledgerTime": 1797997632,
+    "takenAt": "2026-12-23T22:30:58.000Z",
+    "ledger": 6408280,
+    "ledgerTime": 1798065058,
     "contract": "CAN5N2NQ2PRRLRYGJHPOQ3RXD4P2FMJVHSRKZFS52NRCCHTXV7RURGKF",
     "wasmSha256": "a5717a3635d6e7a557902ba7db95d5293c50e7622ebeca2cb332845fc6d5a880",
     "sealedOrders": true,
@@ -1617,9 +2122,9 @@ window.WARRANT_ARCHIVE = {
   "CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW": {
    "contract": "CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW",
    "readAt": {
-    "ledger": 6394796,
-    "ledgerTime": 1797997637,
-    "iso": "2026-12-23T03:47:17.000Z"
+    "ledger": 6408281,
+    "ledgerTime": 1798065063,
+    "iso": "2026-12-23T22:31:03.000Z"
    },
    "wasmSha256": "a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e",
    "liveUntilLedger": 7418174,
@@ -1629,9 +2134,9 @@ window.WARRANT_ARCHIVE = {
    "snapshot": {
     "version": 1,
     "network": "testnet",
-    "takenAt": "2026-12-23T03:47:17.000Z",
-    "ledger": 6394796,
-    "ledgerTime": 1797997637,
+    "takenAt": "2026-12-23T22:31:03.000Z",
+    "ledger": 6408281,
+    "ledgerTime": 1798065063,
     "contract": "CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW",
     "wasmSha256": "a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e",
     "registry": "CD6FB75G5XYMLBIYHLBLJFZ6WL44TBQG5GKMACCVYWGMK63QX2A7VE67",
@@ -2397,9 +2902,9 @@ window.WARRANT_ARCHIVE = {
   "CAX2FGFYRCEFF7M3OW6QZA3UMWXVTHPDMHXKURM6SQXKXMZ2EOFXIBMT": {
    "contract": "CAX2FGFYRCEFF7M3OW6QZA3UMWXVTHPDMHXKURM6SQXKXMZ2EOFXIBMT",
    "readAt": {
-    "ledger": 6394796,
-    "ledgerTime": 1797997637,
-    "iso": "2026-12-23T03:47:17.000Z"
+    "ledger": 6408281,
+    "ledgerTime": 1798065063,
+    "iso": "2026-12-23T22:31:03.000Z"
    },
    "wasmSha256": "a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e",
    "liveUntilLedger": 7418174,
@@ -2410,9 +2915,9 @@ window.WARRANT_ARCHIVE = {
    "snapshot": {
     "version": 1,
     "network": "testnet",
-    "takenAt": "2026-12-23T03:47:17.000Z",
-    "ledger": 6394796,
-    "ledgerTime": 1797997637,
+    "takenAt": "2026-12-23T22:31:03.000Z",
+    "ledger": 6408281,
+    "ledgerTime": 1798065063,
     "contract": "CAX2FGFYRCEFF7M3OW6QZA3UMWXVTHPDMHXKURM6SQXKXMZ2EOFXIBMT",
     "wasmSha256": "a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e",
     "registry": "CCJTDHO3VZ6MXF7L3DZCOCDX7GABC73BGSZBB3MARMPWJSNP6B7VSWSV",
@@ -3181,9 +3686,9 @@ window.WARRANT_ARCHIVE = {
   "CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF": {
    "contract": "CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF",
    "readAt": {
-    "ledger": 6394797,
-    "ledgerTime": 1797997642,
-    "iso": "2026-12-23T03:47:22.000Z"
+    "ledger": 6408282,
+    "ledgerTime": 1798065068,
+    "iso": "2026-12-23T22:31:08.000Z"
    },
    "wasmSha256": "088fd0054f916a82dfc1528abd29fbfae8daa8d65dc0b5fea411791745c4e208",
    "liveUntilLedger": 7418174,
@@ -3194,9 +3699,9 @@ window.WARRANT_ARCHIVE = {
    "snapshot": {
     "version": 1,
     "network": "testnet",
-    "takenAt": "2026-12-23T03:47:22.000Z",
-    "ledger": 6394797,
-    "ledgerTime": 1797997642,
+    "takenAt": "2026-12-23T22:31:08.000Z",
+    "ledger": 6408282,
+    "ledgerTime": 1798065068,
     "contract": "CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF",
     "wasmSha256": "088fd0054f916a82dfc1528abd29fbfae8daa8d65dc0b5fea411791745c4e208",
     "registry": "CAEXJGNJV2MW7XXTWA5J5VSDBD6ZJBBM7LYICWF6FIGHFR3G7Q5WZFLU",
@@ -4032,9 +4537,9 @@ window.WARRANT_ARCHIVE = {
   "CBTVBT2POW5IV336XCRMRYRUPDJI5MJKUZ6FO45AKUJ4YEJCOI65GOC2": {
    "contract": "CBTVBT2POW5IV336XCRMRYRUPDJI5MJKUZ6FO45AKUJ4YEJCOI65GOC2",
    "readAt": {
-    "ledger": 6394798,
-    "ledgerTime": 1797997647,
-    "iso": "2026-12-23T03:47:27.000Z"
+    "ledger": 6408282,
+    "ledgerTime": 1798065068,
+    "iso": "2026-12-23T22:31:08.000Z"
    },
    "wasmSha256": "088fd0054f916a82dfc1528abd29fbfae8daa8d65dc0b5fea411791745c4e208",
    "liveUntilLedger": 7418174,
@@ -4045,9 +4550,9 @@ window.WARRANT_ARCHIVE = {
    "snapshot": {
     "version": 1,
     "network": "testnet",
-    "takenAt": "2026-12-23T03:47:27.000Z",
-    "ledger": 6394798,
-    "ledgerTime": 1797997647,
+    "takenAt": "2026-12-23T22:31:08.000Z",
+    "ledger": 6408282,
+    "ledgerTime": 1798065068,
     "contract": "CBTVBT2POW5IV336XCRMRYRUPDJI5MJKUZ6FO45AKUJ4YEJCOI65GOC2",
     "wasmSha256": "088fd0054f916a82dfc1528abd29fbfae8daa8d65dc0b5fea411791745c4e208",
     "sealedOrders": true,
@@ -5020,9 +5525,9 @@ window.WARRANT_ARCHIVE = {
   "CAZGCHWEPMA6OCZCUJSAEUNOMCYKCBVIUIBOWWRSFFVPTY3YWYDCKCEI": {
    "contract": "CAZGCHWEPMA6OCZCUJSAEUNOMCYKCBVIUIBOWWRSFFVPTY3YWYDCKCEI",
    "readAt": {
-    "ledger": 6394799,
-    "ledgerTime": 1797997652,
-    "iso": "2026-12-23T03:47:32.000Z"
+    "ledger": 6408283,
+    "ledgerTime": 1798065073,
+    "iso": "2026-12-23T22:31:13.000Z"
    },
    "wasmSha256": "a5717a3635d6e7a557902ba7db95d5293c50e7622ebeca2cb332845fc6d5a880",
    "liveUntilLedger": 7418175,
@@ -5033,9 +5538,9 @@ window.WARRANT_ARCHIVE = {
    "snapshot": {
     "version": 1,
     "network": "testnet",
-    "takenAt": "2026-12-23T03:47:32.000Z",
-    "ledger": 6394799,
-    "ledgerTime": 1797997652,
+    "takenAt": "2026-12-23T22:31:13.000Z",
+    "ledger": 6408283,
+    "ledgerTime": 1798065073,
     "contract": "CAZGCHWEPMA6OCZCUJSAEUNOMCYKCBVIUIBOWWRSFFVPTY3YWYDCKCEI",
     "wasmSha256": "a5717a3635d6e7a557902ba7db95d5293c50e7622ebeca2cb332845fc6d5a880",
     "registry": "CCXKXQI7ZKZI7QZWD24SNUDPQCUZ5HVP7UV2THVXZPLSULALT3O7WYP5",
@@ -6154,9 +6659,9 @@ window.WARRANT_ARCHIVE = {
   "CBDJIMI5VROWOYCUO4O3LXUXC53TD5ADGGWRULPT7D3FCAHZWI2UZVP7": {
    "contract": "CBDJIMI5VROWOYCUO4O3LXUXC53TD5ADGGWRULPT7D3FCAHZWI2UZVP7",
    "readAt": {
-    "ledger": 6394799,
-    "ledgerTime": 1797997652,
-    "iso": "2026-12-23T03:47:32.000Z"
+    "ledger": 6408284,
+    "ledgerTime": 1798065078,
+    "iso": "2026-12-23T22:31:18.000Z"
    },
    "wasmSha256": "36a86125cd2ed18c6ccacd84df038fdeac3d9ebc290f606a1e725be09f7a477a",
    "liveUntilLedger": 7418175,
@@ -6167,9 +6672,9 @@ window.WARRANT_ARCHIVE = {
    "snapshot": {
     "version": 1,
     "network": "testnet",
-    "takenAt": "2026-12-23T03:47:32.000Z",
-    "ledger": 6394799,
-    "ledgerTime": 1797997652,
+    "takenAt": "2026-12-23T22:31:18.000Z",
+    "ledger": 6408284,
+    "ledgerTime": 1798065078,
     "contract": "CBDJIMI5VROWOYCUO4O3LXUXC53TD5ADGGWRULPT7D3FCAHZWI2UZVP7",
     "wasmSha256": "36a86125cd2ed18c6ccacd84df038fdeac3d9ebc290f606a1e725be09f7a477a",
     "registry": "CDSFTHEWHPJRYKBNTDJHFAXTYSPDJDAZPMACMJATAXH4VS6RSFUXXDE5",
@@ -7276,9 +7781,9 @@ window.WARRANT_ARCHIVE = {
   "CBFDC27WDCVCTC62QDWIEKT4CNKBZ7YF6VGW2LWWLS3GPYPQVWJXVACW": {
    "contract": "CBFDC27WDCVCTC62QDWIEKT4CNKBZ7YF6VGW2LWWLS3GPYPQVWJXVACW",
    "readAt": {
-    "ledger": 6394800,
-    "ledgerTime": 1797997657,
-    "iso": "2026-12-23T03:47:37.000Z"
+    "ledger": 6408285,
+    "ledgerTime": 1798065083,
+    "iso": "2026-12-23T22:31:23.000Z"
    },
    "wasmSha256": "a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e",
    "liveUntilLedger": 7418174,
@@ -7289,9 +7794,9 @@ window.WARRANT_ARCHIVE = {
    "snapshot": {
     "version": 1,
     "network": "testnet",
-    "takenAt": "2026-12-23T03:47:37.000Z",
-    "ledger": 6394800,
-    "ledgerTime": 1797997657,
+    "takenAt": "2026-12-23T22:31:23.000Z",
+    "ledger": 6408285,
+    "ledgerTime": 1798065083,
     "contract": "CBFDC27WDCVCTC62QDWIEKT4CNKBZ7YF6VGW2LWWLS3GPYPQVWJXVACW",
     "wasmSha256": "a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e",
     "registry": "CBEYYBGEW3FBYXG6OJJXQ3WMTOBSNVUNDDJU3REJF3LNXIUEEHFXTM56",
@@ -7664,9 +8169,9 @@ window.WARRANT_ARCHIVE = {
   "CAUKTL2VEDPLQUAEFMOFKVTV54PRS2MGT2ZGYSODKMS53EVHFE5NUZ3I": {
    "contract": "CAUKTL2VEDPLQUAEFMOFKVTV54PRS2MGT2ZGYSODKMS53EVHFE5NUZ3I",
    "readAt": {
-    "ledger": 6394800,
-    "ledgerTime": 1797997657,
-    "iso": "2026-12-23T03:47:37.000Z"
+    "ledger": 6408285,
+    "ledgerTime": 1798065083,
+    "iso": "2026-12-23T22:31:23.000Z"
    },
    "wasmSha256": "a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e",
    "liveUntilLedger": 7418174,
@@ -7677,9 +8182,9 @@ window.WARRANT_ARCHIVE = {
    "snapshot": {
     "version": 1,
     "network": "testnet",
-    "takenAt": "2026-12-23T03:47:37.000Z",
-    "ledger": 6394800,
-    "ledgerTime": 1797997657,
+    "takenAt": "2026-12-23T22:31:23.000Z",
+    "ledger": 6408285,
+    "ledgerTime": 1798065083,
     "contract": "CAUKTL2VEDPLQUAEFMOFKVTV54PRS2MGT2ZGYSODKMS53EVHFE5NUZ3I",
     "wasmSha256": "a165917f1c39594b6aa1a4d1b2fbd260b37e1bc09d4dbb7babd01101fde5306e",
     "registry": "CBPRDZUPSNQBTU2BOPNGENQPF4HBTZFFQL5YNAHF3WGDRMYRFTBDPWXE",
@@ -8140,9 +8645,9 @@ window.WARRANT_ARCHIVE = {
   "CCZYXO4H2QNSSOHCOZ3PMCNP7HUJ7QAJMSE5PNGSZSFZGNJVCAINVVJC": {
    "contract": "CCZYXO4H2QNSSOHCOZ3PMCNP7HUJ7QAJMSE5PNGSZSFZGNJVCAINVVJC",
    "readAt": {
-    "ledger": 6394801,
-    "ledgerTime": 1797997662,
-    "iso": "2026-12-23T03:47:42.000Z"
+    "ledger": 6408285,
+    "ledgerTime": 1798065083,
+    "iso": "2026-12-23T22:31:23.000Z"
    },
    "wasmSha256": "cde12b2eacc37868ae4a33d21f728cc993bb83625f572735e1415f41efe62623",
    "liveUntilLedger": 7418174,
@@ -9037,9 +9542,9 @@ window.WARRANT_ARCHIVE = {
   "CA5DGMUEXROFKU52SPAPXDVHXDPEBXM6EJW27MWNCZGIHNLB6P5WNFFN": {
    "contract": "CA5DGMUEXROFKU52SPAPXDVHXDPEBXM6EJW27MWNCZGIHNLB6P5WNFFN",
    "readAt": {
-    "ledger": 6394801,
-    "ledgerTime": 1797997662,
-    "iso": "2026-12-23T03:47:42.000Z"
+    "ledger": 6408286,
+    "ledgerTime": 1798065088,
+    "iso": "2026-12-23T22:31:28.000Z"
    },
    "wasmSha256": "7b53113901c88d7514cd7c92a3801deb8e81164e1bbe68bc0f277072d95eabc2",
    "liveUntilLedger": 7418174,
@@ -9895,9 +10400,9 @@ window.WARRANT_ARCHIVE = {
   "CAN3VAOH5HXDZZVJRDNJLRWC3G6THOFPAULBQTFYJYUKEGF75KP36TLF": {
    "contract": "CAN3VAOH5HXDZZVJRDNJLRWC3G6THOFPAULBQTFYJYUKEGF75KP36TLF",
    "readAt": {
-    "ledger": 6394801,
-    "ledgerTime": 1797997662,
-    "iso": "2026-12-23T03:47:42.000Z"
+    "ledger": 6408286,
+    "ledgerTime": 1798065088,
+    "iso": "2026-12-23T22:31:28.000Z"
    },
    "wasmSha256": "7b53113901c88d7514cd7c92a3801deb8e81164e1bbe68bc0f277072d95eabc2",
    "liveUntilLedger": 7418174,

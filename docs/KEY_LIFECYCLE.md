@@ -6,9 +6,9 @@ shares, a suspended guardian, and the registry admin's choice between
 renouncing and keeping the power to recover. For each event: what runs today,
 with the real commands, what the code cannot do and why, and what a later
 version could do. Testnet only; the guardians were accounts on one machine
-in every recorded run except the key ceremonies and the first warrant of the
-reference instance (three people, each on their own computer:
-[EVIDENCE.md](EVIDENCE.md), sections 15, 18 and 19).
+in every recorded run except the key ceremonies, the first warrant and the
+guardian swap of the reference instance (three people, each on their own computer:
+[EVIDENCE.md](EVIDENCE.md), sections 15, 18, 19 and 21).
 
 ## What an instance fixes for life
 
@@ -221,7 +221,9 @@ The same run was repeated on Dec 20 on `warrant-dec18` (instance
 and on the current build (instance
 `CAZGCHWEPMA6OCZCUJSAEUNOMCYKCBVIUIBOWWRSFFVPTY3YWYDCKCEI`,
 [evidence/testnet-reshare-dec20.json](../contracts/warrant/evidence/testnet-reshare-dec20.json)),
-where the second approval names the cards (`cards_hash`).
+where the second approval names the cards (`cards_hash`). On Dec 23 the
+reference instance replaced its guardian 1, the author, between people on
+their own computers ([EVIDENCE.md](EVIDENCE.md), section 21).
 
 **A new key instead.** A new instance and key ceremony remain the way to a
 new key, in `V080` mode while the registry admin still holds its role: the

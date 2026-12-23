@@ -45,7 +45,7 @@ What is new in Warrant is the deployment, not the cryptography. Known techniques
 - **On Stellar, in OpenZeppelin's format.** [CipherProtocol](https://github.com/CiipherProtocol/CipherProtocol) already runs a Joint-Feldman DKG with threshold decryption on Stellar, for an order book. Warrant applies it to OpenZeppelin's Grumpkin auditor format, with openings identical to the SDK's `auditTransfer`, adopted on a live deployment without changing the token; a guardian's deviation inside its official delivery becomes a violation recorded on chain.
 - **No network of its own.** [Zama KMS](https://docs.zama.org/protocol/protocol/overview/kms), [Fairblock](https://communityfund.stellar.org/submissions/recJbAw5nnUU1ZUmb) and [Lit Protocol](https://developer.litprotocol.com/) decrypt under on-chain policy with their own node network, chain or enclaves. Warrant needs three guardian accounts and one Soroban contract.
 - A draft [Stellar Ecosystem Proposal](docs/sep/sep-draft-quorum-auditor-key.md) specifies the formats, the contract interface (every function, event and error code), the flows and the security limits, so another team can build a compatible quorum from the document alone; `npm run test:repo` checks it against the contract and its deterministic vectors.
-- **Guardians replaced, same key.** Redistributing the shares while the public key stays is classic (Desmedt and Jajodia, 1997; [Herzberg et al., 1995](https://doi.org/10.1007/3-540-44750-4_27); [CHURP, 2019](https://eprint.iacr.org/2019/017)) and runs in [drand](https://docs.drand.love/docs/security-model/) and the [Internet Computer](https://docs.internetcomputer.org/concepts/chain-key-cryptography/). Warrant checks it on chain, in Soroban, for the key OpenZeppelin's registry already uses, without calling the registry, so it also works in `Bound` mode and after the admin renounced: two guardians approve, the current ones deal their own shares, and the contract checks each dealer against its verification key, computes the new ones and checks each new guardian's proof that it holds its share ([docs/PROTOCOL.md](docs/PROTOCOL.md), section 15). On testnet, on the current build, guardian 3 was replaced by a guardian 4 and guardians 1 and 4 opened a transfer from before ([third confirmation](https://stellar.expert/explorer/testnet/tx/9123f7d71dd7a613a21b6e39b27d3e4f163892fa2774a75ed78492a6dc72915e); [docs/EVIDENCE.md](docs/EVIDENCE.md), section 17).
+- **Guardians replaced, same key.** Redistributing the shares while the public key stays is classic (Desmedt and Jajodia, 1997; [Herzberg et al., 1995](https://doi.org/10.1007/3-540-44750-4_27); [CHURP, 2019](https://eprint.iacr.org/2019/017)) and runs in [drand](https://docs.drand.love/docs/security-model/) and the [Internet Computer](https://docs.internetcomputer.org/concepts/chain-key-cryptography/). Warrant checks it on chain, in Soroban, for the key OpenZeppelin's registry already uses, without calling the registry, so it also works in `Bound` mode and after the admin renounced: two guardians approve, the current ones deal their own shares, and the contract checks each dealer against its verification key, computes the new ones and checks each new guardian's proof that it holds its share ([docs/PROTOCOL.md](docs/PROTOCOL.md), section 15). On testnet, on the current build, guardian 3 was replaced by a guardian 4 and guardians 1 and 4 opened a transfer from before ([third confirmation](https://stellar.expert/explorer/testnet/tx/9123f7d71dd7a613a21b6e39b27d3e4f163892fa2774a75ed78492a6dc72915e); [docs/EVIDENCE.md](docs/EVIDENCE.md), section 17); on the reference instance, the author's own seat passed to someone outside the project ([Guardians](#guardians)).
 - **Not only for money.** [examples/sealed-records](examples/sealed-records/README.md) runs the same contract, unchanged, as the key of a sealed register of aid beneficiaries (all fictitious): a warrant opens one record with two of three guardians, with the same trail on testnet ([opening](https://stellar.expert/explorer/testnet/tx/5a12a712e60846690a53cc8c7fac2f9cd7f0f39c247ecdcda8013265635ea777), [refusal](https://stellar.expert/explorer/testnet/tx/c58a2a79e80ae45e5b162682a998f23f04bac6ca459382ff85ac5874e2a63e2e)).
 
 ## How to run
@@ -85,7 +85,7 @@ countdown to the notice date, after a 3-minute window (4 with `--full`) for the 
 A run started again after its warrant expired opens a fresh one. Other times on Linux and Windows 11:
 [docs/EVIDENCE.md](docs/EVIDENCE.md), sections 10 and 20; macOS was not tried.
 
-On Dec 23, 2026, `npm test` runs 729 tests (761 in the runner's count, with subtests) and `npm run test:repo` runs 67
+On Dec 23, 2026, `npm test` runs 731 tests (763 in the runner's count, with subtests) and `npm run test:repo` runs 67
 repository checks, run on Linux; 4 skip where they need another system's keystore or Unix file modes;
 `cargo test --release` runs 130 contract tests and ignores 7 (the six cost runs in wasm and the vector writer).
 
@@ -193,11 +193,11 @@ a guardian killed after its commitment and blamed by `pop_restart`, and both gua
 `init` to a published trail, ran on earlier builds too ([docs/EVIDENCE.md](docs/EVIDENCE.md), sections 4 to 8).
 
 In every run above the three guardians were three accounts on one machine: that
-shows the protocol, not separate operators; the key ceremony and the first warrant in [Guardians](#guardians) are the exceptions. Earlier runs, including
+shows the protocol, not separate operators; the key ceremony, the first warrant and the guardian swap in [Guardians](#guardians) are the exceptions. Earlier runs, including
 `OutOfScope` and `BadProof`, are in [docs/EVIDENCE.md](docs/EVIDENCE.md). The recorded `--full` run ends with `npm run verify` counting 32 facts (30 ok, the 2
 expected warnings: guardian 2 suspended and its `WrongPoint` violation, 0 failed), and its offline replay counts the same.
 
-**Under construction:** the video. **Not in this version:** sunset dates; the
+**Not in this version:** sunset dates; the
 drand time lock for them was cut, and new instances refuse a sunset.
 
 ## Claims and how to check each one
@@ -258,21 +258,22 @@ A guardian must read the order, so a dishonest one can still warn the target: th
 
 Warrant is only as good as the independence of its guardians. The reference
 instance is for three different people, each running `npm run guardian` on
-their own computer with their own testnet account: the author of Warrant and
-two friends of the author. The two friends wrote no code for Warrant and are
-not team members; this is a solo entry. Guardians 1 to 3: otavioturatti (the
-author), kristen and Arthur. [reference/testnet.json](reference/testnet.json)
+their own computer with their own testnet account: Sec.Esp, a person from outside
+the project whom the author invited, and kristen and Arthur, two friends of the author.
+The three wrote no code for Warrant and are not team members; this is a solo entry.
+The author held seat 1 until Dec 23, 2026 and holds none now. [reference/testnet.json](reference/testnet.json)
 names their contract, deployed on Dec 22, 2026 with the pinned build
 `warrant-dec20`; the transparency page lists it first. Their key ceremony ran
 the same day, each guardian on their own computer, with no complaint: the third
 confirmation made the key and wrote it into the registry
 ([transaction](https://stellar.expert/explorer/testnet/tx/7031d3198cb586676cc36e4bf53b6baf53069c75b52c11d38a87b50b7d4001f9)),
-and `npm run verify -- --reference` checked 12 facts, all ok ([docs/EVIDENCE.md](docs/EVIDENCE.md), section 18); with the warrant below it checks 27, all ok (Dec 23).
+and `npm run verify -- --reference` checked 12 facts, all ok ([docs/EVIDENCE.md](docs/EVIDENCE.md), section 18); it checks 34 now, all ok (Dec 23).
 Their first instance, deployed on Dec 18 with `warrant-rfc9591`, made a key the same way (section 15).
 On Dec 23 the instance served its first warrant: an authority of testnet fiction asked for one confidential
-transfer of 42.5 XLM made under their key; guardians 1 and 3 approved and delivered from their own computers,
+transfer of 42.5 XLM made under their key; guardians 1 (then the author) and 3 approved and delivered from their own computers,
 the authority's opening matched the 42.5 XLM sent, guardian 1's command published the trail at the notice date,
 and `npm run verify` accepts the authority's evidence package with 0 violations ([docs/EVIDENCE.md](docs/EVIDENCE.md), section 19).
+Later that day the author left the seat: kristen proposed, Arthur approved, and in 7 min 20 s the shares were dealt again to the three guardians above, with the same key, no registry call and nothing sent by the author ([third confirmation](https://stellar.expert/explorer/testnet/tx/7a90aa3757e737237b8bd6d8512a67aa14dee829658e0b61629e7dbb2d6330c1); section 21). The guardian command erases a departed guardian's old share, but nobody outside can check that it did ([docs/THREAT_MODEL.md](docs/THREAT_MODEL.md)).
 
 What the guardian command reads, writes and contacts: [packages/guardian](packages/guardian/README.md). What a guardian's agreement could say (pay, response times, custody of the share), a proposal nobody has signed: [docs/GUARDIAN-TERMS.md](docs/GUARDIAN-TERMS.md).
 The commands below are the ones in the guides already sent to the guardians.

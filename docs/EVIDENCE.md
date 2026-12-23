@@ -692,3 +692,41 @@ ledger 6404000, simulated at 1.72 XLM and charged 1.4968 XLM, paid by the
 issuer of the default demo above ([testnet-demo-ttl-dec23.json](../contracts/warrant/evidence/testnet-demo-ttl-dec23.json)). Their wasm already had 166 to 169 days.
 `npm run doctor` on these contracts then gave "live, about 90 days left" for
 each instance.
+
+## 21. Dec 23: a guardian of the reference instance replaced, same key
+
+The first redistribution between different people on different computers. On
+the reference instance of sections 18 and 19 (contract
+`CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX`), guardian 1,
+otavioturatti (the author of Warrant), left, and Sec.Esp, a person from outside
+the project whom the author invited, took the seat. Guardians 2 (kristen) and 3 (Arthur)
+stayed. The three ran `npm run guardian` on their own computers; the author's
+account sent no transaction. The cards had been published first, in
+[reference/cards](../reference/cards), and the proposal on chain carries those same three. The state after
+the swap is in
+[contracts/warrant/evidence/testnet-reference-swap-dec23.json](../contracts/warrant/evidence/testnet-reference-swap-dec23.json).
+
+| Time (UTC) | What | Transaction |
+|---|---|---|
+| 22:20:53 | Guardian 2 proposes the three cards (`npm run guardian -- reshare --cards ...`) | [b39e8eec...](https://stellar.expert/explorer/testnet/tx/b39e8eecedf068bff905a06abd791f5d36a285eab339ed7fc1df2651bfdd6a13) |
+| 22:25:38 | Guardian 3 approves the cards it was shown, the second approval of three | [d4501dd5...](https://stellar.expert/explorer/testnet/tx/d4501dd5a4880fa6862935ed5c561e8808e2e4f27ba8e40e519a88c049497331) |
+| 22:25:43 | Guardian 3 deals its share to the three new guardians | [74dc3602...](https://stellar.expert/explorer/testnet/tx/74dc3602d085eace2c00065295eac563c10d4508aad9ef9085433c38a8c4e33a) |
+| 22:27:53 | Guardian 2 deals its share | [43350cbb...](https://stellar.expert/explorer/testnet/tx/43350cbbd85aa5bad8c2e11bdad6412a6f9b03757aa4287c034380c6fd5da3c3) |
+| 22:27:58 | Guardian 2 confirms its new share with a proof | [f0c75ed0...](https://stellar.expert/explorer/testnet/tx/f0c75ed0fdd35d681ef1ca6987f1ab60c01023104a65f0f166100c8c97a78ad4) |
+| 22:28:08 | Guardian 3 confirms | [1ce30445...](https://stellar.expert/explorer/testnet/tx/1ce30445c9c805490fc5080bbe18d95323dfb47eeafed7c1b08c230b0e406823) |
+| 22:28:13 | Guardian 1, Sec.Esp, confirms, which starts generation 2. Its first try, in the same seconds as guardian 3's confirmation, failed on chain ([dbc72105...](https://stellar.expert/explorer/testnet/tx/dbc72105661490d254f3c3744a1ff715e1014b94df2069bdacbd7a008b87e808)); its command sent it again | [7a90aa37...](https://stellar.expert/explorer/testnet/tx/7a90aa3757e737237b8bd6d8512a67aa14dee829658e0b61629e7dbb2d6330c1) |
+
+From the proposal to generation 2: 7 min 20 s. The group key and the key in
+the registry are the ones of section 18, and the registry was not called.
+`npm run verify -- --reference` then checked 34 facts, all ok: among them, that
+each dealer redistributed its own share of generation 1, and that the three new
+`K_i` recomputed from the dealings equal the contract's.
+`npm run verify -- --snapshot contracts/warrant/evidence/testnet-reference-swap-dec23.json`
+gives the same 34 with no network.
+
+What it does not show: that the author's old share is gone. The contract cannot erase it; the guardian command does, with the
+instance file that names the author in `previousGuardians`, and nobody outside
+can check that. Kept with another old share of generation 1, it would still
+open every transfer under this key ([THREAT_MODEL.md](THREAT_MODEL.md)). The
+three guardians were all chosen by the author, and two are the author's friends. No
+warrant has been opened under generation 2 on this instance yet.
