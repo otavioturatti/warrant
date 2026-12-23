@@ -79,6 +79,10 @@ test("errors: a Portuguese run shows the guardian's errors in Portuguese; an unk
     ["you already rejected warrant 3", /^você já recusou a ordem 3$/],
     ["warrant 3 was rejected by two guardians", /^a ordem 3 foi recusada por dois guardiões$/],
     [
+      "warrant 3 expired at 2026-12-23 16:00:00 UTC (ledger clock) before this guardian delivered: the contract takes no vote and no delivery after that, so this guardian stops here",
+      /^a ordem 3 expirou em 2026-12-23 16:00:00 UTC \(relógio do ledger\) antes de este guardião entregar: o contrato não aceita voto nem entrega depois disso, então este guardião para aqui$/,
+    ],
+    [
       "warrant 3 changed after it was shown: nothing was voted or delivered (this computer keeps the record of the screen you said yes to). Run review 3 again",
       /^a ordem 3 mudou depois de mostrada: nada foi votado nem entregue \(este computador guarda o registro da tela a que você disse sim\)\. Rode npm run guardian -- review 3 de novo$/,
     ],

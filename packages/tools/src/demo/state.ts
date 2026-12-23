@@ -80,6 +80,16 @@ export interface DemoState {
 
 export const statePath = (dir: string) => join(dir, "state.json");
 
+/**
+ * The state without its warrant and everything that came from it (decision,
+ * opening, extension, challenge, trail), for a run that opens a fresh one;
+ * the accounts, contracts, transfers and the list of transactions stay.
+ */
+export function forgetWarrant(s: DemoState): DemoState {
+  const { warrantId: _w, noticeAt: _n, expiresAt: _e, decided: _d, opened: _o, extension: _x, challenge: _c, lateFlagged: _l, published: _p, textsPublished: _t, done: _f, ...rest } = s;
+  return rest;
+}
+
 export function loadState(dir: string, rogue: RogueMode): DemoState {
   if (existsSync(statePath(dir))) return JSON.parse(readFileSync(statePath(dir), "utf8")) as DemoState;
   return { version: 1, rogue, startedAt: new Date().toISOString(), elapsedMs: 0, runs: 0, stepMs: {}, transfers: [], txs: [] };

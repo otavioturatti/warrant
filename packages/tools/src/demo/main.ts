@@ -77,10 +77,10 @@ import { renderReport } from "../report.js";
 import { toJsonText } from "../snapshot.js";
 import { bold, checkLine, dim, duration, green, red, shortAddr, tally, xlm, yellow, type Sink } from "../ui.js";
 import { recordFixtures, replay, FIXTURES, REPORT_PAGE } from "./offline.js";
-import { countdownLine, demoSteps, demoTiming, parseDemoOptions, stoppedLine, type DemoStep, type StepKey } from "./plan.js";
+import { FreshWarrantError, countdownLine, demoSteps, demoTiming, parseDemoOptions, resumeChoice, retryLine, stoppedLine, type DemoStep, type StepKey } from "./plan.js";
 import { DEMO_PROFILE } from "./profile.js";
 import type { RogueMode } from "./rogue.js";
-import { demoKeys, loadState, runLogPath, saveState, statePath, type DemoState, type RunLine } from "./state.js";
+import { demoKeys, forgetWarrant, loadState, runLogPath, saveState, statePath, type DemoState, type RunLine } from "./state.js";
 import { closeProvers, deposit, engine, merge, register, registeredUnder, sdkClient, spendable, transfer, wallet } from "./wallets.js";
 
 
@@ -105,7 +105,7 @@ const rel = (p: string): string => {
 
 class Demo {
   readonly dir: string;
-  readonly s: DemoState;
+  s: DemoState;
   readonly keys;
   readonly log: RunLine[] = [];
   private step = 0;
@@ -503,6 +503,15 @@ async function stepWarrant(d: Demo): Promise<void> {
     d.s.authorityRegistered = true;
     d.save();
   }
+  if (d.s.warrantId !== undefined) {
+    // A run started again: a warrant that can no longer finish (expired before two deliveries, say) is left on chain and a fresh one opened.
+    const choice = resumeChoice({ warrantId: d.s.warrantId, full: d.s.full, extensionApplied: d.s.extension?.applied }, await chain.warrant(d.s.warrantId), await chain.now());
+    if (choice.action === "reopen") {
+      d.say(yellow(`  ${choice.why}: opening a fresh warrant (the old one stays on chain, never opened)`));
+      d.s = forgetWarrant(d.s);
+      d.save();
+    }
+  }
   if (d.s.warrantId === undefined) {
     const transfers = new RpcTransferLookup(d.s.token!);
     const items = await scopeFromTransfers(transfers, [{ txHash: fromHex(d.s.transfers[0]!.hash!) }]);
@@ -543,7 +552,11 @@ async function stepGuardians(d: Demo): Promise<void> {
     }
     if (!w.delivered.includes(2)) jobs.push(d.child(2, ["packages/tools/src/demo/rogue-guardian.ts", String(id), "--mode", d.s.rogue, "--smuggle", `${t2}:0`, "--wait", "600"], "guardian 2"));
     const codes = await Promise.all(jobs);
-    if (codes.some((c) => c !== 0)) throw new Error(`a guardian failed (exit codes ${codes.join(", ")}); run npm run demo again to continue`);
+    if (codes.some((c) => c !== 0)) {
+      const now = await chain.warrant(id);
+      if (resumeChoice({ warrantId: id }, now, await chain.now()).action === "reopen") throw new FreshWarrantError(`warrant ${id} expired before two guardians delivered (exit codes ${codes.join(", ")}; a slow computer or a busy network)`);
+      throw new Error(`a guardian failed (exit codes ${codes.join(", ")})`);
+    }
     d.s.decided = true;
     d.save();
   }
@@ -676,6 +689,7 @@ async function stepExtension(d: Demo): Promise<void> {
   const id = d.s.warrantId!;
   const chain = new WarrantClient(d.s.contract!, d.s.deployedLedger);
   const auth = createAuthority(d.home.authority, AUTHORITY_LABEL);
+  if (!d.s.extension && (await chain.now()) >= d.s.noticeAt!) throw new FreshWarrantError(`the first notice date of warrant ${id} passed before the extension was asked for`);
   if (!d.s.extension) {
     const r = await requestExtension(chain, auth, id, { orderText: EXTENSION_TEXT, noticeAt: d.s.noticeAt! + d.timing.extendBy });
     saveInstance(d.home.instance, recordSealed(JSON.parse(readFileSync(d.home.instance, "utf8")) as InstanceFile, auth, r.orderHash, r.orderDocument));
@@ -815,7 +829,7 @@ async function main(): Promise<void> {
   } catch (err) {
     d.finish();
     d.say(red(stoppedLine(err)));
-    d.say(dim("run npm run demo again to continue from here; npm run doctor checks the network"));
+    d.say(dim(retryLine(err, d.s.full === true)));
     process.exitCode = 1;
   } finally {
     // The recorded run (for --offline) keeps every run that did work, in order; a rerun of a finished demo adds nothing.

@@ -2,8 +2,9 @@
  * DEMO ONLY: guardian 2 of `npm run demo`, run as its own process with its
  * own WARRANT_HOME, like `npm run guardian`. It reviews the warrant like an
  * honest guardian, endorses the authority, votes yes, waits for the second
- * approval and then delivers a rogue bundle (rogue.ts): the honest item plus
- * a smuggled partial of another transfer.
+ * approval (no longer than the warrant's expiry) and then delivers a rogue
+ * bundle (rogue.ts): the honest item plus a smuggled partial of another
+ * transfer.
  *
  *   node --import tsx packages/tools/src/demo/rogue-guardian.ts <warrant id> --mode disguise|label --smuggle <tx hash>:<event index> [--wait 600]
  */
@@ -16,7 +17,7 @@ import { warrantHome } from "../../../guardian/src/home.js";
 import { loadIdentity } from "../../../guardian/src/identity.js";
 import { loadShare } from "../../../guardian/src/secrets.js";
 import { REPO_ROOT } from "../infra.js";
-import { ROGUE_MODES, rogueBundle, type RogueMode } from "./rogue.js";
+import { ROGUE_MODES, rogueBundle, rogueWaitStep, type RogueMode } from "./rogue.js";
 
 const say = (s: string) => process.stdout.write(`${s}\n`);
 const utf8 = (s: string) => new TextEncoder().encode(s);
@@ -44,6 +45,8 @@ async function main(): Promise<void> {
   const transfers = new RpcTransferLookup(instance.token);
   const ctx = await guardianContext({ home, identity, instance, chain, transfers });
   const rv = await reviewWarrant(ctx, a.id);
+  // Too late to vote: said as such, not as a failed review or the contract's error number.
+  rogueWaitStep(a.id, rv.warrant, ctx.index, await chain.now(), false);
   say(`review of warrant ${a.id}: ${rv.checks.filter((c) => c.ok).length} of ${rv.checks.length} checks ok (it looks honest so far)`);
   if (!rv.allOk || !rv.items) throw new Error("review failed; even a rogue guardian would not get an approval through this");
 
@@ -61,15 +64,16 @@ async function main(): Promise<void> {
     const t = await chain.approve(identity.keypair, a.id);
     say(`voted yes on warrant ${a.id}\n  ${explorerTx(t.hash)}`);
   }
+  // It waits for the second approval until its --wait ends or the warrant expires, whichever comes first.
   const until = Date.now() + a.wait * 1000;
   for (;;) {
     const cur = (await chain.warrant(a.id))!;
-    if (cur.delivered.includes(ctx.index)) {
+    const next = rogueWaitStep(a.id, cur, ctx.index, await chain.now(), Date.now() > until);
+    if (next === "delivered") {
       say("already delivered");
       return;
     }
-    if (cur.decision === "Approved") break;
-    if (cur.decision === "Rejected" || Date.now() > until) throw new Error(`warrant ${a.id} was not approved (${cur.decision})`);
+    if (next === "approved") break;
     await new Promise((r) => setTimeout(r, 1000));
   }
 

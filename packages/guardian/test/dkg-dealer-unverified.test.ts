@@ -20,6 +20,9 @@ import { dkgStep, guardianContext, runDkg } from "../src/guardian.js";
 import { initIdentity, type Identity } from "../src/identity.js";
 import { errorText, render, type GuardianEvent } from "../src/messages.js";
 
+/** No test here may hang `npm test`: each ends in well under this on any computer, or fails. */
+const TIMEOUT = 120_000;
+
 const made: string[] = [];
 after(() => {
   for (const d of made) rmSync(d, { recursive: true, force: true });
@@ -53,7 +56,7 @@ const bypass = (t: MemoryWarrant, p: string | symbol, r: unknown) => {
 };
 const asTx = (envelope: string | null) => (envelope === null ? null : { envelope, ledger: 7 });
 
-test("a dealer whose bad box comes with a round authorized in a form the command cannot verify: no complaint, no confirmation, and the guardian says once, in red, not to use the key", async () => {
+test("a dealer whose bad box comes with a round authorized in a form the command cannot verify: no complaint, no confirmation, and the guardian says once, in red, not to use the key", { timeout: TIMEOUT }, async () => {
   const forms: [string, string, (t: MemoryWarrant, e: number, method: string, args: xdr.ScVal[]) => string][] = [
     ["entry", "another signer of M's account in an authorization entry", (t, _e, method, args) => signedInvocation(Keypair.random(), t.contractId, method, args, { auth: { by: m(), signer: Keypair.random(), kind: "address_v2" } })],
     ["source", "M's account as the source, the transaction signed by another signer", (t, _e, method, args) => signedInvocation(Keypair.random(), t.contractId, method, args, { source: m().publicKey() })],
@@ -137,7 +140,7 @@ test("a dealer whose bad box comes with a round authorized in a form the command
   }
 });
 
-test("runDkg says the unverified dealer once per run, however many passes", async () => {
+test("runDkg says the unverified dealer once per run, however many passes", { timeout: TIMEOUT }, async () => {
   const { homes, ids, chain, instance, transfers } = await setup();
   const mChain = new Proxy(chain, {
     get(t, p, r) {
@@ -157,20 +160,59 @@ test("runDkg says the unverified dealer once per run, however many passes", asyn
   for (let r = 0; r < 6; r += 1) for (const i of [1, 2, 3]) await dkgStep(await ctxOf(i));
   const events: GuardianEvent[] = [];
   let passes = 0;
+  // The run's own clock: each look at the chain is 100 ms of it, so a 1 s wait makes ten passes on any computer, however loaded.
+  const clock = { ms: 0 };
   const waited = await runDkg(await ctxOf(1), {
     waitSeconds: 1,
+    clock: () => clock.ms,
     emit: (e) => events.push(e),
     sleep: async () => {
       passes += 1;
-      if (passes > 3) await new Promise((res) => setTimeout(res, 1100));
+      clock.ms += 100;
     },
   });
   assert.equal(waited, "waiting");
-  assert.ok(passes >= 3);
+  assert.equal(passes, 10);
   assert.equal(events.filter((e) => e.kind === "dkg-dealer-unverified").length, 1, JSON.stringify(events));
 });
 
-test("a complaint authorized in a form the command cannot verify (another signer of the accuser's account) goes unanswered, said once", async () => {
+test("runDkg ends at its wait even when every pass acts: a complaint the network keeps dropping does not spin forever", { timeout: TIMEOUT }, async () => {
+  const { homes, ids, chain, instance, transfers } = await setup();
+  const mChain = new Proxy(chain, {
+    get(t, p, r) {
+      if (p === "postDkgShares")
+        return async (s: Keypair, e: number, shares: { to: number; ciphertext: Uint8Array }[]) =>
+          t.postDkgShares(s, e, shares.map((x) => (x.to === 1 ? { ...x, ciphertext: new Uint8Array(x.ciphertext.length).fill(9) } : x)));
+      return bypass(t, p, r);
+    },
+  });
+  // Guardian 1's network takes its complaint against guardian 3 and never records it: every pass complains again.
+  const clock = { ms: 0 };
+  let complaints = 0;
+  const dropping = new Proxy(chain, {
+    get(t, p, r) {
+      if (p === "complain")
+        return async () => {
+          complaints += 1;
+          if (complaints > 200) throw new Error("runDkg is still complaining past its wait");
+          clock.ms += 5_000; // a transaction takes a few seconds
+          return { hash: "ab".repeat(32), ledger: 1, feeCharged: 0n, instructions: 0 };
+        };
+      return bypass(t, p, r);
+    },
+  });
+  const ctxOf = (i: number) => guardianContext({ home: homes[i - 1]!, identity: ids[i - 1]!, instance, chain: i === 3 ? mChain : i === 1 ? dropping : chain, transfers });
+  for (let r = 0; r < 6; r += 1) for (const i of [1, 2, 3]) await dkgStep(await ctxOf(i));
+  for (const waitSeconds of [30, 0]) {
+    complaints = 0;
+    clock.ms = 0;
+    const out = await runDkg(await ctxOf(1), { waitSeconds, clock: () => clock.ms, emit: () => {}, sleep: async (s) => void (clock.ms += s * 1000) });
+    assert.equal(out, "waiting", `wait ${waitSeconds}`);
+    assert.ok(complaints >= 1 && complaints <= 20, `wait ${waitSeconds}: ${complaints} complaints in one run`);
+  }
+});
+
+test("a complaint authorized in a form the command cannot verify (another signer of the accuser's account) goes unanswered, said once", { timeout: TIMEOUT }, async () => {
   const { homes, ids, chain, instance, transfers } = await setup();
   const m = ids[2]!;
   const rpc = new Proxy(chain, {

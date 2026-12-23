@@ -69,3 +69,29 @@ export async function rogueBundle(i: RogueInput): Promise<DeliveryItem[]> {
   else items.push(item(i, i.smuggle.event, i.smuggle.transfer.rE, smuggledPoint));
   return items;
 }
+
+/** The warrant as guardian 2 sees it while it waits. */
+export interface WaitedWarrant {
+  decision: "Pending" | "Approved" | "Rejected";
+  delivered: number[];
+  expiresAt: number;
+}
+
+/**
+ * One look of guardian 2 at the warrant while it waits for the second
+ * approval: "delivered" (nothing left), "approved" (deliver now) or "wait".
+ * It stops with an error once the ledger clock passes expires_at (the
+ * contract takes no vote and no delivery after it, so waiting on would only
+ * hang the demo), on a rejection, and at the end of its own --wait.
+ */
+export function rogueWaitStep(id: number, w: WaitedWarrant, index: number, ledgerNow: number, timedOut: boolean): "delivered" | "approved" | "wait" {
+  if (w.delivered.includes(index)) return "delivered";
+  if (w.decision === "Rejected") throw new Error(`warrant ${id} was rejected (${w.decision})`);
+  if (ledgerNow > w.expiresAt) {
+    const at = new Date(w.expiresAt * 1000).toISOString().replace("T", " ").replace(/\.\d{3}Z$/, "");
+    throw new Error(`warrant ${id} expired at ${at} UTC (ledger clock) before this guardian delivered: the contract takes no vote and no delivery after that, so this guardian stops here`);
+  }
+  if (w.decision === "Approved") return "approved";
+  if (timedOut) throw new Error(`warrant ${id} was not approved within --wait (${w.decision})`);
+  return "wait";
+}

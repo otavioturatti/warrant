@@ -361,6 +361,10 @@ const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
   [/^you already rejected warrant (\d+)$/, (m) => `você já recusou a ordem ${m[1]}`],
   [/^warrant (\d+) was rejected by two guardians$/, (m) => `a ordem ${m[1]} foi recusada por dois guardiões`],
   [
+    /^warrant (\d+) expired at (\S+ \S+) UTC \(ledger clock\) before this guardian delivered: the contract takes no vote and no delivery after that, so this guardian stops here$/,
+    (m) => `a ordem ${m[1]} expirou em ${m[2]} UTC (relógio do ledger) antes de este guardião entregar: o contrato não aceita voto nem entrega depois disso, então este guardião para aqui`,
+  ],
+  [
     /^warrant (\d+) changed after it was shown: nothing was voted or delivered \(this computer keeps the record of the screen you said yes to\)\. Run review \d+ again$/,
     (m) => `a ordem ${m[1]} mudou depois de mostrada: nada foi votado nem entregue (este computador guarda o registro da tela a que você disse sim). Rode npm run guardian -- review ${m[1]} de novo`,
   ],

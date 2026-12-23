@@ -200,13 +200,19 @@ test("silence keeps a guardian out of the next session only: one honest guardian
   assert.deepEqual((await chain.popState(1))!.signers, [1, 3]);
 });
 
-/** A run of next --wait that lasts a few real milliseconds; each poll moves the chain clock by `step` seconds and calls `during`. */
+/**
+ * A run of next --wait 1s on its own clock: the commitment goes out at its start (second 0), and each poll is a
+ * second of that clock, so the wait is over from the first poll on, however slow the computer (the real clock made
+ * these tests fail under load). Each poll moves the chain clock by `step` seconds and calls `during`.
+ */
 const waitingRun = (chain: MemoryWarrant, step: number, during: (poll: number) => Promise<void>) => {
   let poll = 0;
+  let ms = 0;
   return {
-    waitSeconds: 0.05,
+    waitSeconds: 1,
+    clock: () => ms,
     sleep: async () => {
-      await new Promise((r) => setTimeout(r, 30));
+      ms += 1000;
       chain.clock += step;
       poll += 1;
       await during(poll);

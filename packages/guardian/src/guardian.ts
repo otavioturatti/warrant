@@ -827,12 +827,25 @@ export interface RunOptions {
   waitSeconds: number;
   emit: (e: GuardianEvent) => void;
   sleep?: (seconds: number) => Promise<void>;
+  /** The clock the wait is measured on, in milliseconds (Date.now; the tests give their own, moved by `sleep`). */
+  clock?: () => number;
 }
+
+/**
+ * How many more steps a run takes once its wait is over, when every look at the chain finds one to take: enough
+ * for a single run of `next` to go through the DKG rounds and the proof of possession, and a bound on a run whose
+ * transactions the network keeps taking and never records (it would otherwise act again forever).
+ */
+export const STEPS_PAST_WAIT = 8;
 
 /** DKG steps until the key exists or the wait runs out. */
 export async function runDkg(ctx: GuardianContext, o: RunOptions): Promise<"done" | "waiting"> {
-  const deadline = Date.now() + o.waitSeconds * 1000;
+  const clock = o.clock ?? Date.now;
+  const deadline = clock() + o.waitSeconds * 1000;
   const sleep = o.sleep ?? realSleep;
+  let pastWait = 0;
+  // Every branch looks at the wait: one that acts goes on at once, but only STEPS_PAST_WAIT times after the wait is over.
+  const over = () => clock() >= deadline && ++pastWait > STEPS_PAST_WAIT;
   let lastWait = "";
   let acted = false;
   let blamedTold = false;
@@ -845,11 +858,13 @@ export async function runDkg(ctx: GuardianContext, o: RunOptions): Promise<"done
     if (r.kind === "acted") {
       acted = true;
       o.emit({ kind: "dkg-acted", step: r.step, link: link(r.tx) });
+      if (over()) return "waiting";
       continue;
     }
     if (r.kind === "complained") {
       acted = true;
       o.emit({ kind: "dkg-complaint", against: r.against, link: link(r.tx) });
+      if (over()) return "waiting";
       continue;
     }
     if (r.kind === "done") {
@@ -859,10 +874,11 @@ export async function runDkg(ctx: GuardianContext, o: RunOptions): Promise<"done
         // The key is final once the quorum proved possession of it to the #983 registry.
         // A run that waits commits only within its wait, and stays past it while its commitment stands alone (at most
         // until the session window ends, when popStep withdraws it): the guardian answers when the set closes (verification of Dec 20, N4).
-        const p = await popStep(ctx, { commit: o.waitSeconds === 0 || Date.now() < deadline });
+        const p = await popStep(ctx, { commit: o.waitSeconds === 0 || clock() < deadline });
         if (p.kind === "acted") {
           acted = true;
           o.emit({ kind: "pop-acted", step: p.step, session: p.session, link: explorerTx(p.tx.hash), silent: p.silent });
+          if (over()) return "waiting";
           continue;
         }
         if (p.kind === "waiting" || p.kind === "blamed") {
@@ -872,7 +888,7 @@ export async function runDkg(ctx: GuardianContext, o: RunOptions): Promise<"done
           if (lastWait !== step) o.emit({ kind: "dkg-waiting", step });
           lastWait = step;
           const holding = p.kind === "waiting" && p.holding === true && o.waitSeconds > 0;
-          if (Date.now() >= deadline && !holding) return "waiting";
+          if (clock() >= deadline && !holding) return "waiting";
           await sleep(POLL_SECONDS);
           continue;
         }
@@ -902,7 +918,7 @@ export async function runDkg(ctx: GuardianContext, o: RunOptions): Promise<"done
     if (r.unverified) unverifiedTold = r.unverified.dealer;
     if (lastWait !== r.step) o.emit({ kind: "dkg-waiting", step: r.step });
     lastWait = r.step;
-    if (Date.now() >= deadline) return "waiting";
+    if (clock() >= deadline) return "waiting";
     await sleep(POLL_SECONDS);
   }
 }
@@ -1497,6 +1513,9 @@ export async function approveAndDeliver(ctx: GuardianContext, id: number, o: App
     throw new Error(`warrant ${id} was not approved on a screen of this computer: nothing was voted or written. Run npm run guardian -- approve ${id}: it shows the review and asks`);
   }
   const rv = await reviewWarrant(ctx, id);
+  // Past its expiry nothing can be voted or delivered any more: said as such, before the checks (one of them is the expiry).
+  const seen = rv.warrant;
+  if (!seen.delivered.includes(ctx.index) && seen.decision !== "Rejected" && !seen.rejections.includes(ctx.index) && (await ctx.chain.now()) > seen.expiresAt) throw expiredError(id, seen.expiresAt);
   const failed = rv.checks.filter((c) => !c.ok);
   if (failed.length > 0) {
     throw new Error(`refusing to approve warrant ${id}: ${failed.length} automatic check(s) failed (see review ${id}). The recommendation is to reject it.`);
@@ -1531,22 +1550,32 @@ export async function approveAndDeliver(ctx: GuardianContext, id: number, o: App
     const tx = await ctx.chain.approve(signer(ctx), id);
     o.emit({ kind: "voted", id, approve: true, link: link(tx) });
   }
-  const deadline = Date.now() + o.waitSeconds * 1000;
+  const clock = o.clock ?? Date.now;
+  const deadline = clock() + o.waitSeconds * 1000;
   const sleep = o.sleep ?? realSleep;
   let told = false;
+  // The wait ends at the warrant's expiry too: after it the contract takes no vote and no delivery, so a second
+  // approval can no longer come and waiting on would only hang the command (a judge's demo, Dec 23).
   for (;;) {
     const cur = await getWarrant(ctx, id);
     if (cur.delivered.includes(ctx.index)) return;
+    if (cur.decision === "Rejected") throw new Error(`warrant ${id} was rejected by two guardians`);
+    if ((await ctx.chain.now()) > cur.expiresAt) throw expiredError(id, cur.expiresAt);
     if (cur.decision === "Approved") {
       await deliverWarrant(ctx, id, o.emit);
       return;
     }
-    if (cur.decision === "Rejected") throw new Error(`warrant ${id} was rejected by two guardians`);
     if (!told) o.emit({ kind: "waiting-approval", id });
     told = true;
-    if (Date.now() >= deadline) return;
+    if (clock() >= deadline) return;
     await sleep(POLL_SECONDS);
   }
+}
+
+/** A warrant this guardian can no longer vote on or deliver to: the ledger clock passed its expiry. */
+export function expiredError(id: number, expiresAt: number): Error {
+  const at = new Date(expiresAt * 1000).toISOString().replace("T", " ").replace(/\.\d{3}Z$/, "");
+  return new Error(`warrant ${id} expired at ${at} UTC (ledger clock) before this guardian delivered: the contract takes no vote and no delivery after that, so this guardian stops here`);
 }
 
 /**
@@ -1793,9 +1822,10 @@ export async function warrantWork(ctx: GuardianContext): Promise<Work> {
  * "nothing-left": a guardian that left, with no trail of its warrants left to publish (the command exits with 3).
  */
 export async function runNext(ctx: GuardianContext, o: RunOptions): Promise<"done" | "nothing-left"> {
-  const started = Date.now();
+  const clock = o.clock ?? Date.now;
+  const started = clock();
   const sleep = o.sleep ?? realSleep;
-  const remaining = () => o.waitSeconds - (Date.now() - started) / 1000;
+  const remaining = () => o.waitSeconds - (clock() - started) / 1000;
   if (ctx.departed) {
     // A guardian that left: no share any more; the trail of its earlier generations' warrants is still its to publish.
   } else if (ctx.joining) {
@@ -2104,7 +2134,9 @@ export async function reshareStep(ctx: GuardianContext): Promise<ReshareOutcome>
  * guardian's part is over); "needs-vote": the person must approve first.
  */
 export async function runReshare(ctx: GuardianContext, o: RunOptions): Promise<"done" | "waiting" | "needs-vote"> {
-  const deadline = Date.now() + o.waitSeconds * 1000;
+  const clock = o.clock ?? Date.now;
+  const deadline = clock() + o.waitSeconds * 1000;
+  let pastWait = 0;
   const sleep = o.sleep ?? realSleep;
   let lastWait = "";
   const a = ctx.index > 0 ? await ctx.chain.activeReshare() : null;
@@ -2119,6 +2151,7 @@ export async function runReshare(ctx: GuardianContext, o: RunOptions): Promise<"
     const r = await reshareStep(ctx);
     if (r.kind === "acted") {
       o.emit({ kind: "reshare-acted", step: r.step, id: r.id, link: link(r.tx) });
+      if (clock() >= deadline && ++pastWait > STEPS_PAST_WAIT) return "waiting";
       continue;
     }
     if (r.kind === "done") {
@@ -2140,7 +2173,7 @@ export async function runReshare(ctx: GuardianContext, o: RunOptions): Promise<"
     // Only a guardian with a part in it waits: a current guardian that already approved and dealt, or a new one.
     if (lastWait !== r.step) o.emit({ kind: "reshare-waiting", step: r.step, id: r.id });
     lastWait = r.step;
-    if (Date.now() >= deadline) return "waiting";
+    if (clock() >= deadline) return "waiting";
     await sleep(POLL_SECONDS);
   }
 }
