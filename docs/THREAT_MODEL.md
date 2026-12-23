@@ -226,8 +226,9 @@ nothing on chain can see it. The mitigation is organizational: guardians in diff
 organizations and on different machines, with no reporting line between
 them (`docs/ADOPTION.md`; `docs/ISSUERS.md` says why at least two seats should
 be within reach of the issuer's courts, and what that costs). The demo and the recorded runs use three accounts on
-one machine, except the key ceremonies of the reference instance (three
-people, each on their own computer), which made keys and opened no warrant;
+one machine, except the key ceremonies and the first warrant of the
+reference instance (three people, each on their own computer; two of them
+approved and delivered that warrant);
 they show the protocol, not that separation.
 
 ## Tipping off

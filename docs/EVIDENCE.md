@@ -22,7 +22,7 @@ Two words used below:
   in [examples/gate](../examples/gate/README.md) to check, before building the
   rest, that the idea works on the real OpenZeppelin contracts.
 
-In every run below but sections 15 and 18, the three guardians were three accounts on one machine:
+In every run below but sections 15, 18 and 19, the three guardians were three accounts on one machine:
 driven by one script in the gate runs and in `npm run demo:pop`, and
 separate processes with separate state folders in the guardian command runs
 (sections 2, 6, 7, 8, 11 to 14, 16 and 17) and in `npm run demo`. That shows the protocol, not
@@ -32,7 +32,8 @@ mainnet, in
 [contracts/warrant/evidence/costs-mainnet.json](../contracts/warrant/evidence/costs-mainnet.json).
 Sections 15 and 18 are the key ceremonies of the reference instance, on
 `warrant-rfc9591` and on the current build, whose three guardians are three
-people, each on their own computer.
+people, each on their own computer; section 19 is the first warrant on that
+instance, approved and delivered by two of them from their own computers.
 
 One mainnet read is not about Warrant: the source of what the README says of
 Mandacaru, the author's earlier project, in "Prior work and pre-existing
@@ -615,3 +616,37 @@ testnet rates, not mainnet prices ([COSTS.md](COSTS.md)).
 This build refuses a key that revealed shares would leave to one guardian
 ([PROTOCOL.md](PROTOCOL.md), section 3), which the instance of section 15
 predates; it stays on the testnet with its key in auditor id 18.
+
+## 19. Dec 23: the first warrant on the reference instance
+
+The first warrant on the reference instance of section 18 (contract
+`CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX`), over a real confidential transfer under auditor id 21,
+the guardians' key. Two throwaway accounts made for it (Friendbot) registered
+on the instance's token `CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO` under auditor id 21, and one
+sent the other 42.5 XLM confidentially: transaction [8e2ba4f0...](https://stellar.expert/explorer/testnet/tx/8e2ba4f0b6d1970fd6fdb8ad91fe568a89891cbc9053880484712fde88a63bca), event 0,
+its amount encrypted to the group key and visible on chain only as
+ciphertexts. The authority is a fiction made for the test, "Example Court,
+testnet fiction" (`GAOIGWODRUGCITOJKLLEMCZ4JHLUPDCGMJ52OGE7EWHY3ZY4W2LZERAQ`); its order, labelled testnet fiction, names that
+one transfer. Guardians 1 (otavioturatti) and 3 (Arthur) each reviewed and
+approved it with `npm run guardian` on their own computer; guardian 2 did not
+take part, as 2 of 3 is enough. The reads after the notice date are in
+[contracts/warrant/evidence/testnet-reference-warrant-dec23.json](../contracts/warrant/evidence/testnet-reference-warrant-dec23.json), the
+authority's evidence package (amount, `r_transfer` and the deliveries it
+combined, no balance, no secret key) in
+[testnet-reference-warrant-dec23-evidence.json](../contracts/warrant/evidence/testnet-reference-warrant-dec23-evidence.json), and the output of the checks in
+[testnet-reference-warrant-dec23.log](../contracts/warrant/evidence/testnet-reference-warrant-dec23.log).
+
+| What | Evidence |
+|---|---|
+| The authority registers with a proof of possession of its key, checked on chain, and opens warrant 1 over the one transfer: the scope is sealed under its hash, and the order text is sealed to each guardian under a salted commitment (`legal_basis_hash` `7cff7019...`) | register [97d0a6d7...](https://stellar.expert/explorer/testnet/tx/97d0a6d784a69bcf33a2d6af314afb7d7033a79d08186991d7020d0b6000aa32); open [a93c8e7d...](https://stellar.expert/explorer/testnet/tx/a93c8e7d51bea6cdfddc689dc192592042258b03f3c4ea9979af8df032303c51) |
+| Guardian 1's review opens the order and the scope with its own key and checks them; its approval first endorses the pending authority, then votes | endorse [883e4d8a...](https://stellar.expert/explorer/testnet/tx/883e4d8a43c2e30808c2b2f2a6dab44423580d1e7f7e2eb62f7c79d61092c8b7), vote [e9661a91...](https://stellar.expert/explorer/testnet/tx/e9661a915d70dc8ca2b67b5c931243d29b4dcb2daacf3eef714ab995d7211c02) |
+| Guardian 3 does the same; its endorsement is the second, which makes the authority `Active`, and its vote approves the warrant (2 of 3) | endorse [e1cc6176...](https://stellar.expert/explorer/testnet/tx/e1cc6176e3e80da663232d5cbc13953f17fd575d6a8eea46a5238f8981a2e29b), vote and approval [d7130ac5...](https://stellar.expert/explorer/testnet/tx/d7130ac51967db574e97d66b04b963cf361991e413a67717d530653c547114fc) |
+| Each guardian delivers its encrypted partial for the event with an 80-byte proof, sealed to the authority and the guardians, and commits to it on chain | guardian 3 [250dc5c9...](https://stellar.expert/explorer/testnet/tx/250dc5c936fe20dc30358335ed3bf70dc1ace7d52b6941141a53d7a0ce4590d8), guardian 1 [c26f1403...](https://stellar.expert/explorer/testnet/tx/c26f1403f201f791c52686333b0e6da0be044264628499ff76325d0f42eec09e) |
+| `npm run authority -- result 1` opens both deliveries, both proofs valid, and combines guardians 1 and 3: amount 425,000,000 stroops, the 42.5 XLM sent, and `C_transfer` opens with it | no transaction |
+| At the notice date, 03:43:42 UTC (00:43:42 in Brasilia), guardian 1's `npm run guardian -- next`, waiting on its computer, reveals the scope and publishes both delivery bundles, 20 s later; the warrant would have been `LATE` after 03:44:42 UTC. The contract checks each item against the revealed scope: no violation. The authority's `npm run authority -- publish 1 --record`, started at 03:43:51 UTC, found the trail published and published the order text with its salt in [reference/testnet.json](../reference/testnet.json), where it opens the commitment on chain | reveal [f99a7778...](https://stellar.expert/explorer/testnet/tx/f99a7778cbd17709bad496cb05d4b6dfef4a9e5a0c415db76cc6c5a7eab70e33) (guardian 1's `next`, 03:43:52 UTC); bundles [b932f978...](https://stellar.expert/explorer/testnet/tx/b932f978db7cd41a9ce4ebf1f8a129301086c5a0a693a0dfc90e1b7a76d5622d) (guardian 1's `next`, 03:43:57 UTC), [195d4477...](https://stellar.expert/explorer/testnet/tx/195d4477e7626b77d28700f8980ab29811db7cfddd70890c38ac9f8daaad0e0f) (guardian 1's `next`, 03:44:02 UTC) |
+| `npm run verify -- --reference --evidence` on the evidence package, and with no network `npm run verify -- --snapshot` on the record with the same package: 35 facts, 35 ok, 0 warnings, 0 failed, state `Published`, 0 violations, evidence `ACCEPTED` (the published scope binds the event to warrant 1, and the opening matches `C_transfer`) | no transaction |
+
+The guardians paid 0.0027 to 0.14 XLM a transaction for the endorsements,
+votes and deliveries, and guardian 1 0.12 XLM for the reveal and 0.23 XLM for
+each bundle; the authority paid 0.12 XLM to register and 0.24 XLM to open.
+The transfer and the accounts' registrations cost less than 0.03 XLM each.

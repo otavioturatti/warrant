@@ -2171,10 +2171,11 @@ R of the proof of possession
   `CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX`, whose key
   three people made, each on their own computer
   ([7031d319...](https://stellar.expert/explorer/testnet/tx/7031d3198cb586676cc36e4bf53b6baf53069c75b52c11d38a87b50b7d4001f9)).
-- Status: testnet only. In every recorded run but the key ceremonies of the
-  reference instance, whose three guardians are three people on their own
-  computers, the three guardians were three accounts on one machine, so the
-  runs show the protocol, not independent operators. No external audit.
+- Status: testnet only. In every recorded run but the key ceremonies and the
+  first warrant of the reference instance, whose three guardians are three
+  people on their own computers, the three guardians were three accounts on
+  one machine, so the runs show the protocol, not independent operators. No
+  external audit.
 
 ## Changelog
 

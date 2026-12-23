@@ -1,0 +1,22 @@
+{
+  "kind": "warrant-evidence",
+  "version": 1,
+  "network": "testnet",
+  "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+  "warrant": 1,
+  "event": {
+    "txHash": "8e2ba4f0b6d1970fd6fdb8ad91fe568a89891cbc9053880484712fde88a63bca",
+    "eventIndex": 0
+  },
+  "amount": "425000000",
+  "rTransfer": "6578957392932317784415516072762922755059101479703532074002772643075022536008",
+  "guardians": [
+    1,
+    3
+  ],
+  "bundleHashes": {
+    "1": "fb2ac7b25041571f1f817b69993ff58f63dbc15e4049a9767a4dc21c89f4072c",
+    "3": "867951433970d81bda8bd70cd4b46e7fc55e5fdddd3f22211b9dd9437f5ac2b8"
+  },
+  "createdAt": "2026-12-23T03:46:01.158Z"
+}

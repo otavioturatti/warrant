@@ -6,9 +6,9 @@ shares, a suspended guardian, and the registry admin's choice between
 renouncing and keeping the power to recover. For each event: what runs today,
 with the real commands, what the code cannot do and why, and what a later
 version could do. Testnet only; the guardians were accounts on one machine
-in every recorded run except the key ceremonies of the reference instance
-(three people, each on their own computer: [EVIDENCE.md](EVIDENCE.md),
-sections 15 and 18), which opened no warrant.
+in every recorded run except the key ceremonies and the first warrant of the
+reference instance (three people, each on their own computer:
+[EVIDENCE.md](EVIDENCE.md), sections 15, 18 and 19).
 
 ## What an instance fixes for life
 

@@ -1,0 +1,104 @@
+2026-12-23T03:46:17Z  # the first warrant on the reference instance (reference/testnet.json), read back from the testnet after its notice date
+2026-12-23T03:46:17Z  npm run -s verify -- --reference --evidence contracts/warrant/evidence/testnet-reference-warrant-dec23-evidence.json
+    Warrant verifier (read-only: testnet RPC, signs nothing)
+    instance CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX (reference/testnet.json), ledger 6394783 at 2026-12-23T03:46:12.000Z
+      https://stellar.expert/explorer/testnet/contract/CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX
+    
+    Setup: guardians, key creation, registry
+      ok   3 distinct guardians: 1 GAZIZCWM...NUCKY4 (otavioturatti), 2 GDPGISGU...IR5O2E (kristen), 3 GDLRM2VC...YIHWGJ (Arthur)
+      ok   token CCHZWMJR...SMJHLO: the pinned code of OpenZeppelin's confidential token, wired to this contract's registry CBO4FRGI...PN5VJU and to a pinned verifier (deployments/confidential-token.json) with the SDK's verification keys, no admin and no account in any role
+      ok   the instance runs wasm a5717a36...d5a880, a pinned build of deployments/warrant-wasm.json (warrant-dec20, built from commit 892ad3b of this repository)
+      ok   DKG epoch 1 confirmed by guardians [2,1,3]
+      ok   dealer 1: proof of knowledge of a_10 verifies here (the contract also checked it in post_dkg)
+      ok   dealer 2: proof of knowledge of a_20 verifies here (the contract also checked it in post_dkg)
+      ok   dealer 3: proof of knowledge of a_30 verifies here (the contract also checked it in post_dkg)
+      ok   group key K = A_10 + A_20 + A_30 = 1fa2029d...229362, equal to the contract's group_key()
+      ok   K_1 recomputed from the commitments equals the contract's
+      ok   K_2 recomputed from the commitments equals the contract's
+      ok   K_3 recomputed from the commitments equals the contract's
+      ok   registry get_key(21) == K: every new transfer under auditor id 21 is encrypted to the quorum; registry and auditor id read from the contract's config()
+      info Nobody ever held the whole key: not provable from outside. The protocol never needs the key, but public data cannot show it was never assembled.
+    
+    Warrant 1
+      info warrant 1: authority Example Court, testnet fiction, legal basis commitment 7cff7019...64dd6e, opened 2026-12-23T01:43:52Z, expires 2026-12-23T03:43:42Z, notice 2026-12-23T03:43:42Z
+      ok   authority registered with a proof of possession of its key 177a088a...023e26 (checked on chain at registration), state Active
+      ok   legal basis: the text published at the notice date, with its salt, opens the commitment made when the warrant was opened (7cff7019...64dd6e)
+      ok   state Published, recomputed from the record and the ledger clock
+      ok   votes: approvals [1,3], rejections [], decision Approved (2 of 3 needed)
+      ok   guardian 3 delivered (it approved; before expiry): commitment 86795143...5ac2b8, envelope 0 bytes
+      ok   guardian 1 delivered (it approved; before expiry): commitment fb2ac7b2...f4072c, envelope 0 bytes
+      ok   revealed scope (1 event(s)) hashes to the scope_hash committed when the warrant was opened
+      ok   revealed at 2026-12-23T03:43:52Z, not before the notice date
+      ok   event 8e2ba4f0...a63bca#0: the scope's R_e is the transfer's R_e on chain
+      ok   guardian 3: published bundle (1 item(s)) matches the commitment made at delivery
+      ok   guardian 3, slot 0: event 8e2ba4f0...a63bca#0, in scope, correct point, delivery proof verifies against K_3, R_e and the authority's key
+      ok   guardian 1: published bundle (1 item(s)) matches the commitment made at delivery
+      ok   guardian 1, slot 0: event 8e2ba4f0...a63bca#0, in scope, correct point, delivery proof verifies against K_1, R_e and the authority's key
+      ok   violations recomputed here equal the contract's: none
+      ok   trail published: scope revealed and every delivered bundle published, read and checked
+    
+    Evidence contracts/warrant/evidence/testnet-reference-warrant-dec23-evidence.json
+      instance CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX (the reference instance of reference/testnet.json)
+      ok   warrant 1 was approved by guardians [1,3]
+      ok   amount 425000000 and r_transfer open C_transfer of event 8e2ba4f0...a63bca#0 (from the transaction's arguments on chain)
+      ok   opening combines the deliveries of guardians [1,3] (2 of 3 needed)
+      ok   guardian 1: the evidence's bundle hash is the commitment on chain
+      ok   guardian 3: the evidence's bundle hash is the commitment on chain
+      ok   event 8e2ba4f0...a63bca#0 is in the revealed scope of warrant 1
+      ok   guardian 1: its published item for this event has the scope's point and a valid delivery proof bound to warrant 1
+      ok   guardian 3: its published item for this event has the scope's point and a valid delivery proof bound to warrant 1
+      verdict: ACCEPTED
+    
+    35 facts checked: 35 ok, 0 warnings (misbehaviour or lateness the contract recorded, or a superseded build), 0 failed
+2026-12-23T03:46:27Z  npm run -s verify -- --reference --evidence contracts/warrant/evidence/testnet-reference-warrant-dec23-evidence.json: exit 0
+2026-12-23T03:46:27Z  npm run -s verify -- --snapshot contracts/warrant/evidence/testnet-reference-warrant-dec23.json --evidence contracts/warrant/evidence/testnet-reference-warrant-dec23-evidence.json
+    Warrant verifier (recorded snapshot, no network)
+    instance CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX as recorded at ledger 6394778 (2026-12-23T03:45:47.000Z)
+    
+    Setup: guardians, key creation, registry
+      ok   3 distinct guardians: 1 GAZIZCWM...NUCKY4 (otavioturatti), 2 GDPGISGU...IR5O2E (kristen), 3 GDLRM2VC...YIHWGJ (Arthur)
+      ok   token CCHZWMJR...SMJHLO: the pinned code of OpenZeppelin's confidential token, wired to this contract's registry CBO4FRGI...PN5VJU and to a pinned verifier (deployments/confidential-token.json) with the SDK's verification keys, no admin and no account in any role
+      ok   the instance runs wasm a5717a36...d5a880, a pinned build of deployments/warrant-wasm.json (warrant-dec20, built from commit 892ad3b of this repository)
+      ok   DKG epoch 1 confirmed by guardians [2,1,3]
+      ok   dealer 1: proof of knowledge of a_10 verifies here (the contract also checked it in post_dkg)
+      ok   dealer 2: proof of knowledge of a_20 verifies here (the contract also checked it in post_dkg)
+      ok   dealer 3: proof of knowledge of a_30 verifies here (the contract also checked it in post_dkg)
+      ok   group key K = A_10 + A_20 + A_30 = 1fa2029d...229362, equal to the contract's group_key()
+      ok   K_1 recomputed from the commitments equals the contract's
+      ok   K_2 recomputed from the commitments equals the contract's
+      ok   K_3 recomputed from the commitments equals the contract's
+      ok   registry get_key(21) == K: every new transfer under auditor id 21 is encrypted to the quorum; registry and auditor id read from the contract's config()
+      info Nobody ever held the whole key: not provable from outside. The protocol never needs the key, but public data cannot show it was never assembled.
+    
+    Warrant 1
+      info warrant 1: authority Example Court, testnet fiction, legal basis commitment 7cff7019...64dd6e, opened 2026-12-23T01:43:52Z, expires 2026-12-23T03:43:42Z, notice 2026-12-23T03:43:42Z
+      ok   authority registered with a proof of possession of its key 177a088a...023e26 (checked on chain at registration), state Active
+      ok   legal basis: the text published at the notice date, with its salt, opens the commitment made when the warrant was opened (7cff7019...64dd6e)
+      ok   state Published, recomputed from the record and the ledger clock
+      ok   votes: approvals [1,3], rejections [], decision Approved (2 of 3 needed)
+      ok   guardian 3 delivered (it approved; before expiry): commitment 86795143...5ac2b8, envelope 0 bytes
+      ok   guardian 1 delivered (it approved; before expiry): commitment fb2ac7b2...f4072c, envelope 0 bytes
+      ok   revealed scope (1 event(s)) hashes to the scope_hash committed when the warrant was opened
+      ok   revealed at 2026-12-23T03:43:52Z, not before the notice date
+      ok   event 8e2ba4f0...a63bca#0: the scope's R_e is the transfer's R_e on chain
+      ok   guardian 3: published bundle (1 item(s)) matches the commitment made at delivery
+      ok   guardian 3, slot 0: event 8e2ba4f0...a63bca#0, in scope, correct point, delivery proof verifies against K_3, R_e and the authority's key
+      ok   guardian 1: published bundle (1 item(s)) matches the commitment made at delivery
+      ok   guardian 1, slot 0: event 8e2ba4f0...a63bca#0, in scope, correct point, delivery proof verifies against K_1, R_e and the authority's key
+      ok   violations recomputed here equal the contract's: none
+      ok   trail published: scope revealed and every delivered bundle published, read and checked
+    
+    Evidence contracts/warrant/evidence/testnet-reference-warrant-dec23-evidence.json
+      instance CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX (the reference instance of reference/testnet.json)
+      ok   warrant 1 was approved by guardians [1,3]
+      ok   amount 425000000 and r_transfer open C_transfer of event 8e2ba4f0...a63bca#0 (from the transaction's arguments on chain)
+      ok   opening combines the deliveries of guardians [1,3] (2 of 3 needed)
+      ok   guardian 1: the evidence's bundle hash is the commitment on chain
+      ok   guardian 3: the evidence's bundle hash is the commitment on chain
+      ok   event 8e2ba4f0...a63bca#0 is in the revealed scope of warrant 1
+      ok   guardian 1: its published item for this event has the scope's point and a valid delivery proof bound to warrant 1
+      ok   guardian 3: its published item for this event has the scope's point and a valid delivery proof bound to warrant 1
+      verdict: ACCEPTED (against the recorded snapshot contracts/warrant/evidence/testnet-reference-warrant-dec23.json, not the chain: worth what that file is worth)
+    
+    35 facts checked: 35 ok, 0 warnings (misbehaviour or lateness the contract recorded, or a superseded build), 0 failed
+2026-12-23T03:46:28Z  npm run -s verify -- --snapshot contracts/warrant/evidence/testnet-reference-warrant-dec23.json --evidence contracts/warrant/evidence/testnet-reference-warrant-dec23-evidence.json: exit 0

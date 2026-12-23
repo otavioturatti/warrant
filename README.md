@@ -195,7 +195,7 @@ a guardian killed after its commitment and blamed by `pop_restart`, and both gua
 `init` to a published trail, ran on earlier builds too ([docs/EVIDENCE.md](docs/EVIDENCE.md), sections 4 to 8).
 
 In every run above the three guardians were three accounts on one machine: that
-shows the protocol, not separate operators; the key ceremony in [Guardians](#guardians) is the exception. Earlier runs, including
+shows the protocol, not separate operators; the key ceremony and the first warrant in [Guardians](#guardians) are the exceptions. Earlier runs, including
 `OutOfScope` and `BadProof`, are in [docs/EVIDENCE.md](docs/EVIDENCE.md). The recorded `--full` run ends with `npm run verify` counting 32 facts (30 ok, the 2
 expected warnings: guardian 2 suspended and its `WrongPoint` violation, 0 failed), and its offline replay counts the same.
 
@@ -270,6 +270,10 @@ confirmation made the key and wrote it into the registry
 ([transaction](https://stellar.expert/explorer/testnet/tx/7031d3198cb586676cc36e4bf53b6baf53069c75b52c11d38a87b50b7d4001f9)),
 and `npm run verify -- --reference` checks 12 facts, all ok ([docs/EVIDENCE.md](docs/EVIDENCE.md), section 18).
 Their first instance, deployed on Dec 18 with `warrant-rfc9591`, made a key the same way (section 15).
+On Dec 23 the instance served its first warrant: an authority of testnet fiction asked for one confidential
+transfer of 42.5 XLM made under their key; guardians 1 and 3 approved and delivered from their own computers,
+the authority's opening matched the 42.5 XLM sent, guardian 1's command published the trail at the notice date,
+and `npm run verify` accepts the authority's evidence package with 0 violations ([docs/EVIDENCE.md](docs/EVIDENCE.md), section 19).
 
 What the guardian command reads, writes and contacts: [packages/guardian](packages/guardian/README.md).
 The commands below are the ones in the guides already sent to the guardians.
@@ -359,7 +363,7 @@ The first eight rows were read on Dec 17, 2026; quotes are from the linked page.
 ## Limits, stated plainly
 
 1. **Testnet only**, with a fictional authority; the legal profiles are
-   illustrative, not legal advice. Recorded runs used three accounts on one machine, except the key ceremonies of the reference instance.
+   illustrative, not legal advice. Recorded runs used three accounts on one machine, except the key ceremonies and the first warrant of the reference instance.
 2. **An opening reveals more than the amount** (the sender's balance after the
    transfer and its blinding), and transfers made before adoption stay
    readable by the old key.
