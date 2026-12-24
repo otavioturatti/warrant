@@ -43,7 +43,8 @@ function who(s: Snapshot, address: string): string {
 
 const STATE_TONE: Record<string, string> = {
   Published: "good",
-  Revealed: "good",
+  // Revealed: the scope is public and a delivery is not (all published reads Published).
+  Revealed: "warn",
   Delivered: "neutral",
   Approved: "neutral",
   Open: "neutral",

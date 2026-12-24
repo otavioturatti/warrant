@@ -66,12 +66,12 @@ test("a guardian's secret is described as the code keeps it: encrypted by the sy
   for (const doc of PROSE) {
     assert.doesNotMatch(flat(doc), /clear[- ]text (JSON )?by default|by default[^.]{0,40}clear text|JSON in clear text, protected only/i, `${doc} still says the secret is clear text by default`);
   }
-  for (const doc of ["docs/PROTOCOL.md", "docs/THREAT_MODEL.md", "packages/guardian/README.md", "README.md"]) {
+  for (const doc of ["docs/PROTOCOL.md", "docs/THREAT_MODEL.md", "packages/guardian/README.md", "docs/REFERENCE.md"]) {
     const body = flat(doc);
     assert.match(body, /share\.json/, `${doc} must name share.json`);
     for (const s of ["DPAPI", "keychain", "Secret Service", "passphrase"]) assert.ok(body.includes(s), `${doc} must name ${s}`);
   }
-  for (const doc of ["docs/PROTOCOL.md", "docs/THREAT_MODEL.md", "packages/guardian/README.md", "README.md"]) {
+  for (const doc of ["docs/PROTOCOL.md", "docs/THREAT_MODEL.md", "packages/guardian/README.md", "docs/REFERENCE.md"]) {
     assert.match(flat(doc), /malware/i, `${doc} must say that malware running as the guardian's account is not covered`);
   }
 });
@@ -132,9 +132,10 @@ test("on-chain violations are described by what they deter and what they cannot 
 
 test("the DKG blame rule is stated exactly", () => {
   const readme = flat("README.md");
-  assert.doesNotMatch(readme, /who was at fault/);
-  assert.match(readme, /blames nobody/);
-  assert.match(readme, /does not answer within a day/);
+  const reference = flat("docs/REFERENCE.md");
+  for (const body of [readme, reference]) assert.doesNotMatch(body, /who was at fault/);
+  assert.match(reference, /blames nobody/);
+  assert.match(reference, /does not answer within a day/);
 });
 
 test("provenance: the v0.8.0 wasm is identified by Remura, and the SDK comes from a personal repository marked not audited", () => {
@@ -180,26 +181,28 @@ test("PROTOCOL.md uses the right cryptographic terms", () => {
 test("the README is organized for a first reader", () => {
   const body = read("README.md");
   const lines = body.split("\n").length;
-  // It had 607 lines; the history of the runs moved to docs/EVIDENCE.md, and on Dec 24, 2026 the market and the prior art to theirs.
-  assert.ok(lines <= 400, `README.md has ${lines} lines`);
+  // It had 607 lines; the history of the runs moved to docs/EVIDENCE.md, and on Dec 24, 2026 the market and the prior art to theirs, then the
+  // commands, the claims, the terms and the limits in full to docs/REFERENCE.md: two judges stopped reading at its tables.
+  assert.ok(lines <= 200, `README.md has ${lines} lines`);
   const words = body.split(/\s+/).length;
-  assert.ok(words <= 5300, `README.md has ${words} words`);
+  assert.ok(words <= 2800, `README.md has ${words} words`);
   const at = (h: string): number => {
     const i = body.indexOf(`\n## ${h}\n`);
     assert.ok(i >= 0, `README.md needs the section "## ${h}"`);
     return i;
   };
+  assert.ok(at("Try it") < at("Who it is for"));
   assert.ok(at("Who it is for") < at("What is new"));
-  assert.ok(at("What is new") < at("How to run"));
-  assert.ok(at("How to run") < at("Guardians"));
+  assert.ok(at("What is new") < at("How it works"));
+  assert.ok(at("How it works") < at("Guardians"));
   const mermaid = body.match(/```mermaid\n([\s\S]*?)```/);
   assert.ok(mermaid, "README.md needs a Mermaid diagram of the protocol");
   for (const s of ["post_dkg", "confirm_dkg", "open_warrant", "approve", "deliver", "reveal_scope", "publish_delivery"]) {
     assert.ok(mermaid[1]!.includes(s), `the diagram must show ${s}`);
   }
-  const terms = section("README.md", "Terms used here");
+  const terms = section("docs/REFERENCE.md", "Terms used here");
   for (const s of ["guardian card", "`V080` mode", "`Bound` mode", "pinned build", "notice date", "`LATE`", "Remi", "Remura"]) {
-    assert.ok(terms.toLowerCase().includes(s.toLowerCase()), `README.md, "Terms used here", must define ${s}`);
+    assert.ok(terms.toLowerCase().includes(s.toLowerCase()), `docs/REFERENCE.md, "Terms used here", must define ${s}`);
   }
   const flatBody = body.replace(/\s+/g, " ");
   assert.doesNotMatch(flatBody, /\bphase [234] build\b/i, "README.md uses the internal phase names");
@@ -216,7 +219,7 @@ test("what the issuer stops reading, who may be a guardian and what adoption can
   // Three judges' readings of Dec 24, 2026: a transfer with one side under the issuer's key is still read by it; the seats
   // table named the issuer's own officer against the terms; and an account's id is neither movable nor restricted by Warrant.
   const issuer = section("README.md", "For a regulated issuer");
-  assert.match(issuer, /when both sides are under Warrant the issuer reads no amount without a warrant/);
+  assert.match(issuer, /[Ww]hen both sides are under Warrant the issuer reads no amount without a warrant/);
   assert.match(issuer, /when one side is under its own key, it still reads that transfer/);
   assert.match(flat("docs/ISSUERS.md"), /both sides are under the Warrant id/);
   assert.match(section("README.md", "Who it is for"), /an account cannot change id later, and a rule on who may pick which id needs a hook/);
@@ -272,9 +275,9 @@ test("the documents put the proof of possession in the guardian command and cite
 
 test("the fees the README quotes are the ranges of docs/COSTS.md", () => {
   const costs = read("docs/COSTS.md");
-  const limits = section("README.md", "Limits, stated plainly");
+  const limits = section("docs/REFERENCE.md", "Limits, stated plainly") + section("README.md", "Who it is for");
   const quoted = [...limits.matchAll(/\b\d+\.\d+\b(?=[^.;]{0,30}XLM)/g)].map((m) => m[0]);
-  assert.ok(quoted.length >= 4, `README.md, Limits, quotes ${quoted.length} fees`);
+  assert.ok(quoted.length >= 6, `README.md, Limits, quotes ${quoted.length} fees`);
   for (const q of quoted) assert.ok(costs.includes(q), `README.md quotes ${q} XLM, which docs/COSTS.md does not give`);
 });
 
@@ -307,7 +310,7 @@ test("the threat model describes sponsored transfers in the archive as packages/
 test("the README says what verify does with each kind of pinned build, as checks.ts does", () => {
   const pins = (JSON.parse(read("deployments/warrant-wasm.json")) as { pins: { name: string; role?: string }[] }).pins;
   assert.ok(pins.some((p) => p.role === "gate") && pins.some((p) => p.role === "bench"), "the pins have a gate skeleton and a cost bench");
-  const readme = flat("README.md");
+  const readme = flat("docs/REFERENCE.md");
   assert.doesNotMatch(readme, /and warns on the older builds;/);
   assert.match(readme, /warns on older instance builds, fails the gate skeleton and cost bench/);
 });

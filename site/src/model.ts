@@ -382,7 +382,7 @@ function normalize(r: InstanceRecord) {
   };
 }
 
-const TONE_OF_STATE: Record<string, Tone> = { Open: "neutral", Approved: "neutral", Delivered: "neutral", Rejected: "neutral", Expired: "neutral", Late: "warn", Revealed: "ok", Published: "ok" };
+const TONE_OF_STATE: Record<string, Tone> = { Open: "neutral", Approved: "neutral", Delivered: "neutral", Rejected: "neutral", Expired: "neutral", Late: "warn", Revealed: "warn", Published: "ok" };
 
 export interface ViewOptions {
   pins: Pin[];
@@ -465,7 +465,7 @@ export function instanceView(r: InstanceRecord, o: ViewOptions): InstanceView {
       }));
       const lateEvent = evs.find((e) => e.name === "warrant_late");
       const lateFlaggedAt = w?.lateFlaggedAt ?? null;
-      const state = w?.state ?? (rejections.length >= 2 ? "Rejected" : published.length > 0 ? "Published" : evs.some((e) => e.name === "scope_revealed") ? "Revealed" : lateEvent ? "Late" : delivered.length >= 2 ? "Delivered" : approvals.length >= 2 ? "Approved" : "Open");
+      const state = w?.state ?? (rejections.length >= 2 ? "Rejected" : published.length > 0 && delivered.every((g) => published.includes(g)) ? "Published" : evs.some((e) => e.name === "scope_revealed") ? "Revealed" : lateEvent ? "Late" : delivered.length >= 2 ? "Delivered" : approvals.length >= 2 ? "Approved" : "Open");
       const revealed = evs.find((e) => e.name === "scope_revealed");
       const extensionEvents = evs.filter((e) => e.name === "notice_extended");
       const extensions = (w?.extensions ?? extensionEvents.map((e) => ({ previousNoticeAt: n(data(e).previous_notice_at) ?? 0, newNoticeAt: n(data(e).new_notice_at) ?? 0, approvers: list(data(e).approvers), orderHash: "", recordedAt: 0 }))).map((x) => ({

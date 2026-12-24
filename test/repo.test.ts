@@ -253,7 +253,7 @@ test("no_stellar_secret_seed_in_project_files", () => {
   assert.deepEqual(offenders, []);
 });
 
-const DOCS = ["README.md", "REUSE.md", "SECURITY.md", "docs/PROTOCOL.md", "docs/THREAT_MODEL.md", "docs/INTERNAL_REVIEW.md", "docs/COSTS.md", "docs/EVIDENCE.md", "packages/guardian/README.md", "wasm/README.md", "examples/gate/README.md", "fixtures/demo/README.md", "test-vectors/INSECURE/README.md", "wasm/warrant/README.md", "docs/ADOPTION.md", "wasm/oz-983/README.md", "upstream/openzeppelin-983/README.md", "examples/sealed-records/README.md"];
+const DOCS = ["README.md", "docs/REFERENCE.md", "REUSE.md", "SECURITY.md", "docs/PROTOCOL.md", "docs/THREAT_MODEL.md", "docs/INTERNAL_REVIEW.md", "docs/COSTS.md", "docs/EVIDENCE.md", "packages/guardian/README.md", "wasm/README.md", "examples/gate/README.md", "fixtures/demo/README.md", "test-vectors/INSECURE/README.md", "wasm/warrant/README.md", "docs/ADOPTION.md", "wasm/oz-983/README.md", "upstream/openzeppelin-983/README.md", "examples/sealed-records/README.md"];
 
 test("relative_markdown_links_resolve", () => {
   const broken: string[] = [];
@@ -373,9 +373,10 @@ const GUIDE_COMMANDS = [
 
 test("readme_guardian_commands_match_the_guides", () => {
   const readme = read("README.md");
-  for (const c of GUIDE_COMMANDS) assert.ok(readme.includes(c), `README.md must show: ${c}`);
-  assert.match(readme, /^npm run guardian$/m, "README.md must show the bare `npm run guardian`");
-  for (const m of readme.matchAll(/git clone (\S+)/g)) assert.equal(m[1], GUIDE_REPO, "every clone line must use the guides' URL");
+  const reference = read("docs/REFERENCE.md");
+  for (const c of GUIDE_COMMANDS) assert.ok(reference.includes(c), `docs/REFERENCE.md must show: ${c}`);
+  assert.match(reference, /^npm run guardian$/m, "docs/REFERENCE.md must show the bare `npm run guardian`");
+  for (const m of `${readme}\n${reference}`.matchAll(/git clone (\S+)/g)) assert.equal(m[1], GUIDE_REPO, "every clone line must use the guides' URL");
   assert.match(readme, /^## Guardians$/m);
   // The reference instance's guardians, as the event asks: three different people on their own
   // computers, the two besides the author not on the team; no placeholder rows before the ceremony.
@@ -392,11 +393,11 @@ test("readme_claims_stay_within_the_evidence", () => {
   for (const s of [
     "SDF's meeting notes summarize Alex Voto's view",
     "the only public mainnet deployment we found",
-    "Not in this version",
-    "Not provable from outside",
   ]) {
     assert.ok(readme.includes(s), `README.md must say: ${s}`);
   }
+  const reference = read("docs/REFERENCE.md").replace(/\s+/g, " ");
+  for (const s of ["Not in this version", "Not provable from outside"]) assert.ok(reference.includes(s), `docs/REFERENCE.md must say: ${s}`);
   for (const s of [
     "the only confidential token on stellar mainnet",
     "first threshold decryption on stellar",
@@ -404,12 +405,13 @@ test("readme_claims_stay_within_the_evidence", () => {
     "nobody can hold back the trail",
     "every delivery is proved on chain",
   ]) {
-    assert.ok(!readme.toLowerCase().includes(s), `README.md must not say: ${s}`);
+    for (const body of [readme, reference]) assert.ok(!body.toLowerCase().includes(s), `README.md and docs/REFERENCE.md must not say: ${s}`);
   }
   for (const name of ["CipherProtocol", "IPTF", "Fairblock", "Sealmarket", "Obiba Confidential"]) {
     assert.ok(read("docs/PRIOR_ART.md").includes(name), `prior art must name ${name}`);
   }
-  assert.ok(assertCitesOnlyRecordedData("README.md") >= 15);
+  assert.ok(assertCitesOnlyRecordedData("README.md") >= 8);
+  assert.ok(assertCitesOnlyRecordedData("docs/REFERENCE.md") >= 10);
 });
 
 test("the end-to-end tests start each command without a shell, in English, from the file its npm script runs", () => {

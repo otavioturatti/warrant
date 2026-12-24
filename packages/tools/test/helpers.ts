@@ -10,7 +10,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { TESTNET, parseInstance, tokenPins, warrantPins, type DeliveryItem, type DeployedInstance, type TokenWiring } from "@warrant/chain";
+import { TESTNET, parseInstance, tokenPins, warrantPins, type DeliveryItem, type DeployedInstance, type ScopeItem, type TokenWiring } from "@warrant/chain";
 import {
   be32,
   bundleHash,
@@ -200,6 +200,22 @@ export async function approveWith(sc: Scenario, rogue: RogueMode | "badproof" | 
   if (rogue === "noncanonical") items = [{ ...items[0]!, u: new Uint8Array(64).fill(0xff) }];
   const env = sealEnvelope([auth.x25519, ...g2.guardians.map((g) => g.x25519)], encodeBundle(items), concat(utf8("WARRANT_BUNDLE_ENVELOPE_V1"), inst, be32(sc.id), be32(2)));
   await sc.chain.deliver(g2.identity.keypair, sc.id, bundleHash(sc.id, 2, items), env);
+}
+
+/** Guardians 1 and 2 approve warrant `id`; guardian 1 delivers all of `scope`, guardian 2 only its first `n` items, each correct. */
+export async function approveShort(sc: Scenario, id: number, scope: ScopeItem[], n: number): Promise<void> {
+  const [g1, g2] = [sc.ctxs[0]!, sc.ctxs[1]!];
+  const w = (await sc.chain.warrant(id))!;
+  await sc.chain.approveAuthority(g2.identity.keypair, w.authority);
+  await sc.chain.approve(g2.identity.keypair, id);
+  await approveAndDeliver(g1, id, { waitSeconds: 0, emit: () => undefined, recordFromReading: true });
+  const auth = (await sc.chain.authority(w.authority))!;
+  const inst = instanceCtx(networkId(TESTNET.passphrase), sc.chain.contractId);
+  const share = loadShare(g2.home, sc.chain.contractId)!.share;
+  // rogueBundle puts the honest items first and the smuggled one last: only the honest ones are kept.
+  const items = (await rogueBundle({ mode: "disguise", index: 2, share, authorityKey: pointFromBytes(auth.key), instanceBytes: inst, warrant: id, scope: scope.slice(0, n), transfers: sc.transfers, smuggle: sc.t2 })).slice(0, n);
+  const env = sealEnvelope([auth.x25519, ...g2.guardians.map((g) => g.x25519)], encodeBundle(items), concat(utf8("WARRANT_BUNDLE_ENVELOPE_V1"), inst, be32(id), be32(2)));
+  await sc.chain.deliver(g2.identity.keypair, id, bundleHash(id, 2, items), env);
 }
 
 /** Past notice + grace: the warrant is LATE. */

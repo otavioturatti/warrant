@@ -38,7 +38,7 @@ const STALE: [RegExp, string][] = [
 
 test("no document calls a built feature planned", () => {
   const problems: string[] = [];
-  for (const doc of ["README.md", "docs/PROTOCOL.md", "docs/THREAT_MODEL.md", "SECURITY.md", "REUSE.md", "contracts/warrant/INTERFACE.md", "docs/COSTS.md", "docs/ADOPTION.md"]) {
+  for (const doc of ["README.md", "docs/REFERENCE.md", "docs/PROTOCOL.md", "docs/THREAT_MODEL.md", "SECURITY.md", "REUSE.md", "contracts/warrant/INTERFACE.md", "docs/COSTS.md", "docs/ADOPTION.md"]) {
     if (!exists(doc)) continue;
     const body = flat(doc);
     for (const [re, why] of STALE) if (re.test(body)) problems.push(`${doc}: ${body.match(re)![0]} (${why})`);
@@ -95,17 +95,19 @@ test("docs/ADOPTION.md answers an issuer's questions with measured costs only", 
 test("the README lists demo:pop as runnable and every judge command it names exists", () => {
   const readme = read("README.md");
   const pkg = JSON.parse(read("package.json")) as { scripts: Record<string, string> };
-  assert.match(readme, /^npm run demo:pop/m, "README.md must list npm run demo:pop in Run it");
-  for (const m of readme.matchAll(/^npm run ([\w:-]+)/gm)) assert.ok(pkg.scripts[m[1]!], `README.md lists npm run ${m[1]}, which package.json does not define`);
+  const reference = read("docs/REFERENCE.md");
+  assert.match(reference, /^npm run demo:pop/m, "docs/REFERENCE.md must list npm run demo:pop in Commands");
+  for (const m of `${readme}\n${reference}`.matchAll(/^npm run ([\w:-]+)/gm)) assert.ok(pkg.scripts[m[1]!], `the documents list npm run ${m[1]}, which package.json does not define`);
   assert.ok(!/Not runnable yet/.test(readme), "nothing listed in the README is unrunnable now");
   for (const f of readdirSync(join(ROOT, "docs")).filter((f) => f.endsWith(".md"))) {
     assert.ok(readme.includes(`(docs/${f})`), `README.md must link docs/${f}`);
   }
 });
 
-test("the README lists every command a judge runs, npm run costs included", () => {
-  const readme = read("README.md");
+test("the README lists the judge's path, and docs/REFERENCE.md every command a judge runs, npm run costs included", () => {
+  for (const s of ["judge", "demo", "verify"]) assert.match(read("README.md"), new RegExp(`^npm run ${s}(\\s|$)`, "m"), `README.md must list npm run ${s}`);
+  const readme = read("docs/REFERENCE.md");
   for (const s of ["demo", "verify", "doctor", "check-mainnet", "report", "archive", "costs", "demo:pop"]) {
-    assert.match(readme, new RegExp(`^npm run ${s}(\\s|$)`, "m"), `README.md must list npm run ${s}`);
+    assert.match(readme, new RegExp(`^npm run ${s}(\\s|$)`, "m"), `docs/REFERENCE.md must list npm run ${s}`);
   }
 });

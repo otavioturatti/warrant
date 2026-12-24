@@ -230,6 +230,29 @@ country, so that two guardians can answer an order there, and say the cost:
 two guardians under one jurisdiction can be compelled together, and can also
 collude.
 
+## If the guardians do not answer
+
+The court's order binds the issuer, which under a Warrant key can no longer answer it alone. If one guardian fails, the
+third can approve and deliver in its place before the warrant expires, and any two can replace it. If two fail, nobody
+opens anything under that key: not the issuer, and not the court. What is left is the holder's own wallet, which reads
+its own transfers, and the intermediary's records. So the issuer should have the duty to answer, the response times
+and the penalties in the guardians' contracts ([GUARDIAN-TERMS.md](GUARDIAN-TERMS.md)), and should tell its supervisor before adopting. No
+such contract has been signed or tested.
+
+## Personal data in the trail
+
+In the default profile an approved warrant ends in public: at the notice date the scope (which transfers) goes on
+the ledger for good, and the text of the order, with its salt, goes in the instance file, outside the contract. An order
+often names the case and the person. Under data protection law (the GDPR, Brazil's LGPD) that is a real problem: a
+ledger cannot erase, and the scope ties an account to an order. What an issuer can do today:
+
+- File a text that identifies the order (court, number, date) and no person; send the order itself to the
+  guardians by another channel. The contract holds only a salted commitment of the text.
+- Deploy with `public_trail: false`: no scope and no text are published. The price is the public penalty: a guardian's
+  deviation is then not recorded on chain.
+
+Not built: publishing a redacted text that still opens the commitment. No lawyer has reviewed any of this.
+
 ## What regulation usually asks
 
 General and not legal advice; the obligations depend on the jurisdiction and

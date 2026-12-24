@@ -3512,14 +3512,14 @@
     const unmatched = previous && listsSet(previous, chainSet) ? "; its previousGuardians are the chain's guardians, but no redistribution to the guardians it names is in progress" : "";
     for (const n2 of compared) {
       const g = s2.guardians.find((x) => x.index === n2.index);
-      const pending = s2.reshares?.find((r) => (r.phase === "Voting" || r.phase === "Dealing") && r.newGuardians[n2.index - 1]?.address === n2.address);
-      const pendingKey = pending?.newGuardians[n2.index - 1]?.x25519;
+      const pending2 = s2.reshares?.find((r) => (r.phase === "Voting" || r.phase === "Dealing") && r.newGuardians[n2.index - 1]?.address === n2.address);
+      const pendingKey = pending2?.newGuardians[n2.index - 1]?.x25519;
       if (!g) out.push(fail(`the instance file names guardian ${n2.index} as ${short(n2.address)}, but the chain has no guardian ${n2.index}`));
-      else if (g.address !== n2.address && pending && pendingKey !== n2.x25519)
-        out.push(fail(`the instance file names guardian ${n2.index} as ${short(n2.address)}, the new guardian of redistribution ${pending.id}, with X25519 key ${short(n2.x25519)}, but the redistribution has ${short(pendingKey ?? "")} (no label is shown for it)`));
-      else if (g.address !== n2.address && pending)
+      else if (g.address !== n2.address && pending2 && pendingKey !== n2.x25519)
+        out.push(fail(`the instance file names guardian ${n2.index} as ${short(n2.address)}, the new guardian of redistribution ${pending2.id}, with X25519 key ${short(n2.x25519)}, but the redistribution has ${short(pendingKey ?? "")} (no label is shown for it)`));
+      else if (g.address !== n2.address && pending2)
         out.push(
-          warn(`the instance file names guardian ${n2.index} as ${short(n2.address)}, the new guardian of redistribution ${pending.id} (${pending.phase}); until it completes, the chain's guardian ${n2.index} is ${short(g.address)}, shown with no label`)
+          warn(`the instance file names guardian ${n2.index} as ${short(n2.address)}, the new guardian of redistribution ${pending2.id} (${pending2.phase}); until it completes, the chain's guardian ${n2.index} is ${short(g.address)}, shown with no label`)
         );
       else if (g.address !== n2.address) out.push(fail(`the instance file names guardian ${n2.index} as ${short(n2.address)}, but the chain's guardian ${n2.index} is ${short(g.address)}: the file does not describe this instance${unmatched} (no label is shown for it)`));
       else if (g.x25519 !== n2.x25519) out.push(fail(`the instance file names guardian ${n2.index} with X25519 key ${short(n2.x25519)}, but the chain has ${short(g.x25519)} for ${short(g.address)} (no label is shown for it)`));
@@ -3713,6 +3713,7 @@
     const badOnChain = new Set(wj.violations.filter((v) => v.kind === "BadProof").map((v) => `${v.guardian}/${v.slot}`));
     const inst = instanceBytes(s2);
     let unread = 0;
+    let incomplete = 0;
     for (const d2 of wj.deliveries) {
       const pub = wj.published.find((p) => p.guardian === d2.guardian);
       if (!pub && w.published.includes(d2.guardian)) {
@@ -3726,6 +3727,11 @@
       }
       const bh = HexBuffer.from(bundleHash(id, d2.guardian, pub.items.map(deliveryItemOf))).toString("hex");
       out.push(bh === d2.bundleHash ? ok(`guardian ${d2.guardian}: published bundle (${pub.items.length} item(s)) matches the commitment made at delivery`, eventTx(s2, "delivery_published", id, (x) => Number(x.guardian) === d2.guardian)) : fail(`guardian ${d2.guardian}: published bundle does NOT match its commitment`));
+      const missing = scope.items.filter((x) => !pub.items.some((it) => eventKey(it.event) === eventKey(x.event) && classifyItem(scope.items, it) === "in-scope"));
+      if (missing.length > 0) {
+        incomplete += 1;
+        out.push(warn(`guardian ${d2.guardian}: its published delivery lacks ${missing.length} of the ${scope.items.length} transfers of the scope (${missing.map((x) => eventName(s2, x.event)).join(", ")}); the contract records no violation for a missing one`));
+      }
       const Ki = verificationKeyOf(s2, w.epoch, d2.guardian, w.generation ?? 1);
       pub.items.forEach((it, slot) => {
         const cls = classifyItem(scope.items, it);
@@ -3768,7 +3774,7 @@
       else if (!now && s2.gaps.length > 0) out.push(warn(`${who} left the guardians; its suspension, kept by address, shows only in the guardian_suspended event, which is not among the events read (${s2.gaps.join("; ")})`));
       else out.push(fail(`${who} has a violation but its address is not suspended`));
     }
-    if (st === "Published" && unread === 0) out.push(ok(`trail published: scope revealed and every delivered bundle published, read and checked`));
+    if (st === "Published" && unread === 0 && incomplete === 0) out.push(ok(`trail published: scope revealed and every delivered bundle published, read and checked`));
     return out;
   }
 
@@ -3970,7 +3976,7 @@
       )
     };
   }
-  var TONE_OF_STATE = { Open: "neutral", Approved: "neutral", Delivered: "neutral", Rejected: "neutral", Expired: "neutral", Late: "warn", Revealed: "ok", Published: "ok" };
+  var TONE_OF_STATE = { Open: "neutral", Approved: "neutral", Delivered: "neutral", Rejected: "neutral", Expired: "neutral", Late: "warn", Revealed: "warn", Published: "ok" };
   function legalBasisState(commitment, text, salt, sealedFor, noticeAt, now, unapproved = false, sealedFormat = false) {
     if (!commitment) return { state: null, text: null };
     if (text !== null) {
@@ -4029,7 +4035,7 @@
       }));
       const lateEvent = evs.find((e) => e.name === "warrant_late");
       const lateFlaggedAt = w?.lateFlaggedAt ?? null;
-      const state = w?.state ?? (rejections.length >= 2 ? "Rejected" : published.length > 0 ? "Published" : evs.some((e) => e.name === "scope_revealed") ? "Revealed" : lateEvent ? "Late" : delivered.length >= 2 ? "Delivered" : approvals.length >= 2 ? "Approved" : "Open");
+      const state = w?.state ?? (rejections.length >= 2 ? "Rejected" : published.length > 0 && delivered.every((g) => published.includes(g)) ? "Published" : evs.some((e) => e.name === "scope_revealed") ? "Revealed" : lateEvent ? "Late" : delivered.length >= 2 ? "Delivered" : approvals.length >= 2 ? "Approved" : "Open");
       const revealed = evs.find((e) => e.name === "scope_revealed");
       const extensionEvents = evs.filter((e) => e.name === "notice_extended");
       const extensions = (w?.extensions ?? extensionEvents.map((e) => ({ previousNoticeAt: n(data(e).previous_notice_at) ?? 0, newNoticeAt: n(data(e).new_notice_at) ?? 0, approvers: list(data(e).approvers), orderHash: "", recordedAt: 0 }))).map((x) => ({
@@ -6653,9 +6659,13 @@
   function stamp(text, tone, title) {
     return h("span", { class: `tag tag-${tone}`, title: title ?? null }, text);
   }
-  var stateTone = (state) => state === "Late" ? "warn" : state === "Published" || state === "Revealed" ? "ok" : "neutral";
+  var stateTone = (state) => state === "Late" || state === "Revealed" ? "warn" : state === "Published" ? "ok" : "neutral";
+  function pending(w) {
+    const g = w.state === "Revealed" ? w.guardians.filter((x) => x.delivered && !x.published).map((x) => x.index) : [];
+    return g.length === 0 ? "" : `, ${guardiansText(g)} ${g.length === 1 ? "has" : "have"} not published`;
+  }
   function outcomeParts(w) {
-    const out = [{ text: STAMP_TEXT[w.state] ?? w.state, tone: stateTone(w.state) }];
+    const out = [{ text: `${STAMP_TEXT[w.state] ?? w.state}${pending(w)}`, tone: stateTone(w.state) }];
     if (w.late && w.state !== "Late") out.push({ text: "Was late", tone: "warn" });
     const byGuardian = /* @__PURE__ */ new Map();
     for (const v of w.violations) byGuardian.set(v.guardian, [...byGuardian.get(v.guardian) ?? [], v.kind]);
@@ -7195,7 +7205,7 @@
       )
     );
   }
-  var footerLinks = { repo: REPO_URL, evidence: docLink("docs/EVIDENCE.md"), verify: docLink("README.md", "claims-and-how-to-check-each-one") };
+  var footerLinks = { repo: REPO_URL, evidence: docLink("docs/EVIDENCE.md"), verify: docLink("docs/REFERENCE.md", "claims-and-how-to-check-each-one") };
 
   // vendor/confidential-sdk/dist/witness/common.js
   function fieldIn(x) {

@@ -189,10 +189,12 @@ async function main(): Promise<void> {
         say(`  C_transfer check ${e.cTransferOk ? "OK" : "FAILED"}, channels agree ${e.channelsAgree}${e.invalid.length ? `, invalid deliveries from ${e.invalid.join(", ")}` : ""}`);
         say(`  ${explorerTx(e.txHash)}`);
       }
+      for (const u of r.unopened)
+        say(`NOT OPENED transfer ${u.txHash} event ${u.event.eventIndex}: two valid deliveries are needed, ${u.from.length ? `only guardian ${u.from.join(", ")} sent one` : "no guardian sent one"}${u.invalid.length ? `; invalid deliveries from ${u.invalid.join(", ")}` : ""}. The third guardian can still deliver before the warrant expires`);
       const out = join(warrantHome(), "results", `${inst.contract}-${id}.json`);
       writeSecretJson(out, r);
       say(`result saved to ${out} (mode 600)`);
-      if (r.events.some((e) => !e.cTransferOk)) process.exitCode = 2;
+      if (r.unopened.length > 0 || r.events.some((e) => !e.cTransferOk)) process.exitCode = 2;
       return;
     }
     case "publish": {

@@ -311,6 +311,8 @@ export interface WarrantResult {
   /** `unreadable`: the sealed bundle does not open, or does not match the guardian's commitment on chain; none of it is used. */
   deliveries: { guardian: number; items: number; proofsOk: boolean; unreadable?: boolean }[];
   events: OpenedEvent[];
+  /** The transfers of the scope that stay closed: fewer than two valid deliveries. `from`: the guardians whose delivery is valid. */
+  unopened: { event: EventRef; txHash: string; from: number[]; invalid: number[] }[];
 }
 
 /** A delivered bundle that does not open, or whose items do not match the guardian's commitment on chain. */
@@ -345,7 +347,7 @@ export async function deliveredItems(chain: WarrantApi, auth: AuthorityIdentity,
   return items;
 }
 
-/** Opens what the guardians delivered for warrant `id`: proofs checked, two partials combined per event, checked against C_transfer. */
+/** Opens what the guardians delivered for warrant `id`: proofs checked, two partials combined per event, checked against C_transfer. Throws when no transfer of the scope opens. */
 export async function openResult(chain: WarrantApi, auth: AuthorityIdentity, transfers: TransferLookup, id: number): Promise<WarrantResult> {
   const w = await chain.warrant(id);
   if (!w) throw new Error(`warrant ${id} does not exist`);
@@ -396,12 +398,17 @@ export async function openResult(chain: WarrantApi, auth: AuthorityIdentity, tra
   }
 
   const events: OpenedEvent[] = [];
+  const unopened: WarrantResult["unopened"] = [];
   for (const it of scope.items) {
     const key = `${toHex(it.event.txHash)}#${it.event.eventIndex}`;
     const t: FoundTransfer | null = await transfers.transferAt(it.event);
     if (!t) throw new Error(`event ${key} is not on chain (or older than the RPC window)`);
     const m = partials.get(key) ?? new Map<number, Point>();
-    if (m.size < 2) throw new Error(`event ${key}: need 2 valid deliveries, have ${m.size}`);
+    if (m.size < 2) {
+      // One transfer short of deliveries does not hold back the others of the same warrant.
+      unopened.push({ event: it.event, txHash: toHex(it.event.txHash), from: [...m.keys()].sort(), invalid: invalid.get(key) ?? [] });
+      continue;
+    }
     const used = [...m.keys()].sort().slice(0, 2);
     const lambda = lagrangeAtZero(used);
     const S = mul(lambda.get(used[0]!)!, m.get(used[0]!)!).add(mul(lambda.get(used[1]!)!, m.get(used[1]!)!));
@@ -419,7 +426,11 @@ export async function openResult(chain: WarrantApi, auth: AuthorityIdentity, tra
       invalid: invalid.get(key) ?? [],
     });
   }
-  return { id, deliveries, events };
+  if (events.length === 0) {
+    const u = unopened[0]!;
+    throw new Error(`event ${u.txHash}#${u.event.eventIndex}: need 2 valid deliveries, have ${u.from.length}`);
+  }
+  return { id, deliveries, events, unopened };
 }
 
 /**

@@ -31,7 +31,7 @@ import { parseSnapshot, toJsonText, unhex, type Snapshot, type WarrantRecordJson
 import { sha256 } from "@noble/hashes/sha2";
 
 import { approveAndDeliver, approveExtension, rejectWarrant } from "../../guardian/src/guardian.js";
-import { LEGAL, TOKEN_PINS, approveWith, evidence, passNotice, publish, publishTexts, scenario } from "./helpers.js";
+import { LEGAL, TOKEN_PINS, approveShort, approveWith, evidence, passNotice, publish, publishTexts, scenario } from "./helpers.js";
 
 const fails = (lines: CheckLine[]) => lines.filter((l) => l.verdict === "fail");
 const has = (lines: CheckLine[], verdict: CheckLine["verdict"], re: RegExp) => lines.some((l) => l.verdict === verdict && re.test(l.text));
@@ -642,4 +642,36 @@ test("authority: a delivered item whose point is not canonical goes to the inval
   const sc = await scenario();
   await approveWith(sc, "noncanonical");
   await assert.rejects(openResult(sc.chain, sc.auth, sc.transfers, sc.id), /need 2 valid deliveries, have 1/);
+});
+
+// A judge's reading of Dec 24, 2026: a guardian that delivers fewer transfers than the warrant names brings no violation
+// on chain, and verify said "trail published" without a word about it.
+/** A warrant over transfers 1 and 2, approved by guardians 1 and 2; guardian 2 delivers only the first `n` items of its scope. */
+async function shortDelivery(sc: Awaited<ReturnType<typeof scenario>>, n: number): Promise<number> {
+  const items = await scopeFromTransfers(sc.transfers, [{ txHash: sc.t1.event.txHash }, { txHash: sc.t2.event.txHash }]);
+  const w = await openWarrant(sc.chain, sc.auth, { items, legalText: LEGAL, noticeIn: 120, expiresIn: 100 });
+  sc.instance.sealedDocuments[toHex(w.legalHash)] = w.legalDocument;
+  await approveShort(sc, w.id, items, n);
+  sc.id = w.id;
+  return w.id;
+}
+
+test("warrant: a published delivery with fewer transfers than the scope is a warning that names what is missing, never a complete trail", async () => {
+  const sc = await scenario();
+  await shortDelivery(sc, 1);
+  passNotice(sc);
+  await publish(sc);
+  const lines = warrantChecks(await sc.snapshot(), sc.id, TOKEN_PINS);
+  const text = lines.map((l) => `${l.verdict} ${l.text}`).join("\n");
+  assert.ok(has(lines, "warn", /guardian 2: its published delivery lacks 1 of the 2 transfers of the scope \(transfer 2[^)]*\)\); the contract records no violation for a missing one/), text);
+  assert.ok(!has(lines, "ok", /trail published/), text);
+  assert.ok(!lines.some((l) => /guardian 1: its published delivery lacks/.test(l.text)), text);
+});
+
+test("authority: a transfer without two valid deliveries stays closed and is named, and the others of the warrant still open", async () => {
+  const sc = await scenario();
+  await shortDelivery(sc, 1);
+  const r = await openResult(sc.chain, sc.auth, sc.transfers, sc.id);
+  assert.deepEqual(r.events.map((e) => [e.amount, e.cTransferOk]), [[250_000_000n, true]]);
+  assert.deepEqual(r.unopened, [{ event: sc.t2.event, txHash: toHex(sc.t2.event.txHash), from: [1], invalid: [] }]);
 });

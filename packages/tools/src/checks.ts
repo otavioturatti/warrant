@@ -679,6 +679,7 @@ export function warrantChecks(s: Snapshot, id: number, token?: TokenPins): Check
   const badOnChain = new Set(wj.violations.filter((v) => v.kind === "BadProof").map((v) => `${v.guardian}/${v.slot}`));
   const inst = instanceBytes(s);
   let unread = 0;
+  let incomplete = 0;
   for (const d of wj.deliveries) {
     const pub = wj.published.find((p) => p.guardian === d.guardian);
     if (!pub && w.published.includes(d.guardian)) {
@@ -693,6 +694,12 @@ export function warrantChecks(s: Snapshot, id: number, token?: TokenPins): Check
     }
     const bh = Buffer.from(bundleHash(id, d.guardian, pub.items.map(deliveryItemOf))).toString("hex");
     out.push(bh === d.bundleHash ? ok(`guardian ${d.guardian}: published bundle (${pub.items.length} item(s)) matches the commitment made at delivery`, eventTx(s, "delivery_published", id, (x) => Number(x.guardian) === d.guardian)) : fail(`guardian ${d.guardian}: published bundle does NOT match its commitment`));
+    // The contract checks each item it receives, not that every transfer of the scope is among them.
+    const missing = scope.items.filter((x) => !pub.items.some((it) => eventKey(it.event) === eventKey(x.event) && classifyItem(scope.items, it) === "in-scope"));
+    if (missing.length > 0) {
+      incomplete += 1;
+      out.push(warn(`guardian ${d.guardian}: its published delivery lacks ${missing.length} of the ${scope.items.length} transfers of the scope (${missing.map((x) => eventName(s, x.event)).join(", ")}); the contract records no violation for a missing one`));
+    }
     const Ki = verificationKeyOf(s, w.epoch, d.guardian, w.generation ?? 1);
     pub.items.forEach((it, slot) => {
       const cls = classifyItem(scope.items, it);
@@ -742,7 +749,7 @@ export function warrantChecks(s: Snapshot, id: number, token?: TokenPins): Check
     else if (!now && s.gaps.length > 0) out.push(warn(`${who} left the guardians; its suspension, kept by address, shows only in the guardian_suspended event, which is not among the events read (${s.gaps.join("; ")})`));
     else out.push(fail(`${who} has a violation but its address is not suspended`));
   }
-  if (st === "Published" && unread === 0) out.push(ok(`trail published: scope revealed and every delivered bundle published, read and checked`));
+  if (st === "Published" && unread === 0 && incomplete === 0) out.push(ok(`trail published: scope revealed and every delivered bundle published, read and checked`));
   return out;
 }
 

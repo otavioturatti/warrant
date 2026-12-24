@@ -41,14 +41,15 @@ vote on a notice date extension, or on a replacement of the guardians.
 A review means reading an order, checking that the authority is the one the
 instance names, that the scope matches the order and that the dates fit, then
 voting. We assume one to three hours of a compliance professional's time per
-warrant, more for an order that names an account over a long period (one
-warrant per 8 transfers, [ISSUERS.md](ISSUERS.md)). From that assumption:
+court order. The fee is per order, not per warrant: an order that names an
+account over a long period becomes one warrant per 8 transfers
+([ISSUERS.md](ISSUERS.md)), but its text is read once. From that assumption:
 
 | Item | Proposed range | Why |
 |---|---|---|
 | Readiness fee, per seat, monthly | US$500 to 2,000 | Keeps the computer, the keystore and the backup in order, and someone reachable within the response times below, even in a month with no warrant |
-| Fee per warrant reviewed, per seat | US$200 to 1,000 | One to three hours at a professional rate, whether the guardian approves or refuses |
-| Key ceremony or replacement of guardians | one to two warrant fees | A few steps over a day or two |
+| Fee per court order reviewed, per seat | US$200 to 1,000 | One to three hours at a professional rate, whether the guardian approves or refuses, and however many warrants the order becomes; hours beyond three at the same rate |
+| Key ceremony or replacement of guardians | one to two order fees | A few steps over a day or two |
 | Network fees | paid by the issuer | About 0.53 XLM per guardian for one warrant on the mainnet, estimated ([COSTS.md](COSTS.md)) |
 
 The issuer pays, as it pays a custodian or an auditor. The fee must not depend
@@ -103,8 +104,8 @@ What is missing, and what the agreement could ask for once it exists:
 - A written backup policy: a copy offline, the passphrase kept apart from it,
   and a test restore once a year.
 - A dedicated computer or account for the guardian command. Malware running
-  as the guardian's own account can read the share (README, "Limits, stated
-  plainly", item 4).
+  as the guardian's own account can read the share
+  ([REFERENCE.md](REFERENCE.md#limits-stated-plainly), item 4).
 
 ## Change and exit
 

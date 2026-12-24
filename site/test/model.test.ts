@@ -15,6 +15,7 @@ import { orderCommitment, toHex } from "@warrant/core";
 import type { InstanceRecord } from "../src/archive.js";
 import { describe as describeEvent, instanceView, totals, warrantOf } from "../src/model.js";
 import { REPO_ROOT } from "../src/paths.js";
+import { outcomeParts } from "../src/render.js";
 import { RUNS } from "../src/runs.js";
 import { loadArchive } from "../src/snapshot-cli.js";
 
@@ -211,4 +212,22 @@ test("the sealed-orders run: the legal bases published at their notice dates ope
   assert.match(v.warrants[0]!.legalText ?? "", /order 2026-12-17\/tipoff-1$/);
   assert.equal(v.warrants[2]!.legalText, null);
   assert.equal(v.warrants[0]!.extensions.length, 1);
+});
+
+// A judge's reading of Dec 24, 2026: a revealed scope with a delivery still unpublished was stamped in green.
+test("a revealed scope with a delivery not published yet is a warning that names the guardian, in the state read and in the one built from events", () => {
+  const c = Object.keys(archive.records).find((k) => k.startsWith("CBTVBT2P"))!;
+  const r = JSON.parse(JSON.stringify(archive.records[c]!)) as InstanceRecord;
+  const w = r.snapshot!.warrants.find((x) => x.id === 1)!;
+  const [first, second] = w.warrant.delivered;
+  w.warrant.published = [first!];
+  w.status.state = "Revealed";
+  const v = instanceView(r, { pins: archive.pins }).warrants.find((x) => x.id === 1)!;
+  assert.equal(v.tone, "warn");
+  assert.deepEqual(outcomeParts(v).slice(0, 1).map((p) => [p.text, p.tone]), [[`Revealed, guardian ${second} has not published`, "warn"]]);
+  // With no state entry, the events decide: one delivery published out of two is not "Published".
+  const e = JSON.parse(JSON.stringify(archive.records[c]!)) as InstanceRecord;
+  e.snapshot!.warrants = [];
+  e.snapshot!.events = e.snapshot!.events.filter((x) => !(x.name === "delivery_published" && warrantOf(x) === 1 && Number((x.data as { guardian: unknown }).guardian) === second));
+  assert.equal(instanceView(e, { pins: archive.pins }).warrants.find((x) => x.id === 1)!.state, "Revealed");
 });

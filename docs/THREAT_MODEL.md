@@ -482,6 +482,13 @@ and accepted for this version:
   `status` lists only the last 10, so a flood slows the guardian and hides real
   warrants from `status`. An instance for real use would require an endorsed
   authority in `open_warrant`; that is a contract change for a later version.
+- **A delivery with less than the scope.** The contract checks each item a
+  guardian publishes, not that every transfer of the scope is among them, so
+  a guardian can approve, deliver fewer items or none that are right for one of
+  them, and the warrant still reads `Published` with no violation. `npm run
+  verify` and the page warn and name the missing transfers, and the authority's
+  command opens the others and names the ones that stay closed; the third
+  guardian can deliver in its place before the warrant expires.
 - **Rent of the code.** Every write keeps the instance and its wasm alive for
   30 days; when the code falls under 15 days left, whoever makes the next call
   (often a guardian) pays the rent of about 120 KB of wasm (119,638 bytes on

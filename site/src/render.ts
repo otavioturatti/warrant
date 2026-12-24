@@ -92,11 +92,17 @@ function stamp(text: string, tone: Tone, title?: string): HTMLElement {
   return h("span", { class: `tag tag-${tone}`, title: title ?? null }, text);
 }
 
-const stateTone = (state: string): Tone => (state === "Late" ? "warn" : state === "Published" || state === "Revealed" ? "ok" : "neutral");
+const stateTone = (state: string): Tone => (state === "Late" || state === "Revealed" ? "warn" : state === "Published" ? "ok" : "neutral");
+
+/** Revealed is not the end of a trail: it says who has a delivery still to publish. */
+function pending(w: WarrantView): string {
+  const g = w.state === "Revealed" ? w.guardians.filter((x) => x.delivered && !x.published).map((x) => x.index) : [];
+  return g.length === 0 ? "" : `, ${guardiansText(g)} ${g.length === 1 ? "has" : "have"} not published`;
+}
 
 /** Every fact of a warrant's outcome, in order: its state, late, then each guardian the contract caught. */
-function outcomeParts(w: WarrantView): { text: string; tone: Tone; title?: string }[] {
-  const out: { text: string; tone: Tone; title?: string }[] = [{ text: STAMP_TEXT[w.state] ?? w.state, tone: stateTone(w.state) }];
+export function outcomeParts(w: WarrantView): { text: string; tone: Tone; title?: string }[] {
+  const out: { text: string; tone: Tone; title?: string }[] = [{ text: `${STAMP_TEXT[w.state] ?? w.state}${pending(w)}`, tone: stateTone(w.state) }];
   if (w.late && w.state !== "Late") out.push({ text: "Was late", tone: "warn" });
   const byGuardian = new Map<number, string[]>();
   for (const v of w.violations) byGuardian.set(v.guardian, [...(byGuardian.get(v.guardian) ?? []), v.kind]);
@@ -788,4 +794,4 @@ export function renderCase(e: Entry, archive: Archive | null, no: number | null 
   );
 }
 
-export const footerLinks = { repo: REPO_URL, evidence: docLink("docs/EVIDENCE.md"), verify: docLink("README.md", "claims-and-how-to-check-each-one") };
+export const footerLinks = { repo: REPO_URL, evidence: docLink("docs/EVIDENCE.md"), verify: docLink("docs/REFERENCE.md", "claims-and-how-to-check-each-one") };

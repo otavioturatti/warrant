@@ -1,7 +1,7 @@
 /**
  * What runs behind "Open one transfer yourself": the product's cryptography
  * in the visitor's browser. Three guardians run the key generation of
- * packages/core, OpenZeppelin's SDK encrypts each transfer to that key as a
+ * packages/core, the vendored SDK for OpenZeppelin's Confidential Tokens encrypts each transfer to that key as a
  * wallet does, each guardian seals its part to the authority with its proof,
  * and the authority combines the parts as `npm run authority -- result` does.
  * There is no contract and no ledger here, and the names are made up.

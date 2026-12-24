@@ -58,7 +58,7 @@ Most of each fee is storage rent, whose rate follows each network's state.
 |---|---|---|---|
 | Upload the wasm, once per network | anyone | 20.74 to 49.78 | about 110.4 |
 | Deploy, then grant the role or bind, once | issuer | 0.72 to 1.23 | 0.32 to 0.35 |
-| Create the key, once | guardians | 1.04 to 4.00 | 0.45 to 0.85 |
+| Create the key, once | guardians | 1.04 to 4.00 (once 707.25) | 0.45 to 0.85 |
 | One warrant of one transfer, no extension or violation | authority, two guardians | 4.12 to 7.80 | 1.85 to 1.98 |
 | Move a notice date | authority, two guardians | 0.87 | 0.16 to 0.18 |
 | `challenge_item` | anyone | 0.008 | 0.008 |

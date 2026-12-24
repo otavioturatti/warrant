@@ -191,6 +191,6 @@ test("the docs say how the secret is kept on each system, what it does not prote
   const threats = readFileSync(join(here, "../../../docs/THREAT_MODEL.md"), "utf8");
   assert.match(threats, /A guardian's computer is lost, stolen or copied/);
   assert.match(threats, /Malware running as the guardian's account/);
-  const top = readFileSync(join(here, "../../../README.md"), "utf8");
+  const top = readFileSync(join(here, "../../../docs/REFERENCE.md"), "utf8");
   assert.match(top, /encrypted at rest by default/);
 });

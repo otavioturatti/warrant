@@ -51,7 +51,7 @@ mainnet figures are made").
 |---|---|---|---|---|
 | Upload the Warrant wasm | anyone | 20.74 to 49.78 | about 110.4 (the upload must offer 126.96) | once per network, shared by every issuer |
 | Adopt: deploy an instance from a live wasm, then `grant_role` (v0.8.0 registry) or `bind_auditor` (#983 registry) | issuer | 0.72 to 1.23 | 0.32 to 0.35 | once |
-| Create the key: the nine DKG transactions | guardians | 1.04 to 4.00 | 0.45 to 0.85 | once per key |
+| Create the key: the nine DKG transactions (on Dec 22, 2026 one of them alone paid 707.25 XLM of rent on the testnet: end of this page) | guardians | 1.04 to 4.00 | 0.45 to 0.85 | once per key |
 | Proof of possession of the key (#983 registry only): two commitments, two responses | the two signing guardians | 0.61 to 1.02 | 0.23 to 0.33 | once per key |
 | Register an authority: its key with a proof of possession, endorsed by two guardians | authority, guardians | 0.46 to 0.90 | 0.11 to 0.12 | once per authority |
 | One honest warrant of one transfer: open, two approvals, two deliveries, scope revealed, two publications | authority, guardians | 4.12 to 7.80 | 1.85 to 1.98 | per warrant |
