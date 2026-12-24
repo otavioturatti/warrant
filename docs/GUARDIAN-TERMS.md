@@ -16,6 +16,8 @@ legal advice.
   worth what their separation is worth.
 - At least two seats within reach of the courts of the issuer's country
   ([ISSUERS.md](ISSUERS.md), "Seats within reach of the issuer's courts").
+- Free to take the seat under its own professional rules. An audit firm that
+  audits the issuer may not be; we have not checked those rules.
 - Able to run `npm run guardian` on a computer it controls, and to read a
   court order in the issuer's language.
 
@@ -29,7 +31,8 @@ this agreement.
 
 Once: create its card (`npm run guardian -- init`) and take part in the key
 ceremony. For each warrant: `review` it (who asks, the order sealed to it, the
-scoped transfers, the dates), then `approve` or `reject`, deliver its partial
+scoped transfers, the dates), then `approve` or `reject` (an opening shows the
+amount and the sender's balance right after the transfer), deliver its partial
 when it approves, and publish its delivery at the notice date. Now and then:
 vote on a notice date extension, or on a replacement of the guardians.
 

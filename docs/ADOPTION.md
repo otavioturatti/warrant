@@ -42,7 +42,7 @@ takes part in the key ceremony, and for each warrant reviews it
 (`npm run guardian -- review <id>`: who asked, the legal basis, the dates,
 and every scoped transfer checked against the chain) before approving or
 rejecting. A guardian that slips an item outside the scope into its delivery
-is recorded as a violation on chain and suspended; one that publishes an
+is recorded as a violation at publication and suspended; one that publishes an
 invalid proof can be challenged by anyone (`challenge_item`) with the same
 result. Only the official delivery is covered: a leak through a side channel
 is not seen. The share is a file on the guardian's computer

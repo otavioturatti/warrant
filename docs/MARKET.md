@@ -17,6 +17,21 @@ court, a supervisor or an auditor asks for one. That is the case Warrant fits. I
   read summaries, not the report). Freezing works under a Warrant key; burning from one account does not.
 - **Self-custodied accounts**, which nobody but the issuer monitors: those stay under the issuer's own key.
 
+## Where OpenZeppelin points the other way
+
+For regulated assets, OpenZeppelin also ships a "permissioned profile": "the configuration for regulated assets whose
+issuer must see every balance and may have to enforce rules on them" ([compliance.md, "Permissioned Profile"](https://github.com/OpenZeppelin/stellar-contracts/blob/89e8dc88342989156c62485611f6f27ed7c173b1/packages/confidential/docs/compliance.md#permissioned-profile)).
+Its compliance service "holds the designated auditor key and therefore decrypts every operation", every account is bound
+to that one auditor, and it requires clawback. That is the opposite of Warrant, and an issuer that needs it should use it.
+Warrant is for the issuer that does not want, or may not have, that sight. What such an issuer gives up:
+
+- **Seizing** from one account, and **recovery** of the balance of a holder who lost its key: in that profile the auditor
+  builds both proofs with the whole key.
+- **Rules on hidden balances** (a holding limit, a payout in proportion to holdings). Addresses stay public, balances do
+  not: the intermediaries would have to report them. We have not built or tested that.
+
+How many issuers of real-world assets accept this, we do not know. We have asked none.
+
 ## What Remura's pilot would gain and give up
 
 Remura's confidential USDC pilot is the only public mainnet deployment of these contracts we found. Read in
@@ -36,7 +51,7 @@ added there: it is every account by rotating id 0, or new accounts only, under a
 
 ## Why now, in full
 
-- **SDF and OpenZeppelin describe the custody.** SDF's meeting notes summarize Alex Voto's view (narration, not verbatim), SDF's senior product manager of privacy, at its developer meeting of Aug 6, 2026 ([notes](https://developers.stellar.org/meetings/2026/08/06)): the auditor key "should sit unused inside an MPC or TEE custody setup" and "only answer scoped requests when a regulator compels one"; "A single auditor address does not mean a single person; put real key management on it." The notes list "scoped audit requests, monitoring, and selective-disclosure tooling" as "wide-open design space"; Warrant answers the first only. OpenZeppelin's compliance guide, on its approval gate, says "the designated auditor's decryption key and the admin roles belong in separate custody" ([compliance.md, line 363](https://github.com/OpenZeppelin/stellar-contracts/blob/89e8dc88342989156c62485611f6f27ed7c173b1/packages/confidential/docs/compliance.md#L363)); a separate holder still reads every transfer, and none of the 45 Markdown files under its `packages/confidential` (commit `89e8dc8`) describes splitting the key.
+- **SDF and OpenZeppelin describe the custody.** SDF's meeting notes summarize Alex Voto's view (narration, not verbatim), SDF's senior product manager of privacy, at its developer meeting of Aug 6, 2026 ([notes](https://developers.stellar.org/meetings/2026/08/06)): the auditor key "should sit unused inside an MPC or TEE custody setup" and "only answer scoped requests when a regulator compels one"; "A single auditor address does not mean a single person; put real key management on it." The notes list "scoped audit requests, monitoring, and selective-disclosure tooling" as "wide-open design space"; Warrant answers the first only. OpenZeppelin's compliance guide, on the approval gate of its permissioned profile ([above](#where-openzeppelin-points-the-other-way), where one service reads everything), says "the designated auditor's decryption key and the admin roles belong in separate custody" ([compliance.md, line 363](https://github.com/OpenZeppelin/stellar-contracts/blob/89e8dc88342989156c62485611f6f27ed7c173b1/packages/confidential/docs/compliance.md#L363)); a separate holder still reads every transfer, and none of the 45 Markdown files under its `packages/confidential` (commit `89e8dc8`) describes splitting the key.
 - **The first deployment plans per-transfer opening.** Remura's confidential USDC pilot, the only public mainnet deployment we found of these contracts ([README](https://github.com/Remi-FZC-LLC/stellar-confidential-token), commit `a86d10a`): "Whoever holds its secret (Remura) can decrypt transfer amounts and the sender's resulting balance, for all past and future transfers made under that key." Two confidential transfers so far, both on Dec 11, 2026 (measured with `getEvents`). Remi's SCF #44 submission ([submission](https://communityfund.stellar.org/submissions/recCJsvZpqeNpRztT)) lists among its tranche 2 completion criteria: "Selective disclosure decrypts a chosen transfer for an authorized auditor while all other transfers remain hidden"; the submission does not say how the auditor key is held. On Dec 13, 2026 the pilot's admin account moved to 2-of-3 signing ([transaction](https://stellar.expert/explorer/public/tx/f9bcdd2ba7847c7b2353ddcc289f50846c230ca75b5a06243b1057a1d03cf29b)). Warrant brings 2 of 3 to the auditor key and opens only the transfers a warrant names.
 - **Earlier is cheaper.** Transfers made before adoption stay readable by the old key ([Limits, stated plainly](../README.md#limits-stated-plainly)), so a quorum key adopted before volume arrives leaves the fewest transfers under the old key.
 - **Context, not the market.** About US$5 billion of tokenized real-world assets is distributed on Stellar ([rwa.xyz](https://app.rwa.xyz/networks/stellar), read Dec 22, 2026), and about 427 million [USDC](https://horizon.stellar.org/assets?asset_code=USDC&asset_issuer=GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN) and 102 million [PYUSD](https://horizon.stellar.org/assets?asset_code=PYUSD&asset_issuer=GDQE7IXJ4HUHV6RQHIUPRJSEZE4DRS5WY577O2FY6YQ5LVWZ7JZTU2V5) circulate there (Horizon's balance, contract, pool and claimable totals, read Dec 22, 2026). None of that is Warrant's market: only a confidential version of an asset has an auditor key. Today's market is the issuers of OpenZeppelin's Confidential Tokens on Stellar, and the one we found on mainnet is Remura's pilot, with the two transfers above. `npm run market-reads` reads these amounts and the Dec 13 transaction again and compares them with [the recorded read](../contracts/warrant/evidence/market-mainnet-dec22.json).
@@ -65,6 +80,14 @@ The fees on the ledger are small; the guardians are the cost. From the ranges we
 On top, the network: about 110.4 XLM to upload the wasm, once per network; 1.85 to 1.98 XLM per warrant of one
 transfer; about 27.6 XLM per 30 days to keep the wasm alive, shared by every instance (mainnet estimates,
 [COSTS.md](COSTS.md)). For two transfers a month, as in today's pilot, this does not pay.
+
+## The alternative: the issuer proves one amount
+
+An issuer that holds the auditor key can already answer an order with a single amount. OpenZeppelin specifies a proof
+for it, [D-auditor](https://github.com/OpenZeppelin/stellar-contracts/blob/a3725b841f2209cb686e7597258b71e852c928f1/packages/confidential/docs/selective-disclosure/circuits/d-auditor.md) (a specification today), and the holder can prove its own transfer with D-sender or
+D-recipient. That limits what the court receives. It does not limit what the issuer can read: the key still opens every
+transfer, and no reading leaves a trace. Warrant takes that power away. If the court only needs one proven amount and the
+holders trust the issuer with the rest, D-auditor is the simpler answer.
 
 ## The alternative: one key in MPC or TEE custody
 
