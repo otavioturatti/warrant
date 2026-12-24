@@ -267,13 +267,13 @@ names their contract, deployed on Dec 22, 2026 with the pinned build
 the same day between the author, kristen and Arthur, each on their own computer, with no complaint: the third
 confirmation made the key and wrote it into the registry
 ([transaction](https://stellar.expert/explorer/testnet/tx/7031d3198cb586676cc36e4bf53b6baf53069c75b52c11d38a87b50b7d4001f9)),
-and `npm run verify -- --reference` checked 12 facts, all ok ([docs/EVIDENCE.md](docs/EVIDENCE.md), section 18); it checks 34 now, all ok (Dec 23).
+and `npm run verify -- --reference` checked 12 facts, all ok ([docs/EVIDENCE.md](docs/EVIDENCE.md), section 18); it checks 49 now, all ok (Dec 23).
 The first instance of those three, deployed on Dec 18 with `warrant-rfc9591`, made a key the same way (section 15).
 On Dec 23 the instance served its first warrant: an authority of testnet fiction asked for one confidential
 transfer of 42.5 XLM made under that key; guardians 1 (then the author) and 3 approved and delivered from their own computers,
 the authority's opening matched the 42.5 XLM sent, guardian 1's command published the trail at the notice date,
 and `npm run verify` accepts the authority's evidence package with 0 violations ([docs/EVIDENCE.md](docs/EVIDENCE.md), section 19).
-Later that day the author left the seat: kristen proposed, Arthur approved, and in 7 min 20 s the shares were dealt again to the three guardians above, with the same key, no registry call and nothing sent by the author ([third confirmation](https://stellar.expert/explorer/testnet/tx/7a90aa3757e737237b8bd6d8512a67aa14dee829658e0b61629e7dbb2d6330c1); section 21). The guardian command erases a departed guardian's old share, but nobody outside can check that it did ([docs/THREAT_MODEL.md](docs/THREAT_MODEL.md)).
+Later that day the author left the seat: kristen proposed, Arthur approved, and in 7 min 20 s the shares were dealt again to the three guardians above, with the same key, no registry call and nothing sent by the author ([third confirmation](https://stellar.expert/explorer/testnet/tx/7a90aa3757e737237b8bd6d8512a67aa14dee829658e0b61629e7dbb2d6330c1); section 21). Then Sec.Esp and kristen approved a second warrant ([opening](https://stellar.expert/explorer/testnet/tx/123e012448048c47b18b85d595fd8f3bb747265e531a97b4265c157d4dd1877f)) and opened that same transfer, made before Sec.Esp was a guardian: again 42.5 XLM (section 22). The guardian command erases a departed guardian's old share, but nobody outside can check that it did ([docs/THREAT_MODEL.md](docs/THREAT_MODEL.md)).
 
 What the guardian command reads, writes and contacts: [packages/guardian](packages/guardian/README.md). What a guardian's agreement could say (pay, response times, custody of the share), a proposal nobody has signed: [docs/GUARDIAN-TERMS.md](docs/GUARDIAN-TERMS.md).
 The commands below are the ones in the guides already sent to the guardians.

@@ -740,5 +740,33 @@ What it does not show: that the author's old share is gone. The contract cannot 
 instance file that names the author in `previousGuardians`, and nobody outside
 can check that. Kept with another old share of generation 1, it would still
 open every transfer under this key ([THREAT_MODEL.md](THREAT_MODEL.md)). The
-three guardians were all chosen by the author, and two are the author's friends. No
-warrant has been opened under generation 2 on this instance yet.
+three guardians were all chosen by the author, and two are the author's friends.
+
+## 22. Dec 23: the new guardian opens a transfer from before it joined
+
+The first warrant under generation 2 on the reference instance. The authority
+of section 19 (testnet fiction) asked for the transfer of section 19 again,
+[8e2ba4f0...](https://stellar.expert/explorer/testnet/tx/8e2ba4f0b6d1970fd6fdb8ad91fe568a89891cbc9053880484712fde88a63bca), sent
+when guardian 1 was still the author. Guardians 1 (Sec.Esp, who joined in section 21)
+and 2 (kristen) approved it, each with `npm run guardian` on their own computer; guardian 3 did not
+take part. The reads after the notice date are in
+[contracts/warrant/evidence/testnet-reference-warrant2-dec23.json](../contracts/warrant/evidence/testnet-reference-warrant2-dec23.json)
+and the authority's evidence package in
+[testnet-reference-warrant2-dec23-evidence.json](../contracts/warrant/evidence/testnet-reference-warrant2-dec23-evidence.json).
+
+| Time (UTC) | What | Transaction |
+|---|---|---|
+| 22:54:33 | The authority opens warrant 2 over the one transfer | [123e0124...](https://stellar.expert/explorer/testnet/tx/123e012448048c47b18b85d595fd8f3bb747265e531a97b4265c157d4dd1877f) |
+| 23:05:33 | Guardian 1 approves | [5e764e1c...](https://stellar.expert/explorer/testnet/tx/5e764e1c22cadfece2254ab4906464b3064671dd464b2dcaa38840224bd8207e) |
+| 23:05:38 | Guardian 2 approves, the second approval | [cd93bcbf...](https://stellar.expert/explorer/testnet/tx/cd93bcbf99cd91f19a890c430f32ba75acd57884b42419b8025c77bb18e225e2) |
+| 23:05:43 | Guardian 2 delivers its part | [03453a13...](https://stellar.expert/explorer/testnet/tx/03453a13bbd1e2f76312668ae549cb05bc56d81685ea7b192fe60743f160bbf4) |
+| 23:05:53 | Guardian 1 delivers its part | [6bd1df2c...](https://stellar.expert/explorer/testnet/tx/6bd1df2cfc438ae1ecb41b4d2e966edd02370b83f86c8549c339de3b78368b77) |
+| 23:59:28 | After the notice date (23:59:23) the authority reveals the scope | [422b5495...](https://stellar.expert/explorer/testnet/tx/422b54950f1e56ef057ae6a4c771c7f23ead53fc2e34e6833607026305a78e7d) |
+| 23:59:33 | The authority publishes guardian 2's delivery | [9f07fa9b...](https://stellar.expert/explorer/testnet/tx/9f07fa9b8712c8822f8b6890cff5af57816dbc4457b86b44959b9cb3862dc746) |
+| 23:59:38 | Guardian 1's command publishes its own; the authority's transaction for the same delivery, at the same second, failed ([20cfa6bb...](https://stellar.expert/explorer/testnet/tx/20cfa6bbd913d004758773a857e0d525a9f4279c271318ab4b2fbf7bd478d650)) | [a33cfac1...](https://stellar.expert/explorer/testnet/tx/a33cfac1ef0c0da4284c8fbb37be731aeb54173fcb4f4b106381f3f9058418d9) |
+
+`npm run authority -- result 2` combined the parts of guardians 1 and 2, both
+proofs valid: 425,000,000 stroops, the 42.5 XLM sent, the amount guardians 1
+(then the author) and 3 had opened in section 19, and `C_transfer` opens with it. The trail was not
+late and has 0 violations. `npm run verify -- --reference` then checked 49
+facts, all ok. It is a test between throwaway accounts, not a real order.

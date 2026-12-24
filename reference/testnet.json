@@ -59,6 +59,10 @@
     "7cff7019a2ebbafe97df8f2599f47972d887df0b3892e8b73cdc8d9d9b64dd6e": {
       "text": "TESTNET FICTION. Not a real court, not a real case, not legal advice.\nExample Court, testnet fiction. Order 2026-12-23/1.\nThe guardians of the Warrant reference instance CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX are asked to open one confidential transfer on the testnet token CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO: transaction 8e2ba4f0b6d1970fd6fdb8ad91fe568a89891cbc9053880484712fde88a63bca, from GCB23JZCDGRFC7RWKOCIEAIZCGNI2DXE24S7PCAGF7LWDGUDSETMWKYB to GBOV3N6ZPWOROVEPJJF2HL7P7OLPNA3M4GGXU26UIY4YPRAWDWUJQ4IH. Nothing else.\nFictional ground: a test of the first warrant on the reference instance, between throwaway accounts made for it.",
       "salt": "b3d81c60f177c1fff73e63f2fd34698e9ada892728fd7e475820227a4ef06937"
+    },
+    "abab91f0776e02dea643619a8d5000e22d1c51b096d7e3fa44b10b0e08970791": {
+      "text": "TESTNET FICTION. Not a real court, not a real case, not legal advice.\nExample Court, testnet fiction. Order 2026-12-23/2.\nThe guardians of the Warrant reference instance CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX, as they are since the replacement of guardian 1 on Dec 23, 2026, are asked to open one confidential transfer on the testnet token CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO, made before that replacement: transaction 8e2ba4f0b6d1970fd6fdb8ad91fe568a89891cbc9053880484712fde88a63bca, from GCB23JZCDGRFC7RWKOCIEAIZCGNI2DXE24S7PCAGF7LWDGUDSETMWKYB to GBOV3N6ZPWOROVEPJJF2HL7P7OLPNA3M4GGXU26UIY4YPRAWDWUJQ4IH. Nothing else.\nFictional ground: a test that the new guardians open what was sent before they were guardians, between throwaway accounts made for it.",
+      "salt": "35886ce9ae464c81bb0e5ef7e0c83d21a10ebee3c2223e4e1bf6ded270afa801"
     }
   },
   "previousGuardians": [
