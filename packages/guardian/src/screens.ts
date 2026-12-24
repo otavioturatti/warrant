@@ -47,6 +47,7 @@ export function printReview(rv: Review, lang: Lang, say: Say = sayLine): void {
         : "(published at the notice date)";
   row(pt ? "base legal" : "legal basis", `sha256 ${rv.legalBasis.hash}${rv.legalBasis.text ? `\n${PAD}${quoted(rv.legalBasis.text)}\n${PAD}${dim(legalNote)}` : ""}`);
   row(pt ? "escopo" : "scope", rv.items === null ? red(pt ? "não abriu" : "did not open") : pt ? `${rv.items.length} transferência(s)` : `${rv.items.length} transfer(s)`);
+  row(pt ? "ao abrir" : "opening shows", pt ? "mostra, de cada transferência, o valor e o saldo de quem enviou logo depois dela" : "for each transfer, the amount and the sender's balance right after it");
   row(pt ? "pedido vence" : "expires", `${when(w.expiresAt, lang)} (${formatDuration(w.expiresAt - rv.now)})`);
   row(pt ? "data de aviso" : "notice date", `${when(w.noticeAt, lang)} (${formatDuration(w.noticeAt - rv.now)})`);
   row("sunset", w.sunsetAt === null ? (pt ? "nenhum" : "none") : when(w.sunsetAt, lang));

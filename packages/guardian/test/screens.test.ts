@@ -125,3 +125,8 @@ test("redistribution: names from the instance file reach the terminal without co
     assert.match(out, /new\\u202e reversed\\x1b\]52;c;aGk=\\x07/);
   }
 });
+
+test("review: says that an opening shows the sender's balance too, not only the amount", () => {
+  assert.match(screen(review({}), "en"), /opening shows: +for each transfer, the amount and the sender's balance right after it/);
+  assert.match(screen(review({}), "pt"), /ao abrir: +mostra, de cada transferência, o valor e o saldo de quem enviou logo depois dela/);
+});
