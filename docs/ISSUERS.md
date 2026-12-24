@@ -155,8 +155,9 @@ instance.
    A threshold can only use what the issuer sees (the customer's
    intermediary at onboarding, public deposits and withdrawals), since the
    confidential volume of an account under the quorum is hidden from it.
-2. **The issuer takes one of the three seats**, as seat 1 in
-   [ADOPTION.md](ADOPTION.md). It votes on every warrant and, like every
+2. **The issuer takes one of the three seats.** This departs from the seats in
+   [ADOPTION.md](ADOPTION.md) and the terms in [GUARDIAN-TERMS.md](GUARDIAN-TERMS.md),
+   which ask for three guardians outside the issuer's team. It votes on every warrant and, like every
    guardian, reads each scope before approving. It does not get continuous
    monitoring. The guarantee changes: the issuer plus any one other guardian
    can open every transfer off chain, without a trace. "No single party
@@ -181,7 +182,7 @@ instance.
    [src/test/trail.rs](../contracts/warrant/src/test/trail.rs)); not run on
    testnet.
 5. **A seat for the supervisor.** The three guardian cards are chosen at
-   deployment, so an instance can seat the issuer's compliance officer, the
+   deployment, so an instance can seat the issuer's compliance officer (with the cost of option 2), the
    supervisor and one independent organization, with the default profile and
    no code change; it was not run. Neither the issuer nor the supervisor alone
    opens anything; the two together open a transfer through a warrant, which

@@ -1,0 +1,82 @@
+# Who would adopt Warrant, why now, and at what cost
+
+The evidence behind the README's market sections, with what counts against it. Not legal advice.
+No issuer has adopted Warrant and none has told us it would.
+
+## The first customer we have in mind
+
+The issuer of a tokenized real-world asset (a fund share, a bond) on Stellar whose holders are served by
+regulated intermediaries, and that wants transfer amounts hidden from the public. The intermediary builds each
+of its customers' transfers, so it knows the amounts and monitors them; the issuer needs an amount only when a
+court, a supervisor or an auditor asks for one. That is the case Warrant fits. It fits worse:
+
+- **A payment stablecoin offered in the US**, which cannot adopt it as it stands (below).
+- **A stablecoin elsewhere.** The FATF's report of Mar 3, 2026 on stablecoins and unhosted wallets lists, among good
+  practices, issuers being able "to freeze, burn or withdraw stablecoins in the secondary market"
+  ([summary by A&O Shearman](https://finreg.aoshearman.com/fatf-targeted-report-on-stablecoins-and-unhosted-wallets); we
+  read summaries, not the report). Freezing works under a Warrant key; burning from one account does not.
+- **Self-custodied accounts**, which nobody but the issuer monitors: those stay under the issuer's own key.
+
+## What Remura's pilot would gain and give up
+
+Remura's confidential USDC pilot is the only public mainnet deployment of these contracts we found. Read in
+[its README](https://github.com/Remi-FZC-LLC/stellar-confidential-token/blob/a86d10a/README.md) at commit `a86d10a`; Remi has not
+adopted Warrant and has no relationship with it.
+
+| | Today | Under a Warrant key on auditor id 0 |
+|---|---|---|
+| Reading amounts at will | Remura holds the secret of auditor key 0 | Given up, for every account at once: all are under id 0 |
+| Seizing a confidential balance | Not possible: the clawback verification key "was never registered, and now cannot be", so "confidential balances cannot be seized" | The same: nothing is lost |
+| Freezing an account | Yes, a separate `freezer` key | Kept |
+| One stolen or misused key | Reads every transfer made under it, past and future | One share opens nothing; two are needed |
+| Transfers made before | Readable by the old key | Still readable by the old key |
+
+The contracts have no upgrade entry point, so a rule on which accounts may pick a second auditor id cannot be
+added there: it is every account by rotating id 0, or new accounts only, under a new id.
+
+## Why now, in full
+
+- **SDF and OpenZeppelin describe the custody.** SDF's meeting notes summarize Alex Voto's view (narration, not verbatim), SDF's senior product manager of privacy, at its developer meeting of Aug 6, 2026 ([notes](https://developers.stellar.org/meetings/2026/08/06)): the auditor key "should sit unused inside an MPC or TEE custody setup" and "only answer scoped requests when a regulator compels one"; "A single auditor address does not mean a single person; put real key management on it." The notes list "scoped audit requests, monitoring, and selective-disclosure tooling" as "wide-open design space"; Warrant answers the first only. OpenZeppelin's compliance guide, on its approval gate, says "the designated auditor's decryption key and the admin roles belong in separate custody" ([compliance.md, line 363](https://github.com/OpenZeppelin/stellar-contracts/blob/89e8dc88342989156c62485611f6f27ed7c173b1/packages/confidential/docs/compliance.md#L363)); a separate holder still reads every transfer, and none of the 45 Markdown files under its `packages/confidential` (commit `89e8dc8`) describes splitting the key.
+- **The first deployment plans per-transfer opening.** Remura's confidential USDC pilot, the only public mainnet deployment we found of these contracts ([README](https://github.com/Remi-FZC-LLC/stellar-confidential-token), commit `a86d10a`): "Whoever holds its secret (Remura) can decrypt transfer amounts and the sender's resulting balance, for all past and future transfers made under that key." Two confidential transfers so far, both on Dec 11, 2026 (measured with `getEvents`). Remi's SCF #44 submission ([submission](https://communityfund.stellar.org/submissions/recCJsvZpqeNpRztT)) lists among its tranche 2 completion criteria: "Selective disclosure decrypts a chosen transfer for an authorized auditor while all other transfers remain hidden"; the submission does not say how the auditor key is held. On Dec 13, 2026 the pilot's admin account moved to 2-of-3 signing ([transaction](https://stellar.expert/explorer/public/tx/f9bcdd2ba7847c7b2353ddcc289f50846c230ca75b5a06243b1057a1d03cf29b)). Warrant brings 2 of 3 to the auditor key and opens only the transfers a warrant names.
+- **Earlier is cheaper.** Transfers made before adoption stay readable by the old key ([Limits, stated plainly](../README.md#limits-stated-plainly)), so a quorum key adopted before volume arrives leaves the fewest transfers under the old key.
+- **Context, not the market.** About US$5 billion of tokenized real-world assets is distributed on Stellar ([rwa.xyz](https://app.rwa.xyz/networks/stellar), read Dec 22, 2026), and about 427 million [USDC](https://horizon.stellar.org/assets?asset_code=USDC&asset_issuer=GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN) and 102 million [PYUSD](https://horizon.stellar.org/assets?asset_code=PYUSD&asset_issuer=GDQE7IXJ4HUHV6RQHIUPRJSEZE4DRS5WY577O2FY6YQ5LVWZ7JZTU2V5) circulate there (Horizon's balance, contract, pool and claimable totals, read Dec 22, 2026). None of that is Warrant's market: only a confidential version of an asset has an auditor key. Today's market is the issuers of OpenZeppelin's Confidential Tokens on Stellar, and the one we found on mainnet is Remura's pilot, with the two transfers above. `npm run market-reads` reads these amounts and the Dec 13 transaction again and compares them with [the recorded read](../contracts/warrant/evidence/market-mainnet-dec22.json).
+
+- **The rules around it are settling.** The US GENIUS Act takes effect no later than Jan 18, 2027 (18 months after enactment,
+  [12 USC 5901, note](https://www.law.cornell.edu/uscode/text/12/5901)), the date on which the final rules of the
+  [OCC](https://www.federalregister.gov/d/2026-21706)
+  and the [FDIC](https://www.federalregister.gov/d/2026-25361) for payment stablecoin issuers do too.
+
+## What a practitioner told us
+
+On Dec 22, 2026 we asked Leonardo Grilo, owner of [GCSI](https://www.gcsi.com.br) (Grilo Consultoria em Segurança da Informação, an information security and data protection consultancy in Brazil), who should hold the key and whether compliance could do without reading every transfer. On the key: a split custody, enforced like a smart contract, and not the holder's own wallet. On compliance: "It doesn't need to see everything all the time. It looks by sampling and checks that you are following good practice." (translated from Portuguese, cited with his permission). He is not part of the project.
+This speaks to splitting the custody. It is not a statement from an issuer or from an anti-money-laundering officer.
+
+## What a year costs
+
+The fees on the ledger are small; the guardians are the cost. From the ranges we propose in
+[GUARDIAN-TERMS.md](GUARDIAN-TERMS.md), which nobody has signed and which are not measured market prices:
+
+| Per year | Low | High |
+|---|---|---|
+| Readiness of three seats (US$500 to 2,000 a month each) | US$18,000 | US$72,000 |
+| Ten warrants, each reviewed by three guardians (US$200 to 1,000 per review) | US$6,000 | US$30,000 |
+| Total for a year with ten warrants | US$24,000 | US$102,000 |
+
+On top, the network: about 110.4 XLM to upload the wasm, once per network; 1.85 to 1.98 XLM per warrant of one
+transfer; about 27.6 XLM per 30 days to keep the wasm alive, shared by every instance (mainnet estimates,
+[COSTS.md](COSTS.md)). For two transfers a month, as in today's pilot, this does not pay.
+
+## The alternative: one key in MPC or TEE custody
+
+SDF's notes suggest exactly that: "an MPC or TEE custody setup (think Utila or Fireblocks, not a Freighter wallet)".
+It protects the key from theft and is a product on sale. We did not price it. What differs:
+
+| | One auditor key in MPC or TEE custody | Warrant |
+|---|---|---|
+| Who decides an opening | Whoever controls the custody policy, usually the issuer | Two of three guardians outside the issuer's team |
+| What one decision opens | Set by the custody policy; the key itself reads every transfer | The transfers the warrant names, enforced by the guardians' partials |
+| What the public can check | Nothing on the ledger | Each request, vote and delivery, on the token's ledger |
+| Ready for this key | Fireblocks and Utila document signing, not decryption on Grumpkin ([PRIOR_ART.md](PRIOR_ART.md)) | Runs on testnet; no external audit |
+
+An issuer that only fears theft should buy custody. Warrant is for one that must show its holders and its
+supervisor that it cannot read them at will.

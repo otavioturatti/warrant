@@ -1,7 +1,7 @@
 /**
- * The mainnet reads behind the README's "Why now" (scripts/market-reads.mjs),
+ * The mainnet reads behind docs/MARKET.md and the README's "Why now" (scripts/market-reads.mjs),
  * without network: the checks the script applies to a read, the evidence it
- * recorded, and that the README says what that evidence shows. The read
+ * recorded, and that docs/MARKET.md says what that evidence shows. The read
  * itself: `npm run market-reads`.
  *
  * Run: npm run test:repo
@@ -85,16 +85,16 @@ test("market reads: the recorded evidence passes the script's checks, and the sc
   assert.equal(scripts["market-reads"], "node scripts/market-reads.mjs");
 });
 
-test("market reads: the README's Why now says the date, the 2-of-3 signing and the amounts the evidence shows", () => {
+test("market reads: docs/MARKET.md says the date, the 2-of-3 signing and the amounts the evidence shows", () => {
   const doc = recorded();
-  const readme = read("README.md").replace(/\s+/g, " ");
+  const readme = read("docs/MARKET.md").replace(/\s+/g, " ");
   const day = new Date(doc.signing.closedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
-  assert.ok(readme.includes(`On ${day} the pilot's admin account moved to 2-of-3 signing ([transaction](${doc.links.transaction}))`), `README.md must date the move ${day} and link ${doc.links.transaction}`);
+  assert.ok(readme.includes(`On ${day} the pilot's admin account moved to 2-of-3 signing ([transaction](${doc.links.transaction}))`), `docs/MARKET.md must date the move ${day} and link ${doc.links.transaction}`);
   const read_ = new Date(doc.takenAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
   const usdc = doc.assets.USDC!;
   const pyusd = doc.assets.PYUSD!;
-  assert.ok(readme.includes(`about ${usdc.millions} million [USDC](${usdc.link})`), `README.md must say about ${usdc.millions} million USDC`);
-  assert.ok(readme.includes(`${pyusd.millions} million [PYUSD](${pyusd.link})`), `README.md must say ${pyusd.millions} million PYUSD`);
-  assert.ok(readme.includes(`(Horizon's balance, contract, pool and claimable totals, read ${read_})`), `README.md must give the read's day, ${read_}`);
-  assert.ok(readme.includes("npm run market-reads"), "README.md must give npm run market-reads");
+  assert.ok(readme.includes(`about ${usdc.millions} million [USDC](${usdc.link})`), `docs/MARKET.md must say about ${usdc.millions} million USDC`);
+  assert.ok(readme.includes(`${pyusd.millions} million [PYUSD](${pyusd.link})`), `docs/MARKET.md must say ${pyusd.millions} million PYUSD`);
+  assert.ok(readme.includes(`(Horizon's balance, contract, pool and claimable totals, read ${read_})`), `docs/MARKET.md must give the read's day, ${read_}`);
+  assert.ok(readme.includes("npm run market-reads"), "docs/MARKET.md must give npm run market-reads");
 });

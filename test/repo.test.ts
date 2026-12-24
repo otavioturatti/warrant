@@ -257,7 +257,7 @@ const DOCS = ["README.md", "REUSE.md", "SECURITY.md", "docs/PROTOCOL.md", "docs/
 
 test("relative_markdown_links_resolve", () => {
   const broken: string[] = [];
-  for (const doc of [...DOCS, "docs/ISSUERS.md", "docs/KEY_LIFECYCLE.md"].filter(exists)) {
+  for (const doc of [...DOCS, "docs/ISSUERS.md", "docs/KEY_LIFECYCLE.md", "docs/MARKET.md", "docs/PRIOR_ART.md", "docs/GUARDIAN-TERMS.md"].filter(exists)) {
     for (const m of read(doc).matchAll(/\]\(([^)\s]+)\)/g)) {
       const target = m[1]!;
       if (/^(https?:|mailto:|#)/.test(target)) continue;
@@ -407,7 +407,7 @@ test("readme_claims_stay_within_the_evidence", () => {
     assert.ok(!readme.toLowerCase().includes(s), `README.md must not say: ${s}`);
   }
   for (const name of ["CipherProtocol", "IPTF", "Fairblock", "Sealmarket", "Obiba Confidential"]) {
-    assert.ok(readme.includes(name), `prior art must name ${name}`);
+    assert.ok(read("docs/PRIOR_ART.md").includes(name), `prior art must name ${name}`);
   }
   assert.ok(assertCitesOnlyRecordedData("README.md") >= 15);
 });

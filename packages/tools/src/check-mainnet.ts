@@ -220,7 +220,9 @@ export async function checkMainnet(port: MainnetPort, out: Sink): Promise<number
   out(`  3. The registry admin ${A} signs grant_role(<warrant>, "manager", ${A}) on ${REMURA.registry}${adminText.includes("multisig") ? ", with the multisig's threshold of signatures" : ""}.`);
   out(`  4. The guardians run the key ceremony; the third confirmation writes the group key K into the registry, either`);
   out(`     rotate_key(0, K, <warrant>): every holder registered under id 0 is covered from then on, nothing changes for them; or`);
-  out(`     register_key(1, K, <warrant>): a new auditor id that new or migrating accounts choose when they register.`);
+  out(`     register_key(1, K, <warrant>): a new auditor id, for accounts that register under it from then on.`);
+  out(`     An account cannot change its id (v0.8.0), so a holder under id 0 would open a new account; and the token lets each`);
+  out(`     account pick its id: a rule on who may pick this one needs a hook in the token (Hooks::on_register), not shipped here.`);
   out(`  5. Transfers made before keep their old encryption: the old id 0 key still reads those, and only those.`);
   const holders = managers.length ? managers.map((m) => (m === admin ? `${m}, the admin itself, with renounce_role` : m)).join("; ") : "none";
   out(`  6. To leave the quorum as the only way in, the admin gives up the power to grant roles:`);

@@ -180,8 +180,10 @@ test("PROTOCOL.md uses the right cryptographic terms", () => {
 test("the README is organized for a first reader", () => {
   const body = read("README.md");
   const lines = body.split("\n").length;
-  // It had 607 lines; the history of the runs moved to docs/EVIDENCE.md.
-  assert.ok(lines <= 460, `README.md has ${lines} lines`);
+  // It had 607 lines; the history of the runs moved to docs/EVIDENCE.md, and on Dec 24, 2026 the market and the prior art to theirs.
+  assert.ok(lines <= 400, `README.md has ${lines} lines`);
+  const words = body.split(/\s+/).length;
+  assert.ok(words <= 5300, `README.md has ${words} words`);
   const at = (h: string): number => {
     const i = body.indexOf(`\n## ${h}\n`);
     assert.ok(i >= 0, `README.md needs the section "## ${h}"`);
@@ -208,6 +210,18 @@ test("the README is organized for a first reader", () => {
   const issuer = section("README.md", "For a regulated issuer");
   for (const s of ["mixed mode", "tipping off", "public_trail"]) assert.ok(issuer.toLowerCase().includes(s), `README.md, "For a regulated issuer", must cover ${s}`);
   assert.doesNotMatch(flatBody, /The event's submissions are private, so we cannot know/);
+});
+
+test("what the issuer stops reading, who may be a guardian and what adoption cannot restrict are said the same way everywhere", () => {
+  // Three judges' readings of Dec 24, 2026: a transfer with one side under the issuer's key is still read by it; the seats
+  // table named the issuer's own officer against the terms; and an account's id is neither movable nor restricted by Warrant.
+  const issuer = section("README.md", "For a regulated issuer");
+  assert.match(issuer, /when both sides are under Warrant the issuer reads no amount without a warrant/);
+  assert.match(issuer, /when one side is under its own key, it still reads that transfer/);
+  assert.match(flat("docs/ISSUERS.md"), /both sides are under the Warrant id/);
+  assert.match(section("README.md", "Who it is for"), /an account cannot change id later, and a rule on who may pick which id needs a hook/);
+  assert.match(flat("docs/GUARDIAN-TERMS.md"), /outside the issuer's team/);
+  assert.doesNotMatch(flat("docs/ADOPTION.md"), /\| 1 \| The issuer's/);
 });
 
 test("English, dates and references are consistent", () => {

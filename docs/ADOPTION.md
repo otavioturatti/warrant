@@ -11,7 +11,7 @@ key. Testnet only. The profiles below are examples, not legal advice.
 
 - **Users**: nothing. Same accounts, same SDK, same fees. New transfers are
   encrypted to the quorum's key instead of the issuer's single auditor key.
-- **The issuer**: can no longer read new transfers under that auditor id.
+- **The issuer**: can no longer read new transfers between accounts under that id.
   Accounts that need a standing reader go under another auditor id (mixed
   mode).
 - **An authority** files a warrant with `npm run authority`, and receives,
@@ -25,7 +25,7 @@ Any two guardians open one transfer under a warrant; one alone opens nothing.
 Two guardians who collude outside the contract can read everything without a
 trace (`docs/THREAT_MODEL.md`), so the three seats are worth exactly as much as
 their independence. Choose three organizations with no reporting line between
-them, each on its own computer, and at least two within reach of the issuer's
+them or to the issuer ([GUARDIAN-TERMS.md](GUARDIAN-TERMS.md)), and at least two within reach of the issuer's
 courts, so a valid order needs no foreign court; two seats under one
 jurisdiction can also be compelled, or collude, together. A guardian checks an
 order's authenticity; it does not overrule a judge ([ISSUERS.md](ISSUERS.md)).
@@ -33,9 +33,9 @@ For example:
 
 | Seat | Example profile | Why this seat |
 |---|---|---|
-| 1 | The issuer's compliance officer | Knows the accounts and the regulator; alone it opens nothing |
+| 1 | A law firm in the issuer's country, not its counsel | Reads orders for a living |
 | 2 | An independent custodian or external audit firm | Runs key ceremonies professionally; answers to its own auditors, not to the issuer |
-| 3 | A seat on the users' side: a law firm, a digital-rights organization or a university security lab | No commercial interest in opening; checks the order's authenticity, scope and dates |
+| 3 | A seat on the users' side: a digital-rights organization or a university security lab | No commercial interest in opening; checks the order's authenticity, scope and dates |
 
 What a guardian does: creates its card once (`npm run guardian -- init`),
 takes part in the key ceremony, and for each warrant reviews it
