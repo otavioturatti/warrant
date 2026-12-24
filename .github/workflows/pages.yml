@@ -1,10 +1,10 @@
-# Publishes the transparency page (site/) to GitHub Pages: index.html, the bundle and the archive, nothing else.
+# Publishes the transparency page (site/) to GitHub Pages: index.html, the bundle, the archive and the reference file, nothing else.
 name: pages
 
 on:
   push:
     branches: [main]
-    paths: ["site/index.html", "site/app.js", "site/data/**", ".github/workflows/pages.yml"]
+    paths: ["site/index.html", "site/app.js", "site/data/**", "reference/testnet.json", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -26,9 +26,10 @@ jobs:
       - uses: actions/checkout@v4
       - name: Stage the page
         run: |
-          mkdir -p _site/data
+          mkdir -p _site/data _site/reference
           cp site/index.html site/app.js _site/
           cp site/data/*.js _site/data/
+          cp reference/testnet.json _site/reference/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

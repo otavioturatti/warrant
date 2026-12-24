@@ -15,7 +15,7 @@ import { instanceView, type ViewOptions } from "./model.js";
 import { namedGuardians } from "../../packages/tools/src/collect.js";
 import { readInstances, type ReadOptions } from "./reader.js";
 import { PAGE_PINS, recheck } from "./recheck.js";
-import { caseOrder, renderCase, renderCaseIndex, renderDocket, renderHero, renderSources, renderSummary, type Entry, type LiveState, type Source } from "./render.js";
+import { caseOrder, renderCase, renderCaseIndex, renderDocket, renderHero, renderSources, renderSummary, type Entry, type LiveState, type ReferenceState, type Source } from "./render.js";
 import { makeRpc, type Rpc } from "./rpc.js";
 import { RUNS } from "./runs.js";
 
@@ -159,15 +159,15 @@ export function boot(o: BootOptions): Page {
     reveal();
   };
   const renderAll = () => {
-    const ref = entries.find((e) => e.role === "reference") ?? null;
+    const state: ReferenceState = entries.some((e) => e.role === "reference") ? "shown" : referenceFile && typeof referenceFile.contract !== "string" ? "not deployed" : "not loaded";
     const sources = el("sources");
     if (sources) replace(sources, renderSources(archive, live), archiveError ? `The archive could not be read: ${archiveError}.` : null);
     const summary = el("summary");
-    if (summary) replace(summary, renderSummary(entries, ref !== null));
+    if (summary) replace(summary, renderSummary(entries, state));
     const reference = el("reference-body");
-    if (reference) replace(reference, renderHero(entries, archive));
+    if (reference) replace(reference, renderHero(entries, archive, state));
     const docket = el("docket-body");
-    if (docket) replace(docket, renderDocket(entries));
+    if (docket) replace(docket, renderDocket(entries, archive));
     const index = el("case-index");
     if (index) replace(index, renderCaseIndex(ordered()));
     const cases = el("cases");
@@ -209,10 +209,12 @@ export function boot(o: BootOptions): Page {
 
   const goLive = async (fetchImpl: typeof fetch) => {
     const rpc: Rpc = makeRpc({ fetch: fetchImpl, attempts: 3, ...(o.sleep ? { sleep: o.sleep } : {}) });
-    // A copy served over the web reads the reference file next to the repository's site folder.
+    // Served over the web: from the repository, the reference file is next to the site folder; on GitHub Pages, where the site
+    // folder is the root, pages.yml publishes it inside.
     if (/^https?:/.test(o.href)) {
       try {
-        const res = await fetchImpl(new URL("../reference/testnet.json", o.href).toString());
+        const inRepository = /\/site\/[^/]*$/.test(new URL(o.href).pathname);
+        const res = await fetchImpl(new URL(inRepository ? "../reference/testnet.json" : "reference/testnet.json", o.href).toString());
         if (res.ok) referenceFile = (await res.json()) as Record<string, unknown>;
       } catch {
         // Not served from the repository root: the archived copy stands.

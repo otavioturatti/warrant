@@ -6403,7 +6403,8 @@
     }
     return h("div", { class: "sources-inner" }, arch, liveLine);
   }
-  function renderSummary(entries, referenceDeployed) {
+  var REFERENCE_NOT_LOADED = "The reference instance could not be loaded: reload the page, or read reference/testnet.json in the repository.";
+  function renderSummary(entries, reference) {
     const demos = entries.filter((e) => e.role === "demo");
     const ws = entries.flatMap((e) => e.view.warrants);
     const violations = ws.reduce((a, w) => a + w.violations.length, 0);
@@ -6420,7 +6421,7 @@
       "p",
       { class: "summary" },
       `On this register: ${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}. `,
-      referenceDeployed ? "The reference instance, named in reference/testnet.json, is listed first." : "The reference instance is not deployed yet: reference/testnet.json names no contract."
+      reference === "shown" ? "The reference instance, named in reference/testnet.json, is listed first." : reference === "not deployed" ? "The reference instance is not deployed yet: reference/testnet.json names no contract." : REFERENCE_NOT_LOADED
     );
   }
   function numbered(entries) {
@@ -6563,16 +6564,16 @@
     }
     return "The reference instance has no group key yet.";
   }
-  function renderHero(entries, archive) {
+  function renderHero(entries, archive, reference) {
     const ref = entries.find((e2) => e2.role === "reference") ?? null;
     const list2 = numbered(entries);
     const newest = (xs) => xs[xs.length - 1] ?? null;
     const pickRef = newest(list2.filter((x) => x.e.role === "reference"));
     const pick = pickRef ?? newest(list2);
     const rule = h("p", { class: "seal-rule" }, "Two of the three must deliver their parts to open one named transfer, and the chain records every step.");
-    const refLine = ref ? h("p", { class: "seal-key-line" }, keyLine(ref), " ", h("a", { href: `#case-${ref.contract}` }, "Open the reference case file")) : h("p", { class: "seal-key-line" }, "The reference instance is not deployed yet: ", h("span", { class: "mono" }, "reference/testnet.json"), " names no contract.");
+    const refLine = ref ? h("p", { class: "seal-key-line" }, keyLine(ref), " ", h("a", { href: `#case-${ref.contract}` }, "Open the reference case file")) : reference === "not deployed" ? h("p", { class: "seal-key-line" }, "The reference instance is not deployed yet: ", h("span", { class: "mono" }, "reference/testnet.json"), " names no contract.") : h("p", { class: "seal-key-line" }, REFERENCE_NOT_LOADED);
     if (!pick) {
-      return h("div", { class: "reference-inner" }, h("p", { class: "seal-caption" }, "No warrant has been opened yet."), rule, refLine);
+      return h("div", { class: "reference-inner" }, h("p", { class: "seal-caption" }, archive || entries.length ? "No warrant has been opened yet." : "No warrant could be loaded yet."), rule, refLine);
     }
     const { e, w } = pick;
     return h(
@@ -6580,7 +6581,7 @@
       { class: "reference-inner" },
       warrantSeal(e, w, referenceLabels(e, archive)),
       h("p", { class: "seal-caption" }, h("a", { href: `#w-${e.contract}-${w.id}` }, `Warrant ${w.id} of ${e.role === "reference" ? "the reference instance" : e.run?.name ?? "a demonstration"}`), `: ${warrantCaption(w)}`),
-      e.role === "demo" ? h("p", { class: "seal-note" }, `This is a demonstration warrant on a test instance (${e.run?.name ?? "demonstration"}, three guardian accounts on one computer). ${ref ? "The reference instance has no warrant yet." : "The reference instance is not deployed yet."}`) : null,
+      e.role === "demo" ? h("p", { class: "seal-note" }, `This is a demonstration warrant on a test instance (${e.run?.name ?? "demonstration"}, three guardian accounts on one computer). ${ref ? "The reference instance has no warrant yet." : reference === "not deployed" ? "The reference instance is not deployed yet." : "The reference instance could not be loaded."}`) : null,
       rule,
       refLine
     );
@@ -6603,9 +6604,9 @@
     const no = w.guardians.filter((g) => g.vote === "rejected").length;
     return `${yes} of 3 approved${no ? `, ${no} refused` : ""}`;
   }
-  function renderDocket(entries) {
+  function renderDocket(entries, archive) {
     const list2 = numbered(entries);
-    if (list2.length === 0) return h("p", { class: "muted register-empty" }, "No warrant has been opened on any listed instance yet.");
+    if (list2.length === 0) return h("p", { class: "muted register-empty" }, archive || entries.length ? "No warrant has been opened on any listed instance yet." : "No warrant could be loaded: the archive did not arrive and the testnet was not read.");
     const allDemo = list2.every((x) => x.e.role === "demo");
     const rows = list2.map(
       ({ e, w }) => h(
@@ -6996,15 +6997,15 @@
       reveal();
     };
     const renderAll = () => {
-      const ref = entries.find((e) => e.role === "reference") ?? null;
+      const state = entries.some((e) => e.role === "reference") ? "shown" : referenceFile && typeof referenceFile.contract !== "string" ? "not deployed" : "not loaded";
       const sources = el("sources");
       if (sources) replace(sources, renderSources(archive, live), archiveError ? `The archive could not be read: ${archiveError}.` : null);
       const summary = el("summary");
-      if (summary) replace(summary, renderSummary(entries, ref !== null));
+      if (summary) replace(summary, renderSummary(entries, state));
       const reference = el("reference-body");
-      if (reference) replace(reference, renderHero(entries, archive));
+      if (reference) replace(reference, renderHero(entries, archive, state));
       const docket = el("docket-body");
-      if (docket) replace(docket, renderDocket(entries));
+      if (docket) replace(docket, renderDocket(entries, archive));
       const index = el("case-index");
       if (index) replace(index, renderCaseIndex(ordered()));
       const cases = el("cases");
@@ -7042,7 +7043,8 @@
       const rpc = makeRpc({ fetch: fetchImpl, attempts: 3, ...o.sleep ? { sleep: o.sleep } : {} });
       if (/^https?:/.test(o.href)) {
         try {
-          const res = await fetchImpl(new URL("../reference/testnet.json", o.href).toString());
+          const inRepository = /\/site\/[^/]*$/.test(new URL(o.href).pathname);
+          const res = await fetchImpl(new URL(inRepository ? "../reference/testnet.json" : "reference/testnet.json", o.href).toString());
           if (res.ok) referenceFile = await res.json();
         } catch {
         }

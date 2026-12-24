@@ -168,7 +168,15 @@ export function renderSources(archive: Archive | null, live: LiveState): HTMLEle
 
 // ---------------------------------------------------------------- summary sentence
 
-export function renderSummary(entries: Entry[], referenceDeployed: boolean): HTMLElement {
+/**
+ * What the page knows about the reference instance: shown; not deployed, which only a reference file read and naming no
+ * contract says; or not loaded, when the archive or the file did not arrive.
+ */
+export type ReferenceState = "shown" | "not deployed" | "not loaded";
+
+const REFERENCE_NOT_LOADED = "The reference instance could not be loaded: reload the page, or read reference/testnet.json in the repository.";
+
+export function renderSummary(entries: Entry[], reference: ReferenceState): HTMLElement {
   const demos = entries.filter((e) => e.role === "demo");
   const ws = entries.flatMap((e) => e.view.warrants);
   const violations = ws.reduce((a, w) => a + w.violations.length, 0);
@@ -185,7 +193,7 @@ export function renderSummary(entries: Entry[], referenceDeployed: boolean): HTM
     "p",
     { class: "summary" },
     `On this register: ${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}. `,
-    referenceDeployed ? "The reference instance, named in reference/testnet.json, is listed first." : "The reference instance is not deployed yet: reference/testnet.json names no contract.",
+    reference === "shown" ? "The reference instance, named in reference/testnet.json, is listed first." : reference === "not deployed" ? "The reference instance is not deployed yet: reference/testnet.json names no contract." : REFERENCE_NOT_LOADED,
   );
 }
 
@@ -390,7 +398,7 @@ function keyLine(e: Entry): string {
  * The top of the page: the newest warrant of the reference instance, or, while it has none, the newest warrant on the
  * page, said plainly to be a demonstration. Under it, the reference instance's key in one line.
  */
-export function renderHero(entries: Entry[], archive: Archive | null): HTMLElement {
+export function renderHero(entries: Entry[], archive: Archive | null, reference: ReferenceState): HTMLElement {
   const ref = entries.find((e) => e.role === "reference") ?? null;
   const list = numbered(entries);
   const newest = (xs: typeof list) => xs[xs.length - 1] ?? null;
@@ -399,9 +407,11 @@ export function renderHero(entries: Entry[], archive: Archive | null): HTMLEleme
   const rule = h("p", { class: "seal-rule" }, "Two of the three must deliver their parts to open one named transfer, and the chain records every step.");
   const refLine = ref
     ? h("p", { class: "seal-key-line" }, keyLine(ref), " ", h("a", { href: `#case-${ref.contract}` }, "Open the reference case file"))
-    : h("p", { class: "seal-key-line" }, "The reference instance is not deployed yet: ", h("span", { class: "mono" }, "reference/testnet.json"), " names no contract.");
+    : reference === "not deployed"
+      ? h("p", { class: "seal-key-line" }, "The reference instance is not deployed yet: ", h("span", { class: "mono" }, "reference/testnet.json"), " names no contract.")
+      : h("p", { class: "seal-key-line" }, REFERENCE_NOT_LOADED);
   if (!pick) {
-    return h("div", { class: "reference-inner" }, h("p", { class: "seal-caption" }, "No warrant has been opened yet."), rule, refLine);
+    return h("div", { class: "reference-inner" }, h("p", { class: "seal-caption" }, archive || entries.length ? "No warrant has been opened yet." : "No warrant could be loaded yet."), rule, refLine);
   }
   const { e, w } = pick;
   return h(
@@ -410,7 +420,7 @@ export function renderHero(entries: Entry[], archive: Archive | null): HTMLEleme
     warrantSeal(e, w, referenceLabels(e, archive)),
     h("p", { class: "seal-caption" }, h("a", { href: `#w-${e.contract}-${w.id}` }, `Warrant ${w.id} of ${e.role === "reference" ? "the reference instance" : (e.run?.name ?? "a demonstration")}`), `: ${warrantCaption(w)}`),
     e.role === "demo"
-      ? h("p", { class: "seal-note" }, `This is a demonstration warrant on a test instance (${e.run?.name ?? "demonstration"}, three guardian accounts on one computer). ${ref ? "The reference instance has no warrant yet." : "The reference instance is not deployed yet."}`)
+      ? h("p", { class: "seal-note" }, `This is a demonstration warrant on a test instance (${e.run?.name ?? "demonstration"}, three guardian accounts on one computer). ${ref ? "The reference instance has no warrant yet." : reference === "not deployed" ? "The reference instance is not deployed yet." : "The reference instance could not be loaded."}`)
       : null,
     rule,
     refLine,
@@ -447,9 +457,9 @@ function voteCount(w: WarrantView): string {
  * The register: one line per warrant on the page, the newest on top in the order in which they were opened, each
  * shown by its id on chain within its instance.
  */
-export function renderDocket(entries: Entry[]): HTMLElement {
+export function renderDocket(entries: Entry[], archive: Archive | null): HTMLElement {
   const list = numbered(entries);
-  if (list.length === 0) return h("p", { class: "muted register-empty" }, "No warrant has been opened on any listed instance yet.");
+  if (list.length === 0) return h("p", { class: "muted register-empty" }, archive || entries.length ? "No warrant has been opened on any listed instance yet." : "No warrant could be loaded: the archive did not arrive and the testnet was not read.");
   const allDemo = list.every((x) => x.e.role === "demo");
   const rows = list
     .map(({ e, w }) =>

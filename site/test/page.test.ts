@@ -140,7 +140,20 @@ test("without the archive the page says so instead of breaking", async () => {
   const page = boot({ document: doc as unknown as Document, archive: undefined, href: "file:///x/site/index.html", fetch: undefined, offline: true, defer: sync });
   await page.done;
   assert.match(doc.body.textContent, /Archive: not found next to this page/);
-  assert.match(doc.body.textContent, /No warrant has been opened/);
+  // A failed load is not a fact about the chain (a judge's reading of Dec 24, 2026: the page said "not deployed yet").
+  assert.match(doc.body.textContent, /No warrant could be loaded yet/);
+  assert.match(doc.body.textContent, /the archive did not arrive/);
+  assert.match(doc.body.textContent, /The reference instance could not be loaded/);
+  assert.doesNotMatch(doc.body.textContent, /not deployed yet|No warrant has been opened/);
+});
+
+test("a reference file that names no contract is the only case in which the page says it is not deployed", () => {
+  const a = structuredClone(archive);
+  a.reference = { file: { ...a.reference.file, contract: null }, record: null };
+  const doc = pageDocument();
+  boot({ document: doc as unknown as Document, archive: a, href: "file:///x/site/index.html", fetch: undefined, offline: true, defer: sync });
+  assert.match(doc.body.textContent, /The reference instance is not deployed yet/);
+  assert.doesNotMatch(doc.body.textContent, /could not be loaded/);
 });
 
 /** A copy of the archive in which the reference file names a contract, archived under that name. */
@@ -230,6 +243,24 @@ test("a copy served over the web reads reference/testnet.json next to it and the
   assert.equal(page.entries[0]!.contract, contract);
   assert.equal(page.entries[0]!.live!.format, "unreadable");
   assert.match(doc.body.textContent, /Read live only: the archive does not hold this instance yet/);
+});
+
+test("on GitHub Pages, where site/ is the root, the page reads the reference file published inside it", async () => {
+  const contract = encodeStrKey(VERSION.C, new Uint8Array(32).fill(12));
+  const asked: string[] = [];
+  const pages = (async (url: string | URL | Request) => {
+    const u = String(url);
+    asked.push(u);
+    if (u === "https://example.github.io/warrant/reference/testnet.json") return Response.json({ ...loadReferenceFile(), contract });
+    return new Response("not found", { status: 404 });
+  }) as typeof fetch;
+  const page = boot({ document: pageDocument() as unknown as Document, archive: undefined, href: "https://example.github.io/warrant/", fetch: pages, offline: false, defer: sync, sleep: instant });
+  await page.done;
+  assert.ok(asked.includes("https://example.github.io/warrant/reference/testnet.json"), asked.slice(0, 3).join(" "));
+  assert.ok(!asked.includes("https://example.github.io/reference/testnet.json"), "that address is outside the project");
+  const workflow = readFileSync(join(SITE_DIR, "../.github/workflows/pages.yml"), "utf8");
+  assert.match(workflow, /cp reference\/testnet\.json _site\/reference\//);
+  assert.match(workflow, /paths: \[.*"reference\/testnet\.json"/);
 });
 
 test("the page loads only the archive and the bundle next to it: no CDN, no web font, no remote style", () => {
