@@ -43,7 +43,8 @@ export async function bundle(root = REPO_ROOT): Promise<string> {
   const r = await build(buildOptions(root));
   const out = r.outputFiles?.[0];
   if (!out) throw new Error("esbuild produced no output");
-  return out.text;
+  // The SDK's comments, and one of its error messages, use long dashes; this repository's own files use none (test/repo.test.ts).
+  return out.text.replace(/[\u2013\u2014]/g, "-");
 }
 
 async function main(): Promise<void> {

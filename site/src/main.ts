@@ -18,6 +18,7 @@ import { PAGE_PINS, recheck } from "./recheck.js";
 import { caseOrder, renderCase, renderCaseIndex, renderDocket, renderHero, renderSources, renderSummary, type Entry, type LiveState, type ReferenceState, type Source } from "./render.js";
 import { makeRpc, type Rpc } from "./rpc.js";
 import { RUNS } from "./runs.js";
+import { mountTrial } from "./trial-view.js";
 
 export interface BootOptions {
   document: Document;
@@ -289,6 +290,19 @@ if (typeof window !== "undefined" && typeof document !== "undefined" && document
     hash: () => window.location.hash,
   });
   window.warrantPage = page;
+  // Making the key takes about a second: only when the visitor is about to see it, and after the "making a key" line is painted.
+  const tryBody = document.getElementById("try-body");
+  if (tryBody) {
+    const mount = () => mountTrial(tryBody, undefined, (f) => void setTimeout(f, 50));
+    if (typeof IntersectionObserver === "function") {
+      const seen = new IntersectionObserver((es) => {
+        if (!es.some((x) => x.isIntersecting)) return;
+        seen.disconnect();
+        mount();
+      }, { rootMargin: "300px" });
+      seen.observe(tryBody);
+    } else mount();
+  }
   // Open what the fragment names and bring it into view: on arrival, on every change, and on a click on a link to the
   // fragment already in the address bar (which fires no hashchange).
   const go = () => page.reveal()?.scrollIntoView();

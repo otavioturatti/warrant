@@ -97,7 +97,7 @@
       put("auditor id", s2.auditorId);
       put("profile", { ...s2.profile, sunset: void 0 });
       const current = s2.generations?.at(-1)?.generation ?? 1;
-      const shares = (generation, guardians2, verification) => {
+      const shares2 = (generation, guardians2, verification) => {
         const of = generation === 1 ? "" : `generation ${generation} `;
         for (const g of guardians2) {
           put(`${of}guardian ${g.index} address`, g.address);
@@ -106,8 +106,8 @@
         }
         verification.forEach((k, i) => put(`${of}verification key K_${i + 1}`, k));
       };
-      for (const g of s2.generations ?? []) shares(g.generation, g.guardians, g.verification);
-      shares(current, s2.guardians, s2.groupKey?.verification ?? []);
+      for (const g of s2.generations ?? []) shares2(g.generation, g.guardians, g.verification);
+      shares2(current, s2.guardians, s2.groupKey?.verification ?? []);
       for (const d2 of s2.dkg) {
         put(`key ceremony epoch ${d2.epoch} disqualified`, d2.phase === "Collecting" ? null : d2.disqualified);
         for (const x of d2.dealings) put(`key ceremony epoch ${d2.epoch} dealer ${x.dealer}`, { a0: x.a0, a1: x.a1, pok: x.pok });
@@ -233,6 +233,11 @@
   }
 
   // site/src/shim/node-crypto.ts
+  function randomBytes(n2) {
+    const out = new Uint8Array(n2);
+    globalThis.crypto.getRandomValues(out);
+    return out;
+  }
   var unavailable = (what) => () => {
     throw new Error(`${what} is not part of the transparency page`);
   };
@@ -249,8 +254,94 @@
   var H_X = 0x054aa86a73cb8a34525e5bbed6e43ba1198e860f5f3950268f71df4591bde402n;
   var H_Y = 0x209dcfbf2cfb57f9f6046f44d71ac6faf87254afc7407c04eb621a6287cac126n;
   var POSEIDON2_IV_BASE = 1n << 64n;
+  var DOMAIN = {
+    /** address_to_field(a) = Poseidon2(ADDRESS, lo, hi). */
+    ADDRESS: 1n,
+    /** vk = Poseidon2(VIEWING_KEY, sk, addr_f). */
+    VIEWING_KEY: 2n,
+    /** dvk = Poseidon2(DELEGATION_VIEWING_KEY, vk, op_i). */
+    DELEGATION_VIEWING_KEY: 3n,
+    /** r' = Poseidon2(SPEND_RANDOMNESS, vk, sigma). */
+    SPEND_RANDOMNESS: 4n,
+    /** r_transfer = Poseidon2(TRANSFER_BLINDING, s, sigma). */
+    TRANSFER_BLINDING: 5n,
+    /** v_tilde = v_transfer + Poseidon2(TRANSFER_AMOUNT, s, sigma). */
+    TRANSFER_AMOUNT: 6n,
+    /** b_tilde = v_new + Poseidon2(ENCRYPTED_BALANCE, vk, sigma). */
+    ENCRYPTED_BALANCE: 7n,
+    /** a_tilde = v_a + Poseidon2(ENCRYPTED_ALLOWANCE, dvk, sigma_a). */
+    ENCRYPTED_ALLOWANCE: 8n,
+    /** r_a = Poseidon2(ALLOWANCE_RANDOMNESS, dvk, sigma_a). */
+    ALLOWANCE_RANDOMNESS: 9n,
+    /** escrowed_dvk = dvk + Poseidon2(ESCROWED_DELEGATION_VIEWING_KEY, s, op_i). */
+    ESCROWED_DELEGATION_VIEWING_KEY: 10n,
+    /**
+     * Sender / owner-auditor channel tag - the only tag squeezed three-wide:
+     * lane 0 amount mask, lane 1 balance/allowance checkpoint mask, lane 2 the
+     * escrow of the blinding the operation writes (W_a3 / T_a6 / S_a3 / O_a6).
+     */
+    AUDITOR_SENDER: 11n,
+    /** Recipient-auditor channel tag, squeezed two-wide (T_a2 / O_a2). */
+    AUDITOR_RECIPIENT: 12n,
+    /**
+     * ECDH shared-secret scalar extraction: `s = Poseidon2(ECDH_SHARED_SECRET,
+     * S.x, S.y)` where `S = scalar · P`.
+     *
+     * Absorbing `S.y` (rather than taking `S.x` alone, as the previous revision
+     * did) removes the negation invariance of an x-only extraction: `P` and
+     * `-P = (P.x, -P.y)` share an x-coordinate, so `(scalar · P).x` mapped a key
+     * and its negation - itself a valid, canonical registration - to the same
+     * shared secret for every scalar. See {@link ecdh}.
+     */
+    ECDH_SHARED_SECRET: 13n,
+    /**
+     * Wallet-side deterministic ephemeral scalar:
+     * `r_e = Poseidon2(EPHEMERAL_KEY, vk, sigma)` (`delta_eph`).
+     *
+     * Absorbed neither in a circuit nor on-chain - `r_e` is a free private
+     * witness there (only `R_e = r_e·H` and `r_e ≠ 0` are constrained) - so this
+     * is not part of the on-chain wire contract. It IS part of the CROSS-CLIENT
+     * contract: two wallets serving the same account must derive the same `r_e`
+     * or transfers sent from one are not disclosable from the other. The value
+     * is therefore fixed by the protocol, not chosen locally.
+     */
+    EPHEMERAL_KEY: 14n,
+    /**
+     * Disclosure ciphertext to the disclosure recipient, aggregate variant
+     * (`delta_disc_bind`, selective-disclosure/circuits/aggregate.md). Not yet
+     * used: this SDK implements no aggregate disclosure.
+     */
+    DISCLOSURE_BIND: 15n,
+    /**
+     * Off-chain selective-disclosure ciphertext to a disclosure recipient:
+     * `v_tilde_disc = v_transfer + Poseidon2(DISCLOSURE, s_disc, nu)` with
+     * `s_disc = ecdh(r_disc, P_R)` (`delta_disc`). Value fixed by
+     * docs/protocol/domain-separators.md; absorbed by
+     * `circuits/disclosure/noir/*` (`DISCLOSURE`).
+     *
+     * 16 rather than 13: the circuit library uses 13 for {@link DOMAIN.ECDH_SHARED_SECRET},
+     * and the disclosure circuits call `ecdh()` themselves - a shared tag would put
+     * two unrelated two-input Poseidon calls on one domain inside a single circuit,
+     * making a disclosure pad collide with an ECDH scalar.
+     */
+    DISCLOSURE: 16n,
+    /**
+     * Allowance-blinding escrow to the owner's auditor (S14):
+     * `r_a_tilde_aud_s = r_a + Poseidon2(ESCROWED_ALLOWANCE_BLINDING_AUDITOR,
+     * s_a_s, op_i)`. Absorbed inside the set_spender circuit, so it is on-chain
+     * wire format.
+     */
+    ESCROWED_ALLOWANCE_BLINDING_AUDITOR: 17n
+  };
 
   // vendor/confidential-sdk/dist/crypto/field.js
+  function frMod(x) {
+    const m = x % FR_MODULUS;
+    return m < 0n ? m + FR_MODULUS : m;
+  }
+  function frAdd(a, b) {
+    return frMod(a + b);
+  }
   function toBytes32BE(x) {
     if (x < 0n || x >= 1n << 256n) {
       throw new RangeError(`value out of 256-bit range: ${x}`);
@@ -268,6 +359,31 @@
     for (const byte of b)
       v = v << 8n | BigInt(byte);
     return v;
+  }
+  function toHex32(x) {
+    return "0x" + frMod(x).toString(16).padStart(64, "0");
+  }
+  function rejectionSample(bytes32, nonzero = true) {
+    if (bytes32.length !== 32) {
+      throw new Error(`rejectionSample expects 32 bytes, got ${bytes32.length}`);
+    }
+    const masked = new Uint8Array(bytes32);
+    masked[0] &= 63;
+    const v = fromBytesBE(masked);
+    if (v >= FR_MODULUS)
+      return null;
+    if (nonzero && v === 0n)
+      return null;
+    return v;
+  }
+  function randomScalar() {
+    for (; ; ) {
+      const bytes2 = new Uint8Array(32);
+      crypto.getRandomValues(bytes2);
+      const v = rejectionSample(bytes2);
+      if (v !== null)
+        return v;
+    }
   }
 
   // node_modules/@noble/curves/node_modules/@noble/hashes/esm/utils.js
@@ -2177,7 +2293,67 @@
   })(Mode2 || (Mode2 = {}));
 
   // node_modules/@zkpassport/poseidon2/dist/esm/bn254/index.js
+  var permute3 = (input) => getPoseidon2BN254().permute(input);
   var F3 = getPoseidon2BN254().primeField;
+
+  // vendor/confidential-sdk/dist/crypto/poseidon2.js
+  function sponge(inputs) {
+    const m = inputs.length;
+    const iv = frMod(BigInt(m) * POSEIDON2_IV_BASE);
+    let state = [0n, 0n, 0n, iv];
+    const full = Math.floor(m / 3);
+    for (let i = 0; i < full; i++) {
+      state[0] = frAdd(state[0], inputs[i * 3]);
+      state[1] = frAdd(state[1], inputs[i * 3 + 1]);
+      state[2] = frAdd(state[2], inputs[i * 3 + 2]);
+      state = permute3(state);
+    }
+    const remainder = m - full * 3;
+    if (remainder !== 0 || m === 0) {
+      for (let i = 0; i < remainder; i++) {
+        state[i] = frAdd(state[i], inputs[full * 3 + i]);
+      }
+      state = permute3(state);
+    }
+    return state[0];
+  }
+  function poseidonWithDomain(d2, inputs) {
+    return sponge([d2, ...inputs]);
+  }
+  function spongeSqueeze3(d2, sx, sigma) {
+    const iv = frMod(3n * POSEIDON2_IV_BASE);
+    const state = permute3([d2, sx, sigma, iv]);
+    return [state[0], state[1], state[2]];
+  }
+  function spongeSqueeze2(d2, sx, sigma) {
+    const [m0, m1] = spongeSqueeze3(d2, sx, sigma);
+    return [m0, m1];
+  }
+  var vkFromSk = (sk, addrF) => poseidonWithDomain(DOMAIN.VIEWING_KEY, [sk, addrF]);
+  var deriveSpendR = (vk, sigma) => poseidonWithDomain(DOMAIN.SPEND_RANDOMNESS, [vk, sigma]);
+  var deriveTransferBlind = (s2, sigma) => poseidonWithDomain(DOMAIN.TRANSFER_BLINDING, [s2, sigma]);
+  var deriveEphemeralRE = (vk, sigma) => {
+    const rE = poseidonWithDomain(DOMAIN.EPHEMERAL_KEY, [vk, sigma]);
+    if (rE === 0n)
+      throw new ZeroEphemeralScalarError();
+    return rE;
+  };
+  var ZeroEphemeralScalarError = class extends Error {
+    constructor() {
+      super("derived r_e is zero - resample sigma");
+      this.name = "ZeroEphemeralScalarError";
+    }
+  };
+  var encryptAmount = (vTransfer, s2, sigma) => frAdd(vTransfer, poseidonWithDomain(DOMAIN.TRANSFER_AMOUNT, [s2, sigma]));
+  var encryptBalance = (vNew, vk, sigma) => frAdd(vNew, poseidonWithDomain(DOMAIN.ENCRYPTED_BALANCE, [vk, sigma]));
+  function encryptAuditorSender(sAs, sigma, plain) {
+    const [m0, m1, m2] = spongeSqueeze3(DOMAIN.AUDITOR_SENDER, sAs, sigma);
+    return {
+      vAudS: frAdd(plain.amount, m0),
+      bAudS: frAdd(plain.vNew, m1),
+      rAudS: frAdd(plain.rNew, m2)
+    };
+  }
 
   // vendor/confidential-sdk/dist/crypto/grumpkin.js
   var Fr = Field(FR_MODULUS);
@@ -2206,6 +2382,21 @@
       return Grumpkin.ZERO;
     return p.multiply(s2);
   }
+  function commit(value, randomness) {
+    return scalarMul(value, G).add(scalarMul(randomness, H));
+  }
+  function ecdh(scalar, p) {
+    const s2 = scalarMul(scalar, p);
+    if (s2.is0())
+      throw new Error("ecdh produced the identity (degenerate key)");
+    const { x, y } = s2.toAffine();
+    return poseidonWithDomain(DOMAIN.ECDH_SHARED_SECRET, [x, y]);
+  }
+  function pointCoords(p) {
+    if (p.is0())
+      return { x: 0n, y: 0n };
+    return p.toAffine();
+  }
   function pointToBytes(p) {
     const out = new Uint8Array(64);
     if (p.is0())
@@ -2230,6 +2421,17 @@
     const x = fromBytesBE(b.subarray(0, 32));
     const y = fromBytesBE(b.subarray(32, 64));
     return Grumpkin.fromAffine({ x, y });
+  }
+
+  // vendor/confidential-sdk/dist/crypto/keys.js
+  function deriveKeys(sk, addrF) {
+    const vk = vkFromSk(sk, addrF);
+    const Y = scalarMul(sk, H);
+    const PVK = scalarMul(vk, H);
+    return { sk, vk, Y, PVK, addrF };
+  }
+  function generateKeys(addrF) {
+    return deriveKeys(randomScalar(), addrF);
   }
 
   // node_modules/@noble/hashes/esm/utils.js
@@ -2556,6 +2758,12 @@
     const r = x % N;
     return r < 0n ? r + N : r;
   }
+  var secureScalar = () => {
+    for (; ; ) {
+      const s2 = modN(bytesToBigInt(randomBytes(64)));
+      if (s2 !== 0n) return s2;
+    }
+  };
   function mul(scalar, p) {
     if (p.is0()) return IDENTITY;
     return scalarMul(modN(scalar), p);
@@ -2618,26 +2826,58 @@
     }
     return !p.is0();
   }
+  function proveSchnorr(domain, x, X, ctx, rng = secureScalar) {
+    const t = rng();
+    const T = mul(t, H);
+    const c = challenge(domain, ctx, [H, X, T]);
+    return { c, z: modN(t + c * x) };
+  }
   function verifySchnorr(domain, proof, X, ctx) {
     if (!wellFormed(proof) || !isUsablePoint(X)) return false;
     const T = mul(proof.z, H).subtract(mul(proof.c, X));
     return challenge(domain, ctx, [H, X, T]) === proof.c;
+  }
+  function provePok(x, X, ctx, rng = secureScalar) {
+    return proveSchnorr(POK_DOMAIN, x, X, ctx, rng);
   }
   function verifyPok(proof, X, ctx) {
     return verifySchnorr(POK_DOMAIN, proof, X, ctx);
   }
 
   // packages/core/src/dkg.ts
+  function checkParams(p) {
+    if (!Number.isInteger(p.n) || !Number.isInteger(p.t) || p.t < 2 || p.t > p.n || p.n > 255) {
+      throw new Error(`bad DKG parameters t=${p.t} n=${p.n}`);
+    }
+  }
   function pokCtx(ctx, dealer) {
     const out = new Uint8Array(ctx.length + 4);
     out.set(ctx, 0);
     new DataView(out.buffer).setUint32(ctx.length, dealer, false);
     return out;
   }
+  function evalPoly(coeffs, x) {
+    let acc = 0n;
+    for (let k = coeffs.length - 1; k >= 0; k -= 1) acc = modN(acc * x + coeffs[k]);
+    return acc;
+  }
   function evalCommitments(commitments, x) {
     let acc = IDENTITY;
     for (let k = commitments.length - 1; k >= 0; k -= 1) acc = mul(x, acc).add(commitments[k]);
     return acc;
+  }
+  function deal(dealer, params, rng = secureScalar) {
+    checkParams(params);
+    if (!Number.isInteger(dealer) || dealer < 1 || dealer > params.n) throw new Error(`bad dealer index ${dealer}`);
+    const coeffs = Array.from({ length: params.t }, () => rng());
+    const commitments = coeffs.map((a) => mul(a, H));
+    const pok = provePok(coeffs[0], commitments[0], pokCtx(params.ctx, dealer), rng);
+    const shares2 = /* @__PURE__ */ new Map();
+    for (let i = 1; i <= params.n; i += 1) shares2.set(i, evalPoly(coeffs, BigInt(i)));
+    return { dealer, commitments, pok, shares: shares2 };
+  }
+  function publicPart(d2) {
+    return { dealer: d2.dealer, commitments: d2.commitments, pok: d2.pok };
   }
   function verifyDealing(pub, params) {
     if (pub.commitments.length !== params.t) return false;
@@ -2654,6 +2894,19 @@
   function verifyShare(pub, recipient, share) {
     if (share < 0n || share >= N) return false;
     return mul(share, H).equals(evalCommitments(pub.commitments, BigInt(recipient)));
+  }
+  function finalShare(recipient, params, dealings, received) {
+    checkParams(params);
+    if (dealings.length !== params.n || received.size !== params.n) throw new Error("need one dealing and one share from every dealer");
+    let k = 0n;
+    for (const pub of dealings) {
+      const share = received.get(pub.dealer);
+      if (share === void 0) throw new Error(`no share from dealer ${pub.dealer}`);
+      if (!verifyDealing(pub, params)) throw new Error(`dealing ${pub.dealer} is invalid`);
+      if (!verifyShare(pub, recipient, share)) throw new Error(`share from dealer ${pub.dealer} to guardian ${recipient} does not match the commitments`);
+      k = modN(k + share);
+    }
+    return k;
   }
   function groupKey(dealings) {
     return dealings.reduce((acc, d2) => acc.add(d2.commitments[0]), IDENTITY);
@@ -2689,6 +2942,20 @@
     new DataView(out.buffer).setUint32(ctx.length, index, false);
     return out;
   }
+  function deliverPartial(index, share, rE, A, ctx, rng = secureScalar) {
+    if (!isUsablePoint(rE) || !isUsablePoint(A)) throw new Error("R_e and A must be valid, non-identity points");
+    const Ki = mul(share, H);
+    const t = rng();
+    const U = mul(t, H);
+    const V = mul(share, rE).add(mul(t, A));
+    const w1 = rng();
+    const w2 = rng();
+    const T1 = mul(w1, H);
+    const T2 = mul(w2, H);
+    const T3 = mul(w1, rE).add(mul(w2, A));
+    const c = challenge(DELIVERY_DOMAIN, indexedCtx(ctx, index), [H, Ki, U, V, rE, A, T1, T2, T3]);
+    return { index, U, V, proof: { c, z1: modN(w1 + c * share), z2: modN(w2 + c * t) } };
+  }
   function verifyDelivery(d2, Ki, rE, A, ctx) {
     const { c, z1, z2 } = d2.proof;
     if (c < 0n || c >= TWO_1282 || z1 < 0n || z1 >= N || z2 < 0n || z2 >= N) return false;
@@ -2698,6 +2965,9 @@
     const T3 = mul(z1, rE).add(mul(z2, A)).subtract(mul(c, d2.V));
     return challenge(DELIVERY_DOMAIN, indexedCtx(ctx, d2.index), [H, Ki, d2.U, d2.V, rE, A, T1, T2, T3]) === c;
   }
+  function openDelivery(a, d2) {
+    return d2.V.subtract(mul(a, d2.U));
+  }
   function deliveryProofFromBytes(b) {
     if (b.length !== 80) throw new Error(`expected 80 bytes, got ${b.length}`);
     const read = (from, to) => {
@@ -2706,6 +2976,41 @@
       return x;
     };
     return { c: read(0, 16), z1: read(16, 48), z2: read(48, 80) };
+  }
+
+  // packages/core/src/open.ts
+  function sharedSecretFromPoint(S) {
+    if (S.is0()) throw new Error("shared point is the identity (degenerate key)");
+    const { x, y } = S.toAffine();
+    return poseidonWithDomain(DOMAIN.ECDH_SHARED_SECRET, [x, y]);
+  }
+  function openSenderChannel(S, ev) {
+    const s2 = sharedSecretFromPoint(S);
+    const [mV, mB, mR] = spongeSqueeze3(DOMAIN.AUDITOR_SENDER, s2, ev.sigma);
+    return {
+      amount: frMod(ev.vAudS - mV),
+      senderBalance: frMod(ev.bAudS - mB),
+      senderBlinding: frMod(ev.rAudS - mR)
+    };
+  }
+  function openRecipientChannel(S, ev) {
+    const s2 = sharedSecretFromPoint(S);
+    const [mV, mR] = spongeSqueeze2(DOMAIN.AUDITOR_RECIPIENT, s2, ev.sigma);
+    return { amount: frMod(ev.vAudR - mV), rTransfer: frMod(ev.rAudR - mR) };
+  }
+  function openTransfer(S, ev) {
+    const snd = openSenderChannel(S, ev);
+    const rcp = openRecipientChannel(S, ev);
+    return {
+      amount: snd.amount,
+      senderBalance: snd.senderBalance,
+      senderBlinding: snd.senderBlinding,
+      rTransfer: rcp.rTransfer,
+      channelsAgree: snd.amount === rcp.amount
+    };
+  }
+  function opensCommitment(amount, rTransfer, cTransfer) {
+    return commit(amount, rTransfer).equals(cTransfer);
   }
 
   // packages/core/src/wire.ts
@@ -6892,6 +7197,270 @@
   }
   var footerLinks = { repo: REPO_URL, evidence: docLink("docs/EVIDENCE.md"), verify: docLink("README.md", "claims-and-how-to-check-each-one") };
 
+  // vendor/confidential-sdk/dist/witness/common.js
+  function fieldIn(x) {
+    return toHex32(x);
+  }
+  function pointIn(prefix, p) {
+    const { x, y } = pointCoords(p);
+    return { [`${prefix}_x`]: toHex32(x), [`${prefix}_y`]: toHex32(y) };
+  }
+
+  // vendor/confidential-sdk/dist/witness/transfer.js
+  function buildTransferWitness(p) {
+    const { keys, v, r, amount, pvkB, kAudR, kAudS } = p;
+    if (amount < 0n)
+      throw new Error("transfer amount must be non-negative");
+    const vNew = v - amount;
+    if (vNew < 0n)
+      throw new Error("transfer amount exceeds spendable balance");
+    const sigma = p.sigma ?? randomScalar();
+    const rE = p.rE ?? deriveEphemeralRE(keys.vk, sigma);
+    const cSpend = commit(v, r);
+    const rNew = deriveSpendR(keys.vk, sigma);
+    const cSpendNew = commit(vNew, rNew);
+    const bTilde = encryptBalance(vNew, keys.vk, sigma);
+    const rePoint = scalarMul(rE, H);
+    const sX = ecdh(rE, pvkB);
+    const rTransfer = deriveTransferBlind(sX, sigma);
+    const cTransfer = commit(amount, rTransfer);
+    const vTilde = encryptAmount(amount, sX, sigma);
+    const sArX = ecdh(rE, kAudR);
+    const mR = spongeSqueeze2(DOMAIN.AUDITOR_RECIPIENT, sArX, sigma);
+    const vAudR = frAdd(amount, mR[0]);
+    const rAudR = frAdd(rTransfer, mR[1]);
+    const sAsX = ecdh(rE, kAudS);
+    const { vAudS, bAudS, rAudS } = encryptAuditorSender(sAsX, sigma, { amount, vNew, rNew });
+    const inputs = {
+      sk: fieldIn(keys.sk),
+      v: fieldIn(v),
+      r: fieldIn(r),
+      v_transfer: fieldIn(amount),
+      r_e: fieldIn(rE),
+      ...pointIn("c_spend", cSpend),
+      ...pointIn("y", keys.Y),
+      ...pointIn("pvk_b", pvkB),
+      addr_f: fieldIn(keys.addrF),
+      ...pointIn("k_aud_r", kAudR),
+      ...pointIn("k_aud_s", kAudS),
+      ...pointIn("c_spend_new", cSpendNew),
+      ...pointIn("c_transfer", cTransfer),
+      ...pointIn("r_e", rePoint),
+      v_tilde: fieldIn(vTilde),
+      b_tilde: fieldIn(bTilde),
+      sigma: fieldIn(sigma),
+      v_tilde_aud_r: fieldIn(vAudR),
+      r_tilde_aud_r: fieldIn(rAudR),
+      v_tilde_aud_s: fieldIn(vAudS),
+      b_tilde_aud_s: fieldIn(bAudS),
+      r_tilde_aud_s: fieldIn(rAudS)
+    };
+    return {
+      inputs,
+      payload: {
+        cSpendNew,
+        cTransfer,
+        rE: rePoint,
+        vTilde,
+        bTilde,
+        sigma,
+        vAudR,
+        rAudR,
+        vAudS,
+        bAudS,
+        rAudS
+      },
+      next: { v: vNew, r: rNew, cSpend: cSpendNew },
+      recipientView: { vTransfer: amount, rTransfer, cTransfer },
+      rEScalar: rE
+    };
+  }
+
+  // site/src/trial.ts
+  var GUARDIANS = [1, 2, 3];
+  var THRESHOLD = 2;
+  function newTrial(movements) {
+    const instance2 = crypto.getRandomValues(new Uint8Array(64));
+    const params = { n: GUARDIANS.length, t: THRESHOLD, ctx: instance2 };
+    const dealings = GUARDIANS.map((j) => deal(j, params));
+    const pub = dealings.map(publicPart);
+    const shares2 = new Map(GUARDIANS.map((i) => [i, finalShare(i, params, pub, new Map(dealings.map((d2) => [d2.dealer, d2.shares.get(i)])))]));
+    const K = groupKey(pub);
+    const a = secureScalar();
+    const A = mul(a, H);
+    const events = movements.map((m, i) => {
+      const w = buildTransferWitness({ keys: generateKeys(randomScalar()), v: m.before, r: randomScalar(), amount: m.amount, pvkB: generateKeys(randomScalar()).PVK, kAudR: K, kAudS: K }).payload;
+      const txHash = crypto.getRandomValues(new Uint8Array(32));
+      return {
+        event: { type: "transfer", ledger: 0, txHash: "", cursor: "", from: m.from, to: m.to, rE: w.rE, vTilde: w.vTilde, sigma: w.sigma, bTilde: w.bTilde, vAudR: w.vAudR, rAudR: w.rAudR, vAudS: w.vAudS, bAudS: w.bAudS, rAudS: w.rAudS },
+        cTransfer: w.cTransfer,
+        ref: { txHash, eventIndex: i }
+      };
+    });
+    let named = null;
+    const parts = /* @__PURE__ */ new Map();
+    return {
+      transfers: events.map((e) => ({ from: e.event.from, to: e.event.to, sealed: toHex32(e.event.vAudS).replace(/^0x/, "") })),
+      name(i) {
+        if (named !== null) throw new Error("the warrant already names a transfer");
+        if (!events[i]) throw new Error(`no transfer ${i}`);
+        named = i;
+      },
+      named: () => named,
+      deliver(g) {
+        const share = shares2.get(g);
+        if (share === void 0) throw new Error(`no guardian ${g}`);
+        if (named === null) throw new Error("no warrant to deliver on");
+        if (parts.has(g)) throw new Error(`guardian ${g} already delivered`);
+        const e = events[named];
+        const ctx = deliveryCtx(instance2, 1, e.ref, pointToBytes(e.event.rE));
+        const sealed = deliverPartial(g, share, e.event.rE, A, ctx);
+        if (!verifyDelivery(sealed, verificationKey(g, pub), e.event.rE, A, ctx)) return false;
+        parts.set(g, openDelivery(a, sealed));
+        return true;
+      },
+      delivered: () => [...parts.keys()],
+      attempt(i) {
+        const e = events[i];
+        if (!e || parts.size === 0) return { ok: false };
+        const used = [...parts.keys()].slice(0, THRESHOLD);
+        const lambda = lagrangeAtZero(used);
+        const S = used.reduce((acc, g) => acc.add(mul(lambda.get(g), parts.get(g))), IDENTITY);
+        const o = openTransfer(S, e.event);
+        return o.channelsAgree && opensCommitment(o.amount, o.rTransfer, e.cTransfer) ? { ok: true, amount: o.amount, balance: o.senderBalance } : { ok: false };
+      }
+    };
+  }
+
+  // site/src/trial-view.ts
+  var PEOPLE = [["Ana", "Bruno"], ["Clara", "Davi"], ["Elisa", "Fabio"], ["Gil", "Helena"]];
+  var WHO = { 1: "Law firm", 2: "Audit firm", 3: "University lab" };
+  var UNIT = 10000000n;
+  function randomMovements() {
+    const pick = (max) => BigInt(crypto.getRandomValues(new Uint32Array(1))[0] % max);
+    return PEOPLE.map(([from, to]) => {
+      const amount = (1000n + pick(5e5)) * (UNIT / 100n);
+      return { from, to, amount, before: amount + (1000n + pick(9e5)) * (UNIT / 100n) };
+    });
+  }
+  function shares(x) {
+    const whole = (x / UNIT).toString().replace(/\B(?=(\d{3})+$)/g, ",");
+    return `${whole}.${(x % UNIT).toString().padStart(7, "0").replace(/0{1,5}$/, "")}`;
+  }
+  function mountTrial(body, make = () => newTrial(randomMovements()), defer = (f) => f()) {
+    let trial;
+    let opened = { ok: false };
+    let others = null;
+    const start = (focus) => {
+      replace(body, h("p", { class: "try-wait" }, "Making a key among three guardians and encrypting four transfers, in your browser..."));
+      defer(() => {
+        opened = { ok: false };
+        others = null;
+        try {
+          trial = make();
+        } catch (err) {
+          replace(body, h("p", { class: "try-wait" }, `This part could not run in this browser (${err instanceof Error ? err.message : String(err)}). The register below does not need it.`));
+          return;
+        }
+        draw(focus);
+      });
+    };
+    const act = (f) => () => {
+      f();
+      draw(true);
+    };
+    const row = (t, i) => {
+      const named = trial.named();
+      const result = named === i ? opened : others?.get(i);
+      const amount = result?.ok ? h("strong", { class: "try-open" }, shares(result.amount)) : result && others ? h("span", { class: "try-still" }, "Still closed") : h("span", { class: "try-sealed mono", title: "The encrypted amount" }, `${t.sealed.slice(0, 12)}...`);
+      return h(
+        "li",
+        { class: `try-row${named === i ? " is-named" : ""}` },
+        h("span", { class: "try-no" }, i + 1),
+        h("span", { class: "try-who" }, `${t.from} to ${t.to}`),
+        h("span", { class: "try-amount" }, amount),
+        h("span", { class: "try-pick" }, named === null ? h("button", { type: "button", class: "btn", "aria-label": `Name transfer ${i + 1}, ${t.from} to ${t.to}, in the warrant`, onclick: act(() => trial.name(i)) }, "Name it") : named === i ? "Named in the warrant" : null)
+      );
+    };
+    const seal = () => {
+      const done = trial.delivered();
+      const parts = [1, 2, 3].map((g) => {
+        const name = `Guardian ${g}`;
+        if (done.includes(g)) return { look: "filled", lines: [name, "part delivered"] };
+        return opened.ok ? { look: "hollow", lines: [name, "not needed"] } : { look: "waiting", lines: [name, trial.named() === null ? "holds a share" : "no part yet"] };
+      });
+      return drawSeal("try-seal", `${done.length} of the 2 parts needed have been delivered.`, parts, false, "seal-still");
+    };
+    const guide = () => {
+      const named = trial.named();
+      if (named === null) {
+        return [h("h3", null, "Step 1 of 3: you are the court"), h("p", null, "Name one transfer. The public sees who paid whom, never the amount: the grey code is the amount, encrypted.")];
+      }
+      const done = trial.delivered();
+      if (!opened.ok) {
+        return [
+          h("h3", null, "Step 2 of 3: you are the guardians"),
+          done.length === 0 ? h("p", null, `The warrant names transfer ${named + 1}. Each guardian holds one share of the key. Approve as any two.`) : h("p", null, `Guardian ${done[0]}'s part arrived and its proof checks. Alone it opens nothing: the page just tried, and the result does not match the transfer. Approve as one more.`),
+          h(
+            "div",
+            { class: "try-actions try-votes" },
+            [1, 2, 3].map(
+              (g) => h(
+                "button",
+                { type: "button", class: "btn", disabled: done.includes(g), "aria-label": `Approve as guardian ${g}, the ${WHO[g].toLowerCase()}`, onclick: act(() => {
+                  if (trial.deliver(g)) opened = trial.attempt(named);
+                }) },
+                done.includes(g) ? "Approved" : "Approve",
+                h("small", null, `Guardian ${g}, ${WHO[g].toLowerCase()}`)
+              )
+            )
+          )
+        ];
+      }
+      const t = trial.transfers[named];
+      const again = h("button", { type: "button", class: others ? "btn" : "btn btn-quiet", onclick: () => start(true) }, "Start again with new amounts");
+      const result = h("p", null, `Transfer ${named + 1} is open: `, h("strong", null, `${shares(opened.amount)} shares`), `, and ${t.from}'s balance right after it, ${shares(opened.balance)}. The amount matches the commitment inside the transfer.`);
+      if (!others) {
+        return [
+          h("h3", null, "Step 3 of 3: the court has its answer"),
+          result,
+          h(
+            "div",
+            { class: "try-actions" },
+            h("button", { type: "button", class: "btn", onclick: act(() => {
+              others = new Map(trial.transfers.map((_, i) => [i, trial.attempt(i)]).filter(([i]) => i !== named));
+            }) }, "Try the other transfers with the same two parts"),
+            again
+          )
+        ];
+      }
+      return [
+        h("h3", null, "The others stay closed"),
+        result,
+        h("p", null, "The page tried the same two parts on the other three, and none matched. A part works for one transfer only."),
+        h("p", null, "Two guardians who agree to cheat could make parts for the others: no 2 of 3 key prevents that. On the chain, a published delivery that goes beyond its warrant is ", h("a", { href: "#docket" }, "recorded as a violation"), "."),
+        h("div", { class: "try-actions" }, again)
+      ];
+    };
+    const draw = (focus) => {
+      const steps = h("div", { class: "try-guide", role: "status", tabindex: "-1" }, guide());
+      replace(
+        body,
+        h(
+          "div",
+          { class: "try-grid" },
+          h("ol", { class: "try-list", "aria-label": "Four made-up transfers of a fund's shares" }, trial.transfers.map(row)),
+          h("div", { class: "try-desk" }, seal(), steps)
+        )
+      );
+      if (focus) {
+        steps.focus?.({ preventScroll: true });
+        steps.scrollIntoView?.({ block: "nearest" });
+      }
+    };
+    start(false);
+  }
+
   // site/src/main.ts
   function sourcesOf(archived, live) {
     const a = new Set(archived ? eventsOf(archived).map(eventIdentity) : []);
@@ -7109,6 +7678,18 @@
       hash: () => window.location.hash
     });
     window.warrantPage = page;
+    const tryBody = document.getElementById("try-body");
+    if (tryBody) {
+      const mount = () => mountTrial(tryBody, void 0, (f) => void setTimeout(f, 50));
+      if (typeof IntersectionObserver === "function") {
+        const seen = new IntersectionObserver((es) => {
+          if (!es.some((x) => x.isIntersecting)) return;
+          seen.disconnect();
+          mount();
+        }, { rootMargin: "300px" });
+        seen.observe(tryBody);
+      } else mount();
+    }
     const go = () => page.reveal()?.scrollIntoView();
     window.addEventListener("hashchange", go);
     document.addEventListener("click", (ev) => {

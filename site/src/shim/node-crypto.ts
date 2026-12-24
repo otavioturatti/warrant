@@ -1,7 +1,7 @@
 /**
- * Stands in for node:crypto in the page's bundle. The page only verifies:
- * it needs no cipher and no key derivation. randomBytes is kept for the
- * modules that import it, from the browser's own generator.
+ * Stands in for node:crypto in the page's bundle. The page verifies,
+ * and runs the trial of site/src/trial.ts: neither needs a cipher or a key
+ * derivation. randomBytes comes from the browser's own generator.
  */
 
 export function randomBytes(n: number): Uint8Array {

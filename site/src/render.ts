@@ -243,7 +243,7 @@ const nameOf = (e: Entry, index: number, labels: Record<string, string>): string
   return (g && labels[g.address]) || `Guardian ${index}`;
 };
 
-interface Part {
+export interface Part {
   /** filled, partial (hatched), hollow, waiting (dashed), suspended (grey). */
   look: "filled" | "partial" | "hollow" | "waiting" | "suspended";
   lines: string[];
@@ -259,7 +259,7 @@ const xy = (deg: number, r: number): [number, number] => {
 const at = (deg: number, r: number): string => xy(deg, r).join(" ");
 
 /** A circle in three parts, one per guardian seat, with a lock in the middle. */
-function drawSeal(id: string, desc: string, parts: Part[], small: boolean, extra = ""): Element {
+export function drawSeal(id: string, desc: string, parts: Part[], small: boolean, extra = ""): Element {
   const R = 126;
   const hatch = `${id}-hatch`;
   return s(

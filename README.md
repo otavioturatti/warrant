@@ -18,7 +18,7 @@ npm run judge             # no network: replays and rechecks the recorded testne
 npm run demo              # the whole story live on testnet, with fresh accounts
 ```
 
-`npm run judge` takes about a minute, `npm run demo` 6 to 7. Nothing to install: [the video](https://youtu.be/2mzx0N8ev48) (2 min 37 s) or [the live page](https://otavioturatti.github.io/warrant/), which shows the reference instance, held by three people, and every recorded testnet warrant, each step linked to stellar.expert.
+`npm run judge` takes about a minute, `npm run demo` 6 to 7. Nothing to install: [the video](https://youtu.be/2mzx0N8ev48) (2 min 37 s) or [the live page](https://otavioturatti.github.io/warrant/), where you [open one transfer yourself](https://otavioturatti.github.io/warrant/#try) as the court and two guardians (real cryptography in your browser, no chain). It also shows the reference instance, held by three people, and every recorded testnet warrant, each step linked to stellar.expert.
 
 Built for Stellar Hacks: Full Orbit (December 2026). Testnet only.
 
@@ -74,7 +74,7 @@ npm run example:records   # the same quorum as the key of a sealed register, no 
 npm run test:site         # the page's tests, and its archive compared with the testnet live
 ```
 
-On Dec 24, 2026, `npm test` runs 734 tests (766 in the runner's count, with subtests) and `npm run test:repo` runs 68
+On Dec 24, 2026, `npm test` runs 740 tests (772 in the runner's count, with subtests) and `npm run test:repo` runs 68
 repository checks; a few skip where they need another system's keystore or Unix file modes (4 on Linux, 9 on Windows).
 `cargo test --release` runs 130 contract tests and ignores 7 (the six cost runs in wasm and the vector writer).
 Measured times by system: [docs/EVIDENCE.md](docs/EVIDENCE.md), sections 10 and 20; macOS was not tried by hand.

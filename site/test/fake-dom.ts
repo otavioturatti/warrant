@@ -65,7 +65,17 @@ export class FakeElement extends FakeNode {
     return this.attrs.get(k) ?? null;
   }
 
-  addEventListener(): void {}
+  private readonly listeners: [string, (ev: unknown) => void][] = [];
+
+  addEventListener(type: string, f: (ev: unknown) => void): void {
+    this.listeners.push([type, f]);
+  }
+
+  /** A click, as a browser sends it: a disabled button gets none. */
+  click(): void {
+    if (this.attrs.has("disabled")) throw new Error(`the button "${this.textContent}" is disabled`);
+    for (const [type, f] of this.listeners) if (type === "click") f({});
+  }
 
   get id(): string {
     return this.attrs.get("id") ?? "";
