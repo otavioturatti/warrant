@@ -72,8 +72,19 @@ added there: it is every account by rotating id 0, or new accounts only, under a
 
 ## What a practitioner told us
 
-On Dec 22, 2026 we asked Leonardo Grilo, owner of [GCSI](https://www.gcsi.com.br) (Grilo Consultoria em Segurança da Informação, an information security and data protection consultancy in Brazil), who should hold the key and whether compliance could do without reading every transfer. On the key: a split custody, enforced like a smart contract, and not the holder's own wallet. On compliance: "It doesn't need to see everything all the time. It looks by sampling and checks that you are following good practice." (translated from Portuguese, cited with his permission). He is not part of the project.
-This speaks to splitting the custody. It is not a statement from an issuer or from an anti-money-laundering officer.
+On Dec 22, 2026 we asked Leonardo Grilo, owner of [GCSI](https://www.gcsi.com.br) (Grilo Consultoria em Segurança da Informação, an information security and data protection consultancy in Brazil), who should hold the key and whether compliance could do without reading every transfer. On the key: a split custody, enforced like a smart contract, and not the holder's own wallet. On compliance: "It doesn't need to see everything all the time. It looks by sampling and checks that you are following good practice." (translated from Portuguese, cited with his permission). He has no part in building Warrant.
+
+On Dec 26, 2026 he [commented in public on LinkedIn](https://www.linkedin.com/feed/update/urn:li:ugcPost:7541551269056970752?commentUrn=urn%3Ali%3Acomment%3A%28ugcPost%3A7541551269056970752%2C7542563013699014656%29), in Portuguese. We asked him for the comment and suggested an outline from the conversation above; the conditions and the offer are his. Translated in full:
+
+> Talking with Otávio about Warrant, we got to the central point: who guards this key. From a risk standpoint, it makes much more sense to work with shared custody than to concentrate this power in a single person. Compliance, in turn, does not need continuous monitoring of everything; it works by sampling. To take this into operation, what I would need to validate in practice is the real segregation of duties, the process for revoking and rotating the key, and how the audit records are protected against alteration. GCSI makes itself available for the development of the project, as guardian of one of the ends of the key, as a security arm in the process.
+
+It is an offer in a comment: no agreement is signed, nobody is paid, and GCSI holds no share today. It speaks to the guardian's side. It is not a statement from an issuer or from an anti-money-laundering officer. What we can show him on each condition, and what is missing:
+
+| He would validate | What exists | What is missing |
+|---|---|---|
+| Real segregation of duties | One guardian opens nothing; the authority that asks must be endorsed by two guardians, and two must approve each warrant | The contract does not refuse an authority that is also a guardian, and it cannot tell whether two guardians are related: only the agreement can ([GUARDIAN-TERMS.md](GUARDIAN-TERMS.md)). In the reference instance the author chose the three, and two are friends |
+| Revoking and rotating the key | Two guardians replace the third and the key stays the same; it ran on the reference instance on Dec 23, 2026 ([EVIDENCE.md](EVIDENCE.md), section 21) | A replaced guardian's old share cannot be revoked: with another old share it still opens everything. A new key needs a new instance and the registry's admin ([KEY_LIFECYCLE.md](KEY_LIFECYCLE.md)) |
+| Audit records protected against alteration | Requests, votes and deliveries are transactions on the ledger, and the contract has no admin and no upgrade; `npm run verify` rechecks them | The public RPC forgets events after about 7 days, so someone must run `npm run archive` daily; the testnet itself can be reset |
 
 ## What a year costs
 

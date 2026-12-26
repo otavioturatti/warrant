@@ -52,6 +52,21 @@ account over a long period becomes one warrant per 8 transfers
 | Key ceremony or replacement of guardians | one to two order fees | A few steps over a day or two |
 | Network fees | paid by the issuer | About 0.53 XLM per guardian for one warrant on the mainnet, estimated ([COSTS.md](COSTS.md)) |
 
+**What these ranges rest on.** They began as our estimate. On Dec 26, 2026 we compared the
+monthly fee with public prices for holding one part of a multi-party key, the closest paid
+role we found:
+
+| Who | Per person, per month |
+|---|---|
+| Signers of SSV's multisig committee ([2022](https://forum.ssv.network/t/multisig-committee-formation/781)) | US$1,000, in tokens |
+| Signers in Compound's proposal 510 ([Oct 2025 to end of 2026](https://tally.xyz/gov/compound/proposal/510)); two firms gave up theirs | US$1,500 |
+| Members of Arbitrum's Security Council ([2025](https://forum.arbitrum.foundation/t/discussion-improving-the-arbitrum-security-council/29907)) | US$5,000, in tokens |
+
+A service that only stores something costs far less: software escrow starts at US$1,595 a
+year ([EscrowTech](https://www.escrowtech.com/software-escrow-fees/)). These signers approve
+transactions; none of them reads a court order. For the fee per order we found no
+comparable price: it is still only our assumption of hours.
+
 The issuer pays, as it pays a custodian or an auditor. The fee must not depend
 on the decision: a guardian paid more for approving has a reason to approve.
 

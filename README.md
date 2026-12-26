@@ -11,43 +11,45 @@ For example (illustrative), a fund's shares are a confidential token on Stellar.
 
 ## Try it
 
-**In your browser, nothing to install:** [open one transfer yourself](https://otavioturatti.github.io/warrant/#try), as the court and two guardians (real cryptography, no chain in that part). The [same page](https://otavioturatti.github.io/warrant/) shows every recorded testnet warrant. [The video](https://youtu.be/2mzx0N8ev48) takes 2 min 37 s.
+**In your browser, nothing to install:** [open one transfer yourself](https://otavioturatti.github.io/warrant/#try), as the court and two guardians (real cryptography, no chain). The [same page](https://otavioturatti.github.io/warrant/) shows the recorded warrants. [The video](https://youtu.be/2mzx0N8ev48) takes 2 min 37 s.
 
 **From a clone:** Node 22.12 or newer, npm and git; no Rust, Docker, secret or wallet.
 
 ```
 git clone https://github.com/otavioturatti/warrant.git && cd warrant
 npm ci
-npm run judge             # about a minute, no network: rechecks the recorded run and says what each check proves
+npm run judge             # about a minute, no network: rechecks the recorded run
 npm run demo              # 6 to 8 minutes: the whole story on testnet, a cheating guardian included
 npm run verify -- --reference   # read-only: rechecks the instance held by three people
 ```
 
-`npm test` runs 743 tests, `npm run test:repo` runs 68 repository checks and `cargo test --release` runs 130 contract tests (a few skip by system or are ignored). Every command, and how to check each claim: [docs/REFERENCE.md](docs/REFERENCE.md).
+`npm test` runs 743 tests, `npm run test:repo` runs 68 repository checks and `cargo test --release` runs 130 contract tests (a few skip by system). Every command, and how to check each claim: [docs/REFERENCE.md](docs/REFERENCE.md).
 
 Built for Stellar Hacks: Full Orbit (December 2026). Testnet only.
 
 ## Who it is for
 
-**The issuer of a tokenized real-world asset whose holders are served by regulated intermediaries.** The bank, exchange or custodian already knows its customers' transfers. The issuer needs an amount only when a court, a supervisor or an auditor asks. An issuer that must see every balance itself should use OpenZeppelin's permissioned profile instead ([docs/MARKET.md](docs/MARKET.md#where-openzeppelin-points-the-other-way)).
+**The issuer of a tokenized real-world asset whose holders are served by regulated intermediaries.** The bank, exchange or custodian already knows its customers' transfers. The issuer needs an amount only when a court, a supervisor or an auditor asks. An issuer that must see every balance should use OpenZeppelin's permissioned profile instead ([docs/MARKET.md](docs/MARKET.md#where-openzeppelin-points-the-other-way)).
 
 - **To adopt it:** one role grant on the auditor registry, no change to the token's contracts, and three guardians from outside the issuer's team, such as a law firm, an audit firm and a university lab ([docs/ADOPTION.md](docs/ADOPTION.md), [proposed terms](docs/GUARDIAN-TERMS.md), signed by nobody yet). Accounts are assigned by auditor id: an account cannot change id later, and a rule on who may pick which id needs a hook in the token that Warrant does not ship.
-- **What it costs:** by the ranges we propose, US$18,000 to 72,000 a year for three seats, plus US$600 to 3,000 per court order. The network adds an estimated 1.85 to 1.98 XLM per warrant on mainnet; rent varies, and one setup transaction on the testnet paid 707.25 XLM ([a year, itemized](docs/MARKET.md#what-a-year-costs), [docs/COSTS.md](docs/COSTS.md)).
+- **What it costs:** by the ranges we propose, US$18,000 to 72,000 a year for three seats, plus US$600 to 3,000 per court order. The network adds an estimated 1.85 to 1.98 XLM per warrant on mainnet; rent varies: one testnet setup transaction paid 707.25 XLM ([a year, itemized](docs/MARKET.md#what-a-year-costs), [docs/COSTS.md](docs/COSTS.md)).
 
-**Why now.** SDF's meeting notes summarize Alex Voto's view, SDF's senior product manager of privacy ([Aug 6, 2026](https://developers.stellar.org/meetings/2026/08/06)): the auditor key should "only answer scoped requests when a regulator compels one". Warrant makes that scope part of the opening. The market is small today: Remura's pilot, the only public mainnet deployment we found of these contracts, had two confidential transfers on Dec 11, 2026.
+**Why now.** SDF's meeting notes summarize Alex Voto's view, SDF's senior product manager of privacy ([Aug 6, 2026](https://developers.stellar.org/meetings/2026/08/06)): the auditor key should "only answer scoped requests when a regulator compels one". Warrant makes that scope part of the opening. Today's market is small: Remura's pilot, the only public mainnet deployment we found of these contracts, had two confidential transfers on Dec 11, 2026.
 
-**No issuer has adopted it.** On Dec 26, 2026 we asked four companies that tokenize assets; none has answered yet. Leonardo Grilo, owner of the information security consultancy [GCSI](https://www.gcsi.com.br), told us he would split the key's custody, and that compliance "looks by sampling" (translated, cited with his permission). Where Warrant fits and conflicts with Remura's plans, and what counts against us: [docs/MARKET.md](docs/MARKET.md).
+**No issuer has adopted it.** On Dec 26, 2026 we asked four companies that tokenize assets; none has answered yet.
+
+**A security firm offers to be a guardian.** At our request, Leonardo Grilo, owner of the information security consultancy [GCSI](https://www.gcsi.com.br), [commented in public](https://www.linkedin.com/feed/update/urn:li:ugcPost:7541551269056970752?commentUrn=urn%3Ali%3Acomment%3A%28ugcPost%3A7541551269056970752%2C7542563013699014656%29) that shared custody "makes much more sense" than one person holding the key, and that GCSI is available as a guardian. It is an offer, not a contract. He names three things to validate; [our answers](docs/MARKET.md#what-a-practitioner-told-us). For such a firm the seat would be a new paid service, at a [proposed US$500 to 2,000 a month](docs/GUARDIAN-TERMS.md#pay) plus a fee per order. What counts against us: [docs/MARKET.md](docs/MARKET.md).
 
 ## What is new
 
-What is new in Warrant is the deployment, not the cryptography. The techniques are known. We did not find them combined elsewhere on Stellar, on a token format already live (searched December 2026):
+What is new in Warrant is the deployment, not the cryptography. The techniques are known. We did not find them combined elsewhere on Stellar (searched December 2026):
 
-- **A quorum as the auditor key of OpenZeppelin's Confidential Tokens**, with openings identical to the SDK's `auditTransfer`, and no change to the token.
+- **A quorum as the auditor key of OpenZeppelin's Confidential Tokens**, with openings identical to the SDK's and no change to the token.
 - **One warrant, one scope.** A guardian that slips another transfer into its official delivery is recorded on chain and suspended once that delivery is published.
 - **Guardians replaced, same key.** [It happened on the reference instance](#guardians).
 - **Reusable.** A draft [Stellar Ecosystem Proposal](docs/sep/sep-draft-quorum-auditor-key.md), and a [second use](examples/sealed-records/README.md) of the same contract.
 
-The closest relatives (Concordium's privacy guardians, ARLEAS, Silent Protocol, CipherProtocol, MPC custody) and how each differs: [docs/PRIOR_ART.md](docs/PRIOR_ART.md).
+The closest relatives (Concordium, ARLEAS, Silent Protocol, CipherProtocol, MPC custody): [docs/PRIOR_ART.md](docs/PRIOR_ART.md).
 
 ## How it works
 
@@ -80,7 +82,7 @@ sequenceDiagram
 
 **What the violations deter:** using the official delivery to hand over more than the warrant names (`OutOfScope`, `WrongPoint`, `BadProof`). A part or a share leaked through a side channel is undetectable.
 
-Step by step: [docs/REFERENCE.md](docs/REFERENCE.md#how-each-step-works). What is proven and what is not: [docs/PROTOCOL.md](docs/PROTOCOL.md), [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
+[Step by step](docs/REFERENCE.md#how-each-step-works). What is proven and what is not: [docs/PROTOCOL.md](docs/PROTOCOL.md), [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
 ## What runs on testnet today
 
@@ -93,7 +95,7 @@ The current build ran end to end on Dec 20, 2026, on contracts byte-identical to
 | A warrant for it; two guardians deliver, and the amount matches the sender's wallet | open [6a41a474...](https://stellar.expert/explorer/testnet/tx/6a41a474aebfb068e75665aee1c073489cbf7e21ba6f1c72bedfa9586236bde7), deliver [359546f2...](https://stellar.expert/explorer/testnet/tx/359546f2905d2b2f26f26f42a6d3edc7d002e3d8a8ec059daf7ce7b75ed94173), [b58bac56...](https://stellar.expert/explorer/testnet/tx/b58bac5637f211b79990cd4974158871ddac37057fd5c1882abffcf9ae60c5f4) |
 | A cheating guardian's extra item becomes a violation and suspends it | [c1c6a893...](https://stellar.expert/explorer/testnet/tx/c1c6a8935654c87292359763955d74b734d0758b298168cfe97a9b638d41c911) |
 
-Every step: [docs/REFERENCE.md](docs/REFERENCE.md#the-recorded-run-of-the-current-build). Every earlier run: [docs/EVIDENCE.md](docs/EVIDENCE.md).
+[Every step](docs/REFERENCE.md#the-recorded-run-of-the-current-build). Every earlier run: [docs/EVIDENCE.md](docs/EVIDENCE.md).
 
 ## Guardians
 
@@ -110,11 +112,11 @@ How a guardian sets up: [packages/guardian](packages/guardian/README.md).
 
 ## For a regulated issuer
 
-- **Mixed mode.** One token can have several auditor ids. Accounts an intermediary serves go under the Warrant key; self-custodied accounts stay under the issuer's own key, with monitoring and clawback. When both sides are under Warrant the issuer reads no amount without a warrant; when one side is under its own key, it still reads that transfer. Who sent, who received and when is always public.
+- **Mixed mode.** One token can have several auditor ids. Accounts an intermediary serves go under the Warrant key; self-custodied accounts stay under the issuer's own key, with monitoring and clawback. When both sides are under Warrant the issuer reads no amount without a warrant; when one side is under its own key, it still reads that transfer. Sender, receiver and time are always public.
 - **US payment stablecoins: not today.** The GENIUS Act asks for the capability to seize, which needs a proof made with the whole key.
 - **Tipping off.** The scope and the order's text stay sealed until a **notice date**. A guardian must read the order, so a dishonest one can still warn the target. An instance can also run without a public trail (`public_trail: false`).
 
-Duties, personal data, and what happens if the guardians do not answer: [docs/ISSUERS.md](docs/ISSUERS.md).
+Duties, personal data and unresponsive guardians: [docs/ISSUERS.md](docs/ISSUERS.md).
 
 ## Limits, stated plainly
 
@@ -130,7 +132,7 @@ All 14, in full: [docs/REFERENCE.md](docs/REFERENCE.md#limits-stated-plainly).
 
 All code and documentation here was written from Dec 15, 2026, inside the event's build period. Not ours: the confidential-token SDK, vendored unmodified from `brozorec/stellar-confidential-token-sdk` (MIT, a personal repository marked not audited); the OpenZeppelin v0.8.0 wasm, read from Remura's mainnet contracts; and what [REUSE.md](REUSE.md) lists, with how the first commits were made.
 
-Built with the help of an AI coding assistant (Claude), directed and reviewed by the author.
+Built with an AI coding assistant (Claude), directed and reviewed by the author.
 
 [Mandacaru](https://github.com/otavioturatti/mandacaru/tree/0bb5e4031e8e06ebc8bd5c65eab7b78a3d9479ba), the author's earlier project, won the Zero-Knowledge & Privacy track of the Latam Caatinga Bounties: the [escrow](https://stellar.expert/explorer/public/contract/CC7XCUXD2NHDEAFMQ3NPC5346G25HF6RVR2DZHLB6CUFL33XMQAK23XF) [released the prize](https://stellar.expert/explorer/public/tx/5e65ff24fa5a57e217a99ec38c83a2f359821ada3cf3eef057a4e93c9b52075b) to the author's wallet `GAXU7BFY5HDIBEBUS2E5C3ZXJYMJMOISVDCMGLXTCHK5QZEHMTRWCRW4` (`npm run prior-work-prize` checks it). No code from it is reused (`npm run prior-work-check`).
 
