@@ -182,10 +182,10 @@ test("the README is organized for a first reader", () => {
   const body = read("README.md");
   const lines = body.split("\n").length;
   // It had 607 lines; the history of the runs moved to docs/EVIDENCE.md, and on Dec 24, 2026 the market and the prior art to theirs, then the
-  // commands, the claims, the terms and the limits in full to docs/REFERENCE.md: two judges stopped reading at its tables.
-  assert.ok(lines <= 200, `README.md has ${lines} lines`);
+  // commands, the claims, the terms and the limits in full to docs/REFERENCE.md: two judges stopped reading at its tables. On Dec 26 it was cut again, to open with the court's request.
+  assert.ok(lines <= 160, `README.md has ${lines} lines`);
   const words = body.split(/\s+/).length;
-  assert.ok(words <= 2800, `README.md has ${words} words`);
+  assert.ok(words <= 1700, `README.md has ${words} words`);
   const at = (h: string): number => {
     const i = body.indexOf(`\n## ${h}\n`);
     assert.ok(i >= 0, `README.md needs the section "## ${h}"`);

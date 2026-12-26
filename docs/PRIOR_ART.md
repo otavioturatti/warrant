@@ -1,7 +1,7 @@
 # Prior art
 
 What Warrant builds on, what already exists, and what differs. The short version is in the
-[README](../README.md#prior-art).
+[README](../README.md#what-is-new).
 
 ## Where the techniques come from
 

@@ -10,6 +10,8 @@ All project code and documentation (`contracts/warrant`, `contracts/warrant-diff
 `upstream/`, the CI workflow) was written from
 December 15, 2026, inside the Stellar Hacks: Full Orbit build period. The git
 history shows it: the first commit is dated 2026-12-15 17:27 UTC.
+The work started locally on Dec 15 and the first four commits were made together,
+in one batch; the repository on GitHub was created on Dec 17.
 
 **Nothing is reused from Mandacaru**, an earlier project by the same author.
 No code, text, keys or deployments from it are in this repository.
@@ -18,6 +20,18 @@ a pinned commit, and copies nothing from it either. `npm run prior-work-check`
 clones Mandacaru at that commit (`0bb5e40`) and lists every block of 6
 consecutive lines the two repositories share: only the MIT license text and
 the release profile of Stellar's Soroban contract template.
+
+Mandacaru (public, last commit Dec 12, 2026) pays emergency aid on Stellar with a
+Groth16 proof of eligibility. It won the Zero-Knowledge & Privacy track of the
+Latam Caatinga Bounties: GrantFox's escrow for the track on mainnet
+([contract](https://stellar.expert/explorer/public/contract/CC7XCUXD2NHDEAFMQ3NPC5346G25HF6RVR2DZHLB6CUFL33XMQAK23XF);
+its title is the track's name, its description the track's id on GrantFox)
+[released its 350 USDC milestone](https://stellar.expert/explorer/public/tx/5e65ff24fa5a57e217a99ec38c83a2f359821ada3cf3eef057a4e93c9b52075b)
+on Dec 14, 2026 to the author's wallet
+`GAXU7BFY5HDIBEBUS2E5C3ZXJYMJMOISVDCMGLXTCHK5QZEHMTRWCRW4` (348.95 USDC after a
+1.05 USDC fee). `npm run prior-work-prize` reads the escrow and the transaction
+again and compares them with
+[the recorded read](contracts/warrant/evidence/prior-work-prize.json).
 
 ## Reused without modification
 
